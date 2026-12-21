@@ -22,7 +22,8 @@
 #include "name.h"
 #include "net.h"
 #include "nvs_flash.h"
-#include "stream_rx.h"
+#include "tcp_stream.h"
+#include "usb_audio.h"
 
 static const char *TAG = "control";
 
@@ -142,7 +143,7 @@ static esp_err_t status_get(httpd_req_t *req)
     audio_stats_t st;
     audio_get_stats(&st);
     rtp_stats_t rs = {0};
-#if CONFIG_WA_AIRPLAY
+#if CONFIG_ARIA_AIRPLAY
     rtp_get_stats(&rs);
     const char *ap_client = airplay_client();
 #else
@@ -159,7 +160,7 @@ static esp_err_t status_get(httpd_req_t *req)
     char *title = m, *artist = title + META, *album = artist + META;
     char *title_js = album + META, *artist_js = title_js + META_JS, *album_js = artist_js + META_JS;
     char *ssid_js = album_js + META_JS, *name_js = ssid_js + META_JS;
-#if CONFIG_WA_DLNA
+#if CONFIG_ARIA_DLNA
     const char *dlna = dlna_state(), *dlna_fmt = dlna_player_format();
     dlna_track(title, artist, album, META);
 #else
@@ -188,12 +189,13 @@ static esp_err_t status_get(httpd_req_t *req)
              "\"sample_rate\":%lu,\"paused\":%s,\"muted\":%s,"
              "\"ip\":\"%s\",\"ssid\":\"%s\",\"hostname\":\"%s\",\"setup_ap\":\"%s\","
              "\"join\":\"%s\",\"join_reason\":%d,\"rssi\":%d,\"uptime_s\":%lld,"
+             "\"usb\":{\"enabled\":%s,\"state\":\"%s\"},"
              "\"free_internal\":%u,\"free_psram\":%u,\"version\":\"%s\"}",
              name_js, audio_state_name(st.state), st.source, st.volume,
              (unsigned long)st.buffered_ms, (unsigned long)st.target_ms,
              (unsigned long)st.underruns, (unsigned long)st.drift_drops,
              (unsigned long)st.drift_repeats, (unsigned long long)st.bytes_played,
-             stream_rx_client(), ap_client,
+             tcp_stream_client(), ap_client,
              (unsigned long)rs.packets, (unsigned long)rs.resend_requests,
              (unsigned long)rs.resent_received, (unsigned long)rs.lost,
              (unsigned long)rs.decode_errors,
@@ -202,6 +204,7 @@ static esp_err_t status_get(httpd_req_t *req)
              st.paused ? "true" : "false", st.muted ? "true" : "false",
              net_ip(), ssid_js, net_hostname(), net_setup_ap(),
              JOIN_NAMES[join], join_reason, net_rssi(), esp_timer_get_time() / 1000000,
+             usb_audio_enabled() ? "true" : "false", usb_audio_state(),
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
              esp_app_get_description()->version);
@@ -247,9 +250,9 @@ static esp_err_t tone_get(httpd_req_t *req)
 // Diagnostics: /i2s?bck=4&ws=5&dout=6
 static esp_err_t i2s_get(httpd_req_t *req)
 {
-    int bck = query_int(req, "bck", CONFIG_WA_I2S_BCK_GPIO);
-    int ws = query_int(req, "ws", CONFIG_WA_I2S_WS_GPIO);
-    int dout = query_int(req, "dout", CONFIG_WA_I2S_DOUT_GPIO);
+    int bck = query_int(req, "bck", CONFIG_ARIA_I2S_BCK_GPIO);
+    int ws = query_int(req, "ws", CONFIG_ARIA_I2S_WS_GPIO);
+    int dout = query_int(req, "dout", CONFIG_ARIA_I2S_DOUT_GPIO);
     esp_err_t err = audio_i2s_reconfig(bck, ws, dout);
     char out[96];
     snprintf(out, sizeof(out), "bck=%d ws=%d dout=%d: %s\n", bck, ws, dout, esp_err_to_name(err));
@@ -364,6 +367,16 @@ static esp_err_t wifi_post(httpd_req_t *req)
 
 // ---- system ---------------------------------------------------------------------------
 
+// POST /api/usb?on=0|1: turn USB audio on or off (takes effect after a restart)
+static esp_err_t usb_post(httpd_req_t *req)
+{
+    int on = query_int(req, "on", -1);
+    if (on < 0 || usb_audio_set_enabled(on != 0) != ESP_OK) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "on=0 or on=1");
+    }
+    return send_json(req, on ? "{\"enabled\":true}" : "{\"enabled\":false}");
+}
+
 static esp_err_t reboot_post(httpd_req_t *req)
 {
     httpd_resp_sendstr(req, "restarting\n");
@@ -379,7 +392,7 @@ static esp_err_t reset_post(httpd_req_t *req)
     return ESP_OK;
 }
 
-// curl --data-binary @build/wifi_audio_receiver.bin http://aria.local/ota
+// curl --data-binary @build/aria.bin http://aria.local/ota
 static esp_err_t ota_post(httpd_req_t *req)
 {
     const esp_partition_t *part = esp_ota_get_next_update_partition(NULL);
@@ -450,6 +463,7 @@ esp_err_t control_start(void)
         {.uri = "/name", .method = HTTP_POST, .handler = name_post},
         {.uri = "/api/wifi/scan", .method = HTTP_GET, .handler = scan_get},
         {.uri = "/api/wifi", .method = HTTP_POST, .handler = wifi_post},
+        {.uri = "/api/usb", .method = HTTP_POST, .handler = usb_post},
         {.uri = "/api/reboot", .method = HTTP_POST, .handler = reboot_post},
         {.uri = "/api/reset", .method = HTTP_POST, .handler = reset_post},
         {.uri = "/ota", .method = HTTP_POST, .handler = ota_post},

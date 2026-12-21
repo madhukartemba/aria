@@ -1,7 +1,7 @@
 // DLNA / UPnP AV MediaRenderer.
 //
 //   SSDP    UDP 239.255.255.250:1900: answer M-SEARCH, announce ourselves.
-//   HTTP    port CONFIG_WA_DLNA_PORT: device + service descriptions, SOAP
+//   HTTP    port CONFIG_ARIA_DLNA_PORT: device + service descriptions, SOAP
 //           control, GENA SUBSCRIBE/UNSUBSCRIBE.
 //   Events  NOTIFY with LastChange to subscribers when state changes.
 //
@@ -34,7 +34,7 @@
 
 static const char *TAG = "dlna";
 
-#define PORT            CONFIG_WA_DLNA_PORT
+#define PORT            CONFIG_ARIA_DLNA_PORT
 #define SSDP_ADDR       "239.255.255.250"
 #define SSDP_PORT       1900
 #define MAX_AGE         1800

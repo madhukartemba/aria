@@ -1,4 +1,4 @@
-#include "stream_rx.h"
+#include "tcp_stream.h"
 
 #include <string.h>
 #include "audio.h"
@@ -15,12 +15,12 @@ static uint32_t s_session;
 
 static const audio_stream_cfg_t TCP_CFG = {
     .source = "tcp",
-    .prebuffer_ms = CONFIG_WA_PREBUFFER_MS,
-    .max_fill_ms = CONFIG_WA_BUFFER_MS,
+    .prebuffer_ms = CONFIG_ARIA_PREBUFFER_MS,
+    .max_fill_ms = CONFIG_ARIA_BUFFER_MS,
     .drift_correct = false,
 };
 
-const char *stream_rx_client(void)
+const char *tcp_stream_client(void)
 {
     return s_client;
 }
@@ -58,15 +58,15 @@ static void stream_task(void *arg)
     setsockopt(lfd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
     struct sockaddr_in addr = {
         .sin_family = AF_INET,
-        .sin_port = htons(CONFIG_WA_STREAM_PORT),
+        .sin_port = htons(CONFIG_ARIA_STREAM_PORT),
         .sin_addr.s_addr = htonl(INADDR_ANY),
     };
     if (bind(lfd, (struct sockaddr *)&addr, sizeof(addr)) != 0 || listen(lfd, 2) != 0) {
-        ESP_LOGE(TAG, "cannot listen on port %d", CONFIG_WA_STREAM_PORT);
+        ESP_LOGE(TAG, "cannot listen on port %d", CONFIG_ARIA_STREAM_PORT);
         vTaskDelete(NULL);
         return;
     }
-    ESP_LOGI(TAG, "listening on TCP %d", CONFIG_WA_STREAM_PORT);
+    ESP_LOGI(TAG, "listening on TCP %d", CONFIG_ARIA_STREAM_PORT);
 
     int cfd = -1;
     uint64_t total = 0;
@@ -131,8 +131,8 @@ static void stream_task(void *arg)
     }
 }
 
-esp_err_t stream_rx_start(void)
+esp_err_t tcp_stream_start(void)
 {
-    BaseType_t ok = xTaskCreatePinnedToCore(stream_task, "stream_rx", 6144, NULL, 12, NULL, 0);
+    BaseType_t ok = xTaskCreatePinnedToCore(stream_task, "tcp_stream", 6144, NULL, 12, NULL, 0);
     return ok == pdPASS ? ESP_OK : ESP_ERR_NO_MEM;
 }

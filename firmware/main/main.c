@@ -1,4 +1,4 @@
-// WiFi audio receiver: AirPlay 1, DLNA/UPnP or raw PCM over TCP -> ESP32-S3 -> I2S -> PCM5102 DAC.
+// Aria: a network speaker. AirPlay 1, DLNA/UPnP, raw PCM over TCP and USB audio -> ESP32-S3 -> I2S -> PCM5102 DAC.
 
 #include "airplay.h"
 #include "audio.h"
@@ -12,7 +12,8 @@
 #include "name.h"
 #include "net.h"
 #include "nvs_flash.h"
-#include "stream_rx.h"
+#include "tcp_stream.h"
+#include "usb_audio.h"
 
 static const char *TAG = "main";
 
@@ -29,20 +30,24 @@ void app_main(void)
     leds_init();
     ESP_ERROR_CHECK(audio_init());
 
-#if CONFIG_WA_BOOT_CHIME
+#if CONFIG_ARIA_BOOT_CHIME
     audio_play_tone(660, 120);
     audio_play_tone(880, 180);
 #endif
 
+    if (usb_audio_start() != ESP_OK) {   // works without Wi-Fi too
+        ESP_LOGE(TAG, "USB audio failed to start");
+    }
+
     if (net_init() == ESP_OK) {
-        ESP_ERROR_CHECK(stream_rx_start());
+        ESP_ERROR_CHECK(tcp_stream_start());
         ESP_ERROR_CHECK(control_start());
-#if CONFIG_WA_AIRPLAY
+#if CONFIG_ARIA_AIRPLAY
         if (airplay_start() != ESP_OK) {
             ESP_LOGE(TAG, "AirPlay failed to start");
         }
 #endif
-#if CONFIG_WA_DLNA
+#if CONFIG_ARIA_DLNA
         if (dlna_start() != ESP_OK) {
             ESP_LOGE(TAG, "DLNA failed to start");
         }

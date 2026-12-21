@@ -4,7 +4,7 @@
 #include "esp_err.h"
 
 // The speaker's name, as AirPlay, DLNA and mDNS show it. Stored in NVS so a rename
-// from the control page survives reboots; CONFIG_WA_DEVICE_NAME until then.
+// from the control page survives reboots; CONFIG_ARIA_DEVICE_NAME until then.
 #define NAME_MAX_LEN 48   // bytes (UTF-8); the AirPlay mDNS instance adds 13 more
 
 void name_init(void);                    // load from NVS; call after nvs_flash_init

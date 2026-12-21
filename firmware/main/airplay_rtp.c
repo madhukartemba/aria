@@ -34,8 +34,8 @@ typedef struct {
 
 static const audio_stream_cfg_t AIRPLAY_CFG = {
     .source = "airplay",
-    .prebuffer_ms = CONFIG_WA_AIRPLAY_LATENCY_MS,
-    .max_fill_ms = CONFIG_WA_BUFFER_CAPACITY_MS,
+    .prebuffer_ms = CONFIG_ARIA_AIRPLAY_LATENCY_MS,
+    .max_fill_ms = CONFIG_ARIA_BUFFER_CAPACITY_MS,
     .drift_correct = true,
 };
 

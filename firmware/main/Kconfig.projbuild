@@ -1,81 +1,81 @@
 menu "Aria"
 
-    config WA_WIFI_SSID
+    config ARIA_WIFI_SSID
         string "Wi-Fi SSID (optional: without one, set up Wi-Fi from a phone)"
         default ""
 
-    config WA_WIFI_PASSWORD
+    config ARIA_WIFI_PASSWORD
         string "Wi-Fi password"
         default ""
 
-    config WA_DEVICE_NAME
+    config ARIA_DEVICE_NAME
         string "Speaker name (AirPlay, DLNA); can be renamed from the control page"
         default "Aria"
 
-    config WA_HOSTNAME
+    config ARIA_HOSTNAME
         string "Hostname (DHCP and mDNS, <name>.local)"
         default "aria"
 
-    config WA_STREAM_PORT
+    config ARIA_STREAM_PORT
         int "TCP port for the raw PCM stream"
         default 7777
 
-    config WA_SAMPLE_RATE
+    config ARIA_SAMPLE_RATE
         int "Sample rate (Hz) of the incoming stream"
         default 44100
 
-    config WA_BUFFER_CAPACITY_MS
+    config ARIA_BUFFER_CAPACITY_MS
         int "Total audio buffer in PSRAM (ms)"
         range 1000 30000
         default 4000
 
-    config WA_BUFFER_MS
+    config ARIA_BUFFER_MS
         int "Raw TCP stream: maximum buffered audio (ms), i.e. its latency"
         range 100 10000
         default 500
 
-    config WA_PREBUFFER_MS
+    config ARIA_PREBUFFER_MS
         int "Raw TCP stream: audio to collect before playback starts (ms)"
         range 20 5000
         default 250
 
-    config WA_AIRPLAY
+    config ARIA_AIRPLAY
         bool "AirPlay (RAOP / AirPlay 1) receiver"
         default y
 
-    config WA_AIRPLAY_PORT
+    config ARIA_AIRPLAY_PORT
         int "AirPlay RTSP port"
-        depends on WA_AIRPLAY
+        depends on ARIA_AIRPLAY
         default 5000
 
-    config WA_AIRPLAY_LATENCY_MS
+    config ARIA_AIRPLAY_LATENCY_MS
         int "AirPlay playback latency (ms); senders assume about 2000"
-        depends on WA_AIRPLAY
+        depends on ARIA_AIRPLAY
         range 300 5000
         default 2000
 
-    config WA_DLNA
+    config ARIA_DLNA
         bool "DLNA / UPnP media renderer (MP3, AAC, FLAC, WAV, OGG)"
         default y
 
-    config WA_DLNA_PORT
+    config ARIA_DLNA_PORT
         int "DLNA HTTP port (descriptions, control, events)"
-        depends on WA_DLNA
+        depends on ARIA_DLNA
         default 49152
 
-    config WA_I2S_BCK_GPIO
+    config ARIA_I2S_BCK_GPIO
         int "I2S BCK GPIO (PCM5102 BCK)"
         default 4
 
-    config WA_I2S_WS_GPIO
+    config ARIA_I2S_WS_GPIO
         int "I2S WS/LRCK GPIO (PCM5102 LCK)"
         default 5
 
-    config WA_I2S_DOUT_GPIO
+    config ARIA_I2S_DOUT_GPIO
         int "I2S data out GPIO (PCM5102 DIN)"
         default 6
 
-    config WA_DAC_MUTE_GPIO
+    config ARIA_DAC_MUTE_GPIO
         int "PCM5102 XSMT (soft mute) GPIO, -1 if XSMT is tied high"
         range -1 48
         default 48
@@ -84,19 +84,19 @@ menu "Aria"
             rate changes, unmuted while audio plays. Needs the module's H3
             bridge removed and XMT wired to this pin (47k to GND).
 
-    config WA_LED_WIFI_GPIO
+    config ARIA_LED_WIFI_GPIO
         int "Wi-Fi status LED GPIO (-1 = none)"
         default 42
 
-    config WA_LED_PLAY_GPIO
+    config ARIA_LED_PLAY_GPIO
         int "Playing LED GPIO (-1 = none)"
         default 41
 
-    config WA_LED_ACTIVE_LOW
+    config ARIA_LED_ACTIVE_LOW
         bool "LEDs are active low"
         default n
 
-    config WA_BOOT_CHIME
+    config ARIA_BOOT_CHIME
         bool "Play a short chime at boot (checks the DAC wiring)"
         default y
 

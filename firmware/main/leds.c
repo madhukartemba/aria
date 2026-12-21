@@ -5,7 +5,7 @@
 #include "driver/gpio.h"
 #include "sdkconfig.h"
 
-#if CONFIG_WA_LED_ACTIVE_LOW
+#if CONFIG_ARIA_LED_ACTIVE_LOW
 #define LED_LEVEL(on) ((on) ? 0 : 1)
 #else
 #define LED_LEVEL(on) ((on) ? 1 : 0)
@@ -30,16 +30,16 @@ static void led_set(int gpio, bool on)
 
 void leds_init(void)
 {
-    led_setup(CONFIG_WA_LED_WIFI_GPIO);
-    led_setup(CONFIG_WA_LED_PLAY_GPIO);
+    led_setup(CONFIG_ARIA_LED_WIFI_GPIO);
+    led_setup(CONFIG_ARIA_LED_PLAY_GPIO);
 }
 
 void leds_set_wifi(bool on)
 {
-    led_set(CONFIG_WA_LED_WIFI_GPIO, on);
+    led_set(CONFIG_ARIA_LED_WIFI_GPIO, on);
 }
 
 void leds_set_playing(bool on)
 {
-    led_set(CONFIG_WA_LED_PLAY_GPIO, on);
+    led_set(CONFIG_ARIA_LED_PLAY_GPIO, on);
 }

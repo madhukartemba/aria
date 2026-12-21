@@ -31,7 +31,7 @@
 
 static const char *TAG = "audio";
 
-#define DEFAULT_RATE    CONFIG_WA_SAMPLE_RATE
+#define DEFAULT_RATE    CONFIG_ARIA_SAMPLE_RATE
 #define MAX_RATE        96000   // buffer capacity is sized for this rate
 #define BYTES_PER_FRAME 4
 #define BYTES_PER_SEC   (s_rate * BYTES_PER_FRAME)
@@ -49,8 +49,8 @@ typedef struct {
 static i2s_chan_handle_t s_tx;
 static volatile uint32_t s_rate = DEFAULT_RATE;   // current I2S sample rate
 static SemaphoreHandle_t s_i2s_lock;   // playback writes vs. diagnostic reconfigure
-static int s_pin_bck = CONFIG_WA_I2S_BCK_GPIO, s_pin_ws = CONFIG_WA_I2S_WS_GPIO,
-           s_pin_dout = CONFIG_WA_I2S_DOUT_GPIO;
+static int s_pin_bck = CONFIG_ARIA_I2S_BCK_GPIO, s_pin_ws = CONFIG_ARIA_I2S_WS_GPIO,
+           s_pin_dout = CONFIG_ARIA_I2S_DOUT_GPIO;
 static StreamBufferHandle_t s_sb;
 static StaticStreamBuffer_t s_sb_struct;
 static SemaphoreHandle_t s_lock;    // reader vs. reset; protects state
@@ -153,7 +153,7 @@ void audio_play_tone(int freq_hz, int ms)
 
 // ---- DAC soft mute (PCM5102 XSMT) ---------------------------------------------
 
-#define DAC_MUTE_PIN     CONFIG_WA_DAC_MUTE_GPIO
+#define DAC_MUTE_PIN     CONFIG_ARIA_DAC_MUTE_GPIO
 #define DAC_IDLE_MUTE_MS 2000   // mute after this long without audio
 #define DAC_RAMP_MS      20     // let the soft-mute ramp finish
 
@@ -504,9 +504,9 @@ static esp_err_t i2s_init(void)
         .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_32BIT, I2S_SLOT_MODE_STEREO),
         .gpio_cfg = {
             .mclk = I2S_GPIO_UNUSED,   // PCM5102 makes its own clock from BCK (SCK tied to GND)
-            .bclk = CONFIG_WA_I2S_BCK_GPIO,
-            .ws = CONFIG_WA_I2S_WS_GPIO,
-            .dout = CONFIG_WA_I2S_DOUT_GPIO,
+            .bclk = CONFIG_ARIA_I2S_BCK_GPIO,
+            .ws = CONFIG_ARIA_I2S_WS_GPIO,
+            .dout = CONFIG_ARIA_I2S_DOUT_GPIO,
             .din = I2S_GPIO_UNUSED,
         },
     };
@@ -515,7 +515,7 @@ static esp_err_t i2s_init(void)
     ESP_RETURN_ON_ERROR(i2s_channel_init_std_mode(s_tx, &std_cfg), TAG, "std mode");
     ESP_RETURN_ON_ERROR(i2s_channel_enable(s_tx), TAG, "enable");
     ESP_LOGI(TAG, "I2S: %d Hz 32-bit, BCK=GPIO%d LCK=GPIO%d DIN=GPIO%d", DEFAULT_RATE,
-             CONFIG_WA_I2S_BCK_GPIO, CONFIG_WA_I2S_WS_GPIO, CONFIG_WA_I2S_DOUT_GPIO);
+             CONFIG_ARIA_I2S_BCK_GPIO, CONFIG_ARIA_I2S_WS_GPIO, CONFIG_ARIA_I2S_DOUT_GPIO);
     return ESP_OK;
 }
 
@@ -549,7 +549,7 @@ esp_err_t audio_i2s_reconfig(int bck, int ws, int dout)
 
 esp_err_t audio_init(void)
 {
-    s_capacity = (size_t)((uint64_t)MAX_RATE * BYTES_PER_FRAME * CONFIG_WA_BUFFER_CAPACITY_MS / 1000) & ~(size_t)3;
+    s_capacity = (size_t)((uint64_t)MAX_RATE * BYTES_PER_FRAME * CONFIG_ARIA_BUFFER_CAPACITY_MS / 1000) & ~(size_t)3;
     uint8_t *storage = heap_caps_malloc(s_capacity + 1, MALLOC_CAP_SPIRAM);
     ESP_RETURN_ON_FALSE(storage, ESP_ERR_NO_MEM, TAG, "no PSRAM for buffer");
     s_sb = xStreamBufferCreateStatic(s_capacity, 1, storage, &s_sb_struct);
@@ -576,7 +576,7 @@ esp_err_t audio_init(void)
     }
     ESP_RETURN_ON_ERROR(i2s_init(), TAG, "i2s");
     ESP_LOGI(TAG, "buffer capacity %u bytes (%d ms), volume %d",
-             (unsigned)s_capacity, CONFIG_WA_BUFFER_CAPACITY_MS, s_volume);
+             (unsigned)s_capacity, CONFIG_ARIA_BUFFER_CAPACITY_MS, s_volume);
 
     xTaskCreatePinnedToCore(playback_task, "playback", 4096, NULL, 15, NULL, 1);
     return ESP_OK;

@@ -1,5 +1,5 @@
 idf_component_register(
-    SRCS "main.c" "audio.c" "stream_rx.c" "net.c" "control.c" "leds.c" "name.c" "captive.c"
+    SRCS "main.c" "audio.c" "tcp_stream.c" "net.c" "control.c" "leds.c" "name.c" "captive.c" "usb_audio.c"
          "airplay.c" "airplay_rtp.c" "dlna.c" "dlna_player.c"
     INCLUDE_DIRS "."
     PRIV_REQUIRES esp_driver_i2s esp_driver_gpio esp_wifi esp_netif esp_event esp_hw_support

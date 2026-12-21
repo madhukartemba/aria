@@ -36,11 +36,11 @@ Some modules ship with these unsoldered. If the boot chime is silent and everyth
 | GPIO | Used for |
 | --- | --- |
 | 9–14 | On-board microSD slot (unused in the full build below: GPIO 9–12 program the Bluetooth ESP32) |
-| 19, 20 | Native USB (the port marked "PROG"; shows up as "Espressif USB JTAG/serial", /dev/ttyACM0) |
+| 19, 20 | Native USB, the port marked "PROG": the USB speaker ("Aria"), or "Espressif USB JTAG/serial" when USB audio is turned off |
 | 35–37 | Octal PSRAM (N16R8) |
 | 40, 41, 42 | Orange, white and green LEDs (white and green are used for status) |
 | 0, 3, 45, 46 | Strapping pins |
-| 43, 44 | UART0, through the USB-serial chip on the port marked "UART" |
+| 43, 44 | UART0, through the USB-serial chip on the port marked "UART": logs and flashing |
 
 ## Output
 
@@ -49,7 +49,7 @@ The 3.5 mm jack is line level. It can drive headphones but is best fed into powe
 ## Optional: DAC soft mute (removes clicks at start/stop and rate changes)
 
 The firmware drives the PCM5102's XSMT (soft mute) pin on GPIO 48
-(`CONFIG_WA_DAC_MUTE_GPIO`, -1 to disable): unmuted while audio plays,
+(`CONFIG_ARIA_DAC_MUTE_GPIO`, -1 to disable): unmuted while audio plays,
 muted after 2 s of silence and around sample-rate changes.
 
 1. Remove the H3 bridge (middle pad to the H / 3.3 V pad), so XSMT is no

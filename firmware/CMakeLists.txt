@@ -6,4 +6,4 @@ if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/sdkconfig.secrets")
 endif()
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
-project(wifi_audio_receiver)
+project(aria)

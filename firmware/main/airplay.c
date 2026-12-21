@@ -307,7 +307,7 @@ static bool parse_sdp(conn_t *c, const char *body, int len)
 
     if (p->encrypted && !have_iv) ok = false;
     if (p->codec == RTP_CODEC_ALAC &&
-        (p->fmtp[2] != 16 || p->fmtp[6] != 2 || p->fmtp[10] != CONFIG_WA_SAMPLE_RATE)) {
+        (p->fmtp[2] != 16 || p->fmtp[6] != 2 || p->fmtp[10] != CONFIG_ARIA_SAMPLE_RATE)) {
         ESP_LOGW(TAG, "unsupported ALAC format: %" PRIu32 " bit, %" PRIu32 " ch, %" PRIu32 " Hz",
                  p->fmtp[2], p->fmtp[6], p->fmtp[10]);
         ok = false;
@@ -544,11 +544,11 @@ static void listen_task(void *arg)
     setsockopt(lfd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
     struct sockaddr_in addr = {
         .sin_family = AF_INET,
-        .sin_port = htons(CONFIG_WA_AIRPLAY_PORT),
+        .sin_port = htons(CONFIG_ARIA_AIRPLAY_PORT),
         .sin_addr.s_addr = htonl(INADDR_ANY),
     };
     if (bind(lfd, (struct sockaddr *)&addr, sizeof(addr)) != 0 || listen(lfd, 4) != 0) {
-        ESP_LOGE(TAG, "cannot listen on %d", CONFIG_WA_AIRPLAY_PORT);
+        ESP_LOGE(TAG, "cannot listen on %d", CONFIG_ARIA_AIRPLAY_PORT);
         vTaskDelete(NULL);
         return;
     }
@@ -614,10 +614,10 @@ static void advertise(void)
         {"ss", "16"},     {"pw", "false"},   {"vn", "3"},    {"tp", "UDP"},
         {"vs", "105.1"},  {"sf", "0x4"},     {"am", "Aria"},
     };
-    esp_err_t err = mdns_service_add(instance, "_raop", "_tcp", CONFIG_WA_AIRPLAY_PORT, txt,
+    esp_err_t err = mdns_service_add(instance, "_raop", "_tcp", CONFIG_ARIA_AIRPLAY_PORT, txt,
                                      sizeof(txt) / sizeof(txt[0]));
     ESP_LOGI(TAG, "advertising \"%s\" on port %d: %s", instance,
-             CONFIG_WA_AIRPLAY_PORT, esp_err_to_name(err));
+             CONFIG_ARIA_AIRPLAY_PORT, esp_err_to_name(err));
 }
 
 esp_err_t airplay_start(void)

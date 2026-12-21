@@ -198,14 +198,14 @@ static void on_ip_event(void *arg, esp_event_base_t base, int32_t id, void *data
         esp_timer_start_once(s_ap_close_timer, AP_CLOSE_AFTER_US);
     }
     ESP_LOGI(TAG, "connected to \"%s\": %s  (%s.local)", (char *)s_cfg.sta.ssid, s_ip,
-             CONFIG_WA_HOSTNAME);
+             CONFIG_ARIA_HOSTNAME);
 }
 
 void net_name_changed(void)
 {
     char name[NAME_MAX_LEN + 1];
     name_get(name, sizeof(name));
-    mdns_instance_name_set(name);   // _wifiaudio and _http
+    mdns_instance_name_set(name);   // _aria and _http
 }
 
 static void mdns_start(void)
@@ -214,14 +214,14 @@ static void mdns_start(void)
         ESP_LOGW(TAG, "mDNS init failed");
         return;
     }
-    mdns_hostname_set(CONFIG_WA_HOSTNAME);
+    mdns_hostname_set(CONFIG_ARIA_HOSTNAME);
     net_name_changed();
     mdns_txt_item_t txt[] = {
         {"format", "s16le"},
         {"channels", "2"},
         {"rate", "44100"},
     };
-    mdns_service_add(NULL, "_wifiaudio", "_tcp", CONFIG_WA_STREAM_PORT, txt, 3);
+    mdns_service_add(NULL, "_aria", "_tcp", CONFIG_ARIA_STREAM_PORT, txt, 3);
     mdns_service_add(NULL, "_http", "_tcp", 80, NULL, 0);
 }
 
@@ -231,7 +231,7 @@ esp_err_t net_init(void)
     ESP_ERROR_CHECK(esp_event_loop_create_default());
     s_sta = esp_netif_create_default_wifi_sta();
     esp_netif_create_default_wifi_ap();   // 192.168.4.1, DHCP server; used only for setup
-    esp_netif_set_hostname(s_sta, CONFIG_WA_HOSTNAME);
+    esp_netif_set_hostname(s_sta, CONFIG_ARIA_HOSTNAME);
 
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_wifi_init(&cfg));
@@ -248,9 +248,9 @@ esp_err_t net_init(void)
     ESP_ERROR_CHECK(esp_timer_create(&close_args, &s_ap_close_timer));
 
     s_have_cfg = load_saved(&s_cfg);
-    if (!s_have_cfg && strlen(CONFIG_WA_WIFI_SSID) > 0) {
-        strlcpy((char *)s_cfg.sta.ssid, CONFIG_WA_WIFI_SSID, sizeof(s_cfg.sta.ssid));
-        strlcpy((char *)s_cfg.sta.password, CONFIG_WA_WIFI_PASSWORD, sizeof(s_cfg.sta.password));
+    if (!s_have_cfg && strlen(CONFIG_ARIA_WIFI_SSID) > 0) {
+        strlcpy((char *)s_cfg.sta.ssid, CONFIG_ARIA_WIFI_SSID, sizeof(s_cfg.sta.ssid));
+        strlcpy((char *)s_cfg.sta.password, CONFIG_ARIA_WIFI_PASSWORD, sizeof(s_cfg.sta.password));
         s_have_cfg = true;
     }
 
@@ -372,5 +372,5 @@ net_join_t net_join_state(int *reason)
 
 const char *net_hostname(void)
 {
-    return CONFIG_WA_HOSTNAME;
+    return CONFIG_ARIA_HOSTNAME;
 }

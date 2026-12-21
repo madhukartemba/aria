@@ -15,8 +15,20 @@ CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
 CONFIG_COMPILER_OPTIMIZATION_PERF=y
 CONFIG_FREERTOS_HZ=1000
 
-# Logs over the native USB port (the one marked "PROG")
-CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+# Logs on the "UART" port: the native "PROG" port is the USB speaker (usb_audio.c)
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+
+# USB audio (espressif/usb_device_uac): UAC2 speaker, 48 kHz 16-bit stereo, no mic
+CONFIG_UAC_TUSB_MANUFACTURER="Aria"
+CONFIG_UAC_TUSB_PRODUCT="Aria"
+CONFIG_UAC_SPEAKER_CHANNEL_NUM=2
+CONFIG_UAC_MIC_CHANNEL_NUM=0
+CONFIG_UAC_SAMPLE_RATE=48000
+CONFIG_UAC_BIT_RESOLUTION_16=y
+# macOS reads the full-speed feedback endpoint as 16.16; Linux and Windows accept it
+CONFIG_UAC_SUPPORT_MACOS=y
+CONFIG_UAC_SPK_TASK_PRIORITY=12
 
 # Bigger network buffers so Wi-Fi hiccups do not starve the audio stream
 CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=64

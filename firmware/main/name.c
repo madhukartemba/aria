@@ -11,7 +11,7 @@
 
 static const char *TAG = "name";
 
-static char s_name[NAME_MAX_LEN + 1] = CONFIG_WA_DEVICE_NAME;
+static char s_name[NAME_MAX_LEN + 1] = CONFIG_ARIA_DEVICE_NAME;
 static SemaphoreHandle_t s_lock;
 
 void name_init(void)
@@ -75,10 +75,10 @@ esp_err_t name_set(const char *name)
     ESP_LOGI(TAG, "renamed to \"%s\"", clean);
 
     net_name_changed();
-#if CONFIG_WA_AIRPLAY
+#if CONFIG_ARIA_AIRPLAY
     airplay_name_changed();
 #endif
-#if CONFIG_WA_DLNA
+#if CONFIG_ARIA_DLNA
     dlna_name_changed();
 #endif
     return ESP_OK;

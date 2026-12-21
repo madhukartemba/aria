@@ -20,7 +20,7 @@ typedef struct {
     uint32_t max_fill_ms;    // audio_write waits while the buffer holds this much
     bool drift_correct;      // hold the level at prebuffer_ms by dropping/repeating
                              // single frames (for push sources with their own clock)
-    uint32_t sample_rate;    // 0 = CONFIG_WA_SAMPLE_RATE; the DAC clock follows the stream
+    uint32_t sample_rate;    // 0 = CONFIG_ARIA_SAMPLE_RATE; the DAC clock follows the stream
 } audio_stream_cfg_t;
 
 typedef struct {
