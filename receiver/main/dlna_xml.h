@@ -44,6 +44,7 @@ static const char AVT_SCPD[] = SCPD_HEAD
     ACTION("Stop", IID)
     ACTION("Play", IID IN("Speed", "TransportPlaySpeed"))
     ACTION("Pause", IID)
+    ACTION("Seek", IID IN("Unit", "A_ARG_TYPE_SeekMode") IN("Target", "A_ARG_TYPE_SeekTarget"))
     ACTION("Next", IID)
     ACTION("Previous", IID)
     ACTION("GetCurrentTransportActions", IID OUT("Actions", "CurrentTransportActions"))
@@ -76,6 +77,8 @@ static const char AVT_SCPD[] = SCPD_HEAD
     VAR("AbsoluteCounterPosition", "i4")
     VAR("CurrentTransportActions", "string")
     EVAR("LastChange", "string")
+    LVAR("A_ARG_TYPE_SeekMode", "string", V("REL_TIME") V("ABS_TIME"))
+    VAR("A_ARG_TYPE_SeekTarget", "string")
     VAR("A_ARG_TYPE_InstanceID", "ui4")
     "</serviceStateTable>" SCPD_TAIL;
 

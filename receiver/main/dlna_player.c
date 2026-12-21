@@ -47,6 +47,8 @@ static dlna_player_cb_t s_cb;
 static TaskHandle_t s_task;
 static SemaphoreHandle_t s_mutex;
 static char *s_req_url;               // waiting to be started
+static uint32_t s_req_start_ms;       // ...from this position (seek)
+static uint32_t s_req_dur_ms;         // ...whose length is this (to turn time into bytes)
 static char *s_next_url;              // queued after the current track
 static volatile uint32_t s_gen;       // bumped by start/stop: the running chain aborts
 
@@ -56,6 +58,8 @@ static volatile uint32_t s_rate;               // session sample rate
 static volatile uint64_t s_track_start;        // session frame where the audible track began
 static volatile uint32_t s_duration_ms;
 static volatile fmt_t s_fmt;
+static volatile uint32_t s_pos_offset_ms;      // where in the track the session started (seek)
+static volatile bool s_seekable;
 static uint64_t s_written;                     // frames written into the session
 
 // Next track already written into the session but not yet audible
@@ -63,6 +67,7 @@ static char *s_pending_url;
 static uint64_t s_pending_at;
 static uint32_t s_pending_duration;
 static fmt_t s_pending_fmt;
+static bool s_pending_seekable;
 
 // Buffers (PSRAM)
 static uint8_t *s_in;
@@ -91,6 +96,8 @@ static void check_pending(void)
         s_track_start = s_pending_at;
         s_duration_ms = s_pending_duration;
         s_fmt = s_pending_fmt;
+        s_pos_offset_ms = 0;
+        s_seekable = s_pending_seekable;
         ESP_LOGI(TAG, "now playing next track");
         s_cb(DLNA_PLAYER_TRACK_CHANGED, s_pending_url);
         clear_pending();
@@ -328,6 +335,9 @@ typedef struct {
     int bits, ch;
     uint32_t bitrate;      // from the decoder, for a duration estimate
     uint32_t header_ms;    // exact duration from the file header (FLAC), 0 if unknown
+    uint32_t start_ms;     // playback starts this far in (seek)
+    bool raw;              // PCM without a decoder (L16, or WAV after a seek)
+    bool seekable;
     bool big_endian;
     result_t stop;         // set when writing must end (R_ABORT / R_PREEMPT)
 } track_t;
@@ -352,6 +362,7 @@ static bool track_begin(track_t *t)
         s_pending_at = s_written;
         s_pending_duration = dur;
         s_pending_fmt = t->fmt;
+        s_pending_seekable = t->seekable;
         return true;
     }
     if (!t->first && s_id) {
@@ -377,6 +388,8 @@ static bool track_begin(track_t *t)
     s_track_start = 0;
     s_duration_ms = dur;
     s_fmt = t->fmt;
+    s_pos_offset_ms = t->start_ms;
+    s_seekable = t->seekable;
     clear_pending();
     s_id = audio_stream_begin(&cfg);
     ESP_LOGI(TAG, "%s %" PRIu32 " Hz %d-bit %dch", FMT_NAMES[t->fmt], t->rate, t->bits, t->ch);
@@ -472,7 +485,76 @@ static bool decode(track_t *t, decoder_t *d, uint8_t *buf, size_t len, bool eos)
     }
 }
 
-static result_t play_track(const char *url, uint32_t gen, bool first)
+static inline uint32_t le32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
+static inline uint16_t le16(const uint8_t *p) { return p[0] | p[1] << 8; }
+
+// RIFF/WAVE header: PCM format and where the samples start.
+static bool wav_parse(const uint8_t *b, size_t n, track_t *t, uint64_t *data_off)
+{
+    if (n < 12 || memcmp(b, "RIFF", 4) || memcmp(b + 8, "WAVE", 4)) return false;
+    bool have_fmt = false;
+    size_t pos = 12;
+    while (pos + 8 <= n) {
+        uint32_t sz = le32(b + pos + 4);
+        if (!memcmp(b + pos, "fmt ", 4) && pos + 24 <= n) {
+            uint16_t tag = le16(b + pos + 8);
+            if (tag != 1 && tag != 0xFFFE) return false;   // PCM only
+            t->ch = le16(b + pos + 10);
+            t->rate = le32(b + pos + 12);
+            t->bits = le16(b + pos + 22);
+            have_fmt = true;
+        } else if (!memcmp(b + pos, "data", 4)) {
+            *data_off = pos + 8;
+            return have_fmt;
+        }
+        pos += 8 + sz + (sz & 1);
+    }
+    return false;
+}
+
+// Feed a FLAC file's metadata blocks (all bytes before the first audio frame)
+// to the decoder. s_in holds the first `have` bytes read from c.
+// Returns the offset of the first frame, 0 on failure.
+static uint64_t flac_feed_meta(track_t *t, decoder_t *d, esp_http_client_handle_t c, size_t have)
+{
+    uint64_t off = 0, skip = 0;
+    uint8_t hdr[4];
+    int hl = 0;
+    bool last = false, done = false;
+    size_t len = have;
+    for (;;) {
+        size_t i = 0;
+        while (i < len && !done) {
+            if (off < 4) {                              // "fLaC"
+                size_t k = 4 - off < len - i ? 4 - off : len - i;
+                i += k;
+                off += k;
+            } else if (skip) {                          // block body
+                size_t k = skip < len - i ? skip : len - i;
+                i += k;
+                off += k;
+                skip -= k;
+                done = !skip && last;
+            } else {                                    // block header
+                hdr[hl++] = s_in[i++];
+                off++;
+                if (hl == 4) {
+                    hl = 0;
+                    last = hdr[0] & 0x80;
+                    skip = (uint32_t)hdr[1] << 16 | hdr[2] << 8 | hdr[3];
+                    done = !skip && last;
+                }
+            }
+        }
+        if (!decode(t, d, s_in, i, false)) return 0;
+        if (done) return off;
+        int r = esp_http_client_read(c, (char *)s_in, IN_BUF_SIZE);
+        if (r <= 0) return 0;
+        len = r;
+    }
+}
+
+static result_t play_track(const char *url, uint32_t gen, bool first, uint32_t start_ms, uint32_t dur_ms)
 {
     ESP_LOGI(TAG, "open %.160s", url);
     track_t t = {.url = url, .gen = gen, .first = first, .stop = R_DONE};
@@ -513,6 +595,7 @@ static result_t play_track(const char *url, uint32_t gen, bool first)
         t.ch = (int)ctype_param(hi.ctype, "channels", 2);
         t.bits = 16;
         t.big_endian = true;
+        t.raw = true;
     } else {
         static const esp_audio_simple_dec_type_t TYPES[] = {
             [F_MP3] = ESP_AUDIO_SIMPLE_DEC_TYPE_MP3, [F_AAC] = ESP_AUDIO_SIMPLE_DEC_TYPE_AAC,
@@ -533,17 +616,74 @@ static result_t play_track(const char *url, uint32_t gen, bool first)
         }
     }
 
+    t.seekable = t.content_len > 0 && (t.fmt == F_MP3 || t.fmt == F_AAC || t.fmt == F_FLAC ||
+                                       t.fmt == F_WAV || t.fmt == F_L16);
     uint64_t total = have;
-    size_t carry = 0;          // L16: odd bytes left over from the previous read
-    int reconnects = 0;
     size_t n = have;
+
+    // Seek: work out the byte offset for start_ms and reopen there.
+    if (start_ms && dur_ms && t.seekable && start_ms < dur_ms) {
+        uint64_t data_start = 0;
+        bool can = true;
+        if (t.fmt == F_MP3 && have >= 10 && !memcmp(s_in, "ID3", 3)) {
+            data_start = 10 + ((s_in[6] & 0x7F) << 21 | (s_in[7] & 0x7F) << 14 |
+                               (s_in[8] & 0x7F) << 7 | (s_in[9] & 0x7F)) + (s_in[5] & 0x10 ? 10 : 0);
+        } else if (t.fmt == F_WAV) {
+            can = wav_parse(s_in, have, &t, &data_start) && t.bits >= 8 && t.ch >= 1;
+            if (can) {   // play the samples directly; the decoder needs the header
+                esp_audio_simple_dec_close(d.h);
+                d.h = NULL;
+                t.raw = true;
+            }
+        } else if (t.fmt == F_FLAC) {
+            data_start = flac_feed_meta(&t, &d, c, have);
+            can = data_start != 0;
+        }
+        if (can && (uint64_t)t.content_len > data_start) {
+            uint64_t span = (uint64_t)t.content_len - data_start;
+            uint64_t off = data_start + span * start_ms / dur_ms;
+            if (t.raw) {
+                size_t frame = (size_t)t.ch * (t.bits / 8);
+                off = data_start + (off - data_start) / frame * frame;
+            }
+            http_close(c);
+            int64_t len2 = 0;
+            c = http_open(url, off, &hi, &len2);
+            if (c) {
+                ESP_LOGI(TAG, "seek to %" PRIu32 " ms = byte %" PRIu64, start_ms, off);
+                t.start_ms = start_ms;
+                total = off;
+                n = 0;
+            } else {   // server without Range support: read up to the offset instead
+                ESP_LOGW(TAG, "no Range support, skipping %" PRIu64 " bytes", off);
+                c = http_open(url, 0, &hi, &t.content_len);
+                total = 0;
+                n = 0;
+                while (c && total < off && check_live(gen) == LIVE_OK) {
+                    size_t want = off - total < IN_BUF_SIZE ? off - total : IN_BUF_SIZE;
+                    int r = esp_http_client_read(c, (char *)s_in, want);
+                    if (r <= 0) break;
+                    total += r;
+                }
+                if (!c || total < off) {
+                    http_close(c);
+                    if (d.h) esp_audio_simple_dec_close(d.h);
+                    return check_live(gen) == LIVE_ABORT ? R_ABORT : R_FAIL;
+                }
+                t.start_ms = start_ms;
+            }
+        }
+    }
+
+    size_t carry = 0;          // raw PCM: partial frame left over from the previous read
+    int reconnects = 0;
     bool ok = true;
     for (;;) {
         // Process s_in[0 .. carry + n)
         if (n) {
-            if (t.fmt == F_L16) {
+            if (t.raw) {
                 size_t len = carry + n;
-                size_t frame = (size_t)t.ch * 2;
+                size_t frame = (size_t)t.ch * (t.bits / 8);
                 size_t whole = len / frame * frame;
                 ok = emit(&t, s_in, whole);
                 carry = len - whole;
@@ -585,7 +725,7 @@ static result_t play_track(const char *url, uint32_t gen, bool first)
         }
     }
 
-    if (ok && t.fmt != F_L16) {
+    if (ok && !t.raw && d.h) {
         decode(&t, &d, s_in, 0, true);   // flush
     }
     if (d.h) {
@@ -605,12 +745,12 @@ static result_t play_track(const char *url, uint32_t gen, bool first)
 
 // ---- task --------------------------------------------------------------------
 
-static void run_chain(char *url, uint32_t gen)
+static void run_chain(char *url, uint32_t gen, uint32_t start_ms, uint32_t dur_ms)
 {
     bool first = true;
     s_id = 0;
     while (url) {
-        result_t r = play_track(url, gen, first);
+        result_t r = play_track(url, gen, first, first ? start_ms : 0, dur_ms);
         if (r == R_ABORT) {
             free(url);
             clear_pending();
@@ -654,27 +794,40 @@ static void player_task(void *arg)
         xSemaphoreTake(s_mutex, portMAX_DELAY);
         char *url = s_req_url;
         s_req_url = NULL;
-        uint32_t gen = s_gen;
+        uint32_t gen = s_gen, start_ms = s_req_start_ms, dur_ms = s_req_dur_ms;
         xSemaphoreGive(s_mutex);
         if (url) {
-            run_chain(url, gen);
+            run_chain(url, gen, start_ms, dur_ms);
         }
     }
 }
 
 // ---- API ---------------------------------------------------------------------
 
-void dlna_player_start(const char *url)
+void dlna_player_start_at(const char *url, uint32_t start_ms, uint32_t dur_ms)
 {
     char *copy = strdup(url);
     xSemaphoreTake(s_mutex, portMAX_DELAY);
     free(s_req_url);
     s_req_url = copy;
+    s_req_start_ms = start_ms;
+    s_req_dur_ms = dur_ms;
     s_gen++;
-    s_duration_ms = 0;
+    s_duration_ms = start_ms ? dur_ms : 0;
+    s_pos_offset_ms = start_ms;   // reported while the new position loads
     xSemaphoreGive(s_mutex);
     audio_stream_stop(s_id);   // silence the old track now
     xTaskNotifyGive(s_task);
+}
+
+void dlna_player_start(const char *url)
+{
+    dlna_player_start_at(url, 0, 0);
+}
+
+bool dlna_player_can_seek(void)
+{
+    return s_seekable;
 }
 
 void dlna_player_set_next(const char *url)
@@ -706,9 +859,9 @@ uint32_t dlna_player_position_ms(void)
     uint32_t rate = s_rate;
     uint64_t played = audio_stream_played_frames(s_id);
     if (!rate || played < s_track_start) {
-        return 0;
+        return s_pos_offset_ms;
     }
-    return (uint32_t)((played - s_track_start) * 1000 / rate);
+    return s_pos_offset_ms + (uint32_t)((played - s_track_start) * 1000 / rate);
 }
 
 uint32_t dlna_player_duration_ms(void)

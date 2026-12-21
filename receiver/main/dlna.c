@@ -265,11 +265,14 @@ static char *soap_arg(const char *body, const char *name)
 
 static const char *transport_actions(void)
 {
+    bool seek = dlna_player_can_seek();
     if (!strcmp(s_tstate, "PLAYING") || !strcmp(s_tstate, "TRANSITIONING")) {
-        return s_next_uri ? "Pause,Stop,Next" : "Pause,Stop";
+        return s_next_uri ? (seek ? "Pause,Stop,Seek,Next" : "Pause,Stop,Next")
+                          : (seek ? "Pause,Stop,Seek" : "Pause,Stop");
     }
     if (!strcmp(s_tstate, "PAUSED_PLAYBACK")) {
-        return s_next_uri ? "Play,Stop,Next" : "Play,Stop";
+        return s_next_uri ? (seek ? "Play,Stop,Seek,Next" : "Play,Stop,Next")
+                          : (seek ? "Play,Stop,Seek" : "Play,Stop");
     }
     if (!strcmp(s_tstate, "STOPPED")) {
         return "Play";
@@ -483,6 +486,36 @@ static void avt_action(const char *action, const char *body, soap_t *r)
             start_current();
             mark_dirty(SVC_AVT);
         }
+    } else if (!strcmp(action, "Seek")) {
+        char *unit = soap_arg(body, "Unit");
+        char *target = soap_arg(body, "Target");
+        unsigned h = 0, m = 0;
+        float sec = 0;
+        bool active = !strcmp(s_tstate, "PLAYING") || !strcmp(s_tstate, "PAUSED_PLAYBACK") ||
+                      !strcmp(s_tstate, "TRANSITIONING");
+        if (!unit || !target || (strcmp(unit, "REL_TIME") && strcmp(unit, "ABS_TIME"))) {
+            fail(r, 710, "Seek mode not supported");
+        } else if (sscanf(target, "%u:%u:%f", &h, &m, &sec) != 3) {
+            fail(r, 711, "Illegal seek target");
+        } else if (!s_uri || !active) {
+            fail(r, 701, "Transition not available");
+        } else if (!dlna_player_can_seek() || !track_duration_ms()) {
+            fail(r, 710, "Seek mode not supported");
+        } else {
+            uint32_t ms = (uint32_t)((h * 3600 + m * 60) * 1000 + sec * 1000);
+            uint32_t dur = track_duration_ms();
+            if (ms >= dur) {
+                fail(r, 711, "Illegal seek target");
+            } else {
+                ESP_LOGI(TAG, "seek to %s", target);
+                s_tstate = "TRANSITIONING";
+                dlna_player_set_next(s_next_uri);
+                dlna_player_start_at(s_uri, ms, dur);
+                mark_dirty(SVC_AVT);
+            }
+        }
+        free(unit);
+        free(target);
     } else if (!strcmp(action, "GetTransportInfo")) {
         out_arg(r, "CurrentTransportState", s_tstate);
         out_arg(r, "CurrentTransportStatus", s_tstatus);
@@ -499,7 +532,8 @@ static void avt_action(const char *action, const char *body, soap_t *r)
         out_arg(r, "RecordMedium", "NOT_IMPLEMENTED");
         out_arg(r, "WriteStatus", "NOT_IMPLEMENTED");
     } else if (!strcmp(action, "GetPositionInfo")) {
-        bool active = !strcmp(s_tstate, "PLAYING") || !strcmp(s_tstate, "PAUSED_PLAYBACK");
+        bool active = !strcmp(s_tstate, "PLAYING") || !strcmp(s_tstate, "PAUSED_PLAYBACK") ||
+                      !strcmp(s_tstate, "TRANSITIONING");
         out_int(r, "Track", s_uri ? 1 : 0);
         fmt_time(tmp, sizeof(tmp), track_duration_ms());
         out_arg(r, "TrackDuration", tmp);

@@ -42,7 +42,7 @@ Names, ports and features are in `idf.py menuconfig` under "WiFi Audio Receiver"
 
 ## DLNA notes
 
-- Play, pause, stop, volume, mute and queued next track (gapless when the sample rate is the same) are supported. Seek is not yet.
+- Play, pause, stop, seek, volume, mute and queued next track (gapless when the sample rate is the same) are supported. Seek works for MP3, AAC, FLAC and WAV files (not M4A, OGG or live radio); it uses HTTP Range requests, or reads ahead if the server has none.
 - MP4/M4A files must have the index at the front (`ffmpeg -movflags +faststart`), as most do; the speaker streams and cannot jump to the end of the file.
 - Audio is played at 16 bits; 24-bit sources are reduced to 16 bits.
 

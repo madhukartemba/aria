@@ -20,6 +20,9 @@ typedef void (*dlna_player_cb_t)(dlna_player_event_t ev, const char *url);
 
 esp_err_t dlna_player_init(dlna_player_cb_t cb);
 void dlna_player_start(const char *url);       // stop whatever plays, play url
+// Play url from start_ms; dur_ms (the track length) maps time to a byte offset.
+void dlna_player_start_at(const char *url, uint32_t start_ms, uint32_t dur_ms);
+bool dlna_player_can_seek(void);               // current track supports start_at
 void dlna_player_set_next(const char *url);    // queue url to follow (NULL clears)
 void dlna_player_pause(bool pause);
 void dlna_player_stop(void);
