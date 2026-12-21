@@ -1,5 +1,6 @@
 #include "usb_audio.h"
 
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include "audio.h"
@@ -20,15 +21,29 @@ static const char *TAG = "usb_audio";
 #define RELEASE_US     (5 * 1000000LL)   // silence this long: let other sources have the speaker
 #define UNBLOCK_US     (1 * 1000000LL)   // after being cut off, wait for this much silence
 #define IDLE_CHECK_US  (250 * 1000LL)    // while cut off, how often to look for the speaker freeing up
-#define SOUND_LEVEL    8                 // samples within +-8 count as silence
+#define SOUND_LEVEL    (8 << 16)         // samples within +-8 (of 16 bits) count as silence
+#define BPS            CONFIG_UAC_BYTES_PER_SAMPLE
 
-// The host's clock is not ours: keep ~50 ms buffered and drop/repeat single frames.
+// Feedback control: the host sends at the rate we ask for, so steering it from the
+// buffer level makes it follow the DAC clock. The level is averaged over ~0.5 s and
+// an error is corrected over ~2 s (critically damped); the rate stays within 0.5%.
+#define FB_EMA_ALPHA   (1.0f / 512)      // per ~1 ms callback
+#define FB_CORRECT_S   2.0f
+#define FB_MAX_PPM     5000
+
+// ~50 ms buffered. Feedback keeps the level there; dropping/repeating single frames
+// is only the fallback for a host that ignores it.
 static const audio_stream_cfg_t USB_CFG = {
     .source = "usb",
     .prebuffer_ms = 50,
     .max_fill_ms = 250,
     .drift_correct = true,
-    .sample_rate = CONFIG_UAC_SAMPLE_RATE,
+#if BPS == 3
+    .format = AUDIO_FMT_S24_3LE,
+#else
+    .format = AUDIO_FMT_S16,
+#endif
+    .bits = CONFIG_UAC_BIT_RESOLUTION,
 };
 
 static SemaphoreHandle_t s_lock;
@@ -37,23 +52,55 @@ static uint32_t s_sess;
 static int64_t s_last_rx_us, s_last_sound_us, s_last_idle_check_us;
 static bool s_blocked;   // another source took over while the host was still playing;
                          // cleared when the host goes quiet or the speaker is idle again
+static uint32_t s_rate;  // sample rate of s_sess
+static float s_fb_level = -1;   // averaged buffer level, frames; < 0 = not steering yet
 
-static bool has_sound(const int16_t *s, size_t n)
+static bool has_sound(const uint8_t *p, size_t len)
 {
-    for (size_t i = 0; i < n; i++) {
-        if (s[i] > SOUND_LEVEL || s[i] < -SOUND_LEVEL) {
+    for (size_t i = 0; i + BPS <= len; i += BPS) {
+        int32_t v = (int32_t)((uint32_t)p[i + BPS - 1] << 24 | (uint32_t)p[i + BPS - 2] << 16
+#if BPS == 3
+                              | (uint32_t)p[i] << 8
+#endif
+                              );
+        if (v > SOUND_LEVEL || v < -SOUND_LEVEL) {
             return true;
         }
     }
     return false;
 }
 
-// Called by the UAC speaker task with ~1 ms of audio at a time. Must not block: the
-// next packet's data lands in the same buffer.
+// Called for every batch: tell the host how fast to send.
+static void update_feedback(void)
+{
+    uint32_t nominal = uac_device_nominal_feedback();
+    audio_stats_t st;
+    if (!s_sess || !audio_stream_active(s_sess) || (audio_get_stats(&st), st.state != AUDIO_PLAYING)) {
+        s_fb_level = -1;
+        uac_device_set_feedback(nominal);
+        return;
+    }
+    float level = audio_buffered_frames();
+    if (s_fb_level < 0) {
+        s_fb_level = level;
+    }
+    s_fb_level += (level - s_fb_level) * FB_EMA_ALPHA;
+    float target = (float)s_rate * USB_CFG.prebuffer_ms / 1000;
+    // frames per second to add, as 16.16 frames per ms
+    float adjust = (target - s_fb_level) / FB_CORRECT_S / 1000 * 65536;
+    float limit = (float)nominal * FB_MAX_PPM / 1e6f;
+    if (adjust > limit) adjust = limit;
+    if (adjust < -limit) adjust = -limit;
+    uac_device_set_feedback((uint32_t)((int32_t)nominal + (int32_t)adjust));
+}
+
+// Called by the UAC speaker task with the audio received since the last call (~1 ms).
+// Must not block: until it returns, further packets wait in the driver's small FIFO.
 static esp_err_t on_output(uint8_t *buf, size_t len, void *ctx)
 {
     int64_t now = esp_timer_get_time();
-    bool sound = has_sound((const int16_t *)buf, len / 2);
+    bool sound = has_sound(buf, len);
+    uint32_t rate = uac_device_get_sample_rate();
     xSemaphoreTake(s_lock, portMAX_DELAY);
     s_last_rx_us = now;
     if (sound) {
@@ -77,9 +124,17 @@ static esp_err_t on_output(uint8_t *buf, size_t len, void *ctx)
             s_blocked = false;
         }
     }
+    if (s_sess && rate != s_rate) {   // the host switched rates: start over at the new one
+        audio_stream_stop(s_sess);
+        s_sess = 0;
+        s_blocked = false;
+    }
     if (!s_sess && sound && !s_blocked) {
-        s_sess = audio_stream_begin(&USB_CFG);
-        ESP_LOGI(TAG, "playing");
+        audio_stream_cfg_t cfg = USB_CFG;
+        cfg.sample_rate = rate;
+        s_sess = audio_stream_begin(&cfg);
+        s_rate = rate;
+        ESP_LOGI(TAG, "playing, %" PRIu32 " Hz %d-bit", rate, CONFIG_UAC_BIT_RESOLUTION);
     }
     if (s_sess) {
         audio_write(s_sess, buf, len, 0);
@@ -89,6 +144,7 @@ static esp_err_t on_output(uint8_t *buf, size_t len, void *ctx)
             ESP_LOGI(TAG, "silent, released the speaker");
         }
     }
+    update_feedback();
     xSemaphoreGive(s_lock);
     return ESP_OK;
 }
@@ -153,11 +209,21 @@ const char *usb_audio_state(void)
     return tud_mounted() ? "connected" : "unplugged";
 }
 
+const char *usb_audio_host(void)
+{
+    if (!s_started || !tud_mounted()) return "";
+    switch (uac_host_guess()) {
+    case UAC_HOST_MACOS: return "macos";
+    case UAC_HOST_OTHER: return "other";
+    default: return "unknown";
+    }
+}
+
 // The component's USB strings are build-time constants. Computers show the speaker
 // interface's name as the output's name (it defaults to "speaker"), so all names are
 // the speaker's name; a rename shows after the next plug-in or restart. The serial
 // number is the MAC, so a computer with two Arias keeps their settings apart.
-extern char const *string_desc_arr[];   // espressif/usb_device_uac tusb/usb_descriptors.c
+extern char const *string_desc_arr[];   // components/usb_device_uac/tusb/usb_descriptors.c
 static void set_usb_strings(void)
 {
     static char serial[13], name[32];   // TinyUSB sends at most 31 characters
@@ -199,6 +265,7 @@ esp_err_t usb_audio_start(void)
     ESP_ERROR_CHECK(esp_timer_create(&args, &t));
     ESP_ERROR_CHECK(esp_timer_start_periodic(t, 100 * 1000));
     s_started = true;
-    ESP_LOGI(TAG, "USB speaker on the PROG port: %d Hz, 16-bit stereo", CONFIG_UAC_SAMPLE_RATE);
+    ESP_LOGI(TAG, "USB speaker on the PROG port: 44.1/%d kHz, %d-bit stereo",
+             CONFIG_UAC_SAMPLE_RATE / 1000, CONFIG_UAC_BIT_RESOLUTION);
     return ESP_OK;
 }

@@ -17,6 +17,7 @@ real network or anything else personal.
 | `firmware/main/sounds/` | `chime.raw`, the welcome chime (embedded); regenerate it with `make_chime.py` (plain Python, `make_chime.py preview.wav` also writes a WAV to listen to) |
 | `firmware/main/web/` | Web app embedded into the image (`EMBED_FILES`): `index.html` (HTML, CSS and JS in one file), manifest and icons; `make_icons.py` regenerates the PNGs |
 | `firmware/components/alac/` | Apple's ALAC decoder (Apache 2.0), vendored |
+| `firmware/components/usb_device_uac/` | Espressif's UAC2 device driver 1.3.2 (Apache 2.0), vendored with Aria changes (marked `Aria:`; list in its README) |
 | `firmware/sdkconfig.defaults` | Checked-in config; `sdkconfig` itself is generated and git-ignored |
 | `firmware/sdkconfig.secrets` | Git-ignored, optional: `CONFIG_ARIA_WIFI_SSID` / `CONFIG_ARIA_WIFI_PASSWORD` |
 | `firmware/partitions.csv` | nvs, otadata, two 3 MB OTA app slots |
@@ -53,8 +54,11 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 
 ### Audio core (`audio.c`)
 
-- One PSRAM stream buffer, s16le stereo, plus a playback task that applies volume in
-  32-bit and writes 32-bit slots to I2S (GPIO 4/5/6). The I2S clock follows each
+- One PSRAM stream buffer, s32 stereo (left-justified), plus a playback task that
+  applies volume (s32 x Q15 gain in 64-bit) and writes 32-bit slots to I2S (GPIO 4/5/6).
+  Sources write their own format (`cfg.format`: `AUDIO_FMT_S16` for AirPlay and TCP,
+  `S24_3LE` for USB, `S32` for DLNA); `audio_write` converts and keeps a partial frame
+  for the next call. `cfg.bits` is the source resolution shown in `/status`. The I2S clock follows each
   session's sample rate (up to 96 kHz); the DAC soft-mute pin (XSMT, GPIO 48) fades
   around rate changes and idles the DAC.
 - **Sessions:** a source calls `audio_stream_begin(&cfg)` and gets an id. The newest
@@ -64,9 +68,9 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 - `audio_stream_cfg_t`: `prebuffer_ms`, `max_fill_ms` (writers block above this, which
   paces pull sources such as TCP), `drift_correct` (push sources with their own clock:
   the core holds the level near `prebuffer_ms` by dropping or repeating single frames),
-  `sample_rate`.
-- The pipeline is 16-bit end to end. 24-bit was considered and dropped (no audible
-  gain over 32-bit volume on 16-bit data, double the memory and USB bandwidth).
+  `sample_rate`, `format`, `bits`.
+- 16-bit sources produce exactly the same output as the old 16-bit pipeline; the
+  buffer costs 8 bytes per frame (3 MB for 4 s at 96 kHz).
 - The welcome chime plays at startup unless turned off (NVS `audio`/`chime`, default
   `CONFIG_ARIA_BOOT_CHIME`; `POST /api/chime?on=`). It is queued like `audio_play_tone`,
   resampled from 44.1 kHz when the I2S clock is elsewhere, and cached per rate in PSRAM.
@@ -79,10 +83,16 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 | `tcp_stream.c` | Raw s16le/44.1 kHz/stereo on TCP 7777 | Pull-paced; a new client takes over |
 | `airplay.c`, `airplay_rtp.c` | AirPlay 1 (RAOP), RTSP 5000 | ALAC 44.1 kHz, RSA key exchange with `airport_express.der`, resend requests, fixed latency. AirPlay 2 is not possible (needs Apple's MFi/FairPlay). |
 | `dlna.c`, `dlna_player.c`, `dlna_xml.h` | UPnP MediaRenderer on 49152 | SSDP, SOAP for AVTransport / RenderingControl / ConnectionManager, GENA events; the player streams HTTP(S) and decodes with `esp_audio_codec`; seek via HTTP Range |
-| `usb_audio.c` | USB Audio Class 2 speaker (`espressif/usb_device_uac`) | 48 kHz/16-bit; see below |
+| `usb_audio.c` | USB Audio Class 2 speaker (`components/usb_device_uac`) | 44.1/48 kHz, 24-bit; see below |
 
-USB specifics: the component's `output_cb` gets ~1 ms per call from its own task and
-must not block (the next packet overwrites the buffer). The session starts on sound,
+USB specifics: the component's `output_cb` gets what arrived since the last call
+(~1 ms) from its own task and must not block (meanwhile packets wait in TinyUSB's
+~10 ms FIFO). The host picks 44.1 or 48 kHz; a change restarts the session at the new
+rate. Higher rates at 24-bit do not fit the S3's 1 KB USB FIFO. `usb_audio.c` sets the
+feedback endpoint from the averaged buffer level (target `prebuffer_ms`, ±0.5%), so
+the host follows the DAC clock and `drift_*` stay flat; the feedback format (10.14
+for macOS, 16.16 otherwise) follows a host OS guess from the descriptor request order,
+shown as `usb.host` in `/status`. The session starts on sound,
 ends 300 ms after packets stop or after 5 s of silence, yields to newer sources and
 re-takes the speaker once they finish. Host volume and mute are applied only while USB
 is playing. The USB serial number is set to the MAC by patching the component's

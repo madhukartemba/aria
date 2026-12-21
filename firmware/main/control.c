@@ -186,10 +186,10 @@ static esp_err_t status_get(httpd_req_t *req)
              "\"lost\":%lu,\"decode_errors\":%lu},"
              "\"dlna\":{\"state\":\"%s\",\"format\":\"%s\"},"
              "\"track\":{\"title\":\"%s\",\"artist\":\"%s\",\"album\":\"%s\"},"
-             "\"sample_rate\":%lu,\"paused\":%s,\"muted\":%s,"
+             "\"sample_rate\":%lu,\"bits\":%u,\"paused\":%s,\"muted\":%s,"
              "\"ip\":\"%s\",\"ssid\":\"%s\",\"hostname\":\"%s\",\"setup_ap\":\"%s\","
              "\"join\":\"%s\",\"join_reason\":%d,\"rssi\":%d,\"uptime_s\":%lld,"
-             "\"usb\":{\"enabled\":%s,\"state\":\"%s\"},"
+             "\"usb\":{\"enabled\":%s,\"state\":\"%s\",\"host\":\"%s\"},"
              "\"chime\":%s,"
              "\"free_internal\":%u,\"free_psram\":%u,\"version\":\"%s\"}",
              name_js, audio_state_name(st.state), st.source, st.volume,
@@ -201,11 +201,11 @@ static esp_err_t status_get(httpd_req_t *req)
              (unsigned long)rs.resent_received, (unsigned long)rs.lost,
              (unsigned long)rs.decode_errors,
              dlna, dlna_fmt, title_js, artist_js, album_js,
-             (unsigned long)st.sample_rate,
+             (unsigned long)st.sample_rate, (unsigned)st.bits,
              st.paused ? "true" : "false", st.muted ? "true" : "false",
              net_ip(), ssid_js, net_hostname(), net_setup_ap(),
              JOIN_NAMES[join], join_reason, net_rssi(), esp_timer_get_time() / 1000000,
-             usb_audio_enabled() ? "true" : "false", usb_audio_state(),
+             usb_audio_enabled() ? "true" : "false", usb_audio_state(), usb_audio_host(),
              audio_chime_enabled() ? "true" : "false",
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),

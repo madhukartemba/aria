@@ -1,4 +1,4 @@
-// Audio output: PSRAM stream buffer -> volume -> I2S -> PCM5102.
+// Audio output: PSRAM stream buffer (s32 stereo) -> volume -> I2S -> PCM5102.
 //
 // Sources (raw TCP, AirPlay) open a session with audio_stream_begin(); the
 // newest session wins and writes from older sessions are dropped. Writers are
@@ -33,10 +33,10 @@ static const char *TAG = "audio";
 
 #define DEFAULT_RATE    CONFIG_ARIA_SAMPLE_RATE
 #define MAX_RATE        96000   // buffer capacity is sized for this rate
-#define BYTES_PER_FRAME 4
+#define BYTES_PER_FRAME 8   // internal format: s32 stereo
 #define BYTES_PER_SEC   (s_rate * BYTES_PER_FRAME)
 #define CHUNK_FRAMES    256
-#define MS_TO_BYTES(ms) ((size_t)(((uint64_t)BYTES_PER_SEC * (ms) / 1000) & ~(uint64_t)3))
+#define MS_TO_BYTES(ms) ((size_t)(((uint64_t)BYTES_PER_SEC * (ms) / 1000) & ~(uint64_t)(BYTES_PER_FRAME - 1)))
 
 #define DRIFT_START_MS  20   // start correcting when the average level is this far off
 #define DRIFT_STOP_MS   5    // ...and stop once it is back within this
@@ -68,6 +68,10 @@ static const char *s_source = "";
 static size_t s_prebuf_bytes;
 static size_t s_max_fill_bytes;
 static bool s_drift_correct;
+static audio_format_t s_format;
+static uint8_t s_bits;
+static uint8_t s_carry[8];          // partial input frame left over from audio_write
+static size_t s_carry_len;
 
 static volatile audio_state_t s_state = AUDIO_IDLE;
 static volatile bool s_eos = true;
@@ -301,6 +305,10 @@ uint32_t audio_stream_begin(const audio_stream_cfg_t *cfg)
     if (s_max_fill_bytes > s_capacity) s_max_fill_bytes = s_capacity;
     if (s_prebuf_bytes > s_max_fill_bytes) s_prebuf_bytes = s_max_fill_bytes;
     s_drift_correct = cfg->drift_correct;
+    s_format = cfg->format;
+    static const uint8_t fmt_bits[] = {16, 24, 32};
+    s_bits = cfg->bits ? cfg->bits : fmt_bits[cfg->format];
+    s_carry_len = 0;
     s_adjusting = 0;
     s_eos = false;
     s_state = AUDIO_IDLE;
@@ -383,6 +391,49 @@ uint32_t audio_get_rate(void)
     return s_rate;
 }
 
+static size_t in_frame_bytes(audio_format_t f)
+{
+    return f == AUDIO_FMT_S16 ? 4 : f == AUDIO_FMT_S24_3LE ? 6 : 8;
+}
+
+// Convert whole input frames to the internal s32 format.
+static void convert(audio_format_t f, const uint8_t *in, int32_t *out, size_t frames)
+{
+    size_t n = frames * 2;
+    switch (f) {
+    case AUDIO_FMT_S16:
+        for (size_t i = 0; i < n; i++, in += 2) {
+            out[i] = (int32_t)((uint32_t)in[0] << 16 | (uint32_t)in[1] << 24);
+        }
+        break;
+    case AUDIO_FMT_S24_3LE:
+        for (size_t i = 0; i < n; i++, in += 3) {
+            out[i] = (int32_t)((uint32_t)in[0] << 8 | (uint32_t)in[1] << 16 | (uint32_t)in[2] << 24);
+        }
+        break;
+    case AUDIO_FMT_S32:
+        memcpy(out, in, n * 4);
+        break;
+    }
+}
+
+#define CONV_FRAMES 256
+
+// Convert and queue up to `frames` frames; caller holds s_wlock. Returns frames queued.
+static size_t push_frames(const uint8_t *in, size_t frames)
+{
+    static int32_t conv[CONV_FRAMES * 2];   // only used under s_wlock
+    size_t fb = in_frame_bytes(s_format), done = 0;
+    while (done < frames) {
+        size_t n = frames - done < CONV_FRAMES ? frames - done : CONV_FRAMES;
+        convert(s_format, in + done * fb, conv, n);
+        size_t sent = xStreamBufferSend(s_sb, conv, n * BYTES_PER_FRAME, 0) / BYTES_PER_FRAME;
+        done += sent;
+        if (sent < n) break;
+    }
+    return done;
+}
+
 size_t audio_write(uint32_t id, const void *data, size_t len, TickType_t timeout)
 {
     const uint8_t *p = data;
@@ -395,11 +446,30 @@ size_t audio_write(uint32_t id, const void *data, size_t len, TickType_t timeout
             xSemaphoreGive(s_wlock);
             return len;   // preempted: discard
         }
+        size_t fb = in_frame_bytes(s_format);
         size_t avail = xStreamBufferBytesAvailable(s_sb);
-        size_t space = avail < s_max_fill_bytes ? s_max_fill_bytes - avail : 0;
-        if (space) {
-            size_t n = len - off < space ? len - off : space;
-            off += xStreamBufferSend(s_sb, p + off, n, 0);
+        size_t space = (avail < s_max_fill_bytes ? s_max_fill_bytes - avail : 0) / BYTES_PER_FRAME;
+        if (space && s_carry_len) {   // complete the frame left over from last time
+            size_t n = fb - s_carry_len < len - off ? fb - s_carry_len : len - off;
+            memcpy(s_carry + s_carry_len, p + off, n);
+            s_carry_len += n;
+            off += n;
+            if (s_carry_len == fb) {
+                push_frames(s_carry, 1);
+                s_carry_len = 0;
+                space--;
+            }
+        }
+        if (space && off < len) {
+            size_t frames = (len - off) / fb;
+            if (frames > space) frames = space;
+            off += push_frames(p + off, frames) * fb;
+            size_t tail = len - off;
+            if (tail && tail < fb) {   // a partial frame at the end: keep it for next time
+                memcpy(s_carry, p + off, tail);
+                s_carry_len = tail;
+                off = len;
+            }
         }
         xSemaphoreGive(s_wlock);
 
@@ -411,6 +481,11 @@ size_t audio_write(uint32_t id, const void *data, size_t len, TickType_t timeout
         }
     }
     return off;
+}
+
+uint32_t audio_buffered_frames(void)
+{
+    return xStreamBufferBytesAvailable(s_sb) / BYTES_PER_FRAME;
 }
 
 void audio_get_stats(audio_stats_t *out)
@@ -428,12 +503,13 @@ void audio_get_stats(audio_stats_t *out)
     out->paused = s_paused;
     out->muted = s_muted;
     out->sample_rate = s_rate;
+    out->bits = s_state == AUDIO_IDLE ? 0 : s_bits;
 }
 
 // ---- playback -------------------------------------------------------------
 
 // Fill buf (room for CHUNK_FRAMES + 1 frames) with stream audio; returns bytes.
-static size_t read_stream(int16_t *buf)
+static size_t read_stream(int32_t *buf)
 {
     size_t got = 0;
 
@@ -496,8 +572,7 @@ static size_t read_stream(int16_t *buf)
 
 static void playback_task(void *arg)
 {
-    static int16_t buf[(CHUNK_FRAMES + 1) * 2];        // decoded 16-bit stereo
-    static int32_t out32[(CHUNK_FRAMES + 1) * 2];      // to the DAC, 32-bit
+    static int32_t buf[(CHUNK_FRAMES + 1) * 2];   // s32 stereo; volume is applied in place
     tone_t tone = {0};
     int tone_total = 0, tone_left = 0;
     float phase = 0;
@@ -516,7 +591,10 @@ static void playback_task(void *arg)
         if (tone_left > 0) {
             int n = tone_left < CHUNK_FRAMES ? tone_left : CHUNK_FRAMES;
             if (tone.clip) {
-                memcpy(buf, tone.clip + 2 * (tone_total - tone_left), n * BYTES_PER_FRAME);
+                const int16_t *src = tone.clip + 2 * (tone_total - tone_left);
+                for (int i = 0; i < 2 * n; i++) {
+                    buf[i] = (int32_t)src[i] << 16;
+                }
             } else {
                 const float step = 2.0f * (float)M_PI * tone.freq_hz / s_rate;
                 const int fade = s_rate / 200;   // 5 ms fade in/out avoids clicks
@@ -525,7 +603,7 @@ static void playback_task(void *arg)
                     float env = 1.0f;
                     if (pos < fade) env = (float)pos / fade;
                     if (tone_total - pos < fade) env = (float)(tone_total - pos) / fade;
-                    int16_t s = (int16_t)(sinf(phase) * 8000.0f * env);
+                    int32_t s = (int32_t)(sinf(phase) * 8000.0f * env) << 16;
                     buf[2 * i] = s;
                     buf[2 * i + 1] = s;
                     phase += step;
@@ -552,24 +630,23 @@ static void playback_task(void *arg)
             }
         }
 
-        // Volume in 32-bit: s16 x Q15 gain is at most 31 bits, so the product
-        // is exact and no resolution is lost at low volume. x2 makes unity
-        // gain equal to (sample << 16), i.e. full scale on the 32-bit DAC input.
+        // Volume in 64-bit: s32 x Q15 gain keeps every bit of a 24-bit source
+        // down to -48 dB; unity gain (32768) leaves the sample unchanged.
         int32_t gain = s_muted ? 0 : s_gain_q15;
-        size_t samples = got / sizeof(int16_t);
+        size_t samples = got / sizeof(int32_t);
         for (size_t i = 0; i < samples; i++) {
-            out32[i] = (int32_t)buf[i] * gain * 2;
+            buf[i] = (int32_t)(((int64_t)buf[i] * gain) >> 15);
         }
         // A short or empty chunk is padded with silence to a full chunk.
         size_t out_samples = samples > CHUNK_FRAMES * 2 ? samples : CHUNK_FRAMES * 2;
         if (samples < out_samples) {
-            memset(out32 + samples, 0, (out_samples - samples) * sizeof(int32_t));
+            memset(buf + samples, 0, (out_samples - samples) * sizeof(int32_t));
         }
         size_t out = out_samples * sizeof(int32_t);
 
         size_t written;
         xSemaphoreTake(s_i2s_lock, portMAX_DELAY);
-        esp_err_t err = i2s_channel_write(s_tx, out32, out, &written, portMAX_DELAY);
+        esp_err_t err = i2s_channel_write(s_tx, buf, out, &written, portMAX_DELAY);
         xSemaphoreGive(s_i2s_lock);
         if (err != ESP_OK) {
             vTaskDelay(pdMS_TO_TICKS(10));
@@ -635,7 +712,7 @@ esp_err_t audio_i2s_reconfig(int bck, int ws, int dout)
 
 esp_err_t audio_init(void)
 {
-    s_capacity = (size_t)((uint64_t)MAX_RATE * BYTES_PER_FRAME * CONFIG_ARIA_BUFFER_CAPACITY_MS / 1000) & ~(size_t)3;
+    s_capacity = (size_t)((uint64_t)MAX_RATE * BYTES_PER_FRAME * CONFIG_ARIA_BUFFER_CAPACITY_MS / 1000) & ~(size_t)(BYTES_PER_FRAME - 1);
     uint8_t *storage = heap_caps_malloc(s_capacity + 1, MALLOC_CAP_SPIRAM);
     ESP_RETURN_ON_FALSE(storage, ESP_ERR_NO_MEM, TAG, "no PSRAM for buffer");
     s_sb = xStreamBufferCreateStatic(s_capacity, 1, storage, &s_sb_struct);

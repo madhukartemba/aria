@@ -36,6 +36,7 @@ static const audio_stream_cfg_t DLNA_CFG = {
     .prebuffer_ms = 1000,
     .max_fill_ms = 4000,
     .drift_correct = false,   // pulled from a server: we set the pace
+    .format = AUDIO_FMT_S32,
 };
 
 typedef enum { F_NONE, F_MP3, F_AAC, F_M4A, F_FLAC, F_WAV, F_OGG, F_L16 } fmt_t;
@@ -73,7 +74,7 @@ static bool s_pending_seekable;
 static uint8_t *s_in;
 static uint8_t *s_out;
 static size_t s_out_cap;
-static int16_t *s_conv;
+static int32_t *s_conv;
 static size_t s_conv_cap;
 
 static void *ps_realloc(void *p, size_t n)
@@ -285,18 +286,21 @@ static uint32_t ctype_param(const char *ctype, const char *key, uint32_t dflt)
 
 // ---- PCM conversion ----------------------------------------------------------
 
-static inline int16_t sample16(const uint8_t *p, int bytes, bool big_endian)
+// Samples are widened to s32, left-justified, so 24-bit sources keep all bits.
+static inline int32_t sample32(const uint8_t *p, int bytes, bool big_endian)
 {
     switch (bytes) {
-    case 1: return (int16_t)(((int)p[0] - 128) << 8);
-    case 2: return big_endian ? (int16_t)(p[0] << 8 | p[1]) : (int16_t)(p[1] << 8 | p[0]);
-    case 3: return (int16_t)(p[2] << 8 | p[1]);   // little-endian 24-bit: top 16 bits
-    default: return (int16_t)(p[3] << 8 | p[2]);  // 32-bit
+    case 1: return (int32_t)((uint32_t)(p[0] ^ 0x80) << 24);   // unsigned 8-bit
+    case 2: return big_endian ? (int32_t)((uint32_t)p[0] << 24 | (uint32_t)p[1] << 16)
+                              : (int32_t)((uint32_t)p[1] << 24 | (uint32_t)p[0] << 16);
+    case 3: return (int32_t)((uint32_t)p[2] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[0] << 8);
+    default: return (int32_t)((uint32_t)p[3] << 24 | (uint32_t)p[2] << 16 |
+                              (uint32_t)p[1] << 8 | p[0]);
     }
 }
 
-// Convert to s16 stereo in s_conv; returns frames.
-static size_t to_s16_stereo(const uint8_t *in, size_t len, int bits, int ch, bool big_endian)
+// Convert to s32 stereo in s_conv; returns frames.
+static size_t to_s32_stereo(const uint8_t *in, size_t len, int bits, int ch, bool big_endian)
 {
     int bytes = bits / 8;
     if (bytes < 1 || bytes > 4 || ch < 1) {
@@ -304,18 +308,18 @@ static size_t to_s16_stereo(const uint8_t *in, size_t len, int bits, int ch, boo
     }
     size_t frame = (size_t)bytes * ch;
     size_t frames = len / frame;
-    if (frames * 4 > s_conv_cap) {
-        int16_t *p = ps_realloc(s_conv, frames * 4);
+    if (frames * 8 > s_conv_cap) {
+        int32_t *p = ps_realloc(s_conv, frames * 8);
         if (!p) {
             return 0;
         }
         s_conv = p;
-        s_conv_cap = frames * 4;
+        s_conv_cap = frames * 8;
     }
     for (size_t i = 0; i < frames; i++) {
         const uint8_t *f = in + i * frame;
-        int16_t l = sample16(f, bytes, big_endian);
-        int16_t r = ch > 1 ? sample16(f + bytes, bytes, big_endian) : l;
+        int32_t l = sample32(f, bytes, big_endian);
+        int32_t r = ch > 1 ? sample32(f + bytes, bytes, big_endian) : l;
         s_conv[2 * i] = l;
         s_conv[2 * i + 1] = r;
     }
@@ -383,6 +387,7 @@ static bool track_begin(track_t *t)
     }
     audio_stream_cfg_t cfg = DLNA_CFG;
     cfg.sample_rate = t->rate;
+    cfg.bits = t->bits;
     s_rate = t->rate;
     s_written = 0;
     s_track_start = 0;
@@ -411,9 +416,9 @@ static bool emit(track_t *t, const uint8_t *pcm, size_t len)
         }
         t->started = true;
     }
-    size_t frames = to_s16_stereo(pcm, len, t->bits, t->ch, t->big_endian);
+    size_t frames = to_s32_stereo(pcm, len, t->bits, t->ch, t->big_endian);
     const uint8_t *p = (const uint8_t *)s_conv;
-    size_t left = frames * 4;
+    size_t left = frames * 8;
     while (left) {
         wait_t w = check_live(t->gen);
         if (w != LIVE_OK) {

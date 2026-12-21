@@ -6,7 +6,14 @@
 #include "esp_err.h"
 #include "freertos/FreeRTOS.h"
 
-// Stream format: s16 little-endian, stereo interleaved, at the session's sample rate.
+// Sources write stereo interleaved PCM in their session's format and sample rate.
+// Internally everything is s32 (left-justified), so 24-bit sources keep all bits.
+
+typedef enum {
+    AUDIO_FMT_S16 = 0,   // s16le (AirPlay, TCP)
+    AUDIO_FMT_S24_3LE,   // packed 24-bit little-endian, 3 bytes per sample (USB)
+    AUDIO_FMT_S32,       // s32 native, left-justified (DLNA)
+} audio_format_t;
 
 typedef enum {
     AUDIO_IDLE = 0,   // no stream, outputting silence
@@ -21,6 +28,8 @@ typedef struct {
     bool drift_correct;      // hold the level at prebuffer_ms by dropping/repeating
                              // single frames (for push sources with their own clock)
     uint32_t sample_rate;    // 0 = CONFIG_ARIA_SAMPLE_RATE; the DAC clock follows the stream
+    audio_format_t format;   // what audio_write() gets
+    uint8_t bits;            // source resolution shown in /status; 0 = from format
 } audio_stream_cfg_t;
 
 typedef struct {
@@ -36,6 +45,7 @@ typedef struct {
     bool paused;
     bool muted;
     uint32_t sample_rate;
+    uint8_t bits;            // resolution of the playing source (0 when idle)
 } audio_stats_t;
 
 esp_err_t audio_init(void);
@@ -49,7 +59,9 @@ void audio_stream_flush(uint32_t id);   // drop buffered audio, prebuffer again
 void audio_stream_pause(uint32_t id, bool pause);   // keep the buffer, output silence
 uint32_t audio_stream_position_ms(uint32_t id);    // audio of this session played so far
 uint64_t audio_stream_played_frames(uint32_t id);
-// Returns bytes consumed. Writes for a stale session are discarded (and reported consumed).
+uint32_t audio_buffered_frames(void);              // frames in the buffer now
+// len need not be a whole number of frames (a partial frame is kept for the next
+// call). Returns bytes consumed. Writes for a stale session are discarded (and reported consumed).
 size_t audio_write(uint32_t id, const void *data, size_t len, TickType_t timeout);
 
 void audio_set_volume(int volume, bool persist);   // 0..100; persist: saved 2 s after the last change

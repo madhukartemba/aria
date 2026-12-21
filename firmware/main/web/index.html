@@ -249,7 +249,7 @@ function render(s){
   $('#src').textContent=src;$('#title').textContent=title;$('#sub').textContent=sub;
   const chips=$('#chips');chips.replaceChildren();
   const add=t=>chips.append(el('span','chip',t));
-  if(s.source){if(s.source==='dlna'&&s.dlna.format)add(s.dlna.format.toUpperCase());if(s.source==='airplay')add('ALAC');add((s.sample_rate/1000).toFixed(1).replace(/\.0$/,'')+' kHz');add(Math.round(s.buffered_ms)+' ms buffer')}
+  if(s.source){if(s.source==='dlna'&&s.dlna.format)add(s.dlna.format.toUpperCase());if(s.source==='airplay')add('ALAC');add((s.sample_rate/1000).toFixed(1).replace(/\.0$/,'')+' kHz');if(s.bits)add(s.bits+'-bit');add(Math.round(s.buffered_ms)+' ms buffer')}
   chips.hidden=!s.source;
 
   if(!volBusy&&document.activeElement!==$('#vol'))setVol(s.volume);

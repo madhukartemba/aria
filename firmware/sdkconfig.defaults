@@ -19,15 +19,16 @@ CONFIG_FREERTOS_HZ=1000
 CONFIG_ESP_CONSOLE_UART_DEFAULT=y
 CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
 
-# USB audio (espressif/usb_device_uac): UAC2 speaker, 48 kHz 16-bit stereo, no mic
+# USB audio (components/usb_device_uac): UAC2 speaker, 44.1/48 kHz 24-bit stereo, no mic.
+# 48 kHz is the highest rate offered (it sizes the endpoint); 24-bit at 88.2/96 kHz
+# would not fit the S3's 1 KB USB FIFO.
 CONFIG_UAC_TUSB_MANUFACTURER="Aria"
 CONFIG_UAC_TUSB_PRODUCT="Aria"
 CONFIG_UAC_SPEAKER_CHANNEL_NUM=2
 CONFIG_UAC_MIC_CHANNEL_NUM=0
 CONFIG_UAC_SAMPLE_RATE=48000
-CONFIG_UAC_BIT_RESOLUTION_16=y
-# macOS reads the full-speed feedback endpoint as 16.16; Linux and Windows accept it
-CONFIG_UAC_SUPPORT_MACOS=y
+CONFIG_UAC_BIT_RESOLUTION_24_IN_24=y
+# Feedback format is picked per host at enumeration (see the component's README)
 CONFIG_UAC_SPK_TASK_PRIORITY=12
 
 # Bigger network buffers so Wi-Fi hiccups do not starve the audio stream

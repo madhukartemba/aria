@@ -9,7 +9,7 @@ Ways to play to it (the newest source takes over the speaker):
 | **AirPlay** (AirPlay 1 / RAOP, port 5000) | iPhone, iPad, Mac, iTunes, any AirPlay app | ALAC, 44.1 kHz |
 | **DLNA / UPnP renderer** (port 49152) | Android apps (BubbleUPnP, Hi-Fi Cast, ...), Home Assistant, Music Assistant, Windows "Cast to device" | MP3, AAC / HE-AAC, M4A, FLAC (up to 96 kHz / 24-bit), WAV, OGG Vorbis, L16; HTTP and HTTPS, internet radio |
 | **Raw PCM over TCP** (port 7777) | `tools/send.sh` | s16le, 44.1 kHz, stereo |
-| **USB audio** (the port marked "PROG") | Mac, Windows, Linux, iPad, Android: no driver needed | 48 kHz, 16-bit, stereo |
+| **USB audio** (the port marked "PROG") | Mac, Windows, Linux, iPad, Android: no driver needed | 44.1 or 48 kHz, 24-bit, stereo |
 
 - `firmware/`: ESP-IDF v6.1 firmware. I2S out on GPIO 4/5/6 in 32-bit, with the DAC clock following each stream's sample rate. Web app on port 80 (`http://aria.local/`).
 - `tools/send.sh`: streams any file, URL or test tone with ffmpeg and nc.
@@ -61,7 +61,9 @@ Settings → Reset to factory settings forgets the network, name and volume.
   "Aria" as the sound output. The computer's volume keys set Aria's volume while it plays.
   It takes over the speaker when sound starts, lets go after 5 s of silence, and if
   another source takes over it waits; when that source finishes and the computer is still
-  playing, Aria goes back to it.
+  playing, Aria goes back to it. It runs at 24-bit, at 44.1 or 48 kHz as the computer
+  picks (on a Mac: Audio MIDI Setup), and paces the computer to its own clock, so
+  nothing is dropped or repeated to keep in step.
 - **Web app**: `http://aria.local/` (or the speaker's IP). Now playing (with track
   details from DLNA apps), volume and mute; Settings has rename, the startup sound, Wi-Fi, firmware update
   from a `.bin` file, restart and factory reset. On a phone, "Add to Home
@@ -78,8 +80,8 @@ Settings → Reset to factory settings forgets the network, name and volume.
 
 - Play, pause, stop, seek, volume, mute and queued next track (gapless when the sample rate is the same) are supported. Seek works for MP3, AAC, FLAC and WAV files (not M4A, OGG or live radio); it uses HTTP Range requests, or reads ahead if the server has none.
 - MP4/M4A files must have the index at the front (`ffmpeg -movflags +faststart`), as most do; the speaker streams and cannot jump to the end of the file.
-- Audio is played at 16 bits; 24-bit sources are reduced to 16 bits.
+- 24-bit files play at full 24-bit resolution (the audio path is 32-bit, including volume).
 
 ## Licenses
 
-The ALAC decoder in `firmware/components/alac` is Apple's (Apache 2.0). DLNA decoding uses Espressif's `esp_audio_codec` (fetched by the component manager, Espressif license: for use on Espressif chips).
+The ALAC decoder in `firmware/components/alac` is Apple's (Apache 2.0). The USB audio driver in `firmware/components/usb_device_uac` is Espressif's `usb_device_uac` 1.3.2 (Apache 2.0), with changes listed in its README. DLNA decoding uses Espressif's `esp_audio_codec` (fetched by the component manager, Espressif license: for use on Espressif chips).
