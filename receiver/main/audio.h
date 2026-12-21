@@ -52,7 +52,7 @@ uint64_t audio_stream_played_frames(uint32_t id);
 // Returns bytes consumed. Writes for a stale session are discarded (and reported consumed).
 size_t audio_write(uint32_t id, const void *data, size_t len, TickType_t timeout);
 
-void audio_set_volume(int volume, bool persist);   // 0..100
+void audio_set_volume(int volume, bool persist);   // 0..100; persist: saved 2 s after the last change
 int audio_get_volume(void);
 void audio_set_mute(bool mute);
 bool audio_get_mute(void);

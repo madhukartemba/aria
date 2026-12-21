@@ -26,6 +26,7 @@
 #include "freertos/stream_buffer.h"
 #include "freertos/task.h"
 #include "leds.h"
+#include "esp_timer.h"
 #include "nvs.h"
 
 static const char *TAG = "audio";
@@ -106,17 +107,34 @@ static int32_t volume_to_gain_q15(int v)
     return (int32_t)lroundf(32768.0f * powf(10.0f, db / 20.0f));
 }
 
+// Volume is saved 2 s after the last change, so dragging a slider (dozens of
+// changes a second over AirPlay) costs one flash write, not dozens.
+static esp_timer_handle_t s_save_timer;
+static int s_saved_volume = -1;
+
+static void save_volume(void *arg)
+{
+    int v = s_volume;
+    if (v == s_saved_volume) return;
+    nvs_handle_t h;
+    if (nvs_open("audio", NVS_READWRITE, &h) == ESP_OK) {
+        if (nvs_set_i32(h, "volume", v) == ESP_OK && nvs_commit(h) == ESP_OK) {
+            s_saved_volume = v;
+            ESP_LOGI(TAG, "volume %d saved", v);
+        }
+        nvs_close(h);
+    }
+}
+
 void audio_set_volume(int v, bool persist)
 {
     if (v < 0) v = 0;
     if (v > 100) v = 100;
     s_volume = v;
     s_gain_q15 = volume_to_gain_q15(v);
-    nvs_handle_t h;
-    if (persist && nvs_open("audio", NVS_READWRITE, &h) == ESP_OK) {
-        nvs_set_i32(h, "volume", v);
-        nvs_commit(h);
-        nvs_close(h);
+    if (persist && s_save_timer) {
+        esp_timer_stop(s_save_timer);
+        esp_timer_start_once(s_save_timer, 2000 * 1000);
     }
 }
 
@@ -506,12 +524,15 @@ esp_err_t audio_init(void)
     s_tones = xQueueCreate(8, sizeof(tone_t));
 
     int32_t v = 60;
+    const esp_timer_create_args_t ta = {.callback = save_volume, .name = "vol_save"};
+    esp_timer_create(&ta, &s_save_timer);
     nvs_handle_t h;
     if (nvs_open("audio", NVS_READONLY, &h) == ESP_OK) {
         nvs_get_i32(h, "volume", &v);
         nvs_close(h);
     }
     audio_set_volume(v, false);
+    s_saved_volume = v;
 
     ESP_RETURN_ON_ERROR(i2s_init(), TAG, "i2s");
     ESP_LOGI(TAG, "buffer capacity %u bytes (%d ms), volume %d",

@@ -255,7 +255,7 @@ static void apply_volume(float db)
     if (db > -30.0f) {
         v = (int)((db + 30.0f) / 30.0f * 100.0f + 0.5f);
     }
-    audio_set_volume(v, false);
+    audio_set_volume(v, true);
     ESP_LOGI(TAG, "volume %.2f dB -> %d", db, v);
 }
 
