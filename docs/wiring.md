@@ -13,7 +13,7 @@ IO4, IO5 and IO6 sit next to each other near the top of the left header.
 
 ## PCM5102 jumpers (pads on the back of the module)
 
-Most purple PCM5102 modules have four 3-pad jumpers marked H1L–H4L, usually already bridged at the factory as below. Check them with a meter (XSMT ≈ 0 Ω to A3V3; FLT, DEMP, FMT ≈ 0 Ω to AGND):
+Most purple PCM5102 modules have four 3-pad jumpers marked H1L–H4L. **Some ship unbridged (ours did); then the DAC is silent until they are set.** In each group the middle pad is the signal, one outer pad is H (3.3 V) and the other L (GND). Check them with a meter (XSMT ≈ 0 Ω to A3V3; FLT, DEMP, FMT ≈ 0 Ω to AGND):
 
 | Pad | Signal | Set to | Meaning |
 | --- | --- | --- | --- |

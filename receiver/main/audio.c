@@ -16,6 +16,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include "driver/gpio.h"
 #include "driver/i2s_std.h"
 #include "esp_check.h"
 #include "esp_heap_caps.h"
@@ -44,6 +45,9 @@ typedef struct {
 } tone_t;
 
 static i2s_chan_handle_t s_tx;
+static SemaphoreHandle_t s_i2s_lock;   // playback writes vs. diagnostic reconfigure
+static int s_pin_bck = CONFIG_WA_I2S_BCK_GPIO, s_pin_ws = CONFIG_WA_I2S_WS_GPIO,
+           s_pin_dout = CONFIG_WA_I2S_DOUT_GPIO, s_slot_bits = 32;
 static StreamBufferHandle_t s_sb;
 static StaticStreamBuffer_t s_sb_struct;
 static SemaphoreHandle_t s_lock;    // reader vs. reset; protects state
@@ -351,7 +355,12 @@ static void playback_task(void *arg)
         }
 
         size_t written;
-        i2s_channel_write(s_tx, buf, out, &written, portMAX_DELAY);
+        xSemaphoreTake(s_i2s_lock, portMAX_DELAY);
+        esp_err_t err = i2s_channel_write(s_tx, buf, out, &written, portMAX_DELAY);
+        xSemaphoreGive(s_i2s_lock);
+        if (err != ESP_OK) {
+            vTaskDelay(pdMS_TO_TICKS(10));
+        }
     }
 }
 
@@ -385,6 +394,44 @@ static esp_err_t i2s_init(void)
     return ESP_OK;
 }
 
+esp_err_t audio_i2s_reconfig(int bck, int ws, int dout, int slot_bits)
+{
+    if (slot_bits != 16 && slot_bits != 32) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    xSemaphoreTake(s_i2s_lock, portMAX_DELAY);
+    i2s_channel_disable(s_tx);
+
+    // Release pins that are no longer used so they stop driving the line.
+    int old[3] = {s_pin_bck, s_pin_ws, s_pin_dout};
+    for (int i = 0; i < 3; i++) {
+        if (old[i] != bck && old[i] != ws && old[i] != dout) {
+            gpio_reset_pin(old[i]);
+        }
+    }
+    i2s_std_gpio_config_t g = {
+        .mclk = I2S_GPIO_UNUSED, .bclk = bck, .ws = ws, .dout = dout, .din = I2S_GPIO_UNUSED,
+    };
+    esp_err_t err = i2s_channel_reconfig_std_gpio(s_tx, &g);
+    if (err == ESP_OK) {
+        i2s_std_slot_config_t sc = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO);
+        sc.slot_bit_width = slot_bits == 32 ? I2S_SLOT_BIT_WIDTH_32BIT : I2S_SLOT_BIT_WIDTH_16BIT;
+        sc.ws_width = slot_bits;
+        err = i2s_channel_reconfig_std_slot(s_tx, &sc);
+    }
+    if (err == ESP_OK) {
+        s_pin_bck = bck;
+        s_pin_ws = ws;
+        s_pin_dout = dout;
+        s_slot_bits = slot_bits;
+    }
+    i2s_channel_enable(s_tx);
+    xSemaphoreGive(s_i2s_lock);
+    ESP_LOGI(TAG, "I2S reconfigured: BCK=GPIO%d LCK=GPIO%d DIN=GPIO%d, %d-bit slots: %s",
+             bck, ws, dout, slot_bits, esp_err_to_name(err));
+    return err;
+}
+
 esp_err_t audio_init(void)
 {
     s_capacity = MS_TO_BYTES(CONFIG_WA_BUFFER_CAPACITY_MS);
@@ -392,6 +439,7 @@ esp_err_t audio_init(void)
     ESP_RETURN_ON_FALSE(storage, ESP_ERR_NO_MEM, TAG, "no PSRAM for buffer");
     s_sb = xStreamBufferCreateStatic(s_capacity, 1, storage, &s_sb_struct);
     s_lock = xSemaphoreCreateMutex();
+    s_i2s_lock = xSemaphoreCreateMutex();
     s_wlock = xSemaphoreCreateMutex();
     s_tones = xQueueCreate(8, sizeof(tone_t));
 

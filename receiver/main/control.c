@@ -107,6 +107,20 @@ static esp_err_t tone_get(httpd_req_t *req)
     return httpd_resp_sendstr(req, "ok\n");
 }
 
+// Diagnostics: /i2s?bck=4&ws=5&dout=6&slot=32
+static esp_err_t i2s_get(httpd_req_t *req)
+{
+    int bck = query_int(req, "bck", CONFIG_WA_I2S_BCK_GPIO);
+    int ws = query_int(req, "ws", CONFIG_WA_I2S_WS_GPIO);
+    int dout = query_int(req, "dout", CONFIG_WA_I2S_DOUT_GPIO);
+    int slot = query_int(req, "slot", 32);
+    esp_err_t err = audio_i2s_reconfig(bck, ws, dout, slot);
+    char out[96];
+    snprintf(out, sizeof(out), "bck=%d ws=%d dout=%d slot=%d: %s\n", bck, ws, dout, slot,
+             esp_err_to_name(err));
+    return httpd_resp_sendstr(req, out);
+}
+
 static void restart_task(void *arg)
 {
     vTaskDelay(pdMS_TO_TICKS(500));
@@ -160,6 +174,7 @@ esp_err_t control_start(void)
         {.uri = "/volume", .method = HTTP_GET, .handler = volume_get},
         {.uri = "/tone", .method = HTTP_GET, .handler = tone_get},
         {.uri = "/ota", .method = HTTP_POST, .handler = ota_post},
+        {.uri = "/i2s", .method = HTTP_GET, .handler = i2s_get},
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) {
         httpd_register_uri_handler(server, &uris[i]);
