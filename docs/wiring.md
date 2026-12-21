@@ -141,6 +141,13 @@ Keep one set of pull-ups on the bus (the OLED module usually has them).
 | GND | GND |
 | FMT, MD0, MD1 | GND (I2S, slave mode) |
 | SCK, BCK, LRC, OUT | S3 GPIO 18, 4, 5, 39 |
-| LIN, RIN, GND | Line-in panel jack T, R, S |
+| LIN, RIN, GND | Line-in panel jack: tip, ring 1, ring 2 + sleeve (see below) |
 
 Line-out panel jack: wire to the DAC's L/R/GND output pads, with shielded cable.
+
+Both panel jacks are 4-pin TRRS (headset style). For ordinary stereo cables: tip = left,
+ring 1 (next to the tip) = right, and **ring 2 and sleeve both to ground** (a stereo
+plug's sleeve bridges the two). Use the ADC module's ground for line-in and the DAC
+module's ground for line-out. To find the pins, plug in a stereo cable and beep each
+pin against the plug's tip and ring. There is no plug-detect switch: Aria notices
+line-in from the signal itself.
