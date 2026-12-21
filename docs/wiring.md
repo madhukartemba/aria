@@ -35,12 +35,12 @@ Some modules ship with these unsoldered. If the boot chime is silent and everyth
 
 | GPIO | Used for |
 | --- | --- |
-| 9–14 | On-board microSD slot |
-| 19, 20 | Native USB (the port marked "USB") |
+| 9–14 | On-board microSD slot (unused in the full build below: GPIO 9–12 program the Bluetooth ESP32) |
+| 19, 20 | Native USB (the port marked "PROG"; shows up as "Espressif USB JTAG/serial", /dev/ttyACM0) |
 | 35–37 | Octal PSRAM (N16R8) |
 | 40, 41, 42 | Orange, white and green LEDs (white and green are used for status) |
 | 0, 3, 45, 46 | Strapping pins |
-| 43, 44 | UART0 (the port marked "UART") |
+| 43, 44 | UART0, through the USB-serial chip on the port marked "UART" |
 
 ## Output
 
@@ -59,3 +59,72 @@ muted after 2 s of silence and around sample-rate changes.
 
 Without the mod (H3 still bridged) nothing changes: GPIO 48 is driven
 but unconnected. After step 1 the DAC is silent unless this firmware runs.
+
+## Full build (planned; firmware for these parts not written yet)
+
+Parts: S3-PRO, PCM5102 DAC, PCM1808 ADC (line-in), classic ESP32 30-pin devkit
+(Bluetooth receiver and front-panel inputs), IR receiver, 1.3" I2C OLED,
+GY-302 (BH1750) light sensor, 2× TTP224 touch modules (8 pads in a row, used as one
+swipe/tap surface), NeoPixel (WS2812), two 3.5 mm panel jacks, 5 V 2 A USB-C supply.
+
+### S3-PRO
+
+| GPIO | Connects to | Notes |
+| --- | --- | --- |
+| 4 | DAC BCK, ADC BCK | Shared bit clock (I2S0 full duplex) |
+| 5 | DAC LCK, ADC LRC | Shared word clock |
+| 6 | DAC DIN | |
+| 18 | ADC SCK | Master clock (256 × fs) for the PCM1808 |
+| 39 | ADC OUT | Line-in audio data |
+| 48 | DAC XMT | Soft mute, 47 kΩ to GND (see above) |
+| 21 | ESP32 GPIO 26 | Bluetooth audio link BCK (I2S1, S3 is slave) |
+| 38 | ESP32 GPIO 25 | Audio link WS |
+| 47 | ESP32 GPIO 23 | Audio link DATA |
+| 15 | I2C SDA | OLED, BH1750, ESP32 GPIO 21 |
+| 16 | I2C SCL | OLED, BH1750, ESP32 GPIO 22 |
+| 9 | ESP32 GPIO 3 (RX0) via 1 kΩ | Programs the ESP32 through its ROM bootloader |
+| 10 | ESP32 GPIO 1 (TX0) via 1 kΩ | |
+| 11 | ESP32 EN | Reset (drive open-drain) |
+| 12 | ESP32 GPIO 0 | BOOT (drive open-drain) |
+| 17 | NeoPixel DIN via 330 Ω | First LED within ~10 cm |
+| 1, 2, 7, 8, 13, 14 | spare | |
+
+Leave the ESP32's USB unplugged while it is wired to GPIO 9/10: its USB chip
+sits on the same serial lines. USB is only needed for the very first flash.
+
+### Classic ESP32 (Bluetooth and front panel)
+
+| GPIO | Connects to | Notes |
+| --- | --- | --- |
+| 26, 25, 23 | S3 GPIO 21, 38, 47 | I2S out (ESP32 is master): BCK, WS, DATA |
+| 21, 22 | S3 GPIO 15, 16 | I2C slave on the shared bus (control and events) |
+| 1, 3, EN, 0 | S3 GPIO 10, 9, 11, 12 | Programming by the S3 |
+| 34, 35, 36, 39 | Touch module A, pads 1–4 | Input-only pins |
+| 13, 14, 27, 32 | Touch module B, pads 1–4 | |
+| 33 | IR receiver OUT | TSOP38238 / VS1838B, powered from 3.3 V |
+| VIN, GND | S3 5V, GND | |
+
+Touch modules: fast mode, multi-key, direct (momentary), active-high; butt
+the two boards edge to edge behind ~2 mm of plastic.
+
+### I2C bus (S3 GPIO 15/16, 3.3 V)
+
+| Address | Device |
+| --- | --- |
+| 0x23 | GY-302 / BH1750 light sensor (ADDR pin to GND or open; to 3.3 V it moves to 0x5C). Give it its own small window in the case, away from the OLED's glow |
+| 0x3C | 1.3" OLED (SH1106) |
+| 0x42 | Bluetooth ESP32 (I2C slave) |
+
+Keep one set of pull-ups on the bus (the OLED module usually has them).
+
+### PCM1808 ADC
+
+| Pin | Connects to |
+| --- | --- |
+| +5V / 3.3V | S3 5V / 3.3V (check your module's labels) |
+| GND | GND |
+| FMT, MD0, MD1 | GND (I2S, slave mode) |
+| SCK, BCK, LRC, OUT | S3 GPIO 18, 4, 5, 39 |
+| LIN, RIN, GND | Line-in panel jack T, R, S |
+
+Line-out panel jack: wire to the DAC's L/R/GND output pads, with shielded cable.
