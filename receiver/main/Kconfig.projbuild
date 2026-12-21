@@ -81,6 +81,15 @@ menu "WiFi Audio Receiver"
         int "I2S data out GPIO (PCM5102 DIN)"
         default 6
 
+    config WA_DAC_MUTE_GPIO
+        int "PCM5102 XSMT (soft mute) GPIO, -1 if XSMT is tied high"
+        range -1 48
+        default 48
+        help
+            Drives the DAC's soft-mute pin: muted while idle and around sample
+            rate changes, unmuted while audio plays. Needs the module's H3
+            bridge removed and XMT wired to this pin (47k to GND).
+
     config WA_LED_WIFI_GPIO
         int "Wi-Fi status LED GPIO (-1 = none)"
         default 42

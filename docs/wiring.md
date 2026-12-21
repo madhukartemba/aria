@@ -45,3 +45,17 @@ Some modules ship with these unsoldered. If the boot chime is silent and everyth
 ## Output
 
 The 3.5 mm jack is line level. It can drive headphones but is best fed into powered speakers or an amplifier.
+
+## Optional: DAC soft mute (removes clicks at start/stop and rate changes)
+
+The firmware drives the PCM5102's XSMT (soft mute) pin on GPIO 48
+(`CONFIG_WA_DAC_MUTE_GPIO`, -1 to disable): unmuted while audio plays,
+muted after 2 s of silence and around sample-rate changes.
+
+1. Remove the H3 bridge (middle pad to the H / 3.3 V pad), so XSMT is no
+   longer tied high. Leave H1, H2, H4 and the front SCK bridge alone.
+2. Wire the module's XMT pin (second header row; or H3's middle pad) to GPIO 48.
+3. Add 47 kΩ from XMT to GND, so the DAC stays muted while the S3 boots.
+
+Without the mod (H3 still bridged) nothing changes: GPIO 48 is driven
+but unconnected. After step 1 the DAC is silent unless this firmware runs.

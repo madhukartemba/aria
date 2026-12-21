@@ -151,11 +151,32 @@ void audio_play_tone(int freq_hz, int ms)
 
 // ---- sessions -------------------------------------------------------------
 
+// ---- DAC soft mute (PCM5102 XSMT) ---------------------------------------------
+
+#define DAC_MUTE_PIN     CONFIG_WA_DAC_MUTE_GPIO
+#define DAC_IDLE_MUTE_MS 2000   // mute after this long without audio
+#define DAC_RAMP_MS      20     // let the soft-mute ramp finish
+
+static volatile bool s_dac_on;
+
+static void dac_unmute(bool on)
+{
+    if (DAC_MUTE_PIN < 0 || on == s_dac_on) {
+        return;
+    }
+    gpio_set_level(DAC_MUTE_PIN, on);
+    s_dac_on = on;
+}
+
 // Switch the I2S clock; caller holds s_lock so nothing is mid-read.
 static void set_rate(uint32_t rate)
 {
     if (rate == s_rate) {
         return;
+    }
+    if (s_dac_on) {   // fade out first: the clock change would click
+        dac_unmute(false);
+        vTaskDelay(pdMS_TO_TICKS(DAC_RAMP_MS));
     }
     xSemaphoreTake(s_i2s_lock, portMAX_DELAY);
     i2s_channel_disable(s_tx);
@@ -400,6 +421,7 @@ static void playback_task(void *arg)
     tone_t tone = {0};
     int tone_total = 0, tone_left = 0;
     float phase = 0;
+    int64_t idle_since = 0;
 
     for (;;) {
         size_t got;
@@ -429,6 +451,19 @@ static void playback_task(void *arg)
         } else {
             got = read_stream(buf);
             s_bytes_played += got;
+        }
+
+        // DAC on while audio flows, soft-muted after a while without any.
+        if (got) {
+            idle_since = 0;
+            dac_unmute(true);
+        } else if (s_dac_on) {
+            int64_t now = esp_timer_get_time();
+            if (!idle_since) {
+                idle_since = now;
+            } else if (now - idle_since > DAC_IDLE_MUTE_MS * 1000LL) {
+                dac_unmute(false);
+            }
         }
 
         // Volume in 32-bit: s16 x Q15 gain is at most 31 bits, so the product
@@ -534,6 +569,11 @@ esp_err_t audio_init(void)
     audio_set_volume(v, false);
     s_saved_volume = v;
 
+    if (DAC_MUTE_PIN >= 0) {   // muted until there is something to play
+        gpio_reset_pin(DAC_MUTE_PIN);
+        gpio_set_direction(DAC_MUTE_PIN, GPIO_MODE_OUTPUT);
+        gpio_set_level(DAC_MUTE_PIN, 0);
+    }
     ESP_RETURN_ON_ERROR(i2s_init(), TAG, "i2s");
     ESP_LOGI(TAG, "buffer capacity %u bytes (%d ms), volume %d",
              (unsigned)s_capacity, CONFIG_WA_BUFFER_CAPACITY_MS, s_volume);
