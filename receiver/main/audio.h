@@ -49,6 +49,6 @@ void audio_set_volume(int volume, bool persist);   // 0..100
 int audio_get_volume(void);
 void audio_play_tone(int freq_hz, int ms);
 void audio_get_stats(audio_stats_t *out);
-// Diagnostics: move the I2S pins / slot width at runtime (not saved).
-esp_err_t audio_i2s_reconfig(int bck, int ws, int dout, int slot_bits);
+// Diagnostics: move the I2S pins at runtime (not saved).
+esp_err_t audio_i2s_reconfig(int bck, int ws, int dout);
 const char *audio_state_name(audio_state_t s);

@@ -107,17 +107,15 @@ static esp_err_t tone_get(httpd_req_t *req)
     return httpd_resp_sendstr(req, "ok\n");
 }
 
-// Diagnostics: /i2s?bck=4&ws=5&dout=6&slot=32
+// Diagnostics: /i2s?bck=4&ws=5&dout=6
 static esp_err_t i2s_get(httpd_req_t *req)
 {
     int bck = query_int(req, "bck", CONFIG_WA_I2S_BCK_GPIO);
     int ws = query_int(req, "ws", CONFIG_WA_I2S_WS_GPIO);
     int dout = query_int(req, "dout", CONFIG_WA_I2S_DOUT_GPIO);
-    int slot = query_int(req, "slot", 32);
-    esp_err_t err = audio_i2s_reconfig(bck, ws, dout, slot);
+    esp_err_t err = audio_i2s_reconfig(bck, ws, dout);
     char out[96];
-    snprintf(out, sizeof(out), "bck=%d ws=%d dout=%d slot=%d: %s\n", bck, ws, dout, slot,
-             esp_err_to_name(err));
+    snprintf(out, sizeof(out), "bck=%d ws=%d dout=%d: %s\n", bck, ws, dout, esp_err_to_name(err));
     return httpd_resp_sendstr(req, out);
 }
 

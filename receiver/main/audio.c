@@ -47,7 +47,7 @@ typedef struct {
 static i2s_chan_handle_t s_tx;
 static SemaphoreHandle_t s_i2s_lock;   // playback writes vs. diagnostic reconfigure
 static int s_pin_bck = CONFIG_WA_I2S_BCK_GPIO, s_pin_ws = CONFIG_WA_I2S_WS_GPIO,
-           s_pin_dout = CONFIG_WA_I2S_DOUT_GPIO, s_slot_bits = 32;
+           s_pin_dout = CONFIG_WA_I2S_DOUT_GPIO;
 static StreamBufferHandle_t s_sb;
 static StaticStreamBuffer_t s_sb_struct;
 static SemaphoreHandle_t s_lock;    // reader vs. reset; protects state
@@ -305,8 +305,8 @@ static size_t read_stream(int16_t *buf)
 
 static void playback_task(void *arg)
 {
-    static int16_t buf[(CHUNK_FRAMES + 1) * 2];
-    const size_t chunk_bytes = CHUNK_FRAMES * BYTES_PER_FRAME;
+    static int16_t buf[(CHUNK_FRAMES + 1) * 2];        // decoded 16-bit stereo
+    static int32_t out32[(CHUNK_FRAMES + 1) * 2];      // to the DAC, 32-bit
     tone_t tone = {0};
     int tone_total = 0, tone_left = 0;
     float phase = 0;
@@ -341,22 +341,24 @@ static void playback_task(void *arg)
             s_bytes_played += got;
         }
 
+        // Volume in 32-bit: s16 x Q15 gain is at most 31 bits, so the product
+        // is exact and no resolution is lost at low volume. x2 makes unity
+        // gain equal to (sample << 16), i.e. full scale on the 32-bit DAC input.
         int32_t gain = s_gain_q15;
         size_t samples = got / sizeof(int16_t);
-        if (gain != 32768) {
-            for (size_t i = 0; i < samples; i++) {
-                buf[i] = (int16_t)(((int32_t)buf[i] * gain) >> 15);
-            }
+        for (size_t i = 0; i < samples; i++) {
+            out32[i] = (int32_t)buf[i] * gain * 2;
         }
         // A short or empty chunk is padded with silence to a full chunk.
-        size_t out = got > chunk_bytes ? got : chunk_bytes;
-        if (got < out) {
-            memset((uint8_t *)buf + got, 0, out - got);
+        size_t out_samples = samples > CHUNK_FRAMES * 2 ? samples : CHUNK_FRAMES * 2;
+        if (samples < out_samples) {
+            memset(out32 + samples, 0, (out_samples - samples) * sizeof(int32_t));
         }
+        size_t out = out_samples * sizeof(int32_t);
 
         size_t written;
         xSemaphoreTake(s_i2s_lock, portMAX_DELAY);
-        esp_err_t err = i2s_channel_write(s_tx, buf, out, &written, portMAX_DELAY);
+        esp_err_t err = i2s_channel_write(s_tx, out32, out, &written, portMAX_DELAY);
         xSemaphoreGive(s_i2s_lock);
         if (err != ESP_OK) {
             vTaskDelay(pdMS_TO_TICKS(10));
@@ -374,7 +376,7 @@ static esp_err_t i2s_init(void)
 
     i2s_std_config_t std_cfg = {
         .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(RATE),
-        .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO),
+        .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_32BIT, I2S_SLOT_MODE_STEREO),
         .gpio_cfg = {
             .mclk = I2S_GPIO_UNUSED,   // PCM5102 makes its own clock from BCK (SCK tied to GND)
             .bclk = CONFIG_WA_I2S_BCK_GPIO,
@@ -383,22 +385,17 @@ static esp_err_t i2s_init(void)
             .din = I2S_GPIO_UNUSED,
         },
     };
-    // 32-bit slots (BCK = 64 x fs): the PCM5102 PLL locks most reliably here.
-    std_cfg.slot_cfg.slot_bit_width = I2S_SLOT_BIT_WIDTH_32BIT;
-    std_cfg.slot_cfg.ws_width = 32;
+    // 32-bit samples in 32-bit slots (BCK = 64 x fs).
 
     ESP_RETURN_ON_ERROR(i2s_channel_init_std_mode(s_tx, &std_cfg), TAG, "std mode");
     ESP_RETURN_ON_ERROR(i2s_channel_enable(s_tx), TAG, "enable");
-    ESP_LOGI(TAG, "I2S: %d Hz, BCK=GPIO%d LCK=GPIO%d DIN=GPIO%d", RATE,
+    ESP_LOGI(TAG, "I2S: %d Hz 32-bit, BCK=GPIO%d LCK=GPIO%d DIN=GPIO%d", RATE,
              CONFIG_WA_I2S_BCK_GPIO, CONFIG_WA_I2S_WS_GPIO, CONFIG_WA_I2S_DOUT_GPIO);
     return ESP_OK;
 }
 
-esp_err_t audio_i2s_reconfig(int bck, int ws, int dout, int slot_bits)
+esp_err_t audio_i2s_reconfig(int bck, int ws, int dout)
 {
-    if (slot_bits != 16 && slot_bits != 32) {
-        return ESP_ERR_INVALID_ARG;
-    }
     xSemaphoreTake(s_i2s_lock, portMAX_DELAY);
     i2s_channel_disable(s_tx);
 
@@ -414,21 +411,14 @@ esp_err_t audio_i2s_reconfig(int bck, int ws, int dout, int slot_bits)
     };
     esp_err_t err = i2s_channel_reconfig_std_gpio(s_tx, &g);
     if (err == ESP_OK) {
-        i2s_std_slot_config_t sc = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO);
-        sc.slot_bit_width = slot_bits == 32 ? I2S_SLOT_BIT_WIDTH_32BIT : I2S_SLOT_BIT_WIDTH_16BIT;
-        sc.ws_width = slot_bits;
-        err = i2s_channel_reconfig_std_slot(s_tx, &sc);
-    }
-    if (err == ESP_OK) {
         s_pin_bck = bck;
         s_pin_ws = ws;
         s_pin_dout = dout;
-        s_slot_bits = slot_bits;
     }
     i2s_channel_enable(s_tx);
     xSemaphoreGive(s_i2s_lock);
-    ESP_LOGI(TAG, "I2S reconfigured: BCK=GPIO%d LCK=GPIO%d DIN=GPIO%d, %d-bit slots: %s",
-             bck, ws, dout, slot_bits, esp_err_to_name(err));
+    ESP_LOGI(TAG, "I2S pins: BCK=GPIO%d LCK=GPIO%d DIN=GPIO%d: %s", bck, ws, dout,
+             esp_err_to_name(err));
     return err;
 }
 
