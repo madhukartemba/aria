@@ -1,17 +1,20 @@
 // Audio output: PSRAM stream buffer -> volume -> I2S -> PCM5102.
 //
-// Format on the wire and on the DAC: signed 16-bit little-endian, stereo
-// interleaved (L,R), CONFIG_WA_SAMPLE_RATE Hz. One frame = 4 bytes.
+// Sources (raw TCP, AirPlay) open a session with audio_stream_begin(); the
+// newest session wins and writes from older sessions are dropped. Writers are
+// serialised by s_wlock; the playback task is the only reader. The I2S clock
+// paces playback.
 //
-// One writer (the stream receiver task) and one reader (the playback task)
-// share a FreeRTOS stream buffer. The I2S clock paces the reader; when the
-// buffer is full the writer blocks, which stops reading the TCP socket, so
-// TCP flow control paces the sender to the DAC clock.
+// Pull-paced sources (TCP) block in audio_write() once max_fill_ms is buffered,
+// so TCP flow control slows the sender to the DAC clock. Push sources
+// (AirPlay) send at their own clock, so playback holds the buffer level at the
+// target by dropping or repeating one frame at a time (drift_correct).
 
 #include "audio.h"
 
 #include <inttypes.h>
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 #include "driver/i2s_std.h"
 #include "esp_check.h"
@@ -32,6 +35,9 @@ static const char *TAG = "audio";
 #define CHUNK_FRAMES    256
 #define MS_TO_BYTES(ms) ((size_t)(((uint64_t)BYTES_PER_SEC * (ms) / 1000) & ~(uint64_t)3))
 
+#define DRIFT_START_MS  20   // start correcting when the average level is this far off
+#define DRIFT_STOP_MS   5    // ...and stop once it is back within this
+
 typedef struct {
     int freq_hz;
     int ms;
@@ -40,15 +46,27 @@ typedef struct {
 static i2s_chan_handle_t s_tx;
 static StreamBufferHandle_t s_sb;
 static StaticStreamBuffer_t s_sb_struct;
-static SemaphoreHandle_t s_lock;   // guards reads vs. reset of s_sb
+static SemaphoreHandle_t s_lock;    // reader vs. reset; protects state
+static SemaphoreHandle_t s_wlock;   // one writer at a time; taken before s_lock
 static QueueHandle_t s_tones;
-static size_t s_buf_bytes, s_prebuf_bytes;
+static size_t s_capacity;
+
+// Session (changed only with both locks held)
+static uint32_t s_session;          // 0 = none
+static uint32_t s_session_counter;
+static const char *s_source = "";
+static size_t s_prebuf_bytes;
+static size_t s_max_fill_bytes;
+static bool s_drift_correct;
 
 static volatile audio_state_t s_state = AUDIO_IDLE;
 static volatile bool s_eos = true;
+static int64_t s_ema;               // smoothed buffer level, bytes
+static int s_adjusting;             // +1 dropping, -1 repeating, 0 none
+
 static volatile int s_volume = 60;
 static volatile int32_t s_gain_q15;
-static volatile uint32_t s_underruns;
+static volatile uint32_t s_underruns, s_drops, s_repeats;
 static volatile uint64_t s_bytes_played;
 
 const char *audio_state_name(audio_state_t s)
@@ -64,33 +82,30 @@ const char *audio_state_name(audio_state_t s)
 static void set_state(audio_state_t s)
 {
     if (s_state != s) {
-        ESP_LOGI(TAG, "%s -> %s", audio_state_name(s_state), audio_state_name(s));
+        ESP_LOGI(TAG, "%s -> %s (%s)", audio_state_name(s_state), audio_state_name(s), s_source);
         s_state = s;
         leds_set_playing(s == AUDIO_PLAYING);
     }
 }
 
+// ---- volume ---------------------------------------------------------------
+
 static int32_t volume_to_gain_q15(int v)
 {
-    if (v <= 0) {
-        return 0;
-    }
-    if (v >= 100) {
-        return 32768;
-    }
-    // 0.5 dB per step: 100 -> 0 dB, 1 -> -49.5 dB
-    float db = (v - 100) * 0.5f;
+    if (v <= 0) return 0;
+    if (v >= 100) return 32768;
+    float db = (v - 100) * 0.5f;   // 0.5 dB per step: 100 -> 0 dB, 1 -> -49.5 dB
     return (int32_t)lroundf(32768.0f * powf(10.0f, db / 20.0f));
 }
 
-void audio_set_volume(int v)
+void audio_set_volume(int v, bool persist)
 {
     if (v < 0) v = 0;
     if (v > 100) v = 100;
     s_volume = v;
     s_gain_q15 = volume_to_gain_q15(v);
     nvs_handle_t h;
-    if (nvs_open("audio", NVS_READWRITE, &h) == ESP_OK) {
+    if (persist && nvs_open("audio", NVS_READWRITE, &h) == ESP_OK) {
         nvs_set_i32(h, "volume", v);
         nvs_commit(h);
         nvs_close(h);
@@ -108,40 +123,128 @@ void audio_play_tone(int freq_hz, int ms)
     xQueueSend(s_tones, &t, 0);
 }
 
-void audio_stream_begin(void)
+// ---- sessions -------------------------------------------------------------
+
+static void lock_both(void)
 {
+    xSemaphoreTake(s_wlock, portMAX_DELAY);
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    xStreamBufferReset(s_sb);   // reader never blocks on s_sb, so this succeeds
-    s_eos = false;
-    set_state(AUDIO_BUFFERING);
+}
+
+static void unlock_both(void)
+{
     xSemaphoreGive(s_lock);
+    xSemaphoreGive(s_wlock);
 }
 
-void audio_stream_end(void)
+uint32_t audio_stream_begin(const audio_stream_cfg_t *cfg)
 {
-    s_eos = true;
+    lock_both();
+    xStreamBufferReset(s_sb);   // nobody blocks on s_sb, so this always succeeds
+    if (++s_session_counter == 0) {
+        s_session_counter = 1;
+    }
+    s_session = s_session_counter;
+    s_source = cfg->source;
+    s_prebuf_bytes = MS_TO_BYTES(cfg->prebuffer_ms);
+    s_max_fill_bytes = MS_TO_BYTES(cfg->max_fill_ms);
+    if (s_max_fill_bytes > s_capacity) s_max_fill_bytes = s_capacity;
+    if (s_prebuf_bytes > s_max_fill_bytes) s_prebuf_bytes = s_max_fill_bytes;
+    s_drift_correct = cfg->drift_correct;
+    s_adjusting = 0;
+    s_eos = false;
+    s_state = AUDIO_IDLE;
+    set_state(AUDIO_BUFFERING);
+    uint32_t id = s_session;
+    unlock_both();
+    return id;
 }
 
-size_t audio_write(const uint8_t *data, size_t len, TickType_t timeout)
+bool audio_stream_active(uint32_t id)
 {
-    return xStreamBufferSend(s_sb, data, len, timeout);
+    return id != 0 && id == s_session;
+}
+
+void audio_stream_end(uint32_t id)
+{
+    if (id == s_session) {
+        s_eos = true;
+    }
+}
+
+void audio_stream_stop(uint32_t id)
+{
+    lock_both();
+    if (id == s_session) {
+        xStreamBufferReset(s_sb);
+        s_session = 0;
+        s_eos = true;
+        set_state(AUDIO_IDLE);
+    }
+    unlock_both();
+}
+
+void audio_stream_flush(uint32_t id)
+{
+    lock_both();
+    if (id == s_session) {
+        xStreamBufferReset(s_sb);
+        s_eos = false;
+        s_adjusting = 0;
+        set_state(AUDIO_BUFFERING);
+    }
+    unlock_both();
+}
+
+size_t audio_write(uint32_t id, const void *data, size_t len, TickType_t timeout)
+{
+    const uint8_t *p = data;
+    size_t off = 0;
+    TickType_t start = xTaskGetTickCount();
+
+    while (off < len) {
+        xSemaphoreTake(s_wlock, portMAX_DELAY);
+        if (id != s_session) {
+            xSemaphoreGive(s_wlock);
+            return len;   // preempted: discard
+        }
+        size_t avail = xStreamBufferBytesAvailable(s_sb);
+        size_t space = avail < s_max_fill_bytes ? s_max_fill_bytes - avail : 0;
+        if (space) {
+            size_t n = len - off < space ? len - off : space;
+            off += xStreamBufferSend(s_sb, p + off, n, 0);
+        }
+        xSemaphoreGive(s_wlock);
+
+        if (off < len) {
+            if (xTaskGetTickCount() - start >= timeout) {
+                break;
+            }
+            vTaskDelay(pdMS_TO_TICKS(5));
+        }
+    }
+    return off;
 }
 
 void audio_get_stats(audio_stats_t *out)
 {
     size_t avail = xStreamBufferBytesAvailable(s_sb);
     out->state = s_state;
+    out->source = s_state == AUDIO_IDLE ? "" : s_source;
     out->buffered_ms = (uint32_t)((uint64_t)avail * 1000 / BYTES_PER_SEC);
-    out->buffer_ms = CONFIG_WA_BUFFER_MS;
+    out->target_ms = (uint32_t)((uint64_t)s_prebuf_bytes * 1000 / BYTES_PER_SEC);
     out->underruns = s_underruns;
+    out->drift_drops = s_drops;
+    out->drift_repeats = s_repeats;
     out->bytes_played = s_bytes_played;
     out->volume = s_volume;
 }
 
-// Fill buf with up to CHUNK_FRAMES frames of stream audio; returns bytes read.
+// ---- playback -------------------------------------------------------------
+
+// Fill buf (room for CHUNK_FRAMES + 1 frames) with stream audio; returns bytes.
 static size_t read_stream(int16_t *buf)
 {
-    const size_t want = CHUNK_FRAMES * BYTES_PER_FRAME;
     size_t got = 0;
 
     xSemaphoreTake(s_lock, portMAX_DELAY);
@@ -149,6 +252,7 @@ static size_t read_stream(int16_t *buf)
 
     if (s_state == AUDIO_BUFFERING) {
         if (avail >= s_prebuf_bytes || (s_eos && avail >= BYTES_PER_FRAME)) {
+            s_ema = avail;
             set_state(AUDIO_PLAYING);
         } else if (s_eos) {
             set_state(AUDIO_IDLE);
@@ -156,15 +260,35 @@ static size_t read_stream(int16_t *buf)
     }
 
     if (s_state == AUDIO_PLAYING) {
-        // Only whole frames, so L/R never swap.
+        int adjust = 0;
+        if (s_drift_correct && !s_eos) {
+            s_ema += ((int64_t)avail - s_ema) / 256;   // ~1.5 s time constant
+            int64_t err = s_ema - (int64_t)s_prebuf_bytes;
+            int64_t start = MS_TO_BYTES(DRIFT_START_MS), stop = MS_TO_BYTES(DRIFT_STOP_MS);
+            if (s_adjusting == 0 && err > start) s_adjusting = 1;
+            else if (s_adjusting == 0 && err < -start) s_adjusting = -1;
+            else if (s_adjusting != 0 && llabs(err) < stop) s_adjusting = 0;
+            adjust = s_adjusting;
+        }
+
+        size_t want = (CHUNK_FRAMES + adjust) * BYTES_PER_FRAME;
         size_t n = (avail < want ? avail : want) & ~(size_t)(BYTES_PER_FRAME - 1);
         if (n) {
             got = xStreamBufferReceive(s_sb, buf, n, 0);
         }
-        if (got < want) {
+        if (got == want && adjust > 0) {
+            got -= BYTES_PER_FRAME;   // too much buffered: skip one frame
+            s_drops++;
+        } else if (got == want && adjust < 0) {
+            memcpy((uint8_t *)buf + got, (uint8_t *)buf + got - BYTES_PER_FRAME, BYTES_PER_FRAME);
+            got += BYTES_PER_FRAME;   // too little buffered: repeat one frame
+            s_repeats++;
+        }
+
+        if (got == 0) {
             if (s_eos) {
                 set_state(AUDIO_IDLE);
-            } else if (got == 0) {
+            } else {
                 s_underruns++;
                 ESP_LOGW(TAG, "underrun #%" PRIu32, s_underruns);
                 set_state(AUDIO_BUFFERING);
@@ -177,37 +301,36 @@ static size_t read_stream(int16_t *buf)
 
 static void playback_task(void *arg)
 {
-    static int16_t buf[CHUNK_FRAMES * 2];
-    const size_t chunk_bytes = sizeof(buf);
+    static int16_t buf[(CHUNK_FRAMES + 1) * 2];
+    const size_t chunk_bytes = CHUNK_FRAMES * BYTES_PER_FRAME;
     tone_t tone = {0};
-    int tone_frames_left = 0;
+    int tone_total = 0, tone_left = 0;
     float phase = 0;
 
     for (;;) {
         size_t got;
 
-        if (tone_frames_left == 0 && xQueueReceive(s_tones, &tone, 0) == pdTRUE) {
-            tone_frames_left = (int)((int64_t)RATE * tone.ms / 1000);
+        if (tone_left == 0 && xQueueReceive(s_tones, &tone, 0) == pdTRUE) {
+            tone_total = tone_left = (int)((int64_t)RATE * tone.ms / 1000);
             phase = 0;
         }
 
-        if (tone_frames_left > 0) {
-            int n = tone_frames_left < CHUNK_FRAMES ? tone_frames_left : CHUNK_FRAMES;
+        if (tone_left > 0) {
+            int n = tone_left < CHUNK_FRAMES ? tone_left : CHUNK_FRAMES;
             const float step = 2.0f * (float)M_PI * tone.freq_hz / RATE;
             const int fade = RATE / 200;   // 5 ms fade in/out avoids clicks
-            int total = (int)((int64_t)RATE * tone.ms / 1000);
             for (int i = 0; i < n; i++) {
-                int pos = total - tone_frames_left + i;
+                int pos = tone_total - tone_left + i;
                 float env = 1.0f;
                 if (pos < fade) env = (float)pos / fade;
-                if (total - pos < fade) env = (float)(total - pos) / fade;
+                if (tone_total - pos < fade) env = (float)(tone_total - pos) / fade;
                 int16_t s = (int16_t)(sinf(phase) * 8000.0f * env);
                 buf[2 * i] = s;
                 buf[2 * i + 1] = s;
                 phase += step;
                 if (phase > 2.0f * (float)M_PI) phase -= 2.0f * (float)M_PI;
             }
-            tone_frames_left -= n;
+            tone_left -= n;
             got = n * BYTES_PER_FRAME;
         } else {
             got = read_stream(buf);
@@ -221,12 +344,14 @@ static void playback_task(void *arg)
                 buf[i] = (int16_t)(((int32_t)buf[i] * gain) >> 15);
             }
         }
-        if (got < chunk_bytes) {
-            memset((uint8_t *)buf + got, 0, chunk_bytes - got);
+        // A short or empty chunk is padded with silence to a full chunk.
+        size_t out = got > chunk_bytes ? got : chunk_bytes;
+        if (got < out) {
+            memset((uint8_t *)buf + got, 0, out - got);
         }
 
         size_t written;
-        i2s_channel_write(s_tx, buf, chunk_bytes, &written, portMAX_DELAY);
+        i2s_channel_write(s_tx, buf, out, &written, portMAX_DELAY);
     }
 }
 
@@ -262,16 +387,12 @@ static esp_err_t i2s_init(void)
 
 esp_err_t audio_init(void)
 {
-    s_buf_bytes = MS_TO_BYTES(CONFIG_WA_BUFFER_MS);
-    s_prebuf_bytes = MS_TO_BYTES(CONFIG_WA_PREBUFFER_MS);
-    if (s_prebuf_bytes > s_buf_bytes) {
-        s_prebuf_bytes = s_buf_bytes;
-    }
-
-    uint8_t *storage = heap_caps_malloc(s_buf_bytes + 1, MALLOC_CAP_SPIRAM);
+    s_capacity = MS_TO_BYTES(CONFIG_WA_BUFFER_CAPACITY_MS);
+    uint8_t *storage = heap_caps_malloc(s_capacity + 1, MALLOC_CAP_SPIRAM);
     ESP_RETURN_ON_FALSE(storage, ESP_ERR_NO_MEM, TAG, "no PSRAM for buffer");
-    s_sb = xStreamBufferCreateStatic(s_buf_bytes, 1, storage, &s_sb_struct);
+    s_sb = xStreamBufferCreateStatic(s_capacity, 1, storage, &s_sb_struct);
     s_lock = xSemaphoreCreateMutex();
+    s_wlock = xSemaphoreCreateMutex();
     s_tones = xQueueCreate(8, sizeof(tone_t));
 
     int32_t v = 60;
@@ -280,12 +401,11 @@ esp_err_t audio_init(void)
         nvs_get_i32(h, "volume", &v);
         nvs_close(h);
     }
-    s_volume = v;
-    s_gain_q15 = volume_to_gain_q15(v);
+    audio_set_volume(v, false);
 
     ESP_RETURN_ON_ERROR(i2s_init(), TAG, "i2s");
-    ESP_LOGI(TAG, "buffer %u bytes (%d ms), prebuffer %d ms, volume %d",
-             (unsigned)s_buf_bytes, CONFIG_WA_BUFFER_MS, CONFIG_WA_PREBUFFER_MS, s_volume);
+    ESP_LOGI(TAG, "buffer capacity %u bytes (%d ms), volume %d",
+             (unsigned)s_capacity, CONFIG_WA_BUFFER_CAPACITY_MS, s_volume);
 
     xTaskCreatePinnedToCore(playback_task, "playback", 4096, NULL, 15, NULL, 1);
     return ESP_OK;

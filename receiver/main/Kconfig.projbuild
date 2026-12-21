@@ -20,15 +20,40 @@ menu "WiFi Audio Receiver"
         int "Sample rate (Hz) of the incoming stream"
         default 44100
 
+    config WA_BUFFER_CAPACITY_MS
+        int "Total audio buffer in PSRAM (ms)"
+        range 1000 30000
+        default 4000
+
     config WA_BUFFER_MS
-        int "Receive buffer size (ms of audio); also the maximum latency"
+        int "Raw TCP stream: maximum buffered audio (ms), i.e. its latency"
         range 100 10000
         default 500
 
     config WA_PREBUFFER_MS
-        int "Audio to collect before playback starts (ms)"
+        int "Raw TCP stream: audio to collect before playback starts (ms)"
         range 20 5000
         default 250
+
+    config WA_AIRPLAY
+        bool "AirPlay (RAOP / AirPlay 1) receiver"
+        default y
+
+    config WA_AIRPLAY_NAME
+        string "AirPlay speaker name"
+        depends on WA_AIRPLAY
+        default "WiFi Speaker"
+
+    config WA_AIRPLAY_PORT
+        int "AirPlay RTSP port"
+        depends on WA_AIRPLAY
+        default 5000
+
+    config WA_AIRPLAY_LATENCY_MS
+        int "AirPlay playback latency (ms); senders assume about 2000"
+        depends on WA_AIRPLAY
+        range 300 5000
+        default 2000
 
     config WA_I2S_BCK_GPIO
         int "I2S BCK GPIO (PCM5102 BCK)"

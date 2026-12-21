@@ -11,6 +11,14 @@
 static const char *TAG = "stream";
 
 static char s_client[24];
+static uint32_t s_session;
+
+static const audio_stream_cfg_t TCP_CFG = {
+    .source = "tcp",
+    .prebuffer_ms = CONFIG_WA_PREBUFFER_MS,
+    .max_fill_ms = CONFIG_WA_BUFFER_MS,
+    .drift_correct = false,
+};
 
 const char *stream_rx_client(void)
 {
@@ -32,9 +40,9 @@ static void end_client(int *cfd, uint64_t total)
     static const uint8_t zeros[4] = {0};
     size_t pad = (4 - (total % 4)) % 4;
     if (pad) {
-        audio_write(zeros, pad, portMAX_DELAY);
+        audio_write(s_session, zeros, pad, portMAX_DELAY);
     }
-    audio_stream_end();
+    audio_stream_end(s_session);
     close(*cfd);
     *cfd = -1;
     ESP_LOGI(TAG, "client %s done, %llu bytes", s_client, (unsigned long long)total);
@@ -92,7 +100,7 @@ static void stream_task(void *arg)
                 snprintf(s_client, sizeof(s_client), "%s:%u",
                          inet_ntoa(peer.sin_addr), ntohs(peer.sin_port));
                 ESP_LOGI(TAG, "client %s connected", s_client);
-                audio_stream_begin();
+                s_session = audio_stream_begin(&TCP_CFG);
             }
             continue;
         }
@@ -103,10 +111,17 @@ static void stream_task(void *arg)
                 end_client(&cfd, total);
                 continue;
             }
+            if (!audio_stream_active(s_session)) {
+                ESP_LOGI(TAG, "another source took over; closing %s", s_client);
+                close(cfd);
+                cfd = -1;
+                s_client[0] = '\0';
+                continue;
+            }
             total += n;
             size_t off = 0;
             while (off < (size_t)n) {
-                off += audio_write(buf + off, n - off, pdMS_TO_TICKS(50));
+                off += audio_write(s_session, buf + off, n - off, pdMS_TO_TICKS(50));
                 // Buffer full: while we wait, let a new sender take over.
                 if (off < (size_t)n && fd_readable(lfd)) {
                     break;

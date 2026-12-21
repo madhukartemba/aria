@@ -2,6 +2,8 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include "airplay.h"
+#include "airplay_rtp.h"
 #include "audio.h"
 #include "esp_app_desc.h"
 #include "esp_heap_caps.h"
@@ -49,15 +51,32 @@ static esp_err_t status_get(httpd_req_t *req)
 {
     audio_stats_t st;
     audio_get_stats(&st);
-    char json[384];
+    rtp_stats_t rs = {0};
+#if CONFIG_WA_AIRPLAY
+    rtp_get_stats(&rs);
+    const char *ap_client = airplay_client();
+#else
+    const char *ap_client = "";
+#endif
+    char json[768];
     snprintf(json, sizeof(json),
-             "{\"state\":\"%s\",\"volume\":%d,\"buffered_ms\":%lu,\"buffer_ms\":%lu,"
-             "\"underruns\":%lu,\"bytes_played\":%llu,\"client\":\"%s\",\"ip\":\"%s\","
-             "\"rssi\":%d,\"uptime_s\":%lld,\"free_internal\":%u,\"free_psram\":%u,\"version\":\"%s\"}",
-             audio_state_name(st.state), st.volume, (unsigned long)st.buffered_ms,
-             (unsigned long)st.buffer_ms, (unsigned long)st.underruns,
-             (unsigned long long)st.bytes_played, stream_rx_client(), net_ip(), net_rssi(),
-             esp_timer_get_time() / 1000000,
+             "{\"state\":\"%s\",\"source\":\"%s\",\"volume\":%d,"
+             "\"buffered_ms\":%lu,\"target_ms\":%lu,\"underruns\":%lu,"
+             "\"drift_drops\":%lu,\"drift_repeats\":%lu,\"bytes_played\":%llu,"
+             "\"tcp_client\":\"%s\",\"airplay_client\":\"%s\","
+             "\"airplay\":{\"packets\":%lu,\"resend_requests\":%lu,\"resent\":%lu,"
+             "\"lost\":%lu,\"decode_errors\":%lu},"
+             "\"ip\":\"%s\",\"rssi\":%d,\"uptime_s\":%lld,\"free_internal\":%u,"
+             "\"free_psram\":%u,\"version\":\"%s\"}",
+             audio_state_name(st.state), st.source, st.volume,
+             (unsigned long)st.buffered_ms, (unsigned long)st.target_ms,
+             (unsigned long)st.underruns, (unsigned long)st.drift_drops,
+             (unsigned long)st.drift_repeats, (unsigned long long)st.bytes_played,
+             stream_rx_client(), ap_client,
+             (unsigned long)rs.packets, (unsigned long)rs.resend_requests,
+             (unsigned long)rs.resent_received, (unsigned long)rs.lost,
+             (unsigned long)rs.decode_errors,
+             net_ip(), net_rssi(), esp_timer_get_time() / 1000000,
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
              esp_app_get_description()->version);
@@ -69,7 +88,7 @@ static esp_err_t volume_get(httpd_req_t *req)
 {
     int level = query_int(req, "level", -1);
     if (level >= 0) {
-        audio_set_volume(level);
+        audio_set_volume(level, true);
     }
     char out[32];
     snprintf(out, sizeof(out), "{\"volume\":%d}", audio_get_volume());
