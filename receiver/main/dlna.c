@@ -29,6 +29,7 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "lwip/sockets.h"
+#include "name.h"
 #include "net.h"
 
 static const char *TAG = "dlna";
@@ -40,7 +41,7 @@ static const char *TAG = "dlna";
 #define ALIVE_EVERY_S   600
 #define MAX_SUBS        10
 #define MAX_BODY        (32 * 1024)
-#define SERVER_STR      "ESP-IDF/6 UPnP/1.0 WiFiSpeaker/1.0"
+#define SERVER_STR      "ESP-IDF/6 UPnP/1.0 Aria/1.0"
 #define DEVICE_TYPE     "urn:schemas-upnp-org:device:MediaRenderer:1"
 
 enum { SVC_AVT, SVC_RC, SVC_CM, SVC_COUNT };
@@ -58,6 +59,7 @@ static const struct {
 
 static char s_udn[48];   // uuid:...
 static SemaphoreHandle_t s_mutex;
+static volatile bool s_renamed;   // set by dlna_name_changed, handled by ssdp_task
 static volatile uint32_t s_dirty;   // bit per service: send an event
 
 // Transport state (s_mutex)
@@ -692,10 +694,12 @@ static esp_err_t desc_get(httpd_req_t *req)
                "<root xmlns=\"urn:schemas-upnp-org:device-1-0\" xmlns:dlna=\"urn:schemas-dlna-org:device-1-0\">"
                "<specVersion><major>1</major><minor>0</minor></specVersion><device>"
                "<deviceType>" DEVICE_TYPE "</deviceType><friendlyName>");
-    sb_esc(&b, CONFIG_WA_DLNA_NAME);
+    char name[NAME_MAX_LEN + 1];
+    name_get(name, sizeof(name));
+    sb_esc(&b, name);
     sb_add(&b, "</friendlyName><manufacturer>DIY</manufacturer>"
                "<modelDescription>ESP32-S3 Wi-Fi speaker</modelDescription>"
-               "<modelName>WiFi Speaker</modelName><modelNumber>1.0</modelNumber>");
+               "<modelName>Aria</modelName><modelNumber>1.0</modelNumber>");
     sb_addf(&b, "<UDN>%s</UDN>", s_udn);
     sb_add(&b, "<dlna:X_DLNADOC>DMR-1.50</dlna:X_DLNADOC>");
     sb_addf(&b, "<presentationURL>http://%s/</presentationURL><serviceList>", net_ip());
@@ -1009,6 +1013,14 @@ static void ssdp_task(void *arg)
                 ESP_LOGI(TAG, "SSDP on %s, description http://%s:%d/dlna/desc.xml", ip, ip, PORT);
             }
         }
+        if (s_renamed && ip[0]) {
+            // Controllers cache the description per USN: say goodbye, then hello again
+            // so they fetch it afresh and pick up the new friendlyName.
+            s_renamed = false;
+            ssdp_send_notify(sock, false);
+            burst = 3;
+            next_alive = now;
+        }
         if (ip[0] && now >= next_alive) {
             ssdp_send_notify(sock, true);
             if (burst > 0) {
@@ -1085,8 +1097,15 @@ esp_err_t dlna_start(void)
         xTaskCreatePinnedToCore(event_task, "dlna_evt", 6144, NULL, 4, NULL, 0) != pdPASS) {
         return ESP_ERR_NO_MEM;
     }
-    ESP_LOGI(TAG, "DLNA renderer \"%s\" %s", CONFIG_WA_DLNA_NAME, s_udn);
+    char name[NAME_MAX_LEN + 1];
+    name_get(name, sizeof(name));
+    ESP_LOGI(TAG, "DLNA renderer \"%s\" %s", name, s_udn);
     return ESP_OK;
+}
+
+void dlna_name_changed(void)
+{
+    s_renamed = true;
 }
 
 const char *dlna_state(void)

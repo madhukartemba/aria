@@ -7,6 +7,7 @@
 #include "esp_wifi.h"
 #include "leds.h"
 #include "mdns.h"
+#include "name.h"
 #include "sdkconfig.h"
 
 static const char *TAG = "net";
@@ -43,6 +44,13 @@ static void on_ip_event(void *arg, esp_event_base_t base, int32_t id, void *data
     }
 }
 
+void net_name_changed(void)
+{
+    char name[NAME_MAX_LEN + 1];
+    name_get(name, sizeof(name));
+    mdns_instance_name_set(name);   // _wifiaudio and _http
+}
+
 static void mdns_start(void)
 {
     if (mdns_init() != ESP_OK) {
@@ -50,7 +58,7 @@ static void mdns_start(void)
         return;
     }
     mdns_hostname_set(CONFIG_WA_HOSTNAME);
-    mdns_instance_name_set("WiFi Audio Receiver");
+    net_name_changed();
     mdns_txt_item_t txt[] = {
         {"format", "s16le"},
         {"channels", "2"},

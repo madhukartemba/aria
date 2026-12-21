@@ -163,7 +163,7 @@ static esp_http_client_handle_t http_open(const char *url, uint64_t offset, http
         .crt_bundle_attach = esp_crt_bundle_attach,
         .event_handler = http_evt,
         .user_data = hi,
-        .user_agent = "WiFiSpeaker/1.0 UPnP/1.0 DLNADOC/1.50",
+        .user_agent = "Aria/1.0 UPnP/1.0 DLNADOC/1.50",
         .keep_alive_enable = true,
     };
     esp_http_client_handle_t c = esp_http_client_init(&cfg);

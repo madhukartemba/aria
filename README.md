@@ -1,4 +1,4 @@
-# WiFi Audio
+# Aria
 
 A Wi-Fi speaker built from an ESP32-S3 (Edgehax S3-PRO, N16R8) and a PCM5102 I2S DAC.
 
@@ -26,12 +26,12 @@ curl --data-binary @build/wifi_audio_receiver.bin http://<speaker-ip>/ota   # or
 ```
 
 After changing `sdkconfig.secrets` or `sdkconfig.defaults`, delete `sdkconfig` so the new values are picked up.
-Names, ports and features are in `idf.py menuconfig` under "WiFi Audio Receiver".
+Names, ports and features are in `idf.py menuconfig` under "Aria".
 
 ## Use
 
-- **AirPlay**: pick "WiFi Speaker" in the AirPlay menu.
-- **DLNA**: pick "WiFi Speaker" as the renderer / output in a DLNA app. Home Assistant finds it on its own (DLNA Digital Media Renderer integration).
+- **AirPlay**: pick "Aria" in the AirPlay menu.
+- **DLNA**: pick "Aria" as the renderer / output in a DLNA app. Home Assistant finds it on its own (DLNA Digital Media Renderer integration).
 - **TCP**:
   ```bash
   sender/send.sh song.mp3 <speaker-ip>
@@ -39,6 +39,10 @@ Names, ports and features are in `idf.py menuconfig` under "WiFi Audio Receiver"
   ```
 - **Control**: `http://<speaker-ip>/` has a volume slider and live status;
   `curl "http://<speaker-ip>/volume?level=40"`, `curl http://<speaker-ip>/status`.
+- **Rename**: type a new name on the control page, or
+  `curl --data-binary 'Living Room' http://<speaker-ip>/name`. AirPlay and DLNA pick it up
+  right away (no reboot) and it is kept across reboots. The default comes from
+  `CONFIG_WA_DEVICE_NAME`. The hostname (`wifi-speaker.local`) stays as it is.
 
 ## DLNA notes
 

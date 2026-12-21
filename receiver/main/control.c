@@ -16,6 +16,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "name.h"
 #include "net.h"
 #include "stream_rx.h"
 
@@ -23,14 +24,20 @@ static const char *TAG = "control";
 
 static const char PAGE[] =
     "<!DOCTYPE html><html><head><meta name=viewport content='width=device-width'>"
-    "<title>WiFi Speaker</title><style>body{font-family:system-ui;max-width:28em;margin:2em auto;padding:0 1em}"
+    "<title>Aria</title><style>body{font-family:system-ui;max-width:28em;margin:2em auto;padding:0 1em}"
     "input[type=range]{width:100%}pre{background:#f4f4f4;padding:1em;border-radius:6px}</style></head><body>"
-    "<h2>WiFi Speaker</h2><label>Volume <b id=v></b></label>"
+    "<h2 id=h>Aria</h2>"
+    "<p><input id=nm maxlength=48 style='width:60%'> <button onclick=rn()>Rename</button> <span id=nr></span></p>"
+    "<label>Volume <b id=v></b></label>"
     "<input type=range id=vol min=0 max=100 oninput=\"v.textContent=this.value\" "
     "onchange=\"fetch('/volume?level='+this.value)\">"
     "<p><button onclick=\"fetch('/tone?freq=440&ms=1000')\">Test tone</button></p><pre id=s></pre>"
     "<script>async function r(){try{let j=await(await fetch('/status')).json();s.textContent=JSON.stringify(j,null,1);"
-    "if(document.activeElement!==vol){vol.value=j.volume;v.textContent=j.volume}}catch(e){}}r();setInterval(r,1000)</script>"
+    "if(document.activeElement!==vol){vol.value=j.volume;v.textContent=j.volume}"
+    "h.textContent=document.title=j.name;if(document.activeElement!==nm)nm.value=j.name}catch(e){}}"
+    "async function rn(){let x=await fetch('/name',{method:'POST',body:nm.value});"
+    "nr.textContent=x.ok?'saved':await x.text();nm.blur();r()}"
+    "nm.onkeydown=e=>{if(e.key=='Enter')rn()};r();setInterval(r,1000)</script>"
     "</body></html>";
 
 static int query_int(httpd_req_t *req, const char *key, int def)
@@ -41,6 +48,25 @@ static int query_int(httpd_req_t *req, const char *key, int def)
         return atoi(val);
     }
     return def;
+}
+
+// JSON string contents for s (without the quotes); truncates rather than overflow.
+#define NAME_JSON_LEN (2 * NAME_MAX_LEN + 8)   // names hold no control characters
+static void json_esc(char *out, size_t n, const char *s)
+{
+    size_t o = 0;
+    for (; *s && o + 7 < n; s++) {
+        unsigned char c = *s;
+        if (c == '"' || c == '\\') {
+            out[o++] = '\\';
+            out[o++] = c;
+        } else if (c < 0x20) {
+            o += snprintf(out + o, n - o, "\\u%04x", c);
+        } else {
+            out[o++] = c;
+        }
+    }
+    out[o] = '\0';
 }
 
 static esp_err_t page_get(httpd_req_t *req)
@@ -65,9 +91,12 @@ static esp_err_t status_get(httpd_req_t *req)
 #else
     const char *dlna = "", *dlna_fmt = "";
 #endif
-    char json[900];
+    char name[NAME_MAX_LEN + 1], name_js[NAME_JSON_LEN];
+    name_get(name, sizeof(name));
+    json_esc(name_js, sizeof(name_js), name);
+    char json[1000];
     snprintf(json, sizeof(json),
-             "{\"state\":\"%s\",\"source\":\"%s\",\"volume\":%d,"
+             "{\"name\":\"%s\",\"state\":\"%s\",\"source\":\"%s\",\"volume\":%d,"
              "\"buffered_ms\":%lu,\"target_ms\":%lu,\"underruns\":%lu,"
              "\"drift_drops\":%lu,\"drift_repeats\":%lu,\"bytes_played\":%llu,"
              "\"tcp_client\":\"%s\",\"airplay_client\":\"%s\","
@@ -77,7 +106,7 @@ static esp_err_t status_get(httpd_req_t *req)
              "\"sample_rate\":%lu,\"paused\":%s,\"muted\":%s,"
              "\"ip\":\"%s\",\"rssi\":%d,\"uptime_s\":%lld,\"free_internal\":%u,"
              "\"free_psram\":%u,\"version\":\"%s\"}",
-             audio_state_name(st.state), st.source, st.volume,
+             name_js, audio_state_name(st.state), st.source, st.volume,
              (unsigned long)st.buffered_ms, (unsigned long)st.target_ms,
              (unsigned long)st.underruns, (unsigned long)st.drift_drops,
              (unsigned long)st.drift_repeats, (unsigned long long)st.bytes_played,
@@ -105,6 +134,41 @@ static esp_err_t volume_get(httpd_req_t *req)
     snprintf(out, sizeof(out), "{\"volume\":%d}", audio_get_volume());
     httpd_resp_set_type(req, "application/json");
     return httpd_resp_send(req, out, HTTPD_RESP_USE_STRLEN);
+}
+
+// GET /name -> {"name":"..."}; POST /name with the new name as the body (UTF-8 text):
+//   curl --data-binary 'Living Room' http://wifi-speaker.local/name
+static esp_err_t name_send(httpd_req_t *req)
+{
+    char name[NAME_MAX_LEN + 1], esc[NAME_JSON_LEN], out[sizeof(esc) + 16];
+    name_get(name, sizeof(name));
+    json_esc(esc, sizeof(esc), name);
+    snprintf(out, sizeof(out), "{\"name\":\"%s\"}", esc);
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_send(req, out, HTTPD_RESP_USE_STRLEN);
+}
+
+static esp_err_t name_post(httpd_req_t *req)
+{
+    char body[NAME_MAX_LEN * 2 + 1];
+    if (req->content_len <= 0 || req->content_len >= (int)sizeof(body)) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "name must be 1-48 bytes");
+    }
+    int got = 0;
+    while (got < req->content_len) {
+        int n = httpd_req_recv(req, body + got, req->content_len - got);
+        if (n == HTTPD_SOCK_ERR_TIMEOUT) continue;
+        if (n <= 0) return ESP_FAIL;
+        got += n;
+    }
+    body[got] = '\0';
+    // Tolerate a trailing newline from `echo name | curl --data-binary @-`.
+    while (got && (body[got - 1] == '\n' || body[got - 1] == '\r')) body[--got] = '\0';
+    if (name_set(body) != ESP_OK) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST,
+                                   "name must be 1-48 bytes without control characters");
+    }
+    return name_send(req);
 }
 
 static esp_err_t tone_get(httpd_req_t *req)
@@ -172,6 +236,7 @@ esp_err_t control_start(void)
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.stack_size = 8192;
     cfg.recv_wait_timeout = 15;
+    cfg.max_uri_handlers = 12;
     httpd_handle_t server;
     esp_err_t err = httpd_start(&server, &cfg);
     if (err != ESP_OK) {
@@ -182,6 +247,8 @@ esp_err_t control_start(void)
         {.uri = "/status", .method = HTTP_GET, .handler = status_get},
         {.uri = "/volume", .method = HTTP_GET, .handler = volume_get},
         {.uri = "/tone", .method = HTTP_GET, .handler = tone_get},
+        {.uri = "/name", .method = HTTP_GET, .handler = name_send},
+        {.uri = "/name", .method = HTTP_POST, .handler = name_post},
         {.uri = "/ota", .method = HTTP_POST, .handler = ota_post},
         {.uri = "/i2s", .method = HTTP_GET, .handler = i2s_get},
     };

@@ -9,6 +9,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "leds.h"
+#include "name.h"
 #include "net.h"
 #include "nvs_flash.h"
 #include "stream_rx.h"
@@ -24,6 +25,7 @@ void app_main(void)
     }
     ESP_ERROR_CHECK(err);
 
+    name_init();
     leds_init();
     ESP_ERROR_CHECK(audio_init());
 

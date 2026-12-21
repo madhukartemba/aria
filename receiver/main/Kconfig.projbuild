@@ -1,4 +1,4 @@
-menu "WiFi Audio Receiver"
+menu "Aria"
 
     config WA_WIFI_SSID
         string "Wi-Fi SSID"
@@ -7,6 +7,10 @@ menu "WiFi Audio Receiver"
     config WA_WIFI_PASSWORD
         string "Wi-Fi password"
         default ""
+
+    config WA_DEVICE_NAME
+        string "Speaker name (AirPlay, DLNA); can be renamed from the control page"
+        default "Aria"
 
     config WA_HOSTNAME
         string "Hostname (DHCP and mDNS, <name>.local)"
@@ -39,11 +43,6 @@ menu "WiFi Audio Receiver"
         bool "AirPlay (RAOP / AirPlay 1) receiver"
         default y
 
-    config WA_AIRPLAY_NAME
-        string "AirPlay speaker name"
-        depends on WA_AIRPLAY
-        default "WiFi Speaker"
-
     config WA_AIRPLAY_PORT
         int "AirPlay RTSP port"
         depends on WA_AIRPLAY
@@ -58,11 +57,6 @@ menu "WiFi Audio Receiver"
     config WA_DLNA
         bool "DLNA / UPnP media renderer (MP3, AAC, FLAC, WAV, OGG)"
         default y
-
-    config WA_DLNA_NAME
-        string "DLNA renderer name"
-        depends on WA_DLNA
-        default "WiFi Speaker"
 
     config WA_DLNA_PORT
         int "DLNA HTTP port (descriptions, control, events)"

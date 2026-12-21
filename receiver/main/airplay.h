@@ -5,4 +5,5 @@
 // AirPlay 1 (RAOP) receiver: RTSP on CONFIG_WA_AIRPLAY_PORT, advertised over mDNS
 // as _raop._tcp. Call after net_init() (needs mDNS).
 esp_err_t airplay_start(void);
+void airplay_name_changed(void);    // re-advertise under name_get()
 const char *airplay_client(void);   // sender IP while a session is active, else ""

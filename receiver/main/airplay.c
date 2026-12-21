@@ -23,6 +23,7 @@
 #include "freertos/task.h"
 #include "lwip/sockets.h"
 #include "mdns.h"
+#include "name.h"
 #include "psa/crypto.h"
 #include "sdkconfig.h"
 
@@ -586,20 +587,36 @@ static void listen_task(void *arg)
     }
 }
 
+// RAOP instance names are "<MAC>@<speaker name>".
+static void instance_name(char *out, size_t n)
+{
+    char name[NAME_MAX_LEN + 1];
+    name_get(name, sizeof(name));
+    snprintf(out, n, "%02X%02X%02X%02X%02X%02X@%s", s_mac[0], s_mac[1], s_mac[2], s_mac[3],
+             s_mac[4], s_mac[5], name);
+}
+
+void airplay_name_changed(void)
+{
+    char instance[96];
+    instance_name(instance, sizeof(instance));
+    esp_err_t err = mdns_service_instance_name_set("_raop", "_tcp", instance);
+    ESP_LOGI(TAG, "renamed to \"%s\": %s", instance, esp_err_to_name(err));
+}
+
 static void advertise(void)
 {
     char instance[96];
-    snprintf(instance, sizeof(instance), "%02X%02X%02X%02X%02X%02X@%s", s_mac[0], s_mac[1],
-             s_mac[2], s_mac[3], s_mac[4], s_mac[5], CONFIG_WA_AIRPLAY_NAME);
+    instance_name(instance, sizeof(instance));
     mdns_txt_item_t txt[] = {
         {"txtvers", "1"}, {"ch", "2"},       {"cn", "0,1"},  {"et", "0,1"},
         {"ek", "1"},      {"sv", "false"},   {"da", "true"}, {"sr", "44100"},
         {"ss", "16"},     {"pw", "false"},   {"vn", "3"},    {"tp", "UDP"},
-        {"vs", "105.1"},  {"sf", "0x4"},     {"am", "WiFiSpeaker"},
+        {"vs", "105.1"},  {"sf", "0x4"},     {"am", "Aria"},
     };
     esp_err_t err = mdns_service_add(instance, "_raop", "_tcp", CONFIG_WA_AIRPLAY_PORT, txt,
                                      sizeof(txt) / sizeof(txt[0]));
-    ESP_LOGI(TAG, "advertising \"%s\" on port %d: %s", CONFIG_WA_AIRPLAY_NAME,
+    ESP_LOGI(TAG, "advertising \"%s\" on port %d: %s", instance,
              CONFIG_WA_AIRPLAY_PORT, esp_err_to_name(err));
 }
 
