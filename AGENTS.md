@@ -1,0 +1,138 @@
+# Aria: notes for agents
+
+Aria is a network speaker: an ESP32-S3 (Edgehax S3-PRO, N16R8: 16 MB flash, 8 MB octal
+PSRAM) driving a PCM5102 I2S DAC. It plays AirPlay 1, DLNA/UPnP, raw PCM over TCP and
+USB audio, and has a web app with first-time Wi-Fi setup. The README covers what users
+see; this file covers how the code fits together and how to work on it.
+
+The repository is public: never commit Wi-Fi credentials, tokens, IP addresses of a
+real network or anything else personal.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `firmware/` | ESP-IDF v6.1 project (`project(aria)`, image `build/aria.bin`) |
+| `firmware/main/` | All application code (one component) |
+| `firmware/main/web/` | Web app embedded into the image (`EMBED_FILES`): `index.html` (HTML, CSS and JS in one file), manifest and icons; `make_icons.py` regenerates the PNGs |
+| `firmware/components/alac/` | Apple's ALAC decoder (Apache 2.0), vendored |
+| `firmware/sdkconfig.defaults` | Checked-in config; `sdkconfig` itself is generated and git-ignored |
+| `firmware/sdkconfig.secrets` | Git-ignored, optional: `CONFIG_ARIA_WIFI_SSID` / `CONFIG_ARIA_WIFI_PASSWORD` |
+| `firmware/partitions.csv` | nvs, otadata, two 3 MB OTA app slots |
+| `tools/send.sh` | Streams a file, URL or tone to the TCP port with ffmpeg + nc |
+| `docs/wiring.md` | Wiring, DAC jumpers, the planned "full build" pin map |
+
+## Build and flash
+
+```bash
+. ~/esp/esp-idf/export.sh        # ESP-IDF v6.1
+cd firmware
+idf.py build
+curl --data-binary @build/aria.bin http://aria.local/ota     # OTA, the usual way
+idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" port
+```
+
+- After editing `sdkconfig.defaults` or `sdkconfig.secrets`, delete `sdkconfig` (and
+  `build/` if options were renamed) so the new values are picked up.
+- Managed components (`managed_components/`, git-ignored) are pinned by
+  `firmware/main/idf_component.yml` and `firmware/dependencies.lock`; commit the lock.
+- The board has two USB-C ports. **PROG** (native USB, GPIO 19/20) is the USB speaker
+  while USB audio is enabled, so it is *not* a serial port then. **UART** (USB-serial
+  chip on GPIO 43/44) carries the console and can always flash (BOOT + RST if needed).
+  Turning USB audio off (web app or `POST /api/usb?on=0`, then restart) gives PROG back
+  as USB serial/JTAG.
+- Every OTA reboots the device and re-enumerates the USB speaker.
+
+## Architecture
+
+`main.c` starts, in order: NVS, `name_init`, `leds_init`, `audio_init`, `usb_audio_start`
+(works without Wi-Fi), `net_init`, then `tcp_stream_start`, `control_start` (web server),
+`airplay_start` and `dlna_start`.
+
+### Audio core (`audio.c`)
+
+- One PSRAM stream buffer, s16le stereo, plus a playback task that applies volume in
+  32-bit and writes 32-bit slots to I2S (GPIO 4/5/6). The I2S clock follows each
+  session's sample rate (up to 96 kHz); the DAC soft-mute pin (XSMT, GPIO 48) fades
+  around rate changes and idles the DAC.
+- **Sessions:** a source calls `audio_stream_begin(&cfg)` and gets an id. The newest
+  session always wins; writes with a stale id are discarded, and a source should check
+  `audio_stream_active(id)` to notice it was cut off. `audio_stream_end` plays out the
+  buffer; `stop` drops it; `flush` re-prebuffers (seek); `pause` holds it.
+- `audio_stream_cfg_t`: `prebuffer_ms`, `max_fill_ms` (writers block above this, which
+  paces pull sources such as TCP), `drift_correct` (push sources with their own clock:
+  the core holds the level near `prebuffer_ms` by dropping or repeating single frames),
+  `sample_rate`.
+- The pipeline is 16-bit end to end. 24-bit was considered and dropped (no audible
+  gain over 32-bit volume on 16-bit data, double the memory and USB bandwidth).
+- Volume 0..100 is 0.5 dB per step (100 = 0 dB, 1 = -49.5 dB, 0 = off) and persists in NVS 2 s after the last change.
+
+### Sources
+
+| File | Source | Notes |
+|---|---|---|
+| `tcp_stream.c` | Raw s16le/44.1 kHz/stereo on TCP 7777 | Pull-paced; a new client takes over |
+| `airplay.c`, `airplay_rtp.c` | AirPlay 1 (RAOP), RTSP 5000 | ALAC 44.1 kHz, RSA key exchange with `airport_express.der`, resend requests, fixed latency. AirPlay 2 is not possible (needs Apple's MFi/FairPlay). |
+| `dlna.c`, `dlna_player.c`, `dlna_xml.h` | UPnP MediaRenderer on 49152 | SSDP, SOAP for AVTransport / RenderingControl / ConnectionManager, GENA events; the player streams HTTP(S) and decodes with `esp_audio_codec`; seek via HTTP Range |
+| `usb_audio.c` | USB Audio Class 2 speaker (`espressif/usb_device_uac`) | 48 kHz/16-bit; see below |
+
+USB specifics: the component's `output_cb` gets ~1 ms per call from its own task and
+must not block (the next packet overwrites the buffer). The session starts on sound,
+ends 300 ms after packets stop or after 5 s of silence, yields to newer sources and
+re-takes the speaker once they finish. Host volume and mute are applied only while USB
+is playing. The USB serial number is set to the MAC by patching the component's
+`string_desc_arr` before init. With USB audio off, the code clears
+`RTC_CNTL_SW_HW_USB_PHY_SEL`, because the PHY selection survives a software restart.
+
+### Networking and control
+
+- `net.c`: Wi-Fi station with credentials from NVS (`wifi`/`ssid`,`pass`) or Kconfig.
+  After 45 s offline it opens an open AP `Aria-Setup-XXXX` (APSTA) with a captive DNS
+  (`captive.c`) and the web app's setup wizard; it closes 60 s after connecting.
+  `net_set_wifi` tries a new network and reverts to the previous one on failure, saving
+  only on success. mDNS: `<hostname>.local`, `_aria._tcp` (TCP port) and `_http._tcp`.
+- `name.c`: speaker name in NVS (`device`/`name`); `name_set` pushes it live to mDNS,
+  AirPlay and DLNA (SSDP byebye + alive).
+- `control.c`: HTTP server on port 80: the web app and assets, `GET /status` (JSON
+  with everything the UI shows), `/volume?level=`, `/mute?on=`, `/tone`, `GET|POST
+  /name`, `GET /api/wifi/scan`, `POST /api/wifi`, `POST /api/usb?on=`, `POST
+  /api/reboot`, `POST /api/reset` (erases NVS), `POST /ota`. While the setup AP is up,
+  unknown URLs redirect to the setup page.
+- NVS namespaces: `audio` (volume), `device` (name, usb_audio), `wifi` (ssid, pass).
+
+## Conventions
+
+- C in the ESP-IDF style already used: 4-space indent, `static` for file-local state,
+  `s_` prefix for statics, `ESP_LOGx` with a per-file `TAG`, short comments that say
+  why. Keep files focused; a new feature usually gets its own `name.c`/`name.h` and an
+  entry in `main/CMakeLists.txt`.
+- Config options live in `main/Kconfig.projbuild` under the "Aria" menu with the
+  `ARIA_` prefix.
+- User-facing names: the product is "Aria"; DLNA/HTTP identify as `Aria/1.0`.
+- The web app is plain HTML/CSS/JS with no build step and no external requests (it must
+  work on the setup AP without internet). Keep it one file and small; it ships inside
+  the firmware image.
+- Update `README.md` (user-facing) and `docs/wiring.md` (hardware) with any change
+  they describe.
+
+## Testing on a real speaker
+
+- Check `GET /status` first: if `source` is not empty, someone is listening, and a test
+  will cut them off.
+- Note the volume before testing and put it back afterwards (`/volume?level=N`); test
+  tools such as pyatv and host mixers change it, and it is persisted.
+- Useful checks: `tools/send.sh --tone 440 <host>` (TCP), `/tone?freq=440&ms=500`,
+  pyatv `atvremote --protocol raop stream_file=...` (AirPlay), any DLNA control point or
+  Home Assistant (DLNA), `aplay -D hw:CARD=Aria` on a Linux host (USB).
+- `/status` counters to watch: `underruns`, `drift_drops`, `drift_repeats`,
+  `buffered_ms` vs `target_ms`, `airplay.lost`, `dlna.state`.
+- USB audio through a VM's USB passthrough (QEMU) can inject stale samples into
+  silent packets; judge silence and glitch behaviour from a real host.
+
+## Hardware plans
+
+`docs/wiring.md` has the planned full build: PCM1808 ADC (line in), a classic ESP32 as
+Bluetooth bridge (I2S audio link, I2C slave 0x42, programmed by the S3 over GPIO 9–12),
+two TTP224 touch modules and an IR receiver on that ESP32, a 1.3" I2C OLED, a BH1750
+light sensor (0x23) and a NeoPixel on GPIO 17. Pins to avoid on the S3-PRO: 9–14
+(microSD), 19/20 (USB), 35–37 (PSRAM), 40–42 (LEDs), strapping pins 0/3/45/46.
