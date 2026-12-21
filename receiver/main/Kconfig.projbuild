@@ -1,7 +1,7 @@
 menu "Aria"
 
     config WA_WIFI_SSID
-        string "Wi-Fi SSID"
+        string "Wi-Fi SSID (optional: without one, set up Wi-Fi from a phone)"
         default ""
 
     config WA_WIFI_PASSWORD
@@ -14,7 +14,7 @@ menu "Aria"
 
     config WA_HOSTNAME
         string "Hostname (DHCP and mDNS, <name>.local)"
-        default "wifi-speaker"
+        default "aria"
 
     config WA_STREAM_PORT
         int "TCP port for the raw PCM stream"

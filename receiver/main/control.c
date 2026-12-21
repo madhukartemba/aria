@@ -1,5 +1,8 @@
+// Control server on port 80: the web app (web/index.html), its JSON API, and OTA.
+
 #include "control.h"
 
+#include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 #include "airplay.h"
@@ -18,27 +21,39 @@
 #include "freertos/task.h"
 #include "name.h"
 #include "net.h"
+#include "nvs_flash.h"
 #include "stream_rx.h"
 
 static const char *TAG = "control";
 
-static const char PAGE[] =
-    "<!DOCTYPE html><html><head><meta name=viewport content='width=device-width'>"
-    "<title>Aria</title><style>body{font-family:system-ui;max-width:28em;margin:2em auto;padding:0 1em}"
-    "input[type=range]{width:100%}pre{background:#f4f4f4;padding:1em;border-radius:6px}</style></head><body>"
-    "<h2 id=h>Aria</h2>"
-    "<p><input id=nm maxlength=48 style='width:60%'> <button onclick=rn()>Rename</button> <span id=nr></span></p>"
-    "<label>Volume <b id=v></b></label>"
-    "<input type=range id=vol min=0 max=100 oninput=\"v.textContent=this.value\" "
-    "onchange=\"fetch('/volume?level='+this.value)\">"
-    "<p><button onclick=\"fetch('/tone?freq=440&ms=1000')\">Test tone</button></p><pre id=s></pre>"
-    "<script>async function r(){try{let j=await(await fetch('/status')).json();s.textContent=JSON.stringify(j,null,1);"
-    "if(document.activeElement!==vol){vol.value=j.volume;v.textContent=j.volume}"
-    "h.textContent=document.title=j.name;if(document.activeElement!==nm)nm.value=j.name}catch(e){}}"
-    "async function rn(){let x=await fetch('/name',{method:'POST',body:nm.value});"
-    "nr.textContent=x.ok?'saved':await x.text();nm.blur();r()}"
-    "nm.onkeydown=e=>{if(e.key=='Enter')rn()};r();setInterval(r,1000)</script>"
-    "</body></html>";
+#define ASSET(sym) extern const uint8_t _binary_##sym##_start[], _binary_##sym##_end[]
+ASSET(index_html);
+ASSET(manifest_json);
+ASSET(icon_svg);
+ASSET(icon_180_png);
+ASSET(icon_512_png);
+
+typedef struct {
+    const uint8_t *start, *end;
+    const char *type;
+    bool cache;
+} asset_t;
+
+static const asset_t A_INDEX = {_binary_index_html_start, _binary_index_html_end, "text/html; charset=utf-8", false};
+static const asset_t A_MANIFEST = {_binary_manifest_json_start, _binary_manifest_json_end, "application/manifest+json", true};
+static const asset_t A_SVG = {_binary_icon_svg_start, _binary_icon_svg_end, "image/svg+xml", true};
+static const asset_t A_180 = {_binary_icon_180_png_start, _binary_icon_180_png_end, "image/png", true};
+static const asset_t A_512 = {_binary_icon_512_png_start, _binary_icon_512_png_end, "image/png", true};
+
+static esp_err_t asset_get(httpd_req_t *req)
+{
+    const asset_t *a = req->user_ctx;
+    httpd_resp_set_type(req, a->type);
+    httpd_resp_set_hdr(req, "Cache-Control", a->cache ? "max-age=86400" : "no-cache");
+    return httpd_resp_send(req, (const char *)a->start, a->end - a->start);
+}
+
+// ---- helpers --------------------------------------------------------------------------
 
 static int query_int(httpd_req_t *req, const char *key, int def)
 {
@@ -51,7 +66,6 @@ static int query_int(httpd_req_t *req, const char *key, int def)
 }
 
 // JSON string contents for s (without the quotes); truncates rather than overflow.
-#define NAME_JSON_LEN (2 * NAME_MAX_LEN + 8)   // names hold no control characters
 static void json_esc(char *out, size_t n, const char *s)
 {
     size_t o = 0;
@@ -69,11 +83,59 @@ static void json_esc(char *out, size_t n, const char *s)
     out[o] = '\0';
 }
 
-static esp_err_t page_get(httpd_req_t *req)
+// Reads the request body (at most n-1 bytes) into buf; -1 if it is empty or too long.
+static int read_body(httpd_req_t *req, char *buf, size_t n)
 {
-    httpd_resp_set_type(req, "text/html");
-    return httpd_resp_send(req, PAGE, HTTPD_RESP_USE_STRLEN);
+    if (req->content_len <= 0 || req->content_len >= (int)n) {
+        return -1;
+    }
+    int got = 0;
+    while (got < req->content_len) {
+        int r = httpd_req_recv(req, buf + got, req->content_len - got);
+        if (r == HTTPD_SOCK_ERR_TIMEOUT) continue;
+        if (r <= 0) return -1;
+        got += r;
+    }
+    buf[got] = '\0';
+    return got;
 }
+
+static void url_decode(char *s)
+{
+    char *o = s;
+    for (; *s; s++) {
+        if (*s == '+') {
+            *o++ = ' ';
+        } else if (*s == '%' && isxdigit((unsigned char)s[1]) && isxdigit((unsigned char)s[2])) {
+            char h[3] = {s[1], s[2], 0};
+            *o++ = (char)strtol(h, NULL, 16);
+            s += 2;
+        } else {
+            *o++ = *s;
+        }
+    }
+    *o = '\0';
+}
+
+static esp_err_t send_json(httpd_req_t *req, const char *json)
+{
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    return httpd_resp_send(req, json, HTTPD_RESP_USE_STRLEN);
+}
+
+static void restart_task(void *arg)
+{
+    vTaskDelay(pdMS_TO_TICKS(500));
+    if (arg) {
+        nvs_flash_erase();   // factory reset
+    }
+    esp_restart();
+}
+
+// ---- status ---------------------------------------------------------------------------
+
+static const char *JOIN_NAMES[] = {"idle", "trying", "ok", "failed"};
 
 static esp_err_t status_get(httpd_req_t *req)
 {
@@ -86,16 +148,35 @@ static esp_err_t status_get(httpd_req_t *req)
 #else
     const char *ap_client = "";
 #endif
+    enum { META = 128, META_JS = 2 * META + 8 };
+    char *m = malloc(3 * META + 4 * META_JS + 2 * (2 * NAME_MAX_LEN + 8));
+    char *json = malloc(3072);
+    if (!m || !json) {
+        free(m);
+        free(json);
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no memory");
+    }
+    char *title = m, *artist = title + META, *album = artist + META;
+    char *title_js = album + META, *artist_js = title_js + META_JS, *album_js = artist_js + META_JS;
+    char *ssid_js = album_js + META_JS, *name_js = ssid_js + META_JS;
 #if CONFIG_WA_DLNA
     const char *dlna = dlna_state(), *dlna_fmt = dlna_player_format();
+    dlna_track(title, artist, album, META);
 #else
     const char *dlna = "", *dlna_fmt = "";
+    title[0] = artist[0] = album[0] = '\0';
 #endif
-    char name[NAME_MAX_LEN + 1], name_js[NAME_JSON_LEN];
+    json_esc(title_js, META_JS, title);
+    json_esc(artist_js, META_JS, artist);
+    json_esc(album_js, META_JS, album);
+    json_esc(ssid_js, META_JS, net_ssid());
+    char name[NAME_MAX_LEN + 1];
     name_get(name, sizeof(name));
-    json_esc(name_js, sizeof(name_js), name);
-    char json[1000];
-    snprintf(json, sizeof(json),
+    json_esc(name_js, 2 * NAME_MAX_LEN + 8, name);
+    int join_reason;
+    net_join_t join = net_join_state(&join_reason);
+
+    snprintf(json, 3072,
              "{\"name\":\"%s\",\"state\":\"%s\",\"source\":\"%s\",\"volume\":%d,"
              "\"buffered_ms\":%lu,\"target_ms\":%lu,\"underruns\":%lu,"
              "\"drift_drops\":%lu,\"drift_repeats\":%lu,\"bytes_played\":%llu,"
@@ -103,9 +184,11 @@ static esp_err_t status_get(httpd_req_t *req)
              "\"airplay\":{\"packets\":%lu,\"resend_requests\":%lu,\"resent\":%lu,"
              "\"lost\":%lu,\"decode_errors\":%lu},"
              "\"dlna\":{\"state\":\"%s\",\"format\":\"%s\"},"
+             "\"track\":{\"title\":\"%s\",\"artist\":\"%s\",\"album\":\"%s\"},"
              "\"sample_rate\":%lu,\"paused\":%s,\"muted\":%s,"
-             "\"ip\":\"%s\",\"rssi\":%d,\"uptime_s\":%lld,\"free_internal\":%u,"
-             "\"free_psram\":%u,\"version\":\"%s\"}",
+             "\"ip\":\"%s\",\"ssid\":\"%s\",\"hostname\":\"%s\",\"setup_ap\":\"%s\","
+             "\"join\":\"%s\",\"join_reason\":%d,\"rssi\":%d,\"uptime_s\":%lld,"
+             "\"free_internal\":%u,\"free_psram\":%u,\"version\":\"%s\"}",
              name_js, audio_state_name(st.state), st.source, st.volume,
              (unsigned long)st.buffered_ms, (unsigned long)st.target_ms,
              (unsigned long)st.underruns, (unsigned long)st.drift_drops,
@@ -114,15 +197,21 @@ static esp_err_t status_get(httpd_req_t *req)
              (unsigned long)rs.packets, (unsigned long)rs.resend_requests,
              (unsigned long)rs.resent_received, (unsigned long)rs.lost,
              (unsigned long)rs.decode_errors,
-             dlna, dlna_fmt, (unsigned long)st.sample_rate,
+             dlna, dlna_fmt, title_js, artist_js, album_js,
+             (unsigned long)st.sample_rate,
              st.paused ? "true" : "false", st.muted ? "true" : "false",
-             net_ip(), net_rssi(), esp_timer_get_time() / 1000000,
+             net_ip(), ssid_js, net_hostname(), net_setup_ap(),
+             JOIN_NAMES[join], join_reason, net_rssi(), esp_timer_get_time() / 1000000,
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
              esp_app_get_description()->version);
-    httpd_resp_set_type(req, "application/json");
-    return httpd_resp_send(req, json, HTTPD_RESP_USE_STRLEN);
+    esp_err_t err = send_json(req, json);
+    free(m);
+    free(json);
+    return err;
 }
+
+// ---- sound ----------------------------------------------------------------------------
 
 static esp_err_t volume_get(httpd_req_t *req)
 {
@@ -132,43 +221,16 @@ static esp_err_t volume_get(httpd_req_t *req)
     }
     char out[32];
     snprintf(out, sizeof(out), "{\"volume\":%d}", audio_get_volume());
-    httpd_resp_set_type(req, "application/json");
-    return httpd_resp_send(req, out, HTTPD_RESP_USE_STRLEN);
+    return send_json(req, out);
 }
 
-// GET /name -> {"name":"..."}; POST /name with the new name as the body (UTF-8 text):
-//   curl --data-binary 'Living Room' http://wifi-speaker.local/name
-static esp_err_t name_send(httpd_req_t *req)
+static esp_err_t mute_get(httpd_req_t *req)
 {
-    char name[NAME_MAX_LEN + 1], esc[NAME_JSON_LEN], out[sizeof(esc) + 16];
-    name_get(name, sizeof(name));
-    json_esc(esc, sizeof(esc), name);
-    snprintf(out, sizeof(out), "{\"name\":\"%s\"}", esc);
-    httpd_resp_set_type(req, "application/json");
-    return httpd_resp_send(req, out, HTTPD_RESP_USE_STRLEN);
-}
-
-static esp_err_t name_post(httpd_req_t *req)
-{
-    char body[NAME_MAX_LEN * 2 + 1];
-    if (req->content_len <= 0 || req->content_len >= (int)sizeof(body)) {
-        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "name must be 1-48 bytes");
+    int on = query_int(req, "on", -1);
+    if (on >= 0) {
+        audio_set_mute(on != 0);
     }
-    int got = 0;
-    while (got < req->content_len) {
-        int n = httpd_req_recv(req, body + got, req->content_len - got);
-        if (n == HTTPD_SOCK_ERR_TIMEOUT) continue;
-        if (n <= 0) return ESP_FAIL;
-        got += n;
-    }
-    body[got] = '\0';
-    // Tolerate a trailing newline from `echo name | curl --data-binary @-`.
-    while (got && (body[got - 1] == '\n' || body[got - 1] == '\r')) body[--got] = '\0';
-    if (name_set(body) != ESP_OK) {
-        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST,
-                                   "name must be 1-48 bytes without control characters");
-    }
-    return name_send(req);
+    return send_json(req, audio_get_mute() ? "{\"muted\":true}" : "{\"muted\":false}");
 }
 
 static esp_err_t tone_get(httpd_req_t *req)
@@ -194,13 +256,130 @@ static esp_err_t i2s_get(httpd_req_t *req)
     return httpd_resp_sendstr(req, out);
 }
 
-static void restart_task(void *arg)
+// ---- name -----------------------------------------------------------------------------
+
+// GET /name -> {"name":"..."}; POST /name with the new name as the body (UTF-8 text):
+//   curl --data-binary 'Living Room' http://aria.local/name
+static esp_err_t name_send(httpd_req_t *req)
 {
-    vTaskDelay(pdMS_TO_TICKS(500));
-    esp_restart();
+    char name[NAME_MAX_LEN + 1], esc[2 * NAME_MAX_LEN + 8], out[sizeof(esc) + 16];
+    name_get(name, sizeof(name));
+    json_esc(esc, sizeof(esc), name);
+    snprintf(out, sizeof(out), "{\"name\":\"%s\"}", esc);
+    return send_json(req, out);
 }
 
-// curl --data-binary @build/wifi_audio_receiver.bin http://wifi-speaker.local/ota
+static esp_err_t name_post(httpd_req_t *req)
+{
+    char body[NAME_MAX_LEN * 2 + 1];
+    int got = read_body(req, body, sizeof(body));
+    if (got < 0) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "name must be 1-48 bytes");
+    }
+    // Tolerate a trailing newline from `echo name | curl --data-binary @-`.
+    while (got && (body[got - 1] == '\n' || body[got - 1] == '\r')) body[--got] = '\0';
+    if (name_set(body) != ESP_OK) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST,
+                                   "name must be 1-48 bytes without control characters");
+    }
+    return name_send(req);
+}
+
+// ---- Wi-Fi ----------------------------------------------------------------------------
+
+static esp_err_t scan_get(httpd_req_t *req)
+{
+    enum { MAX_APS = 20 };
+    net_ap_t *aps = calloc(MAX_APS, sizeof(*aps));
+    char *json = malloc(MAX_APS * 120 + 8);
+    if (!aps || !json) {
+        free(aps);
+        free(json);
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no memory");
+    }
+    int n = 0;
+    esp_err_t err = net_scan(aps, MAX_APS, &n);
+    if (err != ESP_OK) {
+        free(aps);
+        free(json);
+        httpd_resp_set_status(req, "503 Service Unavailable");
+        return httpd_resp_sendstr(req, "Wi-Fi is busy, try again in a moment");
+    }
+    size_t o = 0;
+    json[o++] = '[';
+    for (int i = 0; i < n; i++) {
+        char esc[80];
+        json_esc(esc, sizeof(esc), aps[i].ssid);
+        o += snprintf(json + o, MAX_APS * 120 + 8 - o, "%s{\"ssid\":\"%s\",\"rssi\":%d,\"secure\":%s}",
+                      i ? "," : "", esc, aps[i].rssi, aps[i].secure ? "true" : "false");
+    }
+    json[o++] = ']';
+    json[o] = '\0';
+    err = send_json(req, json);
+    free(aps);
+    free(json);
+    return err;
+}
+
+static struct {
+    char ssid[33];
+    char pass[65];
+} s_pending_wifi;
+
+// Switch networks after the HTTP reply has gone out: if the browser reached us over
+// the network we are leaving, it would otherwise never hear back.
+static void wifi_switch_task(void *arg)
+{
+    vTaskDelay(pdMS_TO_TICKS(400));
+    net_set_wifi(s_pending_wifi.ssid, s_pending_wifi.pass);
+    memset(&s_pending_wifi, 0, sizeof(s_pending_wifi));
+    vTaskDelete(NULL);
+}
+
+// POST /api/wifi, form-encoded: ssid=...&password=...
+static esp_err_t wifi_post(httpd_req_t *req)
+{
+    char body[512], ssid[100] = "", pass[200] = "";
+    if (read_body(req, body, sizeof(body)) < 0 ||
+        httpd_query_key_value(body, "ssid", ssid, sizeof(ssid)) != ESP_OK) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "ssid missing");
+    }
+    httpd_query_key_value(body, "password", pass, sizeof(pass));
+    url_decode(ssid);
+    url_decode(pass);
+    size_t sl = strlen(ssid), pl = strlen(pass);
+    if (sl == 0 || sl > 32) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Network names are 1-32 bytes");
+    }
+    if (pl > 0 && (pl < 8 || pl > 63)) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Wi-Fi passwords are 8-63 characters");
+    }
+    strlcpy(s_pending_wifi.ssid, ssid, sizeof(s_pending_wifi.ssid));
+    strlcpy(s_pending_wifi.pass, pass, sizeof(s_pending_wifi.pass));
+    memset(pass, 0, sizeof(pass));
+    memset(body, 0, sizeof(body));
+    xTaskCreate(wifi_switch_task, "wifi_switch", 3072, NULL, 5, NULL);
+    return send_json(req, "{\"ok\":true}");
+}
+
+// ---- system ---------------------------------------------------------------------------
+
+static esp_err_t reboot_post(httpd_req_t *req)
+{
+    httpd_resp_sendstr(req, "restarting\n");
+    xTaskCreate(restart_task, "restart", 2048, NULL, 5, NULL);
+    return ESP_OK;
+}
+
+static esp_err_t reset_post(httpd_req_t *req)
+{
+    ESP_LOGW(TAG, "factory reset");
+    httpd_resp_sendstr(req, "resetting\n");
+    xTaskCreate(restart_task, "restart", 3072, (void *)1, 5, NULL);
+    return ESP_OK;
+}
+
+// curl --data-binary @build/wifi_audio_receiver.bin http://aria.local/ota
 static esp_err_t ota_post(httpd_req_t *req)
 {
     const esp_partition_t *part = esp_ota_get_next_update_partition(NULL);
@@ -231,29 +410,53 @@ static esp_err_t ota_post(httpd_req_t *req)
     return ESP_OK;
 }
 
+// While the setup access point is open, send every unknown URL (phones probing for a
+// captive portal) to the setup page.
+static esp_err_t not_found(httpd_req_t *req, httpd_err_code_t code)
+{
+    if (net_setup_ap()[0]) {
+        httpd_resp_set_status(req, "302 Found");
+        httpd_resp_set_hdr(req, "Location", "http://192.168.4.1/");
+        return httpd_resp_send(req, NULL, 0);
+    }
+    httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "not found");
+    return ESP_FAIL;
+}
+
 esp_err_t control_start(void)
 {
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.stack_size = 8192;
     cfg.recv_wait_timeout = 15;
-    cfg.max_uri_handlers = 12;
+    cfg.max_uri_handlers = 24;
+    cfg.lru_purge_enable = true;   // phones open many sockets while probing a portal
     httpd_handle_t server;
     esp_err_t err = httpd_start(&server, &cfg);
     if (err != ESP_OK) {
         return err;
     }
     const httpd_uri_t uris[] = {
-        {.uri = "/", .method = HTTP_GET, .handler = page_get},
+        {.uri = "/", .method = HTTP_GET, .handler = asset_get, .user_ctx = (void *)&A_INDEX},
+        {.uri = "/manifest.json", .method = HTTP_GET, .handler = asset_get, .user_ctx = (void *)&A_MANIFEST},
+        {.uri = "/icon.svg", .method = HTTP_GET, .handler = asset_get, .user_ctx = (void *)&A_SVG},
+        {.uri = "/icon-180.png", .method = HTTP_GET, .handler = asset_get, .user_ctx = (void *)&A_180},
+        {.uri = "/icon-512.png", .method = HTTP_GET, .handler = asset_get, .user_ctx = (void *)&A_512},
         {.uri = "/status", .method = HTTP_GET, .handler = status_get},
         {.uri = "/volume", .method = HTTP_GET, .handler = volume_get},
+        {.uri = "/mute", .method = HTTP_GET, .handler = mute_get},
         {.uri = "/tone", .method = HTTP_GET, .handler = tone_get},
+        {.uri = "/i2s", .method = HTTP_GET, .handler = i2s_get},
         {.uri = "/name", .method = HTTP_GET, .handler = name_send},
         {.uri = "/name", .method = HTTP_POST, .handler = name_post},
+        {.uri = "/api/wifi/scan", .method = HTTP_GET, .handler = scan_get},
+        {.uri = "/api/wifi", .method = HTTP_POST, .handler = wifi_post},
+        {.uri = "/api/reboot", .method = HTTP_POST, .handler = reboot_post},
+        {.uri = "/api/reset", .method = HTTP_POST, .handler = reset_post},
         {.uri = "/ota", .method = HTTP_POST, .handler = ota_post},
-        {.uri = "/i2s", .method = HTTP_GET, .handler = i2s_get},
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) {
         httpd_register_uri_handler(server, &uris[i]);
     }
+    httpd_register_err_handler(server, HTTPD_404_NOT_FOUND, not_found);
     return ESP_OK;
 }

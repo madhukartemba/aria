@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d0c14">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Aria">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<title>Aria</title>
+<style>
+:root{--bg:#0d0c14;--card:#17161f;--card2:#1f1e2a;--line:#2a2937;--text:#f2f1f7;--dim:#9a98ab;
+--a1:#7c5cff;--a2:#ff5c9a;--grad:linear-gradient(135deg,var(--a1),var(--a2));--ok:#3ddc97;--warn:#ffb648;--bad:#ff5c6c;
+--r:22px;color-scheme:dark}
+@media (prefers-color-scheme:light){:root{--bg:#f4f3f8;--card:#fff;--card2:#f1f0f6;--line:#e4e2ec;--text:#17161f;--dim:#6d6b7e;color-scheme:light}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{min-height:100vh;background-image:radial-gradient(60rem 30rem at 10% -10%,#7c5cff22,transparent),radial-gradient(50rem 30rem at 110% 0,#ff5c9a1c,transparent)}
+main{max-width:30rem;margin:0 auto;padding:calc(env(safe-area-inset-top) + 1rem) 1rem calc(env(safe-area-inset-bottom) + 2rem)}
+header{display:flex;align-items:center;gap:.75rem;margin:.25rem 0 1.25rem}
+.logo{width:2.25rem;height:2.25rem;border-radius:.7rem;background:var(--grad);display:grid;place-items:center;flex:none}
+.logo svg{width:1.3rem;height:1.3rem}
+h1{font-size:1.45rem;margin:0;font-weight:700;letter-spacing:-.02em;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin:1.6rem .4rem .6rem;font-weight:600}
+.pill{font-size:.75rem;padding:.25rem .6rem;border-radius:99px;background:var(--card2);color:var(--dim);display:flex;align-items:center;gap:.35rem;white-space:nowrap}
+.pill i{width:.45rem;height:.45rem;border-radius:50%;background:var(--dim)}
+.pill.on i{background:var(--ok)}.pill.warn i{background:var(--warn)}
+.icon{background:none;border:0;color:var(--text);width:2.5rem;height:2.5rem;border-radius:50%;display:grid;place-items:center;cursor:pointer}
+.icon:hover{background:var(--card2)}.icon svg{width:1.35rem;height:1.35rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:1.1rem}
+.card+.card{margin-top:.75rem}
+.np{display:flex;gap:1rem;align-items:center}
+.art{width:5.5rem;height:5.5rem;border-radius:1.1rem;background:var(--grad);flex:none;display:grid;place-items:center;position:relative;overflow:hidden}
+.art svg{width:2.4rem;height:2.4rem;color:#fff;opacity:.95}
+.eq{display:none;gap:4px;align-items:flex-end;height:2.2rem}
+.eq b{width:5px;border-radius:3px;background:#fff;animation:eq 1s ease-in-out infinite}
+.eq b:nth-child(2){animation-delay:-.4s}.eq b:nth-child(3){animation-delay:-.7s}.eq b:nth-child(4){animation-delay:-.2s}
+@keyframes eq{0%,100%{height:25%}50%{height:100%}}
+.playing .eq{display:flex}.playing .art>svg{display:none}
+.meta{min-width:0;flex:1}
+.src{font-size:.75rem;text-transform:uppercase;letter-spacing:.08em;font-weight:700;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.title{font-size:1.2rem;font-weight:650;margin:.1rem 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sub{color:var(--dim);font-size:.9rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.9rem}
+.chip{font-size:.75rem;padding:.2rem .55rem;border-radius:99px;background:var(--card2);color:var(--dim)}
+.vol{display:flex;align-items:center;gap:.6rem}
+.vol output{min-width:2.2rem;text-align:right;font-variant-numeric:tabular-nums;color:var(--dim)}
+input[type=range]{-webkit-appearance:none;appearance:none;flex:1;height:2.5rem;background:none;cursor:pointer;--p:50%}
+input[type=range]::-webkit-slider-runnable-track{height:.45rem;border-radius:99px;background:linear-gradient(90deg,var(--a1),var(--a2)) 0/var(--p) 100% no-repeat,var(--card2)}
+input[type=range]::-moz-range-track{height:.45rem;border-radius:99px;background:var(--card2)}
+input[type=range]::-moz-range-progress{height:.45rem;border-radius:99px;background:var(--grad)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:1.4rem;height:1.4rem;border-radius:50%;background:#fff;margin-top:-.48rem;box-shadow:0 2px 8px #0006}
+input[type=range]::-moz-range-thumb{width:1.4rem;height:1.4rem;border:0;border-radius:50%;background:#fff;box-shadow:0 2px 8px #0006}
+.muted input[type=range]{opacity:.45}
+.list{background:var(--card);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.row{display:flex;align-items:center;gap:.75rem;padding:.85rem 1rem;min-height:3.4rem;width:100%;background:none;border:0;color:inherit;font:inherit;text-align:left}
+.row+.row,.row+.expand,.expand+.row{border-top:1px solid var(--line)}
+button.row{cursor:pointer}button.row:hover{background:var(--card2)}
+.row .k{flex:1;min-width:0}.row .v{color:var(--dim);font-size:.9rem;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60%}
+.row svg{width:1.2rem;height:1.2rem;color:var(--dim);flex:none}
+.expand{padding:0 1rem 1rem}
+input[type=text],input[type=password]{width:100%;font:inherit;color:var(--text);background:var(--card2);border:1px solid var(--line);border-radius:.85rem;padding:.75rem .9rem;outline:none}
+input:focus{border-color:var(--a1)}
+.btn{font:inherit;font-weight:600;border:0;border-radius:.85rem;padding:.75rem 1.1rem;cursor:pointer;color:#fff;background:var(--grad);display:inline-flex;align-items:center;justify-content:center;gap:.5rem}
+.btn.ghost{background:var(--card2);color:var(--text)}.btn.danger{background:none;color:var(--bad);padding-left:0}
+.btn:disabled{opacity:.5;cursor:default}.btn.wide{width:100%}
+.field{display:flex;gap:.5rem;margin-top:.75rem}.field input{flex:1}
+.note{color:var(--dim);font-size:.85rem;margin:.6rem .2rem 0}
+.err{color:var(--bad)}.okc{color:var(--ok)}
+.bars{display:inline-flex;gap:2px;align-items:flex-end;height:.9rem;flex:none}
+.bars b{width:3px;border-radius:1px;background:var(--line)}.bars b.on{background:var(--text)}
+.bars b:nth-child(1){height:30%}.bars b:nth-child(2){height:55%}.bars b:nth-child(3){height:80%}.bars b:nth-child(4){height:100%}
+.progress{height:.4rem;border-radius:99px;background:var(--card2);overflow:hidden;margin-top:.75rem}
+.progress i{display:block;height:100%;width:0;background:var(--grad);transition:width .2s}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+.stat{background:var(--card2);border-radius:.9rem;padding:.6rem .75rem}
+.stat b{display:block;font-size:1.05rem;font-variant-numeric:tabular-nums}.stat span{font-size:.75rem;color:var(--dim)}
+.hero{text-align:center;padding:1.5rem 1.2rem}
+.hero .logo{width:4.5rem;height:4.5rem;border-radius:1.4rem;margin:0 auto 1rem}.hero .logo svg{width:2.6rem;height:2.6rem}
+.hero h1{font-size:1.6rem;white-space:normal}
+.hero p{color:var(--dim);margin:.4rem 0 1.2rem}
+.steps{display:flex;gap:.35rem;justify-content:center;margin-bottom:1rem}.steps i{width:1.6rem;height:.3rem;border-radius:99px;background:var(--line)}.steps i.on{background:var(--grad)}
+.spin{width:1.1rem;height:1.1rem;border-radius:50%;border:2px solid #fff6;border-top-color:#fff;animation:sp .8s linear infinite}
+.spin.dark{border-color:var(--line);border-top-color:var(--a1)}
+@keyframes sp{to{transform:rotate(1turn)}}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 1.2rem);transform:translate(-50%,1rem);opacity:0;visibility:hidden;pointer-events:none;background:var(--text);color:var(--bg);padding:.7rem 1.1rem;border-radius:99px;font-size:.9rem;font-weight:600;transition:transform .25s,opacity .25s,visibility .25s;max-width:90vw;z-index:9}
+#toast.show{transform:translate(-50%,0);opacity:1;visibility:visible}
+[hidden]{display:none!important}
+a{color:var(--a1)}
+</style>
+</head>
+<body>
+<main>
+<!-- ============ home ============ -->
+<div id="home">
+  <header>
+    <div class="logo"><svg viewBox="0 0 24 24" fill="#fff"><rect x="3" y="9" width="2.6" height="6" rx="1.3"/><rect x="7.4" y="5" width="2.6" height="14" rx="1.3"/><rect x="11.8" y="7.5" width="2.6" height="9" rx="1.3"/><rect x="16.2" y="3" width="2.6" height="18" rx="1.3"/></svg></div>
+    <h1 class="nm">Aria</h1>
+    <span class="pill" id="conn"><i></i><span>…</span></span>
+    <button class="icon" id="toSettings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  </header>
+
+  <div class="card" id="np">
+    <div class="np">
+      <div class="art"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 18V6l11-2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.8"/><circle cx="17.5" cy="16" r="2.8"/></svg><div class="eq"><b></b><b></b><b></b><b></b></div></div>
+      <div class="meta">
+        <div class="src" id="src">Ready</div>
+        <div class="title" id="title">Nothing playing</div>
+        <div class="sub" id="sub">Play from AirPlay or a DLNA app</div>
+      </div>
+    </div>
+    <div class="chips" id="chips"></div>
+  </div>
+
+  <div class="card" id="volcard">
+    <div class="vol">
+      <button class="icon" id="mute" aria-label="Mute"></button>
+      <input type="range" id="vol" min="0" max="100" value="50" aria-label="Volume">
+      <output id="volv">50</output>
+    </div>
+  </div>
+  <p class="note" id="hint">Pick <b class="nm">Aria</b> in your AirPlay menu, or as the output in any DLNA app.</p>
+</div>
+
+<!-- ============ settings ============ -->
+<div id="settings" hidden>
+  <header>
+    <button class="icon" id="back" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <h1>Settings</h1>
+  </header>
+
+  <h2>Speaker</h2>
+  <div class="list">
+    <button class="row" data-x="nameX"><span class="k">Name</span><span class="v nm">Aria</span></button>
+    <div class="expand" id="nameX" hidden>
+      <div class="field"><input type="text" id="nameIn" maxlength="48" autocomplete="off"><button class="btn" id="nameSave">Save</button></div>
+      <p class="note">Shown in AirPlay and DLNA apps. Use the room's name if you have more than one.</p>
+    </div>
+    <button class="row" id="tone"><span class="k">Play test tone</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12h3l3-8 4 16 3-8h7"/></svg></button>
+  </div>
+
+  <h2>Wi-Fi</h2>
+  <div class="list">
+    <div class="row"><span class="k">Network</span><span class="bars" id="wbars"><b></b><b></b><b></b><b></b></span><span class="v" id="wssid">–</span></div>
+    <div class="row"><span class="k">Address</span><span class="v" id="waddr">–</span></div>
+    <button class="row" data-x="wifiX"><span class="k">Change network</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button>
+    <div class="expand" id="wifiX" hidden><div class="wifipick"></div>
+      <p class="note">Aria leaves this network while it tries the new one. If it can't join, it comes back.</p></div>
+  </div>
+
+  <h2>Firmware</h2>
+  <div class="list">
+    <div class="row"><span class="k">Version</span><span class="v" id="ver">–</span></div>
+    <button class="row" data-x="otaX"><span class="k">Update from file</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg></button>
+    <div class="expand" id="otaX" hidden>
+      <div class="field"><input type="file" id="otaFile" accept=".bin" style="flex:1;min-width:0"><button class="btn" id="otaGo" disabled>Install</button></div>
+      <div class="progress" hidden id="otaBar"><i></i></div>
+      <p class="note" id="otaMsg">Choose <code>wifi_audio_receiver.bin</code> from a build.</p>
+    </div>
+  </div>
+
+  <h2>Diagnostics</h2>
+  <div class="card"><div class="grid" id="stats"></div></div>
+
+  <h2>System</h2>
+  <div class="list">
+    <button class="row" id="reboot"><span class="k">Restart</span></button>
+    <button class="row" id="reset"><span class="k err">Reset to factory settings</span></button>
+  </div>
+  <p class="note">Factory reset forgets the Wi-Fi network, name and volume.</p>
+</div>
+
+<!-- ============ first-time setup ============ -->
+<div id="setup" hidden>
+  <div class="card hero">
+    <div class="steps"><i id="st1"></i><i id="st2"></i><i id="st3"></i></div>
+    <div class="logo"><svg viewBox="0 0 24 24" fill="#fff"><rect x="3" y="9" width="2.6" height="6" rx="1.3"/><rect x="7.4" y="5" width="2.6" height="14" rx="1.3"/><rect x="11.8" y="7.5" width="2.6" height="9" rx="1.3"/><rect x="16.2" y="3" width="2.6" height="18" rx="1.3"/></svg></div>
+
+    <div id="s1">
+      <h1>Welcome to Aria</h1>
+      <p>Let's get your speaker on Wi-Fi. First, give it a name.</p>
+      <input type="text" id="s1name" maxlength="48" placeholder="Living Room" autocomplete="off">
+      <button class="btn wide" id="s1next" style="margin-top:.75rem">Continue</button>
+    </div>
+
+    <div id="s2" hidden>
+      <h1>Choose your Wi-Fi</h1>
+      <p>Aria will join this network.</p>
+      <div class="wifipick" style="text-align:left"></div>
+    </div>
+
+    <div id="s3" hidden>
+      <h1 id="s3h">Joining…</h1>
+      <p id="s3p"></p>
+      <div id="s3spin" style="display:flex;justify-content:center"><div class="spin dark"></div></div>
+      <button class="btn ghost wide" id="s3back" hidden>Try again</button>
+    </div>
+  </div>
+</div>
+</main>
+<div id="toast"></div>
+
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const el=(t,c,txt)=>{const e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e};
+let S={},volBusy=0,view='home',setupStep=1,joinTarget='',otaBusy=false;
+
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2600)}
+async function api(path,opt){const r=await fetch(path,opt);if(!r.ok)throw new Error((await r.text())||r.statusText);const ct=r.headers.get('content-type')||'';return ct.includes('json')?r.json():r.text()}
+const post=(p,body)=>api(p,{method:'POST',body});
+const form=o=>new URLSearchParams(o).toString();
+
+const ICON={
+ spk:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>',
+ mute:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4z"/><path d="M22 9l-6 6M16 9l6 6"/></svg>',
+ lock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>'};
+
+function bars(rssi){const n=rssi>=-55?4:rssi>=-65?3:rssi>=-75?2:1,s=el('span','bars');for(let i=0;i<4;i++)s.append(el('b',i<n?'on':''));return s}
+function setBars(node,rssi){[...node.children].forEach((b,i)=>b.className=rssi&&i<(rssi>=-55?4:rssi>=-65?3:rssi>=-75?2:1)?'on':'')}
+function dur(s){const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return d?`${d}d ${h}h`:h?`${h}h ${m}m`:`${m}m ${s%60}s`}
+
+function show(v){view=v;$('#home').hidden=v!=='home';$('#settings').hidden=v!=='settings';$('#setup').hidden=v!=='setup';scrollTo(0,0)}
+
+/* ---------- rendering ---------- */
+function render(s){
+  S=s;
+  $$('.nm').forEach(e=>e.textContent=s.name);document.title=s.name;
+  if(document.activeElement!==$('#nameIn'))$('#nameIn').value=s.name;
+  const setup=!!s.setup_ap&&!s.ip;
+  if(setup&&view!=='setup'){show('setup');setStep(setupStep)}
+  if(!setup&&view==='setup'&&setupStep!==3)show('home');
+  if(view==='setup'&&setupStep===3)joinProgress(s);
+  if(view==='setup')return;
+
+  const c=$('#conn');c.className='pill '+(s.ip?'on':'warn');c.lastChild.textContent=s.ip?'Online':'Offline';
+
+  const playing=s.state==='playing'&&!s.paused,np=$('#np');np.classList.toggle('playing',playing);
+  const SRC={airplay:'AirPlay',dlna:'DLNA',tcp:'Stream'};let src='Ready',title='Nothing playing',sub='Waiting for AirPlay or DLNA';
+  if(s.source){src=SRC[s.source]||s.source;
+    if(s.source==='dlna'&&s.track.title){title=s.track.title;sub=[s.track.artist,s.track.album].filter(Boolean).join(' — ')||'DLNA'}
+    else if(s.source==='airplay'){title='Streaming';sub=s.airplay_client?'from '+s.airplay_client:''}
+    else if(s.source==='tcp'){title='Raw PCM stream';sub=s.tcp_client?'from '+s.tcp_client:''}
+    else {title='Playing';sub=''}
+    if(s.state==='buffering')src+=' · buffering';else if(s.paused)src+=' · paused';}
+  $('#src').textContent=src;$('#title').textContent=title;$('#sub').textContent=sub;
+  const chips=$('#chips');chips.replaceChildren();
+  const add=t=>chips.append(el('span','chip',t));
+  if(s.source){if(s.source==='dlna'&&s.dlna.format)add(s.dlna.format.toUpperCase());if(s.source==='airplay')add('ALAC');add((s.sample_rate/1000).toFixed(1).replace(/\.0$/,'')+' kHz');add(Math.round(s.buffered_ms)+' ms buffer')}
+  chips.hidden=!s.source;
+
+  if(!volBusy&&document.activeElement!==$('#vol'))setVol(s.volume);
+  $('#volcard').classList.toggle('muted',s.muted);$('#mute').innerHTML=s.muted?ICON.mute:ICON.spk;
+
+  $('#wssid').textContent=s.ssid||'–';setBars($('#wbars'),s.rssi);
+  $('#waddr').textContent=s.ip?`${s.ip} · ${s.hostname}.local`:'not connected';
+  $('#ver').textContent=s.version;
+  const st=$('#stats');st.replaceChildren();
+  [['Signal',s.rssi?s.rssi+' dBm':'–'],['Uptime',dur(s.uptime_s)],['Buffer',s.buffered_ms+' ms'],['Underruns',s.underruns],
+   ['Drift fixes',s.drift_drops+s.drift_repeats],['AirPlay lost',s.airplay.lost],['Free RAM',Math.round(s.free_internal/1024)+' KB'],['Free PSRAM',(s.free_psram/1048576).toFixed(1)+' MB']]
+   .forEach(([k,v])=>{const d=el('div','stat');d.append(el('b',null,String(v)),el('span',null,k));st.append(d)});
+}
+function setVol(v){const r=$('#vol');r.value=v;r.style.setProperty('--p',v+'%');$('#volv').textContent=v}
+
+let pollT;
+async function poll(){clearTimeout(pollT);try{render(await api('/status'))}catch(e){if(view==='setup'&&setupStep===3)lost()}
+  pollT=setTimeout(poll,document.hidden?5000:1000)}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
+
+/* ---------- home ---------- */
+let volT;
+$('#vol').addEventListener('input',e=>{const v=+e.target.value;setVol(v);volBusy=1;clearTimeout(volT);
+  volT=setTimeout(async()=>{try{await api('/volume?level='+v)}catch(e){}volBusy=0},120)});
+$('#mute').onclick=async()=>{try{const r=await api('/mute?on='+(S.muted?0:1));S.muted=r.muted;render(S)}catch(e){toast('Could not reach Aria')}};
+$('#toSettings').onclick=()=>show('settings');$('#back').onclick=()=>show('home');
+
+/* ---------- settings ---------- */
+$$('[data-x]').forEach(b=>b.onclick=()=>{const x=document.getElementById(b.dataset.x);x.hidden=!x.hidden;
+  if(!x.hidden&&b.dataset.x==='wifiX')wifiPicker(x.querySelector('.wifipick'),false)});
+$('#nameSave').onclick=async()=>{try{await post('/name',$('#nameIn').value.trim());toast('Renamed');$('#nameX').hidden=true;poll()}catch(e){toast(e.message)}};
+$('#nameIn').onkeydown=e=>{if(e.key==='Enter')$('#nameSave').click()};
+$('#tone').onclick=()=>{api('/tone?freq=440&ms=800').catch(()=>{});toast('Playing a 440 Hz tone')};
+$('#reboot').onclick=async()=>{if(!confirm('Restart Aria?'))return;try{await post('/api/reboot')}catch(e){}toast('Restarting…')};
+$('#reset').onclick=async()=>{if(!confirm('Forget Wi-Fi, name and volume, and restart?'))return;
+  try{await post('/api/reset')}catch(e){}toast('Resetting… join the Aria-Setup Wi-Fi to set it up again')};
+
+$('#otaFile').onchange=e=>{$('#otaGo').disabled=!e.target.files.length};
+$('#otaGo').onclick=()=>{const f=$('#otaFile').files[0];if(!f||otaBusy)return;otaBusy=true;$('#otaGo').disabled=true;
+  const bar=$('#otaBar'),msg=$('#otaMsg'),from=S.version;bar.hidden=false;
+  const x=new XMLHttpRequest();x.open('POST','/ota');
+  x.upload.onprogress=e=>{if(e.lengthComputable){bar.firstChild.style.width=(e.loaded/e.total*100)+'%';msg.textContent='Uploading… '+Math.round(e.loaded/e.total*100)+'%'}};
+  x.onload=()=>{if(x.status!==200){msg.textContent='Failed: '+x.responseText;otaBusy=false;$('#otaGo').disabled=false;return}
+    msg.textContent='Installed. Restarting…';const t0=Date.now();
+    const wait=async()=>{try{const s=await api('/status');if(s.uptime_s<60&&Date.now()-t0>3000){msg.innerHTML='';msg.append(el('span','okc','Updated: '+from+' → '+s.version));otaBusy=false;render(s);return}}catch(e){}
+      if(Date.now()-t0<90000)setTimeout(wait,1500);else{msg.textContent='Aria did not come back. Check the power and try reloading.';otaBusy=false}};
+    setTimeout(wait,3000)};
+  x.onerror=()=>{msg.textContent='Upload failed';otaBusy=false;$('#otaGo').disabled=false};
+  x.send(f)};
+
+/* ---------- Wi-Fi picker (setup and settings) ---------- */
+async function wifiPicker(box,inSetup){
+  box.replaceChildren();const list=el('div','list');const status=el('p','note');
+  const head=el('div');head.style.cssText='display:flex;align-items:center;gap:.5rem;margin-bottom:.6rem';
+  const lbl=el('span','note','Looking for networks…');lbl.style.margin='0';lbl.style.flex='1';
+  const re=el('button','btn ghost','Scan');re.style.padding='.45rem .8rem';head.append(lbl,re);box.append(head,list,status);
+  let open=null;
+  function form_(row,ssid,secure){if(open)open.remove();
+    const f=el('div','expand');const pw=el('input');pw.type='password';pw.placeholder='Password';pw.autocomplete='current-password';
+    let name=null;if(ssid===null){name=el('input');name.type='text';name.placeholder='Network name';name.style.marginBottom='.5rem';f.append(name)}
+    const go=el('button','btn','Join');const fl=el('div','field');fl.style.marginTop=name?'0':'.25rem';
+    if(secure){fl.append(pw,go)}else{fl.append(go);go.classList.add('wide')}
+    f.append(fl);row.after(f);open=f;(name||pw).focus&&(name||pw).focus();
+    const submit=async()=>{const s=name?name.value.trim():ssid,p=secure?pw.value:'';
+      if(!s){status.textContent='Enter the network name';return}
+      if(p&&p.length<8){status.className='note err';status.textContent='Wi-Fi passwords are at least 8 characters';return}
+      go.disabled=true;status.className='note';status.textContent='';
+      try{await post('/api/wifi',form({ssid:s,password:p}));joinTarget=s;
+        if(inSetup)setStep(3);else{status.textContent=`Switching to ${s}… if it's a different network, connect this device to it and open http://${S.hostname}.local`;}
+      }catch(e){status.className='note err';status.textContent=e.message;go.disabled=false}};
+    go.onclick=submit;pw.onkeydown=e=>{if(e.key==='Enter')submit()}}
+  async function scan(){re.disabled=true;lbl.textContent='Looking for networks…';const sp=el('div','spin dark');lbl.prepend(sp);
+    try{const aps=await api('/api/wifi/scan');list.replaceChildren();
+      aps.forEach(a=>{const r=el('button','row');const k=el('span','k',a.ssid);r.append(k);if(a.secure){const l=document.createElement('span');l.innerHTML=ICON.lock;r.append(l.firstChild)}r.append(bars(a.rssi));
+        r.onclick=()=>form_(r,a.ssid,a.secure);list.append(r)});
+      const o=el('button','row');o.append(el('span','k','Other network…'));o.onclick=()=>form_(o,null,true);list.append(o);
+      lbl.textContent=aps.length?'Choose a network':'No networks found'}
+    catch(e){lbl.textContent='Scan failed: '+e.message}re.disabled=false}
+  re.onclick=scan;scan()}
+
+/* ---------- first-time setup ---------- */
+function setStep(n){setupStep=n;[1,2,3].forEach(i=>{$('#s'+i).hidden=i!==n;$('#st'+i).className=i<=n?'on':''});
+  if(n===1&&!$('#s1name').value)$('#s1name').value=S.name||'Aria';
+  if(n===2)wifiPicker($('#s2 .wifipick'),true);
+  if(n===3){$('#s3h').textContent='Joining '+joinTarget+'…';$('#s3p').textContent='This takes up to 30 seconds.';$('#s3spin').hidden=false;$('#s3back').hidden=true}}
+$('#s1next').onclick=async()=>{const n=$('#s1name').value.trim();if(n&&n!==S.name){try{await post('/name',n)}catch(e){toast(e.message);return}}setStep(2)};
+$('#s1name').onkeydown=e=>{if(e.key==='Enter')$('#s1next').click()};
+$('#s3back').onclick=()=>setStep(2);
+const REASON={201:'Network not found.',202:'Wrong password?',204:'Wrong password?',15:'Wrong password?',2:'Wrong password?'};
+function joinProgress(s){
+  if(s.join==='ok'||s.ip){$('#s3h').textContent='Aria is on '+(s.ssid||joinTarget);$('#s3spin').hidden=true;
+    const p=$('#s3p');p.replaceChildren('Reconnect this phone to ',el('b',null,s.ssid||joinTarget),', then open ');
+    const a=el('a',null,`http://${s.hostname}.local`);a.href=`http://${s.hostname}.local`;p.append(a);
+    if(s.ip){p.append(' or ');const b=el('a',null,'http://'+s.ip);b.href='http://'+s.ip;p.append(b)}p.append('. This setup network closes in a minute.')}
+  else if(s.join==='failed'){$('#s3h').textContent="Couldn't join "+joinTarget;$('#s3spin').hidden=true;
+    $('#s3p').textContent=REASON[s.join_reason]||('Error '+s.join_reason+'.');$('#s3back').hidden=false}}
+function lost(){$('#s3h').textContent='Almost done';$('#s3spin').hidden=true;
+  const p=$('#s3p');p.replaceChildren('Aria has probably joined ',el('b',null,joinTarget),' and closed its setup network. Reconnect this phone to it and open ');
+  const a=el('a',null,`http://${S.hostname||'aria'}.local`);a.href=a.textContent;p.append(a,'.')}
+
+poll();
+</script>
+</body>
+</html>

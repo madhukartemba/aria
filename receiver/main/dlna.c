@@ -1103,6 +1103,30 @@ esp_err_t dlna_start(void)
     return ESP_OK;
 }
 
+static void meta_field(const char *meta, const char *tag, char *out, size_t n)
+{
+    out[0] = '\0';
+    char *v = meta ? soap_arg(meta, tag) : NULL;
+    if (v) {
+        strlcpy(out, v, n);
+        free(v);
+    }
+}
+
+void dlna_track(char *title, char *artist, char *album, size_t n)
+{
+    if (!s_mutex) {
+        title[0] = artist[0] = album[0] = '\0';
+        return;
+    }
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    meta_field(s_meta, "title", title, n);
+    meta_field(s_meta, "artist", artist, n);
+    if (!artist[0]) meta_field(s_meta, "creator", artist, n);
+    meta_field(s_meta, "album", album, n);
+    xSemaphoreGive(s_mutex);
+}
+
 void dlna_name_changed(void)
 {
     s_renamed = true;

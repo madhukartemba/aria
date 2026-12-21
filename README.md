@@ -10,7 +10,7 @@ Ways to play to it (the newest source takes over the speaker):
 | **DLNA / UPnP renderer** (port 49152) | Android apps (BubbleUPnP, Hi-Fi Cast, ...), Home Assistant, Music Assistant, Windows "Cast to device" | MP3, AAC / HE-AAC, M4A, FLAC (up to 96 kHz / 24-bit), WAV, OGG Vorbis, L16; HTTP and HTTPS, internet radio |
 | **Raw PCM over TCP** (port 7777) | `sender/send.sh` | s16le, 44.1 kHz, stereo |
 
-- `receiver/`: ESP-IDF v6.1 firmware. I2S out on GPIO 4/5/6 in 32-bit, with the DAC clock following each stream's sample rate. HTTP control page on port 80.
+- `receiver/`: ESP-IDF v6.1 firmware. I2S out on GPIO 4/5/6 in 32-bit, with the DAC clock following each stream's sample rate. Web app on port 80 (`http://aria.local/`).
 - `sender/send.sh`: streams any file, URL or test tone with ffmpeg and nc.
 - `docs/wiring.md`: wiring and DAC jumper settings.
 
@@ -19,14 +19,26 @@ Ways to play to it (the newest source takes over the speaker):
 ```bash
 . ~/esp/esp-idf/export.sh
 cd receiver
+# Optional: build your Wi-Fi in. Without it, set up Wi-Fi from a phone (below).
 printf 'CONFIG_WA_WIFI_SSID="..."\nCONFIG_WA_WIFI_PASSWORD="..."\n' > sdkconfig.secrets   # git-ignored
 idf.py build
 idf.py -p /dev/ttyACM0 flash monitor          # over USB
-curl --data-binary @build/wifi_audio_receiver.bin http://<speaker-ip>/ota   # or over Wi-Fi
+curl --data-binary @build/wifi_audio_receiver.bin http://aria.local/ota   # or over Wi-Fi
 ```
 
 After changing `sdkconfig.secrets` or `sdkconfig.defaults`, delete `sdkconfig` so the new values are picked up.
 Names, ports and features are in `idf.py menuconfig` under "Aria".
+
+## First-time setup
+
+With no Wi-Fi set up (or if it can't reach its network for 45 s), Aria opens an open
+Wi-Fi network called **Aria-Setup-XXXX**. Join it with a phone: the setup page opens on
+its own (or go to `http://192.168.4.1/`). Name the speaker, pick your Wi-Fi, enter the
+password. Aria saves the network once it has joined, and the setup network closes a
+minute later. Then open `http://aria.local/` on your own Wi-Fi.
+
+A network Aria can't join is never saved: it goes back to the one that worked.
+Settings → Reset to factory settings forgets the network, name and volume.
 
 ## Use
 
@@ -37,12 +49,15 @@ Names, ports and features are in `idf.py menuconfig` under "Aria".
   sender/send.sh song.mp3 <speaker-ip>
   sender/send.sh --tone 440 <speaker-ip>
   ```
-- **Control**: `http://<speaker-ip>/` has a volume slider and live status;
-  `curl "http://<speaker-ip>/volume?level=40"`, `curl http://<speaker-ip>/status`.
-- **Rename**: type a new name on the control page, or
-  `curl --data-binary 'Living Room' http://<speaker-ip>/name`. AirPlay and DLNA pick it up
-  right away (no reboot) and it is kept across reboots. The default comes from
-  `CONFIG_WA_DEVICE_NAME`. The hostname (`wifi-speaker.local`) stays as it is.
+- **Web app**: `http://aria.local/` (or the speaker's IP). Now playing (with track
+  details from DLNA apps), volume and mute; Settings has rename, Wi-Fi, firmware update
+  from a `.bin` file, diagnostics, restart and factory reset. On a phone, "Add to Home
+  Screen" makes it an app icon.
+- **API**: `GET /status`, `/volume?level=40`, `/mute?on=1`, `/tone?freq=440&ms=500`,
+  `GET /api/wifi/scan`, `POST /api/wifi` (`ssid=...&password=...`), `POST /name` (the
+  name as the body), `POST /ota` (firmware), `POST /api/reboot`, `POST /api/reset`.
+- **Rename**: on the web app, or `curl --data-binary 'Living Room' http://aria.local/name`.
+  AirPlay and DLNA pick it up right away (no reboot) and it is kept across reboots.
 
 ## DLNA notes
 

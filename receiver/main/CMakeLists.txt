@@ -1,5 +1,5 @@
 idf_component_register(
-    SRCS "main.c" "audio.c" "stream_rx.c" "net.c" "control.c" "leds.c" "name.c"
+    SRCS "main.c" "audio.c" "stream_rx.c" "net.c" "control.c" "leds.c" "name.c" "captive.c"
          "airplay.c" "airplay_rtp.c" "dlna.c" "dlna_player.c"
     INCLUDE_DIRS "."
     PRIV_REQUIRES esp_driver_i2s esp_driver_gpio esp_wifi esp_netif esp_event esp_hw_support
@@ -8,4 +8,6 @@ idf_component_register(
     # AirPort Express RSA key (public knowledge, from shairport-sync); AirPlay 1
     # senders require receivers to prove they hold it.
     EMBED_FILES "airport_express.der"
+    # Web app served by control.c; icons come from web/make_icons.py
+                "web/index.html" "web/manifest.json" "web/icon.svg" "web/icon-180.png" "web/icon-512.png"
 )

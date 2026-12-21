@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Stream any audio file or URL to the WiFi speaker.
 #
-#   ./send.sh song.mp3                  # to wifi-speaker.local:7777
+#   ./send.sh song.mp3                  # to aria.local:7777
 #   ./send.sh https://.../radio.mp3 192.168.0.50
 #   ./send.sh --tone 440                # 5 s test sine, no file needed
 #
@@ -21,7 +21,7 @@ else
     shift
 fi
 
-HOST=${1:-wifi-speaker.local}
+HOST=${1:-aria.local}
 PORT=${2:-7777}
 
 if [[ $HOST == *.local ]] && ! getent hosts "$HOST" >/dev/null; then
