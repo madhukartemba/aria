@@ -35,3 +35,5 @@ CONFIG_MBEDTLS_SHA1_C=y
 CONFIG_MBEDTLS_AES_C=y
 CONFIG_MBEDTLS_CIPHER_MODE_CBC=y
 CONFIG_LWIP_MAX_SOCKETS=16
+# AirPlay audio arrives as UDP bursts; the default 6-packet socket queue drops them
+CONFIG_LWIP_UDP_RECVMBOX_SIZE=64

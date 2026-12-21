@@ -282,18 +282,23 @@ static void rtp_task(void *arg)
             continue;
         }
 
+        // Drain each socket completely: packets arrive in bursts.
         if (FD_ISSET(s_audio_fd, &rf)) {
-            int n = recv(s_audio_fd, buf, sizeof(buf), 0);
-            if (n > 12 && (buf[1] & 0x7F) == 0x60) {
-                handle_audio(buf, n, false);
+            int n;
+            while ((n = recv(s_audio_fd, buf, sizeof(buf), MSG_DONTWAIT)) > 0) {
+                if (n > 12 && (buf[1] & 0x7F) == 0x60) {
+                    handle_audio(buf, n, false);
+                }
             }
         }
         if (FD_ISSET(s_ctrl_fd, &rf)) {
-            int n = recv(s_ctrl_fd, buf, sizeof(buf), 0);
-            if (n > 16 && (buf[1] & 0x7F) == 0x56) {
-                handle_audio(buf + 4, n - 4, true);   // resent packet, wrapped
+            int n;
+            while ((n = recv(s_ctrl_fd, buf, sizeof(buf), MSG_DONTWAIT)) > 0) {
+                if (n > 16 && (buf[1] & 0x7F) == 0x56) {
+                    handle_audio(buf + 4, n - 4, true);   // resent packet, wrapped
+                }
+                // 0x54 sync packets are ignored for now: we hold a fixed latency.
             }
-            // 0x54 sync packets are ignored for now: we hold a fixed latency.
         }
         if (FD_ISSET(s_timing_fd, &rf)) {
             struct sockaddr_in from;
