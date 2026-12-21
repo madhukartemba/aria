@@ -55,6 +55,20 @@ menu "WiFi Audio Receiver"
         range 300 5000
         default 2000
 
+    config WA_DLNA
+        bool "DLNA / UPnP media renderer (MP3, AAC, FLAC, WAV, OGG)"
+        default y
+
+    config WA_DLNA_NAME
+        string "DLNA renderer name"
+        depends on WA_DLNA
+        default "WiFi Speaker"
+
+    config WA_DLNA_PORT
+        int "DLNA HTTP port (descriptions, control, events)"
+        depends on WA_DLNA
+        default 49152
+
     config WA_I2S_BCK_GPIO
         int "I2S BCK GPIO (PCM5102 BCK)"
         default 4

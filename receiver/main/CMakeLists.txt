@@ -1,10 +1,10 @@
 idf_component_register(
     SRCS "main.c" "audio.c" "stream_rx.c" "net.c" "control.c" "leds.c"
-         "airplay.c" "airplay_rtp.c"
+         "airplay.c" "airplay_rtp.c" "dlna.c" "dlna_player.c"
     INCLUDE_DIRS "."
     PRIV_REQUIRES esp_driver_i2s esp_driver_gpio esp_wifi esp_netif esp_event esp_hw_support
                   nvs_flash esp_http_server app_update esp_app_format esp_timer lwip
-                  mbedtls alac
+                  mbedtls alac esp_http_client
     # AirPort Express RSA key (public knowledge, from shairport-sync); AirPlay 1
     # senders require receivers to prove they hold it.
     EMBED_FILES "airport_express.der"

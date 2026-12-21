@@ -1,9 +1,17 @@
 # WiFi Audio
 
-Stream audio over Wi-Fi to an ESP32-S3 (Edgehax S3-PRO, N16R8) driving a PCM5102 I2S DAC.
+A Wi-Fi speaker built from an ESP32-S3 (Edgehax S3-PRO, N16R8) and a PCM5102 I2S DAC.
 
-- `receiver/`: ESP-IDF v6.1 firmware. Raw PCM (s16le, 44.1 kHz, stereo) over TCP port 7777, played through I2S on GPIO 4/5/6. HTTP control on port 80.
-- `sender/send.sh`: streams any file, URL or test tone using ffmpeg and nc.
+Ways to play to it (the newest source takes over the speaker):
+
+| Source | From | Formats |
+|---|---|---|
+| **AirPlay** (AirPlay 1 / RAOP, port 5000) | iPhone, iPad, Mac, iTunes, any AirPlay app | ALAC, 44.1 kHz |
+| **DLNA / UPnP renderer** (port 49152) | Android apps (BubbleUPnP, Hi-Fi Cast, ...), Home Assistant, Music Assistant, Windows "Cast to device" | MP3, AAC / HE-AAC, M4A, FLAC (up to 96 kHz / 24-bit), WAV, OGG Vorbis, L16; HTTP and HTTPS, internet radio |
+| **Raw PCM over TCP** (port 7777) | `sender/send.sh` | s16le, 44.1 kHz, stereo |
+
+- `receiver/`: ESP-IDF v6.1 firmware. I2S out on GPIO 4/5/6 in 32-bit, with the DAC clock following each stream's sample rate. HTTP control page on port 80.
+- `sender/send.sh`: streams any file, URL or test tone with ffmpeg and nc.
 - `docs/wiring.md`: wiring and DAC jumper settings.
 
 ## Build and flash
@@ -17,15 +25,27 @@ idf.py -p /dev/ttyACM0 flash monitor          # over USB
 curl --data-binary @build/wifi_audio_receiver.bin http://<speaker-ip>/ota   # or over Wi-Fi
 ```
 
-After changing `sdkconfig.secrets`, delete `sdkconfig` so the new values are picked up.
+After changing `sdkconfig.secrets` or `sdkconfig.defaults`, delete `sdkconfig` so the new values are picked up.
+Names, ports and features are in `idf.py menuconfig` under "WiFi Audio Receiver".
 
 ## Use
 
-```bash
-sender/send.sh song.mp3 <speaker-ip>
-sender/send.sh --tone 440 <speaker-ip>
-curl "http://<speaker-ip>/volume?level=40"
-curl http://<speaker-ip>/status
-```
+- **AirPlay**: pick "WiFi Speaker" in the AirPlay menu.
+- **DLNA**: pick "WiFi Speaker" as the renderer / output in a DLNA app. Home Assistant finds it on its own (DLNA Digital Media Renderer integration).
+- **TCP**:
+  ```bash
+  sender/send.sh song.mp3 <speaker-ip>
+  sender/send.sh --tone 440 <speaker-ip>
+  ```
+- **Control**: `http://<speaker-ip>/` has a volume slider and live status;
+  `curl "http://<speaker-ip>/volume?level=40"`, `curl http://<speaker-ip>/status`.
 
-Open `http://<speaker-ip>/` for a volume slider and live status.
+## DLNA notes
+
+- Play, pause, stop, volume, mute and queued next track (gapless when the sample rate is the same) are supported. Seek is not yet.
+- MP4/M4A files must have the index at the front (`ffmpeg -movflags +faststart`), as most do; the speaker streams and cannot jump to the end of the file.
+- Audio is played at 16 bits; 24-bit sources are reduced to 16 bits.
+
+## Licenses
+
+The ALAC decoder in `receiver/components/alac` is Apple's (Apache 2.0). DLNA decoding uses Espressif's `esp_audio_codec` (fetched by the component manager, Espressif license: for use on Espressif chips).

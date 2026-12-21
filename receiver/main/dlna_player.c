@@ -1,0 +1,740 @@
+// DLNA media player: HTTP(S) fetch -> format detect -> esp_audio_codec decode -> audio.c.
+//
+// One task plays a chain of tracks: the requested URL, then whatever was queued
+// with dlna_player_set_next(). Consecutive tracks at the same sample rate share
+// one audio session, so the next track starts without a gap; the track change
+// is reported when its first sample is actually heard.
+
+#include "dlna_player.h"
+
+#include <ctype.h>
+#include <inttypes.h>
+#include <stdlib.h>
+#include <string.h>
+#include "audio.h"
+#include "esp_audio_dec_default.h"
+#include "esp_audio_simple_dec.h"
+#include "esp_audio_simple_dec_default.h"
+#include "esp_aac_dec.h"
+#include "esp_crt_bundle.h"
+#include "esp_heap_caps.h"
+#include "esp_http_client.h"
+#include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+#include "freertos/task.h"
+
+static const char *TAG = "dlna_player";
+
+#define IN_BUF_SIZE     8192
+#define MAX_REDIRECTS   5
+#define MAX_RECONNECTS  3
+#define MAX_DEC_ERRORS  50
+
+static const audio_stream_cfg_t DLNA_CFG = {
+    .source = "dlna",
+    .prebuffer_ms = 1000,
+    .max_fill_ms = 4000,
+    .drift_correct = false,   // pulled from a server: we set the pace
+};
+
+typedef enum { F_NONE, F_MP3, F_AAC, F_M4A, F_FLAC, F_WAV, F_OGG, F_L16 } fmt_t;
+static const char *const FMT_NAMES[] = {"", "mp3", "aac", "m4a", "flac", "wav", "ogg", "l16"};
+
+typedef enum { R_DONE, R_ABORT, R_PREEMPT, R_FAIL } result_t;
+
+static dlna_player_cb_t s_cb;
+static TaskHandle_t s_task;
+static SemaphoreHandle_t s_mutex;
+static char *s_req_url;               // waiting to be started
+static char *s_next_url;              // queued after the current track
+static volatile uint32_t s_gen;       // bumped by start/stop: the running chain aborts
+
+// Playback position bookkeeping (player task writes, others read)
+static volatile uint32_t s_id;                 // audio session
+static volatile uint32_t s_rate;               // session sample rate
+static volatile uint64_t s_track_start;        // session frame where the audible track began
+static volatile uint32_t s_duration_ms;
+static volatile fmt_t s_fmt;
+static uint64_t s_written;                     // frames written into the session
+
+// Next track already written into the session but not yet audible
+static char *s_pending_url;
+static uint64_t s_pending_at;
+static uint32_t s_pending_duration;
+static fmt_t s_pending_fmt;
+
+// Buffers (PSRAM)
+static uint8_t *s_in;
+static uint8_t *s_out;
+static size_t s_out_cap;
+static int16_t *s_conv;
+static size_t s_conv_cap;
+
+static void *ps_realloc(void *p, size_t n)
+{
+    return heap_caps_realloc(p, n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+}
+
+// ---- track state -------------------------------------------------------------
+
+static void clear_pending(void)
+{
+    free(s_pending_url);
+    s_pending_url = NULL;
+}
+
+// Report the pending track once playback reaches its first sample.
+static void check_pending(void)
+{
+    if (s_pending_url && audio_stream_played_frames(s_id) >= s_pending_at) {
+        s_track_start = s_pending_at;
+        s_duration_ms = s_pending_duration;
+        s_fmt = s_pending_fmt;
+        ESP_LOGI(TAG, "now playing next track");
+        s_cb(DLNA_PLAYER_TRACK_CHANGED, s_pending_url);
+        clear_pending();
+    }
+}
+
+typedef enum { LIVE_OK, LIVE_ABORT, LIVE_PREEMPT } wait_t;
+
+static wait_t check_live(uint32_t gen)
+{
+    if (gen != s_gen) {
+        return LIVE_ABORT;
+    }
+    if (s_id && !audio_stream_active(s_id)) {
+        return LIVE_PREEMPT;
+    }
+    return LIVE_OK;
+}
+
+static wait_t wait_drained(uint32_t gen)
+{
+    for (;;) {
+        wait_t w = check_live(gen);
+        if (w != LIVE_OK) {
+            return w;
+        }
+        check_pending();
+        audio_stats_t st;
+        audio_get_stats(&st);
+        if (st.state == AUDIO_IDLE) {
+            return LIVE_OK;
+        }
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
+}
+
+// ---- HTTP --------------------------------------------------------------------
+
+typedef struct {
+    char ctype[96];
+} http_info_t;
+
+static esp_err_t http_evt(esp_http_client_event_t *evt)
+{
+    http_info_t *hi = evt->user_data;
+    if (evt->event_id == HTTP_EVENT_ON_HEADER && hi &&
+        strcasecmp(evt->header_key, "Content-Type") == 0) {
+        strlcpy(hi->ctype, evt->header_value, sizeof(hi->ctype));
+    }
+    return ESP_OK;
+}
+
+// Open url at byte offset; follows redirects. Returns NULL on failure.
+static esp_http_client_handle_t http_open(const char *url, uint64_t offset, http_info_t *hi,
+                                          int64_t *content_len)
+{
+    esp_http_client_config_t cfg = {
+        .url = url,
+        .timeout_ms = 8000,
+        .buffer_size = 4096,
+        .buffer_size_tx = 2048,
+        .disable_auto_redirect = true,
+        .crt_bundle_attach = esp_crt_bundle_attach,
+        .event_handler = http_evt,
+        .user_data = hi,
+        .user_agent = "WiFiSpeaker/1.0 UPnP/1.0 DLNADOC/1.50",
+        .keep_alive_enable = true,
+    };
+    esp_http_client_handle_t c = esp_http_client_init(&cfg);
+    if (!c) {
+        return NULL;
+    }
+    for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
+        char range[48];
+        if (offset) {
+            snprintf(range, sizeof(range), "bytes=%" PRIu64 "-", offset);
+            esp_http_client_set_header(c, "Range", range);
+        }
+        esp_http_client_set_header(c, "transferMode.dlna.org", "Streaming");
+        hi->ctype[0] = '\0';
+        esp_err_t err = esp_http_client_open(c, 0);
+        if (err != ESP_OK) {
+            ESP_LOGW(TAG, "connect failed: %s", esp_err_to_name(err));
+            break;
+        }
+        int64_t len = esp_http_client_fetch_headers(c);
+        int status = esp_http_client_get_status_code(c);
+        if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
+            esp_http_client_set_redirection(c);
+            esp_http_client_close(c);
+            continue;
+        }
+        if (status == 200 && offset == 0) {
+            *content_len = esp_http_client_is_chunked_response(c) || len <= 0 ? -1 : len;
+            return c;
+        }
+        if (status == 206 && offset) {
+            *content_len = len > 0 ? (int64_t)offset + len : -1;
+            return c;
+        }
+        ESP_LOGW(TAG, "HTTP %d%s", status, offset ? " (resume)" : "");
+        esp_http_client_close(c);
+        break;
+    }
+    esp_http_client_cleanup(c);
+    return NULL;
+}
+
+static void http_close(esp_http_client_handle_t c)
+{
+    if (c) {
+        esp_http_client_close(c);
+        esp_http_client_cleanup(c);
+    }
+}
+
+// ---- format ------------------------------------------------------------------
+
+static bool contains_ci(const char *hay, const char *needle)
+{
+    size_t n = strlen(needle);
+    for (; *hay; hay++) {
+        if (strncasecmp(hay, needle, n) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static fmt_t detect(const uint8_t *b, size_t n, const char *ctype, const char *url)
+{
+    if (n >= 4 && memcmp(b, "fLaC", 4) == 0) return F_FLAC;
+    if (n >= 12 && memcmp(b, "RIFF", 4) == 0 && memcmp(b + 8, "WAVE", 4) == 0) return F_WAV;
+    if (n >= 4 && memcmp(b, "OggS", 4) == 0) return F_OGG;
+    if (n >= 8 && memcmp(b + 4, "ftyp", 4) == 0) return F_M4A;
+
+    if (contains_ci(ctype, "audio/l16")) return F_L16;
+    if (contains_ci(ctype, "flac")) return F_FLAC;
+    if (contains_ci(ctype, "wav")) return F_WAV;
+    if (contains_ci(ctype, "ogg") || contains_ci(ctype, "opus")) return F_OGG;
+    if (contains_ci(ctype, "mp4") || contains_ci(ctype, "m4a")) return F_M4A;
+    if (contains_ci(ctype, "aac")) return F_AAC;
+    if (contains_ci(ctype, "mpeg") || contains_ci(ctype, "mp3")) return F_MP3;
+
+    // File extension (ignoring any query string)
+    const char *q = strchr(url, '?');
+    size_t ulen = q ? (size_t)(q - url) : strlen(url);
+    const char *dot = NULL;
+    for (size_t i = 0; i < ulen; i++) {
+        if (url[i] == '.') dot = url + i;
+        if (url[i] == '/') dot = NULL;
+    }
+    if (dot) {
+        char ext[8] = {0};
+        for (size_t i = 0; i < sizeof(ext) - 1 && dot + 1 + i < url + ulen; i++) {
+            ext[i] = (char)tolower((unsigned char)dot[1 + i]);
+        }
+        if (!strcmp(ext, "mp3")) return F_MP3;
+        if (!strcmp(ext, "aac")) return F_AAC;
+        if (!strcmp(ext, "m4a") || !strcmp(ext, "mp4")) return F_M4A;
+        if (!strcmp(ext, "flac")) return F_FLAC;
+        if (!strcmp(ext, "wav")) return F_WAV;
+        if (!strcmp(ext, "ogg") || !strcmp(ext, "oga") || !strcmp(ext, "opus")) return F_OGG;
+    }
+
+    if (n >= 3 && memcmp(b, "ID3", 3) == 0) return F_MP3;
+    if (n >= 2 && b[0] == 0xFF && (b[1] & 0xF6) == 0xF0) return F_AAC;   // ADTS: layer 00
+    if (n >= 2 && b[0] == 0xFF && (b[1] & 0xE0) == 0xE0) return F_MP3;
+    return F_NONE;
+}
+
+static uint32_t ctype_param(const char *ctype, const char *key, uint32_t dflt)
+{
+    const char *p = ctype;
+    size_t kl = strlen(key);
+    while ((p = strchr(p, ';')) != NULL) {
+        p++;
+        while (*p == ' ') p++;
+        if (strncasecmp(p, key, kl) == 0 && p[kl] == '=') {
+            return (uint32_t)strtoul(p + kl + 1, NULL, 10);
+        }
+    }
+    return dflt;
+}
+
+// ---- PCM conversion ----------------------------------------------------------
+
+static inline int16_t sample16(const uint8_t *p, int bytes, bool big_endian)
+{
+    switch (bytes) {
+    case 1: return (int16_t)(((int)p[0] - 128) << 8);
+    case 2: return big_endian ? (int16_t)(p[0] << 8 | p[1]) : (int16_t)(p[1] << 8 | p[0]);
+    case 3: return (int16_t)(p[2] << 8 | p[1]);   // little-endian 24-bit: top 16 bits
+    default: return (int16_t)(p[3] << 8 | p[2]);  // 32-bit
+    }
+}
+
+// Convert to s16 stereo in s_conv; returns frames.
+static size_t to_s16_stereo(const uint8_t *in, size_t len, int bits, int ch, bool big_endian)
+{
+    int bytes = bits / 8;
+    if (bytes < 1 || bytes > 4 || ch < 1) {
+        return 0;
+    }
+    size_t frame = (size_t)bytes * ch;
+    size_t frames = len / frame;
+    if (frames * 4 > s_conv_cap) {
+        int16_t *p = ps_realloc(s_conv, frames * 4);
+        if (!p) {
+            return 0;
+        }
+        s_conv = p;
+        s_conv_cap = frames * 4;
+    }
+    for (size_t i = 0; i < frames; i++) {
+        const uint8_t *f = in + i * frame;
+        int16_t l = sample16(f, bytes, big_endian);
+        int16_t r = ch > 1 ? sample16(f + bytes, bytes, big_endian) : l;
+        s_conv[2 * i] = l;
+        s_conv[2 * i + 1] = r;
+    }
+    return frames;
+}
+
+// ---- one track ---------------------------------------------------------------
+
+typedef struct {
+    const char *url;
+    uint32_t gen;
+    bool first;
+    bool started;          // first PCM of this track has gone to a session
+    fmt_t fmt;
+    int64_t content_len;
+    uint32_t rate;
+    int bits, ch;
+    uint32_t bitrate;      // from the decoder, for a duration estimate
+    uint32_t header_ms;    // exact duration from the file header (FLAC), 0 if unknown
+    bool big_endian;
+    result_t stop;         // set when writing must end (R_ABORT / R_PREEMPT)
+} track_t;
+
+// Make sure this track has a session to write into.
+static bool track_begin(track_t *t)
+{
+    uint32_t bytes_per_sec = t->rate * (t->bits / 8) * t->ch;
+    uint32_t dur = t->header_ms;
+    if (!dur && t->content_len > 0) {
+        if (t->fmt == F_L16 || t->fmt == F_WAV) {
+            dur = bytes_per_sec ? (uint32_t)(t->content_len * 1000 / bytes_per_sec) : 0;
+        } else if (t->bitrate) {
+            dur = (uint32_t)(t->content_len * 8000 / t->bitrate);   // exact for CBR only
+        }
+    }
+
+    if (!t->first && s_id && audio_stream_active(s_id) && t->rate == s_rate) {
+        // Same rate: append to the running session; report it once audible.
+        clear_pending();
+        s_pending_url = strdup(t->url);
+        s_pending_at = s_written;
+        s_pending_duration = dur;
+        s_pending_fmt = t->fmt;
+        return true;
+    }
+    if (!t->first && s_id) {
+        if (!audio_stream_active(s_id)) {
+            t->stop = R_PREEMPT;
+            return false;
+        }
+        audio_stream_end(s_id);           // let the previous track finish first
+        wait_t w = wait_drained(t->gen);
+        if (w != LIVE_OK) {
+            t->stop = w == LIVE_ABORT ? R_ABORT : R_PREEMPT;
+            return false;
+        }
+    }
+    if (t->gen != s_gen) {
+        t->stop = R_ABORT;
+        return false;
+    }
+    audio_stream_cfg_t cfg = DLNA_CFG;
+    cfg.sample_rate = t->rate;
+    s_rate = t->rate;
+    s_written = 0;
+    s_track_start = 0;
+    s_duration_ms = dur;
+    s_fmt = t->fmt;
+    clear_pending();
+    s_id = audio_stream_begin(&cfg);
+    ESP_LOGI(TAG, "%s %" PRIu32 " Hz %d-bit %dch", FMT_NAMES[t->fmt], t->rate, t->bits, t->ch);
+    s_cb(t->first ? DLNA_PLAYER_PLAYING : DLNA_PLAYER_TRACK_CHANGED, t->url);
+    return true;
+}
+
+// Deliver decoded PCM. Returns false when the track must stop (t->stop says why).
+static bool emit(track_t *t, const uint8_t *pcm, size_t len)
+{
+    if (!t->started) {
+        if (t->rate < 8000 || t->rate > 96000) {
+            ESP_LOGE(TAG, "unsupported sample rate %" PRIu32, t->rate);
+            t->stop = R_FAIL;
+            return false;
+        }
+        if (!track_begin(t)) {
+            return false;
+        }
+        t->started = true;
+    }
+    size_t frames = to_s16_stereo(pcm, len, t->bits, t->ch, t->big_endian);
+    const uint8_t *p = (const uint8_t *)s_conv;
+    size_t left = frames * 4;
+    while (left) {
+        wait_t w = check_live(t->gen);
+        if (w != LIVE_OK) {
+            t->stop = w == LIVE_ABORT ? R_ABORT : R_PREEMPT;
+            return false;
+        }
+        check_pending();
+        size_t n = audio_write(s_id, p, left, pdMS_TO_TICKS(100));
+        p += n;
+        left -= n;
+    }
+    s_written += frames;
+    return true;
+}
+
+typedef struct {
+    esp_audio_simple_dec_handle_t h;
+    bool have_info;
+    int errors;
+} decoder_t;
+
+// Feed bytes to the decoder (eos: flush). Returns false when the track must stop.
+static bool decode(track_t *t, decoder_t *d, uint8_t *buf, size_t len, bool eos)
+{
+    esp_audio_simple_dec_raw_t raw = {.buffer = buf, .len = len, .eos = eos};
+    for (;;) {
+        esp_audio_simple_dec_out_t out = {.buffer = s_out, .len = s_out_cap};
+        esp_audio_err_t ret = esp_audio_simple_dec_process(d->h, &raw, &out);
+        if (ret == ESP_AUDIO_ERR_BUFF_NOT_ENOUGH) {
+            uint8_t *p = ps_realloc(s_out, out.needed_size);
+            if (!p) {
+                t->stop = R_FAIL;
+                return false;
+            }
+            s_out = p;
+            s_out_cap = out.needed_size;
+            continue;
+        }
+        if (ret != ESP_AUDIO_ERR_OK && ret != ESP_AUDIO_ERR_DATA_LACK) {
+            if (++d->errors > MAX_DEC_ERRORS) {
+                ESP_LOGE(TAG, "too many decode errors (%d)", ret);
+                t->stop = R_FAIL;
+                return false;
+            }
+            return true;   // drop this chunk, resync on the next
+        }
+        if (raw.consumed > raw.len) {
+            raw.consumed = raw.len;
+        }
+        raw.buffer += raw.consumed;
+        raw.len -= raw.consumed;
+        if (out.decoded_size) {
+            if (!d->have_info) {
+                esp_audio_simple_dec_info_t info = {0};
+                esp_audio_simple_dec_get_info(d->h, &info);
+                d->have_info = true;
+                t->rate = info.sample_rate;
+                t->bits = info.bits_per_sample ? info.bits_per_sample : 16;
+                t->ch = info.channel ? info.channel : 2;
+                // MP3 reports kbps, AAC bps
+                t->bitrate = info.bitrate < 10000 ? info.bitrate * 1000 : info.bitrate;
+            }
+            if (!emit(t, out.buffer, out.decoded_size)) {
+                return false;
+            }
+        } else if (raw.consumed == 0 || raw.len == 0) {
+            return true;
+        }
+    }
+}
+
+static result_t play_track(const char *url, uint32_t gen, bool first)
+{
+    ESP_LOGI(TAG, "open %.160s", url);
+    track_t t = {.url = url, .gen = gen, .first = first, .stop = R_DONE};
+    http_info_t hi = {0};
+    esp_http_client_handle_t c = http_open(url, 0, &hi, &t.content_len);
+    if (!c) {
+        return R_FAIL;
+    }
+
+    // Read enough to recognise the format.
+    size_t have = 0;
+    while (have < 64) {
+        int n = esp_http_client_read(c, (char *)s_in + have, IN_BUF_SIZE - have);
+        if (n <= 0) break;
+        have += n;
+    }
+    t.fmt = detect(s_in, have, hi.ctype, url);
+    if (t.fmt == F_NONE || have == 0) {
+        ESP_LOGE(TAG, "unknown format (Content-Type '%s')", hi.ctype);
+        http_close(c);
+        return R_FAIL;
+    }
+
+    // FLAC STREAMINFO (first metadata block) holds the exact length.
+    if (t.fmt == F_FLAC && have >= 8 + 18 && (s_in[4] & 0x7F) == 0) {
+        const uint8_t *si = s_in + 8;
+        uint32_t rate = si[10] << 12 | si[11] << 4 | si[12] >> 4;
+        uint64_t total = (uint64_t)(si[13] & 0x0F) << 32 | (uint32_t)si[14] << 24 | si[15] << 16 |
+                         si[16] << 8 | si[17];
+        if (rate) {
+            t.header_ms = (uint32_t)(total * 1000 / rate);
+        }
+    }
+
+    decoder_t d = {0};
+    if (t.fmt == F_L16) {
+        t.rate = ctype_param(hi.ctype, "rate", 44100);
+        t.ch = (int)ctype_param(hi.ctype, "channels", 2);
+        t.bits = 16;
+        t.big_endian = true;
+    } else {
+        static const esp_audio_simple_dec_type_t TYPES[] = {
+            [F_MP3] = ESP_AUDIO_SIMPLE_DEC_TYPE_MP3, [F_AAC] = ESP_AUDIO_SIMPLE_DEC_TYPE_AAC,
+            [F_M4A] = ESP_AUDIO_SIMPLE_DEC_TYPE_M4A, [F_FLAC] = ESP_AUDIO_SIMPLE_DEC_TYPE_FLAC,
+            [F_WAV] = ESP_AUDIO_SIMPLE_DEC_TYPE_WAV, [F_OGG] = ESP_AUDIO_SIMPLE_DEC_TYPE_OGG,
+        };
+        esp_aac_dec_cfg_t aac = ESP_AAC_DEC_CONFIG_DEFAULT();
+        aac.aac_plus_enable = true;   // HE-AAC internet radio
+        esp_audio_simple_dec_cfg_t dc = {.dec_type = TYPES[t.fmt]};
+        if (t.fmt == F_AAC) {
+            dc.dec_cfg = &aac;
+            dc.cfg_size = sizeof(aac);
+        }
+        if (esp_audio_simple_dec_open(&dc, &d.h) != ESP_AUDIO_ERR_OK) {
+            ESP_LOGE(TAG, "cannot open %s decoder", FMT_NAMES[t.fmt]);
+            http_close(c);
+            return R_FAIL;
+        }
+    }
+
+    uint64_t total = have;
+    size_t carry = 0;          // L16: odd bytes left over from the previous read
+    int reconnects = 0;
+    size_t n = have;
+    bool ok = true;
+    for (;;) {
+        // Process s_in[0 .. carry + n)
+        if (n) {
+            if (t.fmt == F_L16) {
+                size_t len = carry + n;
+                size_t frame = (size_t)t.ch * 2;
+                size_t whole = len / frame * frame;
+                ok = emit(&t, s_in, whole);
+                carry = len - whole;
+                memmove(s_in, s_in + whole, carry);
+            } else {
+                ok = decode(&t, &d, s_in, n, false);
+            }
+            if (!ok) break;
+        }
+        if (check_live(gen) != LIVE_OK) {
+            t.stop = check_live(gen) == LIVE_ABORT ? R_ABORT : R_PREEMPT;
+            ok = false;
+            break;
+        }
+
+        int r = esp_http_client_read(c, (char *)s_in + carry, IN_BUF_SIZE - carry);
+        if (r > 0) {
+            n = r;
+            total += r;
+            continue;
+        }
+        n = 0;
+        bool complete = r == 0 && (t.content_len < 0 ? esp_http_client_is_complete_data_received(c)
+                                                     : (int64_t)total >= t.content_len);
+        if (complete || (t.content_len < 0 && r == 0)) {
+            break;   // end of file
+        }
+        // Dropped mid-file (e.g. after a long pause): resume where we were.
+        if (++reconnects > MAX_RECONNECTS) {
+            ESP_LOGW(TAG, "giving up after %d reconnects", MAX_RECONNECTS);
+            break;
+        }
+        ESP_LOGW(TAG, "connection lost at %" PRIu64 " bytes, resuming", total);
+        http_close(c);
+        int64_t len2 = 0;
+        c = http_open(url, total, &hi, &len2);
+        if (!c) {
+            break;
+        }
+    }
+
+    if (ok && t.fmt != F_L16) {
+        decode(&t, &d, s_in, 0, true);   // flush
+    }
+    if (d.h) {
+        esp_audio_simple_dec_close(d.h);
+    }
+    http_close(c);
+    ESP_LOGI(TAG, "track done: %" PRIu64 " bytes, %d decode errors", total, d.errors);
+
+    if (t.stop == R_ABORT || t.stop == R_PREEMPT) {
+        return t.stop;
+    }
+    if (!t.started) {
+        return R_FAIL;
+    }
+    return R_DONE;
+}
+
+// ---- task --------------------------------------------------------------------
+
+static void run_chain(char *url, uint32_t gen)
+{
+    bool first = true;
+    s_id = 0;
+    while (url) {
+        result_t r = play_track(url, gen, first);
+        if (r == R_ABORT) {
+            free(url);
+            clear_pending();
+            return;
+        }
+        if (r == R_PREEMPT) {
+            s_cb(DLNA_PLAYER_PREEMPTED, url);
+            free(url);
+            clear_pending();
+            return;
+        }
+        if (r == R_FAIL && (s_id == 0 || !audio_stream_active(s_id))) {
+            s_cb(DLNA_PLAYER_FAILED, url);
+            free(url);
+            return;
+        }
+        free(url);
+        first = false;
+        xSemaphoreTake(s_mutex, portMAX_DELAY);
+        url = gen == s_gen ? s_next_url : NULL;
+        if (url) {
+            s_next_url = NULL;
+        }
+        xSemaphoreGive(s_mutex);
+    }
+
+    audio_stream_end(s_id);
+    wait_t w = wait_drained(gen);
+    clear_pending();
+    if (w == LIVE_OK) {
+        s_cb(DLNA_PLAYER_ENDED, NULL);
+    } else if (w == LIVE_PREEMPT) {
+        s_cb(DLNA_PLAYER_PREEMPTED, NULL);
+    }
+}
+
+static void player_task(void *arg)
+{
+    for (;;) {
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        xSemaphoreTake(s_mutex, portMAX_DELAY);
+        char *url = s_req_url;
+        s_req_url = NULL;
+        uint32_t gen = s_gen;
+        xSemaphoreGive(s_mutex);
+        if (url) {
+            run_chain(url, gen);
+        }
+    }
+}
+
+// ---- API ---------------------------------------------------------------------
+
+void dlna_player_start(const char *url)
+{
+    char *copy = strdup(url);
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    free(s_req_url);
+    s_req_url = copy;
+    s_gen++;
+    s_duration_ms = 0;
+    xSemaphoreGive(s_mutex);
+    audio_stream_stop(s_id);   // silence the old track now
+    xTaskNotifyGive(s_task);
+}
+
+void dlna_player_set_next(const char *url)
+{
+    char *copy = url && *url ? strdup(url) : NULL;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    free(s_next_url);
+    s_next_url = copy;
+    xSemaphoreGive(s_mutex);
+}
+
+void dlna_player_pause(bool pause)
+{
+    audio_stream_pause(s_id, pause);
+}
+
+void dlna_player_stop(void)
+{
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    free(s_req_url);
+    s_req_url = NULL;
+    s_gen++;
+    xSemaphoreGive(s_mutex);
+    audio_stream_stop(s_id);
+}
+
+uint32_t dlna_player_position_ms(void)
+{
+    uint32_t rate = s_rate;
+    uint64_t played = audio_stream_played_frames(s_id);
+    if (!rate || played < s_track_start) {
+        return 0;
+    }
+    return (uint32_t)((played - s_track_start) * 1000 / rate);
+}
+
+uint32_t dlna_player_duration_ms(void)
+{
+    return s_duration_ms;
+}
+
+const char *dlna_player_format(void)
+{
+    return FMT_NAMES[s_fmt];
+}
+
+esp_err_t dlna_player_init(dlna_player_cb_t cb)
+{
+    s_cb = cb;
+    s_mutex = xSemaphoreCreateMutex();
+    s_in = heap_caps_malloc(IN_BUF_SIZE, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    s_out_cap = 16384;
+    s_out = heap_caps_malloc(s_out_cap, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!s_mutex || !s_in || !s_out) {
+        return ESP_ERR_NO_MEM;
+    }
+    esp_audio_dec_register_default();
+    esp_audio_simple_dec_register_default();
+    if (xTaskCreatePinnedToCore(player_task, "dlna_play", 12288, NULL, 6, &s_task, 0) != pdPASS) {
+        return ESP_ERR_NO_MEM;
+    }
+    return ESP_OK;
+}

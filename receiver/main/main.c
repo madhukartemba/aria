@@ -1,8 +1,9 @@
-// WiFi audio receiver: AirPlay 1 or raw PCM over TCP -> ESP32-S3 -> I2S -> PCM5102 DAC.
+// WiFi audio receiver: AirPlay 1, DLNA/UPnP or raw PCM over TCP -> ESP32-S3 -> I2S -> PCM5102 DAC.
 
 #include "airplay.h"
 #include "audio.h"
 #include "control.h"
+#include "dlna.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
 #include "freertos/FreeRTOS.h"
@@ -37,6 +38,11 @@ void app_main(void)
 #if CONFIG_WA_AIRPLAY
         if (airplay_start() != ESP_OK) {
             ESP_LOGE(TAG, "AirPlay failed to start");
+        }
+#endif
+#if CONFIG_WA_DLNA
+        if (dlna_start() != ESP_OK) {
+            ESP_LOGE(TAG, "DLNA failed to start");
         }
 #endif
     }

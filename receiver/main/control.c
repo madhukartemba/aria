@@ -4,6 +4,8 @@
 #include <string.h>
 #include "airplay.h"
 #include "airplay_rtp.h"
+#include "dlna.h"
+#include "dlna_player.h"
 #include "audio.h"
 #include "esp_app_desc.h"
 #include "esp_heap_caps.h"
@@ -58,7 +60,12 @@ static esp_err_t status_get(httpd_req_t *req)
 #else
     const char *ap_client = "";
 #endif
-    char json[768];
+#if CONFIG_WA_DLNA
+    const char *dlna = dlna_state(), *dlna_fmt = dlna_player_format();
+#else
+    const char *dlna = "", *dlna_fmt = "";
+#endif
+    char json[900];
     snprintf(json, sizeof(json),
              "{\"state\":\"%s\",\"source\":\"%s\",\"volume\":%d,"
              "\"buffered_ms\":%lu,\"target_ms\":%lu,\"underruns\":%lu,"
@@ -66,6 +73,8 @@ static esp_err_t status_get(httpd_req_t *req)
              "\"tcp_client\":\"%s\",\"airplay_client\":\"%s\","
              "\"airplay\":{\"packets\":%lu,\"resend_requests\":%lu,\"resent\":%lu,"
              "\"lost\":%lu,\"decode_errors\":%lu},"
+             "\"dlna\":{\"state\":\"%s\",\"format\":\"%s\"},"
+             "\"sample_rate\":%lu,\"paused\":%s,\"muted\":%s,"
              "\"ip\":\"%s\",\"rssi\":%d,\"uptime_s\":%lld,\"free_internal\":%u,"
              "\"free_psram\":%u,\"version\":\"%s\"}",
              audio_state_name(st.state), st.source, st.volume,
@@ -76,6 +85,8 @@ static esp_err_t status_get(httpd_req_t *req)
              (unsigned long)rs.packets, (unsigned long)rs.resend_requests,
              (unsigned long)rs.resent_received, (unsigned long)rs.lost,
              (unsigned long)rs.decode_errors,
+             dlna, dlna_fmt, (unsigned long)st.sample_rate,
+             st.paused ? "true" : "false", st.muted ? "true" : "false",
              net_ip(), net_rssi(), esp_timer_get_time() / 1000000,
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),

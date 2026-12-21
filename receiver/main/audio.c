@@ -30,9 +30,10 @@
 
 static const char *TAG = "audio";
 
-#define RATE            CONFIG_WA_SAMPLE_RATE
+#define DEFAULT_RATE    CONFIG_WA_SAMPLE_RATE
+#define MAX_RATE        96000   // buffer capacity is sized for this rate
 #define BYTES_PER_FRAME 4
-#define BYTES_PER_SEC   (RATE * BYTES_PER_FRAME)
+#define BYTES_PER_SEC   (s_rate * BYTES_PER_FRAME)
 #define CHUNK_FRAMES    256
 #define MS_TO_BYTES(ms) ((size_t)(((uint64_t)BYTES_PER_SEC * (ms) / 1000) & ~(uint64_t)3))
 
@@ -45,6 +46,7 @@ typedef struct {
 } tone_t;
 
 static i2s_chan_handle_t s_tx;
+static volatile uint32_t s_rate = DEFAULT_RATE;   // current I2S sample rate
 static SemaphoreHandle_t s_i2s_lock;   // playback writes vs. diagnostic reconfigure
 static int s_pin_bck = CONFIG_WA_I2S_BCK_GPIO, s_pin_ws = CONFIG_WA_I2S_WS_GPIO,
            s_pin_dout = CONFIG_WA_I2S_DOUT_GPIO;
@@ -68,6 +70,8 @@ static volatile bool s_eos = true;
 static int64_t s_ema;               // smoothed buffer level, bytes
 static int s_adjusting;             // +1 dropping, -1 repeating, 0 none
 
+static volatile bool s_paused, s_muted;
+static volatile uint64_t s_session_frames;   // frames of the current session played
 static volatile int s_volume = 60;
 static volatile int32_t s_gain_q15;
 static volatile uint32_t s_underruns, s_drops, s_repeats;
@@ -129,6 +133,26 @@ void audio_play_tone(int freq_hz, int ms)
 
 // ---- sessions -------------------------------------------------------------
 
+// Switch the I2S clock; caller holds s_lock so nothing is mid-read.
+static void set_rate(uint32_t rate)
+{
+    if (rate == s_rate) {
+        return;
+    }
+    xSemaphoreTake(s_i2s_lock, portMAX_DELAY);
+    i2s_channel_disable(s_tx);
+    i2s_std_clk_config_t clk = I2S_STD_CLK_DEFAULT_CONFIG(rate);
+    esp_err_t err = i2s_channel_reconfig_std_clock(s_tx, &clk);
+    i2s_channel_enable(s_tx);
+    xSemaphoreGive(s_i2s_lock);
+    if (err == ESP_OK) {
+        ESP_LOGI(TAG, "sample rate %" PRIu32 " -> %" PRIu32 " Hz", s_rate, rate);
+        s_rate = rate;
+    } else {
+        ESP_LOGE(TAG, "cannot switch to %" PRIu32 " Hz: %s", rate, esp_err_to_name(err));
+    }
+}
+
 static void lock_both(void)
 {
     xSemaphoreTake(s_wlock, portMAX_DELAY);
@@ -145,6 +169,9 @@ uint32_t audio_stream_begin(const audio_stream_cfg_t *cfg)
 {
     lock_both();
     xStreamBufferReset(s_sb);   // nobody blocks on s_sb, so this always succeeds
+    set_rate(cfg->sample_rate ? cfg->sample_rate : DEFAULT_RATE);
+    s_paused = false;
+    s_session_frames = 0;
     if (++s_session_counter == 0) {
         s_session_counter = 1;
     }
@@ -200,6 +227,43 @@ void audio_stream_flush(uint32_t id)
     unlock_both();
 }
 
+void audio_stream_pause(uint32_t id, bool pause)
+{
+    if (id == s_session && s_paused != pause) {
+        s_paused = pause;
+        leds_set_playing(!pause && s_state == AUDIO_PLAYING);
+        ESP_LOGI(TAG, "%s (%s)", pause ? "paused" : "resumed", s_source);
+    }
+}
+
+uint64_t audio_stream_played_frames(uint32_t id)
+{
+    return id == s_session ? s_session_frames : 0;
+}
+
+uint32_t audio_stream_position_ms(uint32_t id)
+{
+    if (id != s_session || s_rate == 0) {
+        return 0;
+    }
+    return (uint32_t)(s_session_frames * 1000 / s_rate);
+}
+
+void audio_set_mute(bool mute)
+{
+    s_muted = mute;
+}
+
+bool audio_get_mute(void)
+{
+    return s_muted;
+}
+
+uint32_t audio_get_rate(void)
+{
+    return s_rate;
+}
+
 size_t audio_write(uint32_t id, const void *data, size_t len, TickType_t timeout)
 {
     const uint8_t *p = data;
@@ -242,6 +306,9 @@ void audio_get_stats(audio_stats_t *out)
     out->drift_repeats = s_repeats;
     out->bytes_played = s_bytes_played;
     out->volume = s_volume;
+    out->paused = s_paused;
+    out->muted = s_muted;
+    out->sample_rate = s_rate;
 }
 
 // ---- playback -------------------------------------------------------------
@@ -252,6 +319,10 @@ static size_t read_stream(int16_t *buf)
     size_t got = 0;
 
     xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (s_paused) {
+        xSemaphoreGive(s_lock);
+        return 0;   // hold the buffer, output silence
+    }
     size_t avail = xStreamBufferBytesAvailable(s_sb);
 
     if (s_state == AUDIO_BUFFERING) {
@@ -289,6 +360,7 @@ static size_t read_stream(int16_t *buf)
             s_repeats++;
         }
 
+        s_session_frames += got / BYTES_PER_FRAME;
         if (got == 0) {
             if (s_eos) {
                 set_state(AUDIO_IDLE);
@@ -315,14 +387,14 @@ static void playback_task(void *arg)
         size_t got;
 
         if (tone_left == 0 && xQueueReceive(s_tones, &tone, 0) == pdTRUE) {
-            tone_total = tone_left = (int)((int64_t)RATE * tone.ms / 1000);
+            tone_total = tone_left = (int)((int64_t)s_rate * tone.ms / 1000);
             phase = 0;
         }
 
         if (tone_left > 0) {
             int n = tone_left < CHUNK_FRAMES ? tone_left : CHUNK_FRAMES;
-            const float step = 2.0f * (float)M_PI * tone.freq_hz / RATE;
-            const int fade = RATE / 200;   // 5 ms fade in/out avoids clicks
+            const float step = 2.0f * (float)M_PI * tone.freq_hz / s_rate;
+            const int fade = s_rate / 200;   // 5 ms fade in/out avoids clicks
             for (int i = 0; i < n; i++) {
                 int pos = tone_total - tone_left + i;
                 float env = 1.0f;
@@ -344,7 +416,7 @@ static void playback_task(void *arg)
         // Volume in 32-bit: s16 x Q15 gain is at most 31 bits, so the product
         // is exact and no resolution is lost at low volume. x2 makes unity
         // gain equal to (sample << 16), i.e. full scale on the 32-bit DAC input.
-        int32_t gain = s_gain_q15;
+        int32_t gain = s_muted ? 0 : s_gain_q15;
         size_t samples = got / sizeof(int16_t);
         for (size_t i = 0; i < samples; i++) {
             out32[i] = (int32_t)buf[i] * gain * 2;
@@ -375,7 +447,7 @@ static esp_err_t i2s_init(void)
     ESP_RETURN_ON_ERROR(i2s_new_channel(&chan_cfg, &s_tx, NULL), TAG, "new channel");
 
     i2s_std_config_t std_cfg = {
-        .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(RATE),
+        .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(s_rate),
         .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_32BIT, I2S_SLOT_MODE_STEREO),
         .gpio_cfg = {
             .mclk = I2S_GPIO_UNUSED,   // PCM5102 makes its own clock from BCK (SCK tied to GND)
@@ -389,7 +461,7 @@ static esp_err_t i2s_init(void)
 
     ESP_RETURN_ON_ERROR(i2s_channel_init_std_mode(s_tx, &std_cfg), TAG, "std mode");
     ESP_RETURN_ON_ERROR(i2s_channel_enable(s_tx), TAG, "enable");
-    ESP_LOGI(TAG, "I2S: %d Hz 32-bit, BCK=GPIO%d LCK=GPIO%d DIN=GPIO%d", RATE,
+    ESP_LOGI(TAG, "I2S: %d Hz 32-bit, BCK=GPIO%d LCK=GPIO%d DIN=GPIO%d", DEFAULT_RATE,
              CONFIG_WA_I2S_BCK_GPIO, CONFIG_WA_I2S_WS_GPIO, CONFIG_WA_I2S_DOUT_GPIO);
     return ESP_OK;
 }
@@ -424,7 +496,7 @@ esp_err_t audio_i2s_reconfig(int bck, int ws, int dout)
 
 esp_err_t audio_init(void)
 {
-    s_capacity = MS_TO_BYTES(CONFIG_WA_BUFFER_CAPACITY_MS);
+    s_capacity = (size_t)((uint64_t)MAX_RATE * BYTES_PER_FRAME * CONFIG_WA_BUFFER_CAPACITY_MS / 1000) & ~(size_t)3;
     uint8_t *storage = heap_caps_malloc(s_capacity + 1, MALLOC_CAP_SPIRAM);
     ESP_RETURN_ON_FALSE(storage, ESP_ERR_NO_MEM, TAG, "no PSRAM for buffer");
     s_sb = xStreamBufferCreateStatic(s_capacity, 1, storage, &s_sb_struct);
