@@ -63,9 +63,10 @@ but unconnected. After step 1 the DAC is silent unless this firmware runs.
 ## Full build (planned; firmware for these parts not written yet)
 
 Parts: S3-PRO, PCM5102 DAC, PCM1808 ADC (line-in), classic ESP32 30-pin devkit
-(Bluetooth receiver and front-panel inputs), IR receiver, 1.3" I2C OLED,
-GY-302 (BH1750) light sensor, 2× TTP224 touch modules (8 pads in a row, used as one
-swipe/tap surface), NeoPixel (WS2812), two 3.5 mm panel jacks, 5 V 2 A USB-C supply.
+(Bluetooth receiver and front-panel inputs), IR receiver, 128×32 I2C OLED (SSD1306,
+usually sold as 0.91"), GY-302 (BH1750) light sensor, 2× TTP224 touch modules (8 pads
+in a row, used as one swipe/tap surface), NeoPixel (WS2812), two 3.5 mm panel jacks,
+5 V 2 A USB-C supply.
 
 ### S3-PRO
 
@@ -80,25 +81,41 @@ swipe/tap surface), NeoPixel (WS2812), two 3.5 mm panel jacks, 5 V 2 A USB-C sup
 | 21 | ESP32 GPIO 26 | Bluetooth audio link BCK (I2S1, S3 is slave) |
 | 38 | ESP32 GPIO 25 | Audio link WS |
 | 47 | ESP32 GPIO 23 | Audio link DATA |
-| 15 | I2C SDA | OLED, BH1750, ESP32 GPIO 21 |
-| 16 | I2C SCL | OLED, BH1750, ESP32 GPIO 22 |
-| 9 | ESP32 GPIO 3 (RX0) via 1 kΩ | Programs the ESP32 through its ROM bootloader |
-| 10 | ESP32 GPIO 1 (TX0) via 1 kΩ | |
+| 15 | I2C SDA | OLED, BH1750 |
+| 16 | I2C SCL | OLED, BH1750 |
+| 9 | ESP32 GPIO 3 (RX0) via 1 kΩ | UART TX to the ESP32: control link, and firmware updates through its ROM bootloader |
+| 10 | ESP32 GPIO 1 (TX0) via 1 kΩ | UART RX from the ESP32 |
 | 11 | ESP32 EN | Reset (drive open-drain) |
-| 12 | ESP32 GPIO 0 | BOOT (drive open-drain) |
+| 12 | ESP32 GPIO 0 | BOOT (drive open-drain; held low only while updating it) |
 | 17 | NeoPixel DIN via 330 Ω | First LED within ~10 cm |
 | 1, 2, 7, 8, 13, 14 | spare | |
 
 Leave the ESP32's USB unplugged while it is wired to GPIO 9/10: its USB chip
 sits on the same serial lines. USB is only needed for the very first flash.
 
+### Link between the two boards
+
+- **Audio: I2S** (3 wires, ESP32 is the clock master). Bluetooth audio needs about
+  1.4 Mbit/s; I2S has plenty of headroom.
+- **Control: UART** on the programming lines (S3 UART1 on GPIO 9/10, ESP32 UART0),
+  about 1 Mbit/s, full duplex. Either side sends the moment something happens (touch,
+  IR, Bluetooth state, volume), so there is no polling. Messages are framed (start
+  byte, type, length, payload, CRC); the S3 ignores anything else, such as the boot
+  text the ESP32's ROM prints at reset.
+- **Updates:** the S3 holds BOOT low, pulses EN and writes the new firmware through
+  the ROM bootloader on the same UART (Espressif's `esp-serial-flasher`), then
+  resets it. The ESP32's firmware ships inside Aria's update and lives in its own
+  partition on the S3's flash; the S3 reflashes it when the versions differ. The ROM
+  bootloader cannot be erased, so an interrupted update is simply retried.
+- **Optional:** a fourth I2S wire, S3 to ESP32 DATA in on the same clocks, would let
+  Aria send audio *to* Bluetooth headphones later. Use one of the spare pins.
+
 ### Classic ESP32 (Bluetooth and front panel)
 
 | GPIO | Connects to | Notes |
 | --- | --- | --- |
 | 26, 25, 23 | S3 GPIO 21, 38, 47 | I2S out (ESP32 is master): BCK, WS, DATA |
-| 21, 22 | S3 GPIO 15, 16 | I2C slave on the shared bus (control and events) |
-| 1, 3, EN, 0 | S3 GPIO 10, 9, 11, 12 | Programming by the S3 |
+| 1, 3, EN, 0 | S3 GPIO 10, 9, 11, 12 | UART0: control link with the S3, and firmware updates from it. The ESP32's console must not use UART0 |
 | 34, 35, 36, 39 | Touch module A, pads 1–4 | Input-only pins |
 | 13, 14, 27, 32 | Touch module B, pads 1–4 | |
 | 33 | IR receiver OUT | TSOP38238 / VS1838B, powered from 3.3 V |
@@ -112,8 +129,7 @@ the two boards edge to edge behind ~2 mm of plastic.
 | Address | Device |
 | --- | --- |
 | 0x23 | GY-302 / BH1750 light sensor (ADDR pin to GND or open; to 3.3 V it moves to 0x5C). Give it its own small window in the case, away from the OLED's glow |
-| 0x3C | 1.3" OLED (SH1106) |
-| 0x42 | Bluetooth ESP32 (I2C slave) |
+| 0x3C | 128×32 OLED (SSD1306) |
 
 Keep one set of pull-ups on the bus (the OLED module usually has them).
 

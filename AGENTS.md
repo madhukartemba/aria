@@ -137,7 +137,8 @@ is playing. The USB serial number is set to the MAC by patching the component's
 ## Hardware plans
 
 `docs/wiring.md` has the planned full build: PCM1808 ADC (line in), a classic ESP32 as
-Bluetooth bridge (I2S audio link, I2C slave 0x42, programmed by the S3 over GPIO 9–12),
-two TTP224 touch modules and an IR receiver on that ESP32, a 1.3" I2C OLED, a BH1750
+Bluetooth bridge (I2S audio link; UART control link on GPIO 9/10 that the S3 also uses
+to update its firmware, with EN/BOOT on GPIO 11/12), two TTP224 touch modules and an
+IR receiver on that ESP32, a 128×32 I2C OLED (SSD1306), a BH1750
 light sensor (0x23) and a NeoPixel on GPIO 17. Pins to avoid on the S3-PRO: 9–14
 (microSD), 19/20 (USB), 35–37 (PSRAM), 40–42 (LEDs), strapping pins 0/3/45/46.
