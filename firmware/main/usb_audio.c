@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "audio.h"
+#include "name.h"
 #include "esp_log.h"
 #include "esp_mac.h"
 #include "esp_timer.h"
@@ -152,12 +153,18 @@ const char *usb_audio_state(void)
     return tud_mounted() ? "connected" : "unplugged";
 }
 
-// The component's USB serial number is a build-time constant: give each speaker its
-// own (the MAC), so a computer with two Arias keeps their settings apart.
+// The component's USB strings are build-time constants. Computers show the speaker
+// interface's name as the output's name (it defaults to "speaker"), so all names are
+// the speaker's name; a rename shows after the next plug-in or restart. The serial
+// number is the MAC, so a computer with two Arias keeps their settings apart.
 extern char const *string_desc_arr[];   // espressif/usb_device_uac tusb/usb_descriptors.c
-static void set_serial_number(void)
+static void set_usb_strings(void)
 {
-    static char serial[13];
+    static char serial[13], name[32];   // TinyUSB sends at most 31 characters
+    name_get(name, sizeof name);
+    string_desc_arr[2] = name;   // product
+    string_desc_arr[4] = name;   // audio control interface
+    string_desc_arr[5] = name;   // speaker interface
     uint8_t mac[6];
     if (esp_read_mac(mac, ESP_MAC_BASE) == ESP_OK) {
         snprintf(serial, sizeof serial, "%02X%02X%02X%02X%02X%02X",
@@ -177,7 +184,7 @@ esp_err_t usb_audio_start(void)
         return ESP_OK;
     }
     s_lock = xSemaphoreCreateMutex();
-    set_serial_number();
+    set_usb_strings();
     uac_device_config_t cfg = {
         .output_cb = on_output,
         .set_mute_cb = on_mute,
