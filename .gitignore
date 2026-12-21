@@ -1,0 +1,6 @@
+receiver/build/
+receiver/managed_components/
+receiver/sdkconfig
+receiver/sdkconfig.old
+receiver/sdkconfig.secrets
+*.pcm

@@ -1,0 +1,149 @@
+#include "control.h"
+
+#include <stdlib.h>
+#include <string.h>
+#include "audio.h"
+#include "esp_app_desc.h"
+#include "esp_heap_caps.h"
+#include "esp_http_server.h"
+#include "esp_log.h"
+#include "esp_ota_ops.h"
+#include "esp_system.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "net.h"
+#include "stream_rx.h"
+
+static const char *TAG = "control";
+
+static const char PAGE[] =
+    "<!DOCTYPE html><html><head><meta name=viewport content='width=device-width'>"
+    "<title>WiFi Speaker</title><style>body{font-family:system-ui;max-width:28em;margin:2em auto;padding:0 1em}"
+    "input[type=range]{width:100%}pre{background:#f4f4f4;padding:1em;border-radius:6px}</style></head><body>"
+    "<h2>WiFi Speaker</h2><label>Volume <b id=v></b></label>"
+    "<input type=range id=vol min=0 max=100 oninput=\"v.textContent=this.value\" "
+    "onchange=\"fetch('/volume?level='+this.value)\">"
+    "<p><button onclick=\"fetch('/tone?freq=440&ms=1000')\">Test tone</button></p><pre id=s></pre>"
+    "<script>async function r(){try{let j=await(await fetch('/status')).json();s.textContent=JSON.stringify(j,null,1);"
+    "if(document.activeElement!==vol){vol.value=j.volume;v.textContent=j.volume}}catch(e){}}r();setInterval(r,1000)</script>"
+    "</body></html>";
+
+static int query_int(httpd_req_t *req, const char *key, int def)
+{
+    char q[64], val[16];
+    if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK &&
+        httpd_query_key_value(q, key, val, sizeof(val)) == ESP_OK) {
+        return atoi(val);
+    }
+    return def;
+}
+
+static esp_err_t page_get(httpd_req_t *req)
+{
+    httpd_resp_set_type(req, "text/html");
+    return httpd_resp_send(req, PAGE, HTTPD_RESP_USE_STRLEN);
+}
+
+static esp_err_t status_get(httpd_req_t *req)
+{
+    audio_stats_t st;
+    audio_get_stats(&st);
+    char json[384];
+    snprintf(json, sizeof(json),
+             "{\"state\":\"%s\",\"volume\":%d,\"buffered_ms\":%lu,\"buffer_ms\":%lu,"
+             "\"underruns\":%lu,\"bytes_played\":%llu,\"client\":\"%s\",\"ip\":\"%s\","
+             "\"rssi\":%d,\"uptime_s\":%lld,\"free_internal\":%u,\"free_psram\":%u,\"version\":\"%s\"}",
+             audio_state_name(st.state), st.volume, (unsigned long)st.buffered_ms,
+             (unsigned long)st.buffer_ms, (unsigned long)st.underruns,
+             (unsigned long long)st.bytes_played, stream_rx_client(), net_ip(), net_rssi(),
+             esp_timer_get_time() / 1000000,
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
+             esp_app_get_description()->version);
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_send(req, json, HTTPD_RESP_USE_STRLEN);
+}
+
+static esp_err_t volume_get(httpd_req_t *req)
+{
+    int level = query_int(req, "level", -1);
+    if (level >= 0) {
+        audio_set_volume(level);
+    }
+    char out[32];
+    snprintf(out, sizeof(out), "{\"volume\":%d}", audio_get_volume());
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_send(req, out, HTTPD_RESP_USE_STRLEN);
+}
+
+static esp_err_t tone_get(httpd_req_t *req)
+{
+    int freq = query_int(req, "freq", 440);
+    int ms = query_int(req, "ms", 1000);
+    if (freq < 20 || freq > 20000 || ms < 1 || ms > 10000) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "freq 20-20000, ms 1-10000");
+    }
+    audio_play_tone(freq, ms);
+    return httpd_resp_sendstr(req, "ok\n");
+}
+
+static void restart_task(void *arg)
+{
+    vTaskDelay(pdMS_TO_TICKS(500));
+    esp_restart();
+}
+
+// curl --data-binary @build/wifi_audio_receiver.bin http://wifi-speaker.local/ota
+static esp_err_t ota_post(httpd_req_t *req)
+{
+    const esp_partition_t *part = esp_ota_get_next_update_partition(NULL);
+    esp_ota_handle_t ota;
+    if (!part || esp_ota_begin(part, req->content_len, &ota) != ESP_OK) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "ota begin failed");
+    }
+    ESP_LOGI(TAG, "OTA: %d bytes -> %s", req->content_len, part->label);
+
+    static char buf[4096];
+    int remaining = req->content_len;
+    while (remaining > 0) {
+        int n = httpd_req_recv(req, buf, remaining < (int)sizeof(buf) ? remaining : (int)sizeof(buf));
+        if (n == HTTPD_SOCK_ERR_TIMEOUT) {
+            continue;
+        }
+        if (n <= 0 || esp_ota_write(ota, buf, n) != ESP_OK) {
+            esp_ota_abort(ota);
+            return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "ota write failed");
+        }
+        remaining -= n;
+    }
+    if (esp_ota_end(ota) != ESP_OK || esp_ota_set_boot_partition(part) != ESP_OK) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "image invalid");
+    }
+    httpd_resp_sendstr(req, "OTA ok, rebooting\n");
+    xTaskCreate(restart_task, "restart", 2048, NULL, 5, NULL);
+    return ESP_OK;
+}
+
+esp_err_t control_start(void)
+{
+    httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
+    cfg.stack_size = 8192;
+    cfg.recv_wait_timeout = 15;
+    httpd_handle_t server;
+    esp_err_t err = httpd_start(&server, &cfg);
+    if (err != ESP_OK) {
+        return err;
+    }
+    const httpd_uri_t uris[] = {
+        {.uri = "/", .method = HTTP_GET, .handler = page_get},
+        {.uri = "/status", .method = HTTP_GET, .handler = status_get},
+        {.uri = "/volume", .method = HTTP_GET, .handler = volume_get},
+        {.uri = "/tone", .method = HTTP_GET, .handler = tone_get},
+        {.uri = "/ota", .method = HTTP_POST, .handler = ota_post},
+    };
+    for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) {
+        httpd_register_uri_handler(server, &uris[i]);
+    }
+    return ESP_OK;
+}
