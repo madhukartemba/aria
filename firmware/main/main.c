@@ -30,10 +30,9 @@ void app_main(void)
     leds_init();
     ESP_ERROR_CHECK(audio_init());
 
-#if CONFIG_ARIA_BOOT_CHIME
-    audio_play_tone(660, 120);
-    audio_play_tone(880, 180);
-#endif
+    if (audio_chime_enabled()) {
+        audio_play_chime();
+    }
 
     if (usb_audio_start() != ESP_OK) {   // works without Wi-Fi too
         ESP_LOGE(TAG, "USB audio failed to start");

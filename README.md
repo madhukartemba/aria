@@ -9,7 +9,7 @@ Ways to play to it (the newest source takes over the speaker):
 | **AirPlay** (AirPlay 1 / RAOP, port 5000) | iPhone, iPad, Mac, iTunes, any AirPlay app | ALAC, 44.1 kHz |
 | **DLNA / UPnP renderer** (port 49152) | Android apps (BubbleUPnP, Hi-Fi Cast, ...), Home Assistant, Music Assistant, Windows "Cast to device" | MP3, AAC / HE-AAC, M4A, FLAC (up to 96 kHz / 24-bit), WAV, OGG Vorbis, L16; HTTP and HTTPS, internet radio |
 | **Raw PCM over TCP** (port 7777) | `tools/send.sh` | s16le, 44.1 kHz, stereo |
-| **USB speaker** (the port marked "PROG") | Mac, Windows, Linux, iPad, Android: no driver needed | 48 kHz, 16-bit, stereo |
+| **USB audio** (the port marked "PROG") | Mac, Windows, Linux, iPad, Android: no driver needed | 48 kHz, 16-bit, stereo |
 
 - `firmware/`: ESP-IDF v6.1 firmware. I2S out on GPIO 4/5/6 in 32-bit, with the DAC clock following each stream's sample rate. Web app on port 80 (`http://aria.local/`).
 - `tools/send.sh`: streams any file, URL or test tone with ffmpeg and nc.
@@ -30,8 +30,9 @@ curl --data-binary @build/aria.bin http://aria.local/ota   # or over Wi-Fi
 The port marked "PROG" is the USB speaker, so it is no longer a serial port: flash and
 read logs through the "UART" port (a USB-serial chip, `/dev/ttyUSB0` or `/dev/ttyACM*`),
 or update over Wi-Fi. To get the PROG port back as "USB JTAG/serial" (for `idf.py flash`
-or JTAG debugging), turn off Settings → USB audio and restart. A board that won't boot
-can always be flashed through the UART port: hold BOOT, tap RST.
+or JTAG debugging), turn USB audio off and restart:
+`curl -X POST "http://aria.local/api/usb?on=0"` (`on=1` turns it back on). A board that
+won't boot can always be flashed through the UART port: hold BOOT, tap RST.
 
 After changing `sdkconfig.secrets` or `sdkconfig.defaults`, delete `sdkconfig` so the new values are picked up.
 Names, ports and features are in `idf.py menuconfig` under "Aria".
@@ -60,15 +61,15 @@ Settings → Reset to factory settings forgets the network, name and volume.
   "Aria" as the sound output. The computer's volume keys set Aria's volume while it plays.
   It takes over the speaker when sound starts, lets go after 5 s of silence, and if
   another source takes over it waits; when that source finishes and the computer is still
-  playing, Aria goes back to it. The setting is under Settings → USB audio (restart to
-  apply).
+  playing, Aria goes back to it.
 - **Web app**: `http://aria.local/` (or the speaker's IP). Now playing (with track
-  details from DLNA apps), volume and mute; Settings has rename, Wi-Fi, firmware update
-  from a `.bin` file, diagnostics, restart and factory reset. On a phone, "Add to Home
+  details from DLNA apps), volume and mute; Settings has rename, the startup sound, Wi-Fi, firmware update
+  from a `.bin` file, restart and factory reset. On a phone, "Add to Home
   Screen" makes it an app icon.
 - **API**: `GET /status`, `/volume?level=40`, `/mute?on=1`, `/tone?freq=440&ms=500`,
   `GET /api/wifi/scan`, `POST /api/wifi` (`ssid=...&password=...`), `POST /name` (the
   name as the body), `POST /api/usb?on=0` (USB audio, applies after restart),
+  `POST /api/chime?on=0` (startup sound),
   `POST /ota` (firmware), `POST /api/reboot`, `POST /api/reset`.
 - **Rename**: on the web app, or `curl --data-binary 'Living Room' http://aria.local/name`.
   AirPlay and DLNA pick it up right away (no reboot) and it is kept across reboots.

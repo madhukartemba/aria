@@ -97,7 +97,7 @@ menu "Aria"
         default n
 
     config ARIA_BOOT_CHIME
-        bool "Play a short chime at boot (checks the DAC wiring)"
+        bool "Welcome chime at startup, by default (can be turned off in the web app)"
         default y
 
 endmenu

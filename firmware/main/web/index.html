@@ -76,9 +76,6 @@ input:focus{border-color:var(--a1)}
 .bars b:nth-child(1){height:30%}.bars b:nth-child(2){height:55%}.bars b:nth-child(3){height:80%}.bars b:nth-child(4){height:100%}
 .progress{height:.4rem;border-radius:99px;background:var(--card2);overflow:hidden;margin-top:.75rem}
 .progress i{display:block;height:100%;width:0;background:var(--grad);transition:width .2s}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
-.stat{background:var(--card2);border-radius:.9rem;padding:.6rem .75rem}
-.stat b{display:block;font-size:1.05rem;font-variant-numeric:tabular-nums}.stat span{font-size:.75rem;color:var(--dim)}
 .hero{text-align:center;padding:1.5rem 1.2rem}
 .hero .logo{width:4.5rem;height:4.5rem;border-radius:1.4rem;margin:0 auto 1rem}.hero .logo svg{width:2.6rem;height:2.6rem}
 .hero h1{font-size:1.6rem;white-space:normal}
@@ -144,16 +141,10 @@ a{color:var(--a1)}
       <div class="field"><input type="text" id="nameIn" maxlength="48" autocomplete="off"><button class="btn" id="nameSave">Save</button></div>
       <p class="note">Shown in AirPlay and DLNA apps. Use the room's name if you have more than one.</p>
     </div>
+    <div class="row"><span class="k">Startup sound<div class="sub" style="font-size:.8rem">A short chime when Aria turns on</div></span>
+      <label class="sw"><input type="checkbox" id="chimeOn"><i></i></label></div>
     <button class="row" id="tone"><span class="k">Play test tone</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12h3l3-8 4 16 3-8h7"/></svg></button>
   </div>
-
-  <h2>USB audio</h2>
-  <div class="list">
-    <div class="row"><span class="k">USB speaker<div class="sub" id="usbst" style="font-size:.8rem">–</div></span>
-      <label class="sw"><input type="checkbox" id="usbOn"><i></i></label></div>
-    <button class="row" id="usbApply" hidden><span class="k okc">Restart to apply</span></button>
-  </div>
-  <p class="note">Plug the <b>PROG</b> USB port into a computer, phone or console and pick “Aria” as the sound output. Turn this off to use that port for flashing instead.</p>
 
   <h2>Wi-Fi</h2>
   <div class="list">
@@ -171,12 +162,9 @@ a{color:var(--a1)}
     <div class="expand" id="otaX" hidden>
       <div class="field"><input type="file" id="otaFile" accept=".bin" style="flex:1;min-width:0"><button class="btn" id="otaGo" disabled>Install</button></div>
       <div class="progress" hidden id="otaBar"><i></i></div>
-      <p class="note" id="otaMsg">Choose <code>aria.bin</code> from a build.</p>
+      <p class="note" id="otaMsg">Choose an Aria update file (.bin).</p>
     </div>
   </div>
-
-  <h2>Diagnostics</h2>
-  <div class="card"><div class="grid" id="stats"></div></div>
 
   <h2>System</h2>
   <div class="list">
@@ -219,7 +207,7 @@ a{color:var(--a1)}
 <script>
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const el=(t,c,txt)=>{const e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e};
-let S={},volBusy=0,usbBusy=0,view='home',setupStep=1,joinTarget='',otaBusy=false;
+let S={},volBusy=0,chimeBusy=0,view='home',setupStep=1,joinTarget='',otaBusy=false;
 
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2600)}
 async function api(path,opt){const r=await fetch(path,opt);if(!r.ok)throw new Error((await r.text())||r.statusText);const ct=r.headers.get('content-type')||'';return ct.includes('json')?r.json():r.text()}
@@ -233,7 +221,6 @@ const ICON={
 
 function bars(rssi){const n=rssi>=-55?4:rssi>=-65?3:rssi>=-75?2:1,s=el('span','bars');for(let i=0;i<4;i++)s.append(el('b',i<n?'on':''));return s}
 function setBars(node,rssi){[...node.children].forEach((b,i)=>b.className=rssi&&i<(rssi>=-55?4:rssi>=-65?3:rssi>=-75?2:1)?'on':'')}
-function dur(s){const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return d?`${d}d ${h}h`:h?`${h}h ${m}m`:`${m}m ${s%60}s`}
 
 function show(v){view=v;$('#home').hidden=v!=='home';$('#settings').hidden=v!=='settings';$('#setup').hidden=v!=='setup';scrollTo(0,0)}
 
@@ -256,7 +243,7 @@ function render(s){
     if(s.source==='dlna'&&s.track.title){title=s.track.title;sub=[s.track.artist,s.track.album].filter(Boolean).join(' — ')||'DLNA'}
     else if(s.source==='airplay'){title='Streaming';sub=s.airplay_client?'from '+s.airplay_client:''}
     else if(s.source==='tcp'){title='Raw PCM stream';sub=s.tcp_client?'from '+s.tcp_client:''}
-    else if(s.source==='usb'){title='USB audio';sub='from the connected computer'}
+    else if(s.source==='usb'){title='Your computer';sub='Playing over USB'}
     else {title='Playing';sub=''}
     if(s.state==='buffering')src+=' · buffering';else if(s.paused)src+=' · paused';}
   $('#src').textContent=src;$('#title').textContent=title;$('#sub').textContent=sub;
@@ -271,13 +258,7 @@ function render(s){
   $('#wssid').textContent=s.ssid||'–';setBars($('#wbars'),s.rssi);
   $('#waddr').textContent=s.ip?`${s.ip} · ${s.hostname}.local`:'not connected';
   $('#ver').textContent=s.version;
-  const US={off:'Off',unplugged:'Not connected',connected:'Connected',playing:'Playing'};
-  const running=s.usb.state!=='off';$('#usbst').textContent=US[s.usb.state]||s.usb.state;
-  if(!usbBusy)$('#usbOn').checked=s.usb.enabled;$('#usbApply').hidden=s.usb.enabled===running;
-  const st=$('#stats');st.replaceChildren();
-  [['Signal',s.rssi?s.rssi+' dBm':'–'],['Uptime',dur(s.uptime_s)],['Buffer',s.buffered_ms+' ms'],['Underruns',s.underruns],
-   ['Drift fixes',s.drift_drops+s.drift_repeats],['AirPlay lost',s.airplay.lost],['Free RAM',Math.round(s.free_internal/1024)+' KB'],['Free PSRAM',(s.free_psram/1048576).toFixed(1)+' MB']]
-   .forEach(([k,v])=>{const d=el('div','stat');d.append(el('b',null,String(v)),el('span',null,k));st.append(d)});
+  if(!chimeBusy&&s.chime!==undefined)$('#chimeOn').checked=s.chime;
 }
 function setVol(v){const r=$('#vol');r.value=v;r.style.setProperty('--p',v+'%');$('#volv').textContent=v}
 
@@ -298,8 +279,7 @@ $$('[data-x]').forEach(b=>b.onclick=()=>{const x=document.getElementById(b.datas
   if(!x.hidden&&b.dataset.x==='wifiX')wifiPicker(x.querySelector('.wifipick'),false)});
 $('#nameSave').onclick=async()=>{try{await post('/name',$('#nameIn').value.trim());toast('Renamed');$('#nameX').hidden=true;poll()}catch(e){toast(e.message)}};
 $('#nameIn').onkeydown=e=>{if(e.key==='Enter')$('#nameSave').click()};
-$('#usbOn').onchange=async e=>{usbBusy=1;try{await post('/api/usb?on='+(e.target.checked?1:0));await poll()}catch(x){toast(x.message)}usbBusy=0};
-$('#usbApply').onclick=async()=>{try{await post('/api/reboot')}catch(e){}toast('Restarting…')};
+$('#chimeOn').onchange=async e=>{chimeBusy=1;try{await post('/api/chime?on='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}chimeBusy=0};
 $('#tone').onclick=()=>{api('/tone?freq=440&ms=800').catch(()=>{});toast('Playing a 440 Hz tone')};
 $('#reboot').onclick=async()=>{if(!confirm('Restart Aria?'))return;try{await post('/api/reboot')}catch(e){}toast('Restarting…')};
 $('#reset').onclick=async()=>{if(!confirm('Forget Wi-Fi, name and volume, and restart?'))return;

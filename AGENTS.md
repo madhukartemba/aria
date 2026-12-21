@@ -14,6 +14,7 @@ real network or anything else personal.
 |---|---|
 | `firmware/` | ESP-IDF v6.1 project (`project(aria)`, image `build/aria.bin`) |
 | `firmware/main/` | All application code (one component) |
+| `firmware/main/sounds/` | `chime.raw`, the welcome chime (embedded); regenerate it with `make_chime.py` (plain Python, `make_chime.py preview.wav` also writes a WAV to listen to) |
 | `firmware/main/web/` | Web app embedded into the image (`EMBED_FILES`): `index.html` (HTML, CSS and JS in one file), manifest and icons; `make_icons.py` regenerates the PNGs |
 | `firmware/components/alac/` | Apple's ALAC decoder (Apache 2.0), vendored |
 | `firmware/sdkconfig.defaults` | Checked-in config; `sdkconfig` itself is generated and git-ignored |
@@ -39,7 +40,8 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 - The board has two USB-C ports. **PROG** (native USB, GPIO 19/20) is the USB speaker
   while USB audio is enabled, so it is *not* a serial port then. **UART** (USB-serial
   chip on GPIO 43/44) carries the console and can always flash (BOOT + RST if needed).
-  Turning USB audio off (web app or `POST /api/usb?on=0`, then restart) gives PROG back
+  Turning USB audio off (`POST /api/usb?on=0`, then restart; deliberately not in the
+  web app, since only developers need it) gives PROG back
   as USB serial/JTAG.
 - Every OTA reboots the device and re-enumerates the USB speaker.
 
@@ -65,6 +67,9 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
   `sample_rate`.
 - The pipeline is 16-bit end to end. 24-bit was considered and dropped (no audible
   gain over 32-bit volume on 16-bit data, double the memory and USB bandwidth).
+- The welcome chime plays at startup unless turned off (NVS `audio`/`chime`, default
+  `CONFIG_ARIA_BOOT_CHIME`; `POST /api/chime?on=`). It is queued like `audio_play_tone`,
+  resampled from 44.1 kHz when the I2S clock is elsewhere, and cached per rate in PSRAM.
 - Volume 0..100 is 0.5 dB per step (100 = 0 dB, 1 = -49.5 dB, 0 = off) and persists in NVS 2 s after the last change.
 
 ### Sources
@@ -95,10 +100,10 @@ is playing. The USB serial number is set to the MAC by patching the component's
   AirPlay and DLNA (SSDP byebye + alive).
 - `control.c`: HTTP server on port 80: the web app and assets, `GET /status` (JSON
   with everything the UI shows), `/volume?level=`, `/mute?on=`, `/tone`, `GET|POST
-  /name`, `GET /api/wifi/scan`, `POST /api/wifi`, `POST /api/usb?on=`, `POST
-  /api/reboot`, `POST /api/reset` (erases NVS), `POST /ota`. While the setup AP is up,
+  /name`, `GET /api/wifi/scan`, `POST /api/wifi`, `POST /api/usb?on=`, `POST /api/chime?on=`,
+  `POST /api/reboot`, `POST /api/reset` (erases NVS), `POST /ota`. While the setup AP is up,
   unknown URLs redirect to the setup page.
-- NVS namespaces: `audio` (volume), `device` (name, usb_audio), `wifi` (ssid, pass).
+- NVS namespaces: `audio` (volume, chime), `device` (name, usb_audio), `wifi` (ssid, pass).
 
 ## Conventions
 

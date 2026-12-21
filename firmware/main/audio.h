@@ -58,6 +58,9 @@ void audio_set_mute(bool mute);
 bool audio_get_mute(void);
 uint32_t audio_get_rate(void);
 void audio_play_tone(int freq_hz, int ms);
+void audio_play_chime(void);                       // the welcome chime
+bool audio_chime_enabled(void);                    // play it at startup (NVS, default from Kconfig)
+esp_err_t audio_set_chime_enabled(bool on);
 void audio_get_stats(audio_stats_t *out);
 // Diagnostics: move the I2S pins at runtime (not saved).
 esp_err_t audio_i2s_reconfig(int bck, int ws, int dout);

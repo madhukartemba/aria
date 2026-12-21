@@ -9,5 +9,5 @@ idf_component_register(
     # senders require receivers to prove they hold it.
     EMBED_FILES "airport_express.der"
     # Web app served by control.c; icons come from web/make_icons.py
-                "web/index.html" "web/manifest.json" "web/icon.svg" "web/icon-180.png" "web/icon-512.png"
+                "web/index.html" "sounds/chime.raw" "web/manifest.json" "web/icon.svg" "web/icon-180.png" "web/icon-512.png"
 )

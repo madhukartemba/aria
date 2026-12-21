@@ -190,6 +190,7 @@ static esp_err_t status_get(httpd_req_t *req)
              "\"ip\":\"%s\",\"ssid\":\"%s\",\"hostname\":\"%s\",\"setup_ap\":\"%s\","
              "\"join\":\"%s\",\"join_reason\":%d,\"rssi\":%d,\"uptime_s\":%lld,"
              "\"usb\":{\"enabled\":%s,\"state\":\"%s\"},"
+             "\"chime\":%s,"
              "\"free_internal\":%u,\"free_psram\":%u,\"version\":\"%s\"}",
              name_js, audio_state_name(st.state), st.source, st.volume,
              (unsigned long)st.buffered_ms, (unsigned long)st.target_ms,
@@ -205,6 +206,7 @@ static esp_err_t status_get(httpd_req_t *req)
              net_ip(), ssid_js, net_hostname(), net_setup_ap(),
              JOIN_NAMES[join], join_reason, net_rssi(), esp_timer_get_time() / 1000000,
              usb_audio_enabled() ? "true" : "false", usb_audio_state(),
+             audio_chime_enabled() ? "true" : "false",
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
              esp_app_get_description()->version);
@@ -367,6 +369,19 @@ static esp_err_t wifi_post(httpd_req_t *req)
 
 // ---- system ---------------------------------------------------------------------------
 
+// POST /api/chime?on=0|1: the welcome chime at startup; turning it on plays it
+static esp_err_t chime_post(httpd_req_t *req)
+{
+    int on = query_int(req, "on", -1);
+    if (on < 0 || audio_set_chime_enabled(on != 0) != ESP_OK) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "on=0 or on=1");
+    }
+    if (on) {
+        audio_play_chime();
+    }
+    return send_json(req, on ? "{\"chime\":true}" : "{\"chime\":false}");
+}
+
 // POST /api/usb?on=0|1: turn USB audio on or off (takes effect after a restart)
 static esp_err_t usb_post(httpd_req_t *req)
 {
@@ -464,6 +479,7 @@ esp_err_t control_start(void)
         {.uri = "/api/wifi/scan", .method = HTTP_GET, .handler = scan_get},
         {.uri = "/api/wifi", .method = HTTP_POST, .handler = wifi_post},
         {.uri = "/api/usb", .method = HTTP_POST, .handler = usb_post},
+        {.uri = "/api/chime", .method = HTTP_POST, .handler = chime_post},
         {.uri = "/api/reboot", .method = HTTP_POST, .handler = reboot_post},
         {.uri = "/api/reset", .method = HTTP_POST, .handler = reset_post},
         {.uri = "/ota", .method = HTTP_POST, .handler = ota_post},

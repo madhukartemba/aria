@@ -44,6 +44,9 @@ static const char *TAG = "audio";
 typedef struct {
     int freq_hz;
     int ms;
+    const int16_t *clip;   // stereo samples at clip_rate instead of a sine, or NULL
+    int clip_frames;
+    uint32_t clip_rate;
 } tone_t;
 
 static i2s_chan_handle_t s_tx;
@@ -147,6 +150,83 @@ void audio_play_tone(int freq_hz, int ms)
 {
     tone_t t = {.freq_hz = freq_hz, .ms = ms};
     xQueueSend(s_tones, &t, 0);
+}
+
+// ---- chime ----------------------------------------------------------------
+
+// The welcome chime is rendered offline by sounds/make_chime.py (s16le stereo,
+// 44.1 kHz) and embedded in the image; other sample rates get a resampled copy.
+extern const uint8_t chime_raw_start[] asm("_binary_chime_raw_start");
+extern const uint8_t chime_raw_end[] asm("_binary_chime_raw_end");
+#define CHIME_RATE 44100
+
+static int16_t *resample_chime(uint32_t rate, int *frames_out)
+{
+    const int16_t *src = (const int16_t *)chime_raw_start;
+    int src_frames = (chime_raw_end - chime_raw_start) / 4;
+    int frames = (int)((int64_t)src_frames * rate / CHIME_RATE);
+    int16_t *out = heap_caps_malloc((size_t)frames * 4, MALLOC_CAP_SPIRAM);
+    if (!out) return NULL;
+    for (int i = 0; i < frames; i++) {   // linear interpolation is plenty for a chime
+        int64_t pos = (int64_t)i * CHIME_RATE * 65536 / rate;
+        int j = (int)(pos >> 16), f = (int)(pos & 0xffff);
+        int k = j + 1 < src_frames ? j + 1 : j;
+        for (int c = 0; c < 2; c++) {
+            int a = src[2 * j + c], b = src[2 * k + c];
+            out[2 * i + c] = (int16_t)(a + (((b - a) * f) >> 16));
+        }
+    }
+    *frames_out = frames;
+    return out;
+}
+
+void audio_play_chime(void)
+{
+    // One clip per sample rate seen (48/96 kHz copies are ~330/660 KB of PSRAM).
+    // Clips are never freed, so a queued one stays valid.
+    static struct { uint32_t rate; int frames; int16_t *pcm; } cache[4];
+    static SemaphoreHandle_t lock;
+    if (!lock) lock = xSemaphoreCreateMutex();   // first call is from app_main
+    xSemaphoreTake(lock, portMAX_DELAY);
+    uint32_t rate = s_rate;
+    size_t i = 0;
+    while (i < 4 && cache[i].pcm && cache[i].rate != rate) i++;
+    if (i == 4) i = 3;   // more rates than expected: replace the last (leaks it, rare)
+    if (!cache[i].pcm || cache[i].rate != rate) {
+        if (rate == CHIME_RATE) {
+            cache[i].pcm = (int16_t *)chime_raw_start;   // in flash, used as is
+            cache[i].frames = (chime_raw_end - chime_raw_start) / 4;
+        } else {
+            cache[i].pcm = resample_chime(rate, &cache[i].frames);
+        }
+        cache[i].rate = rate;
+    }
+    tone_t t = {.clip = cache[i].pcm, .clip_frames = cache[i].frames, .clip_rate = rate};
+    xSemaphoreGive(lock);
+    if (t.clip) xQueueSend(s_tones, &t, 0);
+}
+
+bool audio_chime_enabled(void)
+{
+    uint8_t on = CONFIG_ARIA_BOOT_CHIME;
+    nvs_handle_t h;
+    if (nvs_open("audio", NVS_READONLY, &h) == ESP_OK) {
+        nvs_get_u8(h, "chime", &on);
+        nvs_close(h);
+    }
+    return on != 0;
+}
+
+esp_err_t audio_set_chime_enabled(bool on)
+{
+    nvs_handle_t h;
+    esp_err_t err = nvs_open("audio", NVS_READWRITE, &h);
+    if (err == ESP_OK) {
+        err = nvs_set_u8(h, "chime", on);
+        if (err == ESP_OK) err = nvs_commit(h);
+        nvs_close(h);
+    }
+    return err;
 }
 
 // ---- sessions -------------------------------------------------------------
@@ -427,24 +507,30 @@ static void playback_task(void *arg)
         size_t got;
 
         if (tone_left == 0 && xQueueReceive(s_tones, &tone, 0) == pdTRUE) {
-            tone_total = tone_left = (int)((int64_t)s_rate * tone.ms / 1000);
+            tone_total = tone_left = tone.clip
+                ? (tone.clip_rate == s_rate ? tone.clip_frames : 0)   // rate changed: skip it
+                : (int)((int64_t)s_rate * tone.ms / 1000);
             phase = 0;
         }
 
         if (tone_left > 0) {
             int n = tone_left < CHUNK_FRAMES ? tone_left : CHUNK_FRAMES;
-            const float step = 2.0f * (float)M_PI * tone.freq_hz / s_rate;
-            const int fade = s_rate / 200;   // 5 ms fade in/out avoids clicks
-            for (int i = 0; i < n; i++) {
-                int pos = tone_total - tone_left + i;
-                float env = 1.0f;
-                if (pos < fade) env = (float)pos / fade;
-                if (tone_total - pos < fade) env = (float)(tone_total - pos) / fade;
-                int16_t s = (int16_t)(sinf(phase) * 8000.0f * env);
-                buf[2 * i] = s;
-                buf[2 * i + 1] = s;
-                phase += step;
-                if (phase > 2.0f * (float)M_PI) phase -= 2.0f * (float)M_PI;
+            if (tone.clip) {
+                memcpy(buf, tone.clip + 2 * (tone_total - tone_left), n * BYTES_PER_FRAME);
+            } else {
+                const float step = 2.0f * (float)M_PI * tone.freq_hz / s_rate;
+                const int fade = s_rate / 200;   // 5 ms fade in/out avoids clicks
+                for (int i = 0; i < n; i++) {
+                    int pos = tone_total - tone_left + i;
+                    float env = 1.0f;
+                    if (pos < fade) env = (float)pos / fade;
+                    if (tone_total - pos < fade) env = (float)(tone_total - pos) / fade;
+                    int16_t s = (int16_t)(sinf(phase) * 8000.0f * env);
+                    buf[2 * i] = s;
+                    buf[2 * i + 1] = s;
+                    phase += step;
+                    if (phase > 2.0f * (float)M_PI) phase -= 2.0f * (float)M_PI;
+                }
             }
             tone_left -= n;
             got = n * BYTES_PER_FRAME;
