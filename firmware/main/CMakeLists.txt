@@ -1,3 +1,6 @@
+# The web app is embedded compressed.
+set(INDEX_GZ "${CMAKE_CURRENT_BINARY_DIR}/index.html.gz")
+
 idf_component_register(
     SRCS "main.c" "audio.c" "tcp_stream.c" "net.c" "control.c" "leds.c" "name.c" "captive.c" "usb_audio.c"
          "eq.c" "eq_dsp.c" "transport.c"
@@ -7,5 +10,11 @@ idf_component_register(
                   nvs_flash esp_http_server app_update esp_app_format esp_timer lwip
                   mbedtls airplay2 esp_http_client
     # Web app served by control.c; icons come from web/make_icons.py
-    EMBED_FILES "web/index.html" "sounds/chime.raw" "web/manifest.json" "web/icon.svg" "web/icon-180.png" "web/icon-512.png"
+    EMBED_FILES "${INDEX_GZ}" "sounds/chime.raw" "web/manifest.json" "web/icon.svg" "web/icon-180.png" "web/icon-512.png"
 )
+
+idf_build_get_property(python PYTHON)
+add_custom_command(OUTPUT "${INDEX_GZ}"
+    COMMAND ${python} -c "import gzip,sys; open(sys.argv[2],'wb').write(gzip.compress(open(sys.argv[1],'rb').read(), 9, mtime=0))"
+            "${COMPONENT_DIR}/web/index.html" "${INDEX_GZ}"
+    DEPENDS "${COMPONENT_DIR}/web/index.html" VERBATIM)

@@ -209,6 +209,7 @@ static void client_task(void *pvParameters) {
     return;
   }
   slot->conn = conn;
+  ptp_clock_init(); // Aria: runs only while someone is connected (no-op if on)
 
   // Get client IP address for timing requests
   struct sockaddr_in peer_addr;
@@ -320,6 +321,9 @@ cleanup:
     // It never started a session: nothing global to clean up.
     rtsp_conn_cleanup_local(conn);
     slot->conn = NULL;
+    if (clients[1 - slot_idx].task == NULL) {
+      ptp_clock_stop();
+    }
     slot->should_stop = false;
     slot->task = NULL;
     vTaskDelete(NULL);
@@ -408,7 +412,10 @@ cleanup:
                          NULL);
   }
 
-  ptp_clock_init(); // Restart PTP (stopped during v1 SETUP to free sockets)
+  ptp_clock_stop();
+  if (clients[1 - slot_idx].task != NULL) {
+    ptp_clock_init(); // someone else is connected already
+  }
   rtsp_stop_event_port_task();
 
   if (conn->event_socket >= 0) {

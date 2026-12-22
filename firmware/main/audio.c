@@ -66,6 +66,8 @@ static portMUX_TYPE s_dma_mux = portMUX_INITIALIZER_UNLOCKED;
 static uint32_t s_dma_in, s_dma_out;
 static int64_t s_dma_out_us;
 static QueueHandle_t s_tones;
+static TaskHandle_t s_play_task;
+static bool s_asleep;               // I2S stopped; guarded by s_i2s_lock
 static size_t s_capacity;
 
 // Session (changed only with both locks held)
@@ -162,10 +164,17 @@ int audio_get_volume(void)
     return s_volume;
 }
 
+// Call after giving the playback task something to do.
+static void wake_output(void)
+{
+    if (s_play_task) xTaskNotifyGive(s_play_task);
+}
+
 void audio_play_tone(int freq_hz, int ms)
 {
     tone_t t = {.freq_hz = freq_hz, .ms = ms};
     xQueueSend(s_tones, &t, 0);
+    wake_output();
 }
 
 // ---- chime ----------------------------------------------------------------
@@ -220,6 +229,7 @@ void audio_play_chime(void)
     tone_t t = {.clip = cache[i].pcm, .clip_frames = cache[i].frames, .clip_rate = rate};
     xSemaphoreGive(lock);
     if (t.clip) xQueueSend(s_tones, &t, 0);
+    wake_output();
 }
 
 bool audio_chime_enabled(void)
@@ -275,13 +285,13 @@ static void set_rate(uint32_t rate)
         vTaskDelay(pdMS_TO_TICKS(DAC_RAMP_MS));
     }
     xSemaphoreTake(s_i2s_lock, portMAX_DELAY);
-    i2s_channel_disable(s_tx);
+    if (!s_asleep) i2s_channel_disable(s_tx);
     i2s_std_clk_config_t clk = I2S_STD_CLK_DEFAULT_CONFIG(rate);
     esp_err_t err = i2s_channel_reconfig_std_clock(s_tx, &clk);
     portENTER_CRITICAL(&s_dma_mux);
     s_dma_in = s_dma_out;   // stopping dropped what was queued
     portEXIT_CRITICAL(&s_dma_mux);
-    i2s_channel_enable(s_tx);
+    if (!s_asleep) i2s_channel_enable(s_tx);
     xSemaphoreGive(s_i2s_lock);
     if (err == ESP_OK) {
         ESP_LOGI(TAG, "sample rate %" PRIu32 " -> %" PRIu32 " Hz", s_rate, rate);
@@ -335,6 +345,7 @@ uint32_t audio_stream_begin(const audio_stream_cfg_t *cfg)
     set_state(AUDIO_BUFFERING);
     uint32_t id = s_session;
     unlock_both();
+    wake_output();
     return id;
 }
 
@@ -384,6 +395,7 @@ void audio_stream_pause(uint32_t id, bool pause)
 {
     if (id == s_session && s_paused != pause) {
         s_paused = pause;
+        if (!pause) wake_output();
         leds_set_playing(!pause && s_state == AUDIO_PLAYING);
         ESP_LOGI(TAG, "%s (%s)", pause ? "paused" : "resumed", s_source);
     }
@@ -689,6 +701,25 @@ int64_t audio_playout_us(void)
     return at > now ? at : now;
 }
 
+// Nothing to play and the DAC is muted: stop the I2S clocks and wait for wake_output().
+static void sleep_output(void)
+{
+    xSemaphoreTake(s_i2s_lock, portMAX_DELAY);
+    i2s_channel_disable(s_tx);
+    s_asleep = true;
+    xSemaphoreGive(s_i2s_lock);
+    while ((s_state == AUDIO_IDLE || s_paused) && uxQueueMessagesWaiting(s_tones) == 0) {
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    }
+    xSemaphoreTake(s_i2s_lock, portMAX_DELAY);
+    portENTER_CRITICAL(&s_dma_mux);
+    s_dma_in = s_dma_out;
+    portEXIT_CRITICAL(&s_dma_mux);
+    i2s_channel_enable(s_tx);
+    s_asleep = false;
+    xSemaphoreGive(s_i2s_lock);
+}
+
 static void playback_task(void *arg)
 {
     static int32_t buf[(CHUNK_FRAMES + 1) * 2];   // s32 stereo; volume is applied in place
@@ -743,14 +774,20 @@ static void playback_task(void *arg)
             }
         }
 
-        // DAC on while audio flows, soft-muted after a while without any.
+        // DAC on while audio flows, soft-muted after a while without any, then asleep.
         if (got) {
             idle_since = 0;
             dac_unmute(true);
-        } else if (s_dac_on) {
+        } else {
             int64_t now = esp_timer_get_time();
             if (!idle_since) {
                 idle_since = now;
+            } else if (now - idle_since > (DAC_IDLE_MUTE_MS + 5 * DAC_RAMP_MS) * 1000LL) {
+                if (eq_tail <= 0 && (s_state == AUDIO_IDLE || s_paused)) {
+                    sleep_output();
+                    idle_since = 0;
+                    continue;
+                }
             } else if (now - idle_since > DAC_IDLE_MUTE_MS * 1000LL) {
                 dac_unmute(false);
             }
@@ -819,7 +856,7 @@ static esp_err_t i2s_init(void)
 esp_err_t audio_i2s_reconfig(int bck, int ws, int dout)
 {
     xSemaphoreTake(s_i2s_lock, portMAX_DELAY);
-    i2s_channel_disable(s_tx);
+    if (!s_asleep) i2s_channel_disable(s_tx);
 
     // Release pins that are no longer used so they stop driving the line.
     int old[3] = {s_pin_bck, s_pin_ws, s_pin_dout};
@@ -837,7 +874,7 @@ esp_err_t audio_i2s_reconfig(int bck, int ws, int dout)
         s_pin_ws = ws;
         s_pin_dout = dout;
     }
-    i2s_channel_enable(s_tx);
+    if (!s_asleep) i2s_channel_enable(s_tx);
     xSemaphoreGive(s_i2s_lock);
     ESP_LOGI(TAG, "I2S pins: BCK=GPIO%d LCK=GPIO%d DIN=GPIO%d: %s", bck, ws, dout,
              esp_err_to_name(err));
@@ -876,6 +913,6 @@ esp_err_t audio_init(void)
     ESP_LOGI(TAG, "buffer capacity %u bytes (%d ms), volume %d",
              (unsigned)s_capacity, CONFIG_ARIA_BUFFER_CAPACITY_MS, s_volume);
 
-    xTaskCreatePinnedToCore(playback_task, "playback", 4096, NULL, 15, NULL, 1);
+    xTaskCreatePinnedToCore(playback_task, "playback", 4096, NULL, 15, &s_play_task, 1);
     return ESP_OK;
 }

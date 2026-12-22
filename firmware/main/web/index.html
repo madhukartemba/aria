@@ -346,7 +346,7 @@ function setVol(v){const r=$('#vol');r.value=v;r.style.setProperty('--p',v+'%');
 let pollT;
 async function poll(){clearTimeout(pollT);try{render(await api('/status'))}catch(e){if(view==='setup'&&setupStep===3)lost()}
   if(view==='eq'&&E&&!eqBusy&&!eqDirty)try{eqMeta(await api('/api/eq'))}catch(e){}
-  pollT=setTimeout(poll,document.hidden?5000:1000)}
+  if(!document.hidden)pollT=setTimeout(poll,1000)}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
 
 /* ---------- home ---------- */

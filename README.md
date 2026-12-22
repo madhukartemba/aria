@@ -6,7 +6,7 @@ Ways to play to it (the newest source takes over the speaker):
 
 | Source | From | Formats |
 |---|---|---|
-| **AirPlay** (AirPlay 1 / RAOP, port 5000) | iPhone, iPad, Mac, iTunes, any AirPlay app | ALAC, 44.1 kHz |
+| **AirPlay 2** (port 7000; AirPlay 1 senders work too) | iPhone, iPad, Mac, any AirPlay app | ALAC and AAC, 16-bit |
 | **DLNA / UPnP renderer** (port 49152) | Android apps (BubbleUPnP, Hi-Fi Cast, ...), Home Assistant, Music Assistant, Windows "Cast to device" | MP3, AAC / HE-AAC, M4A, FLAC (up to 96 kHz / 24-bit), WAV, OGG Vorbis, L16; HTTP and HTTPS, internet radio |
 | **Raw PCM over TCP** (port 7777) | `tools/send.sh` | s16le, 44.1 kHz, stereo |
 | **USB audio** (the port marked "PROG") | Mac, Windows, Linux, iPad, Android: no driver needed | 44.1 or 48 kHz, 24-bit, stereo |
@@ -76,7 +76,7 @@ Settings → Reset to factory settings forgets the network, name and volume.
   lowers the volume just enough that boosts don't distort. When off, audio passes through
   untouched.
 - **Web app**: `http://aria.local/` (or the speaker's IP). Now playing (with track
-  details, if the sender shares them; a Mac sending all its sound over AirPlay does not), volume and mute; Settings has rename, the startup sound, Wi-Fi, firmware update
+  details, if the sender shares them), volume and mute; Settings has rename, the startup sound, Wi-Fi, firmware update
   from a `.bin` file, restart and factory reset. On a phone, "Add to Home
   Screen" makes it an app icon.
 - **API**: `GET /status`, `/volume?level=40`, `/mute?on=1`, `/tone?freq=440&ms=500`,
@@ -95,5 +95,7 @@ Settings → Reset to factory settings forgets the network, name and volume.
 - 24-bit files play at full 24-bit resolution (the audio path is 32-bit, including volume).
 
 ## Licenses
+
+The AirPlay receiver in `firmware/components/airplay2` comes from [airplay-esp32](https://github.com/rbouteiller/airplay-esp32) and is **GPL-3.0-or-later** (with an exception for Espressif's binary libraries; see `LICENSE` and `LICENSE-EXCEPTION` there), so firmware built with it can only be distributed under the GPL, with its source. AirPlay 2 support is unofficial: it is not certified by Apple and may break with their updates.
 
 The ALAC decoder in `firmware/components/alac` is Apple's (Apache 2.0). The USB audio driver in `firmware/components/usb_device_uac` is Espressif's `usb_device_uac` 1.3.2 (Apache 2.0), with changes listed in its README. DLNA decoding uses Espressif's `esp_audio_codec` (fetched by the component manager, Espressif license: for use on Espressif chips).

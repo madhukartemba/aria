@@ -1,6 +1,6 @@
 idf_component_register(
     SRCS "port.c" "rtsp/event_channel.c"
-         "audio/alac_magic_cookie.c" "audio/audio_buffer.c" "audio/audio_clock_map.c" "audio/audio_crypto.c"
+         "audio/audio_buffer.c" "audio/audio_clock_map.c" "audio/audio_crypto.c"
          "audio/audio_decode_worker.c" "audio/audio_decoder.c" "audio/audio_engine_v2.c" "audio/audio_epoch.c"
          "audio/audio_receiver.c" "audio/audio_scheduler.c" "audio/audio_stream.c"
          "audio/audio_stream_buffered.c" "audio/audio_stream_realtime.c" "audio/audio_timeline.c"
@@ -12,5 +12,5 @@ idf_component_register(
          "rtsp/rtsp_message.c" "rtsp/rtsp_rsa.c" "rtsp/rtsp_server.c"
     INCLUDE_DIRS "include"
     PRIV_INCLUDE_DIRS "audio" "clock" "hap" "plist" "rtsp"
-    PRIV_REQUIRES esp_timer esp_netif esp_wifi esp_app_format esp_hw_support lwip mbedtls nvs_flash)
+    PRIV_REQUIRES alac esp_timer esp_netif esp_wifi esp_app_format esp_hw_support lwip mbedtls nvs_flash)
 target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-maybe-uninitialized -Wno-missing-field-initializers)

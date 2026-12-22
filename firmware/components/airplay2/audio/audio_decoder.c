@@ -9,9 +9,8 @@
 
 #include "esp_log.h"
 
-#include "alac_magic_cookie.h"
+#include "alac_wrap.h"
 #include "decoder/impl/esp_aac_dec.h"
-#include "decoder/impl/esp_alac_dec.h"
 #include "esp_audio_dec.h"
 
 #define ADTS_HEADER_LEN       7
@@ -27,9 +26,8 @@ typedef enum {
 struct audio_decoder {
   audio_decoder_kind_t kind;
   audio_format_t format;
-  void *alac_decoder;
+  alac_wrap_t *alac_decoder;
   void *aac_decoder;
-  uint8_t alac_magic_cookie[ALAC_MAGIC_COOKIE_SIZE];
   uint8_t *aac_frame_buffer;
   size_t aac_frame_buffer_size;
 };
@@ -115,17 +113,26 @@ audio_decoder_t *audio_decoder_create(const audio_decoder_config_t *config) {
 
   if (codec_is_alac(config->format.codec)) {
     decoder->kind = AUDIO_DECODER_ALAC;
-    build_alac_magic_cookie(decoder->alac_magic_cookie, &config->format);
-
-    esp_alac_dec_cfg_t alac_cfg = {.codec_spec_info =
-                                       decoder->alac_magic_cookie,
-                                   .spec_info_len = ALAC_MAGIC_COOKIE_SIZE};
-
-    esp_audio_err_t err =
-        esp_alac_dec_open(&alac_cfg, sizeof(alac_cfg), &decoder->alac_decoder);
-    if (err != ESP_AUDIO_ERR_OK) {
-      ESP_LOGE(TAG, "Failed to open ALAC decoder: %d", err);
-      decoder->alac_decoder = NULL;
+    // Aria: Apple's decoder; Espressif's needs several times the CPU time and
+    // writes out of bounds when given a damaged packet.
+    const audio_format_t *f = &config->format;
+    const uint32_t fmtp[11] = {
+        f->max_samples_per_frame ? f->max_samples_per_frame : 352,
+        0,
+        f->sample_size ? f->sample_size : 16,
+        f->rice_history_mult ? f->rice_history_mult : 40,
+        f->rice_initial_history ? f->rice_initial_history : 10,
+        f->rice_limit ? f->rice_limit : 14,
+        f->num_channels ? f->num_channels : 2,
+        f->max_run ? f->max_run : 255,
+        f->max_coded_frame_size,
+        f->avg_bit_rate,
+        f->sample_rate_config ? f->sample_rate_config : 44100};
+    // The output is 16-bit stereo.
+    decoder->alac_decoder =
+        fmtp[2] == 16 && fmtp[6] == 2 ? alac_wrap_new(fmtp) : NULL;
+    if (!decoder->alac_decoder) {
+      ESP_LOGE(TAG, "Failed to open ALAC decoder");
       decoder->kind = AUDIO_DECODER_NONE;
     }
   } else if (codec_is_aac(config->format.codec)) {
@@ -162,7 +169,7 @@ void audio_decoder_destroy(audio_decoder_t *decoder) {
   }
 
   if (decoder->alac_decoder) {
-    esp_alac_dec_close(decoder->alac_decoder);
+    alac_wrap_free(decoder->alac_decoder);
     decoder->alac_decoder = NULL;
   }
 
@@ -215,37 +222,16 @@ int audio_decoder_decode(audio_decoder_t *decoder, const uint8_t *input,
       return -1;
     }
 
-    esp_audio_dec_in_raw_t raw = {.buffer = (uint8_t *)input,
-                                  .len = (uint32_t)input_len,
-                                  .consumed = 0,
-                                  .frame_recover = ESP_AUDIO_DEC_RECOVERY_NONE};
-    esp_audio_dec_out_frame_t frame = {
-        .buffer = (uint8_t *)output,
-        .len = (uint32_t)(output_capacity_samples * channels * sizeof(int16_t)),
-        .decoded_size = 0};
-    esp_audio_dec_info_t dec_info = {0};
-
-    esp_audio_err_t err =
-        esp_alac_dec_decode(decoder->alac_decoder, &raw, &frame, &dec_info);
-    if (err != ESP_AUDIO_ERR_OK) {
+    uint32_t decoded =
+        alac_wrap_decode(decoder->alac_decoder, (uint8_t *)input,
+                         (uint32_t)input_len, output, output_capacity_samples);
+    if (decoded == 0) {
       return -1;
     }
-
-    int dec_channels = dec_info.channel > 0 ? dec_info.channel : channels;
-    if (dec_channels <= 0) {
-      dec_channels = MAX_FALLBACK_CHANNELS;
-    }
-
-    size_t decoded_samples =
-        frame.decoded_size / (dec_channels * sizeof(int16_t));
-    if (decoded_samples > output_capacity_samples) {
-      decoded_samples = output_capacity_samples;
-    }
-
     if (info) {
-      info->channels = dec_channels;
+      info->channels = 2;
     }
-    return (int)decoded_samples;
+    return (int)decoded;
   }
 
   if (decoder->kind == AUDIO_DECODER_AAC) {

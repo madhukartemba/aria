@@ -1,7 +1,7 @@
 # Aria: notes for agents
 
 Aria is a network speaker: an ESP32-S3 (Edgehax S3-PRO, N16R8: 16 MB flash, 8 MB octal
-PSRAM) driving a PCM5102 I2S DAC. It plays AirPlay 1, DLNA/UPnP, raw PCM over TCP and
+PSRAM) driving a PCM5102 I2S DAC. It plays AirPlay 2 (and 1), DLNA/UPnP, raw PCM over TCP and
 USB audio, and has a web app with first-time Wi-Fi setup. The README covers what users
 see; this file covers how the code fits together and how to work on it.
 
@@ -17,7 +17,8 @@ real network or anything else personal.
 | `firmware/main/sounds/` | `chime.raw`, the welcome chime (embedded); regenerate it with `make_chime.py` (plain Python, `make_chime.py preview.wav` also writes a WAV to listen to) |
 | `firmware/main/web/` | Web app embedded into the image (`EMBED_FILES`): `index.html` (HTML, CSS and JS in one file), manifest and icons; `make_icons.py` regenerates the PNGs |
 | `firmware/test/eq_test.c` | PC test of the equalizer (build command at the top): response, noise, clicks, stability. Run it after any change to `eq_dsp.c` |
-| `firmware/components/alac/` | Apple's ALAC decoder (Apache 2.0), vendored |
+| `firmware/components/airplay2/` | AirPlay 2/1 receiver from airplay-esp32 (**GPL-3.0**), vendored; what changed is in its README |
+| `firmware/components/alac/` | Apple's ALAC decoder (Apache 2.0), vendored; bounds checks and a fast `lead()` added (marked `Aria`) |
 | `firmware/components/usb_device_uac/` | Espressif's UAC2 device driver 1.3.2 (Apache 2.0), vendored with Aria changes (marked `Aria:`; list in its README) |
 | `firmware/sdkconfig.defaults` | Checked-in config; `sdkconfig` itself is generated and git-ignored |
 | `firmware/sdkconfig.secrets` | Git-ignored, optional: `CONFIG_ARIA_WIFI_SSID` / `CONFIG_ARIA_WIFI_PASSWORD` |
@@ -57,11 +58,16 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 
 - One PSRAM stream buffer, s32 stereo (left-justified), plus a playback task that
   applies the equalizer and volume (Q30 gain in 64-bit, gliding over a chunk) and writes 32-bit slots to I2S (GPIO 4/5/6).
-  Sources write their own format (`cfg.format`: `AUDIO_FMT_S16` for AirPlay and TCP,
+  Sources write their own format (`cfg.format`: `AUDIO_FMT_S16` for TCP,
   `S24_3LE` for USB, `S32` for DLNA); `audio_write` converts and keeps a partial frame
   for the next call. `cfg.bits` is the source resolution shown in `/status`. The I2S clock follows each
   session's sample rate (up to 96 kHz); the DAC soft-mute pin (XSMT, GPIO 48) fades
   around rate changes and idles the DAC.
+- A source with its own buffer and clock sets `cfg.render` instead of writing: the
+  playback task calls it for each chunk, and `audio_playout_us()` says when the next
+  sample will be heard (DMA fill level). AirPlay uses this to play in sync.
+- Two seconds after the last audio the DAC is muted, then the I2S clocks stop and the
+  task sleeps; whatever gives it work calls `wake_output()`.
 - **Sessions:** a source calls `audio_stream_begin(&cfg)` and gets an id. The newest
   session always wins; writes with a stale id are discarded, and a source should check
   `audio_stream_active(id)` to notice it was cut off. AirPlay and USB keep the id and
@@ -99,7 +105,7 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 | File | Source | Notes |
 |---|---|---|
 | `tcp_stream.c` | Raw s16le/44.1 kHz/stereo on TCP 7777 | Pull-paced; a new client takes over |
-| `airplay.c`, `airplay_rtp.c` | AirPlay 1 (RAOP), RTSP 5000 | ALAC 44.1 kHz, RSA key exchange with `airport_express.der`, resend requests, fixed latency. AirPlay 2 is not possible (needs Apple's MFi/FairPlay). |
+| `airplay.c`, `components/airplay2/` | AirPlay 2 and 1, RTSP 7000 | The component does the protocol, decoding and timing (PTP or NTP); `airplay.c` is its `airplay2_port_t` and the state for the web app. The clock task runs only while a sender is connected |
 | `dlna.c`, `dlna_player.c`, `dlna_xml.h` | UPnP MediaRenderer on 49152 | SSDP, SOAP for AVTransport / RenderingControl / ConnectionManager, GENA events; the player streams HTTP(S) and decodes with `esp_audio_codec`; seek via HTTP Range |
 | `usb_audio.c` | USB Audio Class 2 speaker (`components/usb_device_uac`) | 44.1/48 kHz, 24-bit; see below |
 
@@ -121,7 +127,9 @@ is playing. The USB serial number is set to the MAC by patching the component's
 
 `transport_get()` / `transport_command()` act on the current source, or the last one while
 it can still resume. DLNA reuses `avt_action()`, so UPnP controllers get the events.
-AirPlay uses DACP: a GET to `/ctrl-int/1/<cmd>` on the sender's `_dacp._tcp` service with
+AirPlay 2 senders get MediaRemote commands and volume changes over the session's event
+connection (`event_channel.c`; only the event task may read that socket).
+AirPlay 1 uses DACP: a GET to `/ctrl-int/1/<cmd>` on the sender's `_dacp._tcp` service with
 its `Active-Remote` token; the port lookup takes 3 s, so it runs when a session starts. USB
 presses HID consumer keys (a third interface in the vendored driver; bump `bcdDevice` when
 changing interfaces). "Playing" for AirPlay and USB means sound within the last 1.5 s,
@@ -170,9 +178,15 @@ since senders may keep streaming silence while paused.
   non-ASCII track info), any DLNA control point or
   Home Assistant (DLNA), `aplay -D hw:CARD=Aria` on a Linux host (USB).
 - `/status` counters to watch: `underruns`, `drift_drops`, `drift_repeats`,
-  `buffered_ms` vs `target_ms`, `airplay.lost`, `dlna.state`.
+  `buffered_ms` vs `target_ms`, `airplay.dropped`, `airplay.clock_locked`, `dlna.state`.
 - USB audio through a VM's USB passthrough (QEMU) can inject stale samples into
   silent packets; judge silence and glitch behaviour from a real host.
+
+- `idf.py menuconfig` options `FREERTOS_USE_TRACE_FACILITY` and
+  `FREERTOS_GENERATE_RUN_TIME_STATS` add `GET /api/tasks`: CPU share since the last call
+  and unused stack of every task.
+- Internal RAM is what runs out first. Tasks that never write flash can have their stack in
+  PSRAM (`xTaskCreatePinnedToCoreWithCaps`), as the DLNA and TCP tasks do.
 
 ## Hardware plans
 

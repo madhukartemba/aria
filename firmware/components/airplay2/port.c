@@ -29,7 +29,6 @@ esp_err_t airplay2_start(const airplay2_port_t *port)
     event_channel_init();
     ESP_RETURN_ON_ERROR(hap_init(), TAG, "pairing keys");
     ESP_RETURN_ON_ERROR(audio_receiver_init(), TAG, "receiver");
-    ESP_RETURN_ON_ERROR(ptp_clock_init(), TAG, "clock");
     ESP_RETURN_ON_ERROR(rtsp_server_start(), TAG, "server");
     mdns_airplay_init();
     return ESP_OK;

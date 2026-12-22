@@ -128,6 +128,15 @@ size_t rtp_resend_collect(rtp_resend_t *r, uint32_t now_ms, bool cursor_valid,
     return 0;
   }
 
+  // Aria: nothing missing, which is nearly always: do not walk the window.
+  uint32_t any = 0;
+  for (size_t i = 0; i < sizeof(r->missing) / sizeof(r->missing[0]); i++) {
+    any |= r->missing[i];
+  }
+  if (any == 0U) {
+    return 0;
+  }
+
   const uint8_t tick = (uint8_t)(now_ms >> TICK_SHIFT);
 
   const uint32_t window = now_ms / BUDGET_MS;
