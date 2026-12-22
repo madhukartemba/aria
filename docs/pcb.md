@@ -1,8 +1,9 @@
 # Aria PCB, revision A
 
-**Shelved.** The board being made is [hardware/carrier](../hardware/carrier/README.md), which
-takes ready-made modules: cheaper in small numbers and solderable by hand. This one, with
-bare chips, could follow if many are to be built. Its pin map is older than the carrier's.
+**For later: version 2.** First comes [hardware/carrier](../hardware/carrier/README.md), a board for
+ready-made modules, on which the firmware for line-in, Bluetooth, touch and display is written. This
+one, with bare chips and hand-assembled with hot air and a stencil, follows when that works. Its pin
+map is older than the carrier's: take the carrier's.
 
 Status: design draft (2026-12-22). No schematic or layout yet, nothing built. Line-in,
 Bluetooth and the front panel have no firmware yet either; see "Before ordering".
@@ -185,7 +186,7 @@ JLCPCB, 2026-12-22, price each for one. "Basic" parts have no setup fee, each
 | TLV62569DBVR | C141836 | $0.08 | 540,751 | extended |
 | LP5907MFX-3.3/NOPB | C80670 | $0.16 | 32,621 | extended |
 | 2.2 µH SWPA4030S2R2MT | C36409 | $0.06 | 11,463 | extended |
-| USB-C TYPE-C-31-M-12 | C165948 | $0.19 | 199,048 | extended |
+| USB-C, footprint `USB_C_Receptacle_GCT_USB4110` (as on ir_hub V3 and esp_click) | C5143397 | $1.38 | 13,203 | extended |
 | USBLC6-2SC6 | C7519 | $0.16 | 32,773 | extended |
 | Polyfuse SMD1812P200TF | C21010 | $0.10 | 3,288 | extended |
 | JST SH 4-pin | C160390 | $0.28 | 5,220 | extended |
