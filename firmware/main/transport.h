@@ -12,8 +12,8 @@
 typedef struct {
     const char *source;     // what the controls act on ("airplay", "dlna", "usb"), "" = nothing
     bool playing;           // sound is coming out (else paused or stopped)
-    bool next, prev, seek;  // available besides play/pause
-    uint32_t pos_ms, dur_ms;   // DLNA only; dur_ms 0 = unknown
+    bool playpause, next, prev, seek;   // available
+    uint32_t pos_ms, dur_ms;   // dur_ms 0 = unknown
 } transport_t;
 
 typedef enum { TRANSPORT_PLAYPAUSE, TRANSPORT_NEXT, TRANSPORT_PREV, TRANSPORT_SEEK } transport_cmd_t;

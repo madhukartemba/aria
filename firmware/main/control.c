@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "airplay.h"
-#include "airplay_rtp.h"
+#include "airplay2.h"
 #include "dlna.h"
 #include "dlna_player.h"
 #include "eq.h"
@@ -146,12 +146,13 @@ static esp_err_t status_get(httpd_req_t *req)
     audio_get_stats(&st);
     transport_t tr;
     transport_get(&tr);
-    rtp_stats_t rs = {0};
+    airplay2_stats_t rs = {0};
+    char ap_client[16] = "", ap_name[64] = "", ap_name_js[136];
+    int ap_version = 0;
 #if CONFIG_ARIA_AIRPLAY
-    rtp_get_stats(&rs);
-    const char *ap_client = airplay_client();
-#else
-    const char *ap_client = "";
+    airplay2_get_stats(&rs);
+    airplay_client(ap_client, sizeof(ap_client), ap_name, sizeof(ap_name));
+    ap_version = airplay_version();
 #endif
     enum { META = 128, META_JS = 2 * META + 8 };
     char *m = malloc(3 * META + 4 * META_JS + 2 * (2 * NAME_MAX_LEN + 8));
@@ -176,10 +177,6 @@ static esp_err_t status_get(httpd_req_t *req)
         airplay_track(title, artist, album, META);
     }
 #endif
-    char ap_name[64] = "", ap_name_js[136];
-#if CONFIG_ARIA_AIRPLAY
-    airplay_client_name(ap_name, sizeof(ap_name));
-#endif
     json_esc(ap_name_js, sizeof(ap_name_js), ap_name);
     json_esc(title_js, META_JS, title);
     json_esc(artist_js, META_JS, artist);
@@ -196,8 +193,8 @@ static esp_err_t status_get(httpd_req_t *req)
              "\"buffered_ms\":%lu,\"target_ms\":%lu,\"underruns\":%lu,"
              "\"drift_drops\":%lu,\"drift_repeats\":%lu,\"bytes_played\":%llu,"
              "\"tcp_client\":\"%s\",\"airplay_client\":\"%s\",\"airplay_name\":\"%s\","
-             "\"airplay\":{\"packets\":%lu,\"resend_requests\":%lu,\"resent\":%lu,"
-             "\"lost\":%lu,\"decode_errors\":%lu},"
+             "\"airplay\":{\"version\":%d,\"packets\":%lu,\"decoded\":%lu,\"dropped\":%lu,"
+             "\"late\":%lu,\"decrypt_errors\":%lu,\"clock_locked\":%s},"
              "\"dlna\":{\"state\":\"%s\",\"format\":\"%s\"},"
              "\"track\":{\"title\":\"%s\",\"artist\":\"%s\",\"album\":\"%s\"},"
              "\"sample_rate\":%lu,\"bits\":%u,\"paused\":%s,\"muted\":%s,"
@@ -205,7 +202,7 @@ static esp_err_t status_get(httpd_req_t *req)
              "\"join\":\"%s\",\"join_reason\":%d,\"rssi\":%d,\"uptime_s\":%lld,"
              "\"usb\":{\"enabled\":%s,\"state\":\"%s\",\"host\":\"%s\"},"
              "\"chime\":%s,\"eq\":%s,"
-             "\"control\":{\"source\":\"%s\",\"playing\":%s,\"next\":%s,\"prev\":%s,\"seek\":%s,"
+             "\"control\":{\"source\":\"%s\",\"playing\":%s,\"playpause\":%s,\"next\":%s,\"prev\":%s,\"seek\":%s,"
              "\"pos_ms\":%lu,\"dur_ms\":%lu},"
              "\"free_internal\":%u,\"free_psram\":%u,\"version\":\"%s\"}",
              name_js, audio_state_name(st.state), st.source, st.volume,
@@ -213,9 +210,9 @@ static esp_err_t status_get(httpd_req_t *req)
              (unsigned long)st.underruns, (unsigned long)st.drift_drops,
              (unsigned long)st.drift_repeats, (unsigned long long)st.bytes_played,
              tcp_stream_client(), ap_client, ap_name_js,
-             (unsigned long)rs.packets, (unsigned long)rs.resend_requests,
-             (unsigned long)rs.resent_received, (unsigned long)rs.lost,
-             (unsigned long)rs.decode_errors,
+             ap_version, (unsigned long)rs.packets, (unsigned long)rs.decoded,
+             (unsigned long)rs.dropped, (unsigned long)rs.late, (unsigned long)rs.decrypt_errors,
+             rs.clock_locked ? "true" : "false",
              dlna, dlna_fmt, title_js, artist_js, album_js,
              (unsigned long)st.sample_rate, (unsigned)st.bits,
              st.paused ? "true" : "false", st.muted ? "true" : "false",
@@ -223,7 +220,7 @@ static esp_err_t status_get(httpd_req_t *req)
              JOIN_NAMES[join], join_reason, net_rssi(), esp_timer_get_time() / 1000000,
              usb_audio_enabled() ? "true" : "false", usb_audio_state(), usb_audio_host(),
              audio_chime_enabled() ? "true" : "false", eq_enabled() ? "true" : "false",
-             tr.source, tr.playing ? "true" : "false", tr.next ? "true" : "false",
+             tr.source, tr.playing ? "true" : "false", tr.playpause ? "true" : "false", tr.next ? "true" : "false",
              tr.prev ? "true" : "false", tr.seek ? "true" : "false",
              (unsigned long)tr.pos_ms, (unsigned long)tr.dur_ms,
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),

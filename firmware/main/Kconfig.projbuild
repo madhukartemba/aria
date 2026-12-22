@@ -40,19 +40,8 @@ menu "Aria"
         default 250
 
     config ARIA_AIRPLAY
-        bool "AirPlay (RAOP / AirPlay 1) receiver"
+        bool "AirPlay 2 receiver (also accepts AirPlay 1)"
         default y
-
-    config ARIA_AIRPLAY_PORT
-        int "AirPlay RTSP port"
-        depends on ARIA_AIRPLAY
-        default 5000
-
-    config ARIA_AIRPLAY_LATENCY_MS
-        int "AirPlay playback latency (ms); senders assume about 2000"
-        depends on ARIA_AIRPLAY
-        range 300 5000
-        default 2000
 
     config ARIA_DLNA
         bool "DLNA / UPnP media renderer (MP3, AAC, FLAC, WAV, OGG)"

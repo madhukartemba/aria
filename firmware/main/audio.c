@@ -18,6 +18,7 @@
 #include <string.h>
 #include "driver/gpio.h"
 #include "driver/i2s_std.h"
+#include "esp_attr.h"
 #include "esp_check.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -60,6 +61,10 @@ static StreamBufferHandle_t s_sb;
 static StaticStreamBuffer_t s_sb_struct;
 static SemaphoreHandle_t s_lock;    // reader vs. reset; protects state
 static SemaphoreHandle_t s_wlock;   // one writer at a time; taken before s_lock
+// Frames handed to and played from the DMA ring, and when the last piece of it finished.
+static portMUX_TYPE s_dma_mux = portMUX_INITIALIZER_UNLOCKED;
+static uint32_t s_dma_in, s_dma_out;
+static int64_t s_dma_out_us;
 static QueueHandle_t s_tones;
 static size_t s_capacity;
 
@@ -74,6 +79,7 @@ static size_t s_max_fill_bytes;
 static bool s_drift_correct;
 static audio_format_t s_format;
 static uint8_t s_bits;
+static size_t (*s_render)(int16_t *out, size_t frames);
 static uint8_t s_carry[8];          // partial input frame left over from audio_write
 static size_t s_carry_len;
 
@@ -272,6 +278,9 @@ static void set_rate(uint32_t rate)
     i2s_channel_disable(s_tx);
     i2s_std_clk_config_t clk = I2S_STD_CLK_DEFAULT_CONFIG(rate);
     esp_err_t err = i2s_channel_reconfig_std_clock(s_tx, &clk);
+    portENTER_CRITICAL(&s_dma_mux);
+    s_dma_in = s_dma_out;   // stopping dropped what was queued
+    portEXIT_CRITICAL(&s_dma_mux);
     i2s_channel_enable(s_tx);
     xSemaphoreGive(s_i2s_lock);
     if (err == ESP_OK) {
@@ -315,6 +324,7 @@ uint32_t audio_stream_begin(const audio_stream_cfg_t *cfg)
     if (s_max_fill_bytes > s_capacity) s_max_fill_bytes = s_capacity;
     if (s_prebuf_bytes > s_max_fill_bytes) s_prebuf_bytes = s_max_fill_bytes;
     s_drift_correct = cfg->drift_correct;
+    s_render = cfg->render;
     s_format = cfg->format;
     static const uint8_t fmt_bits[] = {16, 24, 32};
     s_bits = cfg->bits ? cfg->bits : fmt_bits[cfg->format];
@@ -526,6 +536,27 @@ void audio_get_stats(audio_stats_t *out)
 
 // ---- playback -------------------------------------------------------------
 
+// Like read_stream() for a session with its own render function. That runs unlocked: it
+// may wait for the source's tasks, which may be starting or ending sessions.
+static size_t render_stream(int32_t *buf, uint32_t id, size_t (*render)(int16_t *, size_t))
+{
+    static int16_t pcm[CHUNK_FRAMES * 2];
+    size_t frames = render(pcm, CHUNK_FRAMES);
+    if (frames > CHUNK_FRAMES) frames = CHUNK_FRAMES;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (id != s_session) {
+        frames = 0;   // cut off meanwhile
+    } else {
+        set_state(frames ? AUDIO_PLAYING : AUDIO_BUFFERING);
+        s_session_frames += frames;
+    }
+    xSemaphoreGive(s_lock);
+    for (size_t i = 0; i < 2 * frames; i++) {
+        buf[i] = (int32_t)pcm[i] << 16;
+    }
+    return frames * BYTES_PER_FRAME;
+}
+
 // Fill buf (room for CHUNK_FRAMES + 1 frames) with stream audio; returns bytes.
 static size_t read_stream(int32_t *buf)
 {
@@ -535,6 +566,12 @@ static size_t read_stream(int32_t *buf)
     if (s_paused) {
         xSemaphoreGive(s_lock);
         return 0;   // hold the buffer, output silence
+    }
+    if (s_render && s_session && !s_eos) {
+        uint32_t id = s_session;
+        size_t (*render)(int16_t *, size_t) = s_render;
+        xSemaphoreGive(s_lock);
+        return render_stream(buf, id, render);
     }
     size_t avail = xStreamBufferBytesAvailable(s_sb);
 
@@ -613,6 +650,43 @@ static void apply_volume(int32_t *buf, size_t frames, int shift)
     }
     gain = target;
     if (clipped) eq_count_clipped(clipped);
+}
+
+// ---- when samples are heard -------------------------------------------------
+
+#define DMA_DESCS  6
+#define DMA_FRAMES 240
+
+static bool IRAM_ATTR on_dma_sent(i2s_chan_handle_t h, i2s_event_data_t *ev, void *ctx)
+{
+    portENTER_CRITICAL_ISR(&s_dma_mux);
+    s_dma_out += DMA_FRAMES;
+    if ((int32_t)(s_dma_out - s_dma_in) > 0) {
+        s_dma_in = s_dma_out;   // ran dry: silence was played
+    }
+    s_dma_out_us = esp_timer_get_time();
+    portEXIT_CRITICAL_ISR(&s_dma_mux);
+    return false;
+}
+
+static void dma_queued(size_t frames)
+{
+    portENTER_CRITICAL(&s_dma_mux);
+    s_dma_in += frames;
+    portEXIT_CRITICAL(&s_dma_mux);
+}
+
+int64_t audio_playout_us(void)
+{
+    portENTER_CRITICAL(&s_dma_mux);
+    int32_t queued = (int32_t)(s_dma_in - s_dma_out);
+    int64_t since = s_dma_out_us;
+    portEXIT_CRITICAL(&s_dma_mux);
+    int64_t now = esp_timer_get_time();
+    if (queued > DMA_DESCS * DMA_FRAMES) queued = DMA_DESCS * DMA_FRAMES;
+    if (queued <= 0) return now;
+    int64_t at = since + (int64_t)queued * 1000000 / s_rate;
+    return at > now ? at : now;
 }
 
 static void playback_task(void *arg)
@@ -706,6 +780,8 @@ static void playback_task(void *arg)
         xSemaphoreGive(s_i2s_lock);
         if (err != ESP_OK) {
             vTaskDelay(pdMS_TO_TICKS(10));
+        } else {
+            dma_queued(frames);
         }
     }
 }
@@ -713,8 +789,8 @@ static void playback_task(void *arg)
 static esp_err_t i2s_init(void)
 {
     i2s_chan_config_t chan_cfg = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
-    chan_cfg.dma_desc_num = 6;
-    chan_cfg.dma_frame_num = 240;
+    chan_cfg.dma_desc_num = DMA_DESCS;
+    chan_cfg.dma_frame_num = DMA_FRAMES;
     chan_cfg.auto_clear = true;   // send silence if we ever fall behind
     ESP_RETURN_ON_ERROR(i2s_new_channel(&chan_cfg, &s_tx, NULL), TAG, "new channel");
 
@@ -732,6 +808,8 @@ static esp_err_t i2s_init(void)
     // 32-bit samples in 32-bit slots (BCK = 64 x fs).
 
     ESP_RETURN_ON_ERROR(i2s_channel_init_std_mode(s_tx, &std_cfg), TAG, "std mode");
+    const i2s_event_callbacks_t cbs = {.on_sent = on_dma_sent};
+    ESP_RETURN_ON_ERROR(i2s_channel_register_event_callback(s_tx, &cbs, NULL), TAG, "callback");
     ESP_RETURN_ON_ERROR(i2s_channel_enable(s_tx), TAG, "enable");
     ESP_LOGI(TAG, "I2S: %d Hz 32-bit, BCK=GPIO%d LCK=GPIO%d DIN=GPIO%d", DEFAULT_RATE,
              CONFIG_ARIA_I2S_BCK_GPIO, CONFIG_ARIA_I2S_WS_GPIO, CONFIG_ARIA_I2S_DOUT_GPIO);

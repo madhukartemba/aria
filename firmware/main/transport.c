@@ -18,10 +18,12 @@ void transport_get(transport_t *t)
     // After playback ends the controls stay with its source while that can still resume.
     const char *src = st.last_source;
 #if CONFIG_ARIA_AIRPLAY
-    if (!strcmp(src, "airplay") && airplay_has_remote()) {
+    if (!strcmp(src, "airplay") && airplay_version()) {
+        bool remote = airplay_has_remote();   // AirPlay 2 senders may not offer it
         t->source = src;
         t->playing = sounding;
-        t->next = t->prev = true;
+        t->playpause = t->next = t->prev = remote;
+        airplay_position(&t->pos_ms, &t->dur_ms);
     }
 #endif
 #if CONFIG_ARIA_DLNA
@@ -29,6 +31,7 @@ void transport_get(transport_t *t)
     if (!strcmp(src, "dlna") && dlna_transport(&d)) {
         t->source = src;
         t->playing = d.playing;
+        t->playpause = true;
         t->next = d.next;
         t->prev = d.active;
         t->seek = d.seek;
@@ -39,7 +42,7 @@ void transport_get(transport_t *t)
     if (!strcmp(src, "usb") && usb_audio_has_keys()) {
         t->source = src;
         t->playing = sounding;
-        t->next = t->prev = true;
+        t->playpause = t->next = t->prev = true;
     }
 }
 

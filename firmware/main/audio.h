@@ -30,6 +30,10 @@ typedef struct {
     uint32_t sample_rate;    // 0 = CONFIG_ARIA_SAMPLE_RATE; the DAC clock follows the stream
     audio_format_t format;   // what audio_write() gets
     uint8_t bits;            // source resolution shown in /status; 0 = from format
+    // Alternative to audio_write(): called by the audio task for each chunk; fills up to
+    // `frames` s16 stereo frames and returns how many (0 = silence). For sources that
+    // keep their own buffer and play in time with other speakers (audio_playout_us()).
+    size_t (*render)(int16_t *out, size_t frames);
 } audio_stream_cfg_t;
 
 typedef struct {
@@ -75,6 +79,8 @@ int audio_get_volume(void);
 void audio_set_mute(bool mute);
 bool audio_get_mute(void);
 uint32_t audio_get_rate(void);
+// When the next sample given to the DAC will be heard, on the esp_timer clock.
+int64_t audio_playout_us(void);
 void audio_play_tone(int freq_hz, int ms);
 void audio_play_chime(void);                       // the welcome chime
 bool audio_chime_enabled(void);                    // play it at startup (NVS, default from Kconfig)

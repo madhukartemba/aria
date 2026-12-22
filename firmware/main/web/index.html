@@ -312,7 +312,7 @@ function render(s){
   const c2=s.control||{source:''},has=!!c2.source;
   /* right after a press, show what was asked for: the sender takes a moment */
   const playing=has?(Date.now()<wantUntil?want:c2.playing):s.state==='playing'&&!s.paused,np=$('#np');np.classList.toggle('playing',playing);
-  $('#ctl').hidden=!has;
+  $('#ctl').hidden=!has||!(c2.playpause||c2.next||c2.prev);
   if(has){const b=$('#cPlay'),m=playing?'pause':'play';if(b.dataset.m!==m){b.dataset.m=m;b.innerHTML=ICON[m];b.setAttribute('aria-label',playing?'Pause':'Play')}$('#cPrev').disabled=!c2.prev;$('#cNext').disabled=!c2.next}
   const sk=$('#seekRow');sk.hidden=!has||!c2.dur_ms;
   if(!sk.hidden){$('#durT').textContent=clock(c2.dur_ms);$('#seek').disabled=!c2.seek;if(!seekBusy)setSeek(c2.pos_ms/c2.dur_ms*1000)}
@@ -327,7 +327,7 @@ function render(s){
   $('#src').textContent=src;$('#title').textContent=title;$('#sub').textContent=sub;
   const chips=$('#chips');chips.replaceChildren();
   const add=t=>chips.append(el('span','chip',t));
-  if(s.source){if(s.source==='dlna'&&s.dlna.format)add(s.dlna.format.toUpperCase());if(s.source==='airplay')add('ALAC');add((s.sample_rate/1000).toFixed(1).replace(/\.0$/,'')+' kHz');if(s.bits)add(s.bits+'-bit');add(Math.round(s.buffered_ms)+' ms buffer')}
+  if(s.source){if(s.source==='dlna'&&s.dlna.format)add(s.dlna.format.toUpperCase());if(s.source==='airplay')add('AirPlay '+(s.airplay.version||''));add((s.sample_rate/1000).toFixed(1).replace(/\.0$/,'')+' kHz');if(s.bits)add(s.bits+'-bit');if(s.buffered_ms)add(Math.round(s.buffered_ms)+' ms buffer')}
   chips.hidden=!s.source;
 
   if(!volBusy&&document.activeElement!==$('#vol'))setVol(s.volume);
