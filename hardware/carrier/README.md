@@ -27,7 +27,8 @@ through-hole only. **Not built yet: check it against the real modules first** (b
 | 1 | R1, 47 kΩ | Optional: no pop from the DAC at power-on |
 | 1, 1 | R2, 10 kΩ and R4, 1 kΩ | Plug detection of line-in; without it leave them out |
 | 1 | R3, 10 kΩ | With R2, so that both channels are loaded alike |
-| 5 | M3 screws and spacers | Plastic ones next to the antennas |
+| 4 | M3 × 6 mm screws, pan or button head | Head up to 6 mm wide, no washer |
+| 4 | M3 heat-set inserts, brass, 5 mm long | For the posts in a printed case |
 
 ## Before ordering
 
@@ -71,13 +72,18 @@ left corner seen from the top, x to the right, y towards the back.
 
 | What | Where |
 | --- | --- |
-| M3 holes (3.2 mm) | (5, 5), (18.1, 81.5), (47.4, 84.5), (72.25, 80), (60.7, 23.9) |
-| Line-in, line-out | x = 64 and 81, centre 3 mm above the board; M6 thread, 3.5 mm past the edge |
+| M3 holes (3.2 mm) | (5, 5), (85, 5), (38, 84), (71.65, 80.5): none is under a module |
+| Line-in, line-out | x = 62.4 and 81.4, centre 3 mm above the board; M6 thread, 3.5 mm past the edge |
 | S3-PRO USB ports | about 6 mm to either side of x = 18.1, about 14 mm above the board: MEASURE |
 | S3-PRO outline | x = 2.5 to 33.7 at the back edge: its square corners stand above the board's round ones |
 | PCM5102's own jack | sticks out about 1 mm on the right, at y = 45 |
 | Highest part | the PCM1808's capacitors, about 23 mm above the board: MEASURE |
 
+- **Posts:** 5 mm high or more, about 8 mm wide, for heat-set inserts (hole as their maker says,
+  usually 4.0 to 4.2 mm, at least 6 mm deep). Without inserts: M3 × 10 mm self-tapping screws in
+  2.5 mm holes, which wear out after some openings.
+- **Support under the S3-PRO:** its back corner, under the USB ports, has no screw. Put a plain post
+  or ledge of the same height there, at about (18, 84), between the two pin rows.
 - Heights assume 8.5 mm sockets. With the S3-PRO soldered in directly its USB ports come down to
   about 6 mm, closer to the jacks.
 - Seen from behind, USB is on the left and the jacks on the right. The jacks' thread goes

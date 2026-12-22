@@ -132,9 +132,9 @@ PARTS = {
     }, (71.5, 71.4, 0)),                       # its own jack stays inside, unused
 
     "J6": conn("LINE OUT", "aria:PJ-324M", [("S", "GND"), ("R", "OUT_R"), ("RSW", None), ("TSW", None), ("T", "OUT_L")],
-               (81.0, BOARD_H, 180)),
+               (81.4, BOARD_H, 180)),
     "J7": conn("LINE IN", "aria:PJ-324M", [("S", "GND"), ("R", "IN_R"), ("RSW", None), ("TSW", "LINE_SWITCH"), ("T", "IN_L")],
-               (64.0, BOARD_H, 180)),
+               (62.4, BOARD_H, 180)),
     "R1": res("47k", "XSMT", "GND", (14.0, 66.5, 0), "Optional: no pop from the DAC at power-on"),
     # Without a plug the jack connects LINE_SWITCH to the left input, which R2 holds near ground against
     # the S3's pull-up (45k): low. A plug opens the switch: high. R4 protects the S3's pin.
@@ -161,7 +161,9 @@ jst("J3", "OLED", I2C, 60.6, 6.6, True)
 jst("J1", "TOUCH A", [("3V3", "+3V3"), ("GND", "GND"), ("T1", "TOUCH1"), ("T2", "TOUCH2")], 36.6, 71.0, False)
 jst("J2", "TOUCH B", [("T3", "TOUCH3"), ("T4", "TOUCH4")], 48.6, 71.0, False)
 
-HOLES = [(5.0, 5.0), (18.1, 81.5), (47.4, 84.5), (72.25, 80.0), (60.7, 23.9)]
+# For M3 screws, reachable with everything in place: see check_holes()
+HOLES = [(5.0, 5.0), (85.0, 5.0), (38.0, 84.0), (71.65, 80.5)]
+SCREW_HEAD = 6.0
 
 # Track width in mm. 3.3 V only feeds the small parts, about 0.1 A; 0.35 fits between two pins.
 POWER_NETS = {"GND": 0.8, "+5V": 0.8, "+3V3": 0.35}
@@ -170,7 +172,7 @@ POWER_NETS = {"GND": 0.8, "+5V": 0.8, "+3V3": 0.35}
 KEEPOUT = [(0.5, 0.5, 29.9, 28.0), (7.0, 28.0, 29.2, 32.0), (84.2, 0.5, 89.5, 34.0)]
 
 # Around the jacks the front only has ground, so that no other track passes the audio lines there
-GROUND_ONLY_FRONT = [(56.5, 73.5, 89.5, 87.5)]
+GROUND_ONLY_FRONT = [(55.5, 73.5, 89.5, 87.5)]
 
 TEXTS = [("ARIA", 18.1, 48.0, 2.2), ("carrier A", 18.1, 51.2, 1.0)]
 
@@ -211,3 +213,33 @@ def gaps():
 
 
 assert all(g >= 1.9 for _, _, g in gaps()), gaps()
+
+
+def check_holes():
+    """No screw head under or against a module, jack or connector."""
+    boxes = {}
+    for ref, part in PARTS.items():
+        x, y, rot = part["at"]
+        name = part["fp"].split(":")[1]
+        if name in MODULES:
+            b = MODULES[name]["body"]
+        elif name == "PJ-324M":
+            b = (-JACK_BODY[2], -JACK_BODY[3], -JACK_BODY[0], 0)          # turned by 180 degrees
+        elif name.startswith("JST"):
+            n = len(part["names"])
+            b = (-1.95, -1.35, 2 * (n - 1) + 1.95, 6.25)
+            if rot == 180:
+                b = (-b[2], -b[3], -b[0], -b[1])
+        else:
+            continue
+        boxes[ref] = (x + b[0], y + b[1], x + b[2], y + b[3])
+    out = []
+    for hx, hy in HOLES:
+        for ref, (x1, y1, x2, y2) in boxes.items():
+            d = (max(x1 - hx, 0, hx - x2) ** 2 + max(y1 - hy, 0, hy - y2) ** 2) ** 0.5
+            assert d >= SCREW_HEAD / 2 + 0.4, (ref, hx, hy, round(d, 2))
+            out.append((round(d - SCREW_HEAD / 2, 1), ref, (hx, hy)))
+    return min(out)
+
+
+check_holes()
