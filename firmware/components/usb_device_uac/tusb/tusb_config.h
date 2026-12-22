@@ -103,6 +103,10 @@ extern "C" {
 #define CFG_TUD_ENDPOINT0_SIZE    64
 #endif
 
+// Aria: media keys (play/pause, next, previous)
+#define CFG_TUD_HID               1
+#define CFG_TUD_HID_EP_BUFSIZE    16
+
 #ifdef __cplusplus
 }
 #endif

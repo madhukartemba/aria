@@ -43,6 +43,8 @@ typedef struct {
     uint8_t local_ip[4];
     bool have_sdp;
     rtp_params_t params;
+    char dacp_id[24];           // the sender's remote-control service, if it offers one
+    char active_remote[16];
 } conn_t;
 
 typedef struct {
@@ -248,6 +250,123 @@ static void release(conn_t *c)
     xSemaphoreGive(s_sess);
 }
 
+// ---- DACP: the sender's remote-control service ------------------------------
+//
+// The sender sends "DACP-ID: <hex>" and "Active-Remote: <token>" and advertises
+// _dacp._tcp as "iTunes_Ctrl_<DACP-ID>". Requests carry the token. (macOS answers volume
+// requests with 200 OK and ignores them, so volume is not sent back.)
+
+static SemaphoreHandle_t s_dacp;    // one lookup or request at a time; guards these:
+static char s_dacp_id[24];
+static uint16_t s_dacp_port;        // of s_dacp_id, 0 = unknown
+
+typedef struct {
+    char ip[16], id[24], token[16];
+} remote_t;
+
+static bool current_remote(remote_t *r)
+{
+    xSemaphoreTake(s_sess, portMAX_DELAY);
+    bool have = s_owner && s_owner->dacp_id[0] && s_owner->active_remote[0];
+    if (have) {
+        strlcpy(r->ip, s_owner->ip, sizeof(r->ip));
+        strlcpy(r->id, s_owner->dacp_id, sizeof(r->id));
+        strlcpy(r->token, s_owner->active_remote, sizeof(r->token));
+    }
+    xSemaphoreGive(s_sess);
+    return have;
+}
+
+// Takes 3 s. (Asking for the one SRV record would be quicker but often gets no answer.)
+// Caller holds s_dacp.
+static void dacp_lookup(const remote_t *r)
+{
+    static const char PREFIX[] = "iTunes_Ctrl_";
+    mdns_result_t *res = NULL;
+    s_dacp_port = 0;
+    strlcpy(s_dacp_id, r->id, sizeof(s_dacp_id));
+    if (mdns_query_ptr("_dacp", "_tcp", 3000, 16, &res) == ESP_OK) {
+        for (mdns_result_t *m = res; m; m = m->next) {
+            if (m->instance_name && !strncasecmp(m->instance_name, PREFIX, sizeof(PREFIX) - 1) &&
+                strtoull(m->instance_name + sizeof(PREFIX) - 1, NULL, 16) == strtoull(r->id, NULL, 16)) {
+                s_dacp_port = m->port;
+            }
+        }
+    }
+    mdns_query_results_free(res);
+    ESP_LOGI(TAG, "remote control of %s: port %u", r->ip, s_dacp_port);
+}
+
+// Look the port up when a session starts, so the first button press is quick.
+static void dacp_lookup_task(void *arg)
+{
+    remote_t r;
+    xSemaphoreTake(s_dacp, portMAX_DELAY);
+    if (current_remote(&r) && (strcmp(r.id, s_dacp_id) != 0 || !s_dacp_port)) {
+        dacp_lookup(&r);
+    }
+    xSemaphoreGive(s_dacp);
+    vTaskDelete(NULL);
+}
+
+// Returns the HTTP status, 0 if there was no answer.
+static int dacp_get(const remote_t *r, uint16_t port, const char *cmd)
+{
+    int fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (fd < 0) return 0;
+    struct timeval tv = {.tv_sec = 2};
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+    struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(port)};
+    inet_pton(AF_INET, r->ip, &a.sin_addr);
+    int status = 0;
+    if (connect(fd, (struct sockaddr *)&a, sizeof(a)) == 0) {
+        char buf[256];
+        int n = snprintf(buf, sizeof(buf), "GET /ctrl-int/1/%s HTTP/1.1\r\nHost: %s:%u\r\n"
+                         "Active-Remote: %s\r\nConnection: close\r\n\r\n", cmd, r->ip, port, r->token);
+        if (send(fd, buf, n, 0) == n && (n = recv(fd, buf, sizeof(buf) - 1, 0)) > 0) {
+            buf[n] = '\0';
+            sscanf(buf, "HTTP/%*s %d", &status);
+        }
+    }
+    close(fd);
+    return status;
+}
+
+bool airplay_has_remote(void)
+{
+    remote_t r;
+    return s_sess && current_remote(&r);
+}
+
+esp_err_t airplay_remote(const char *cmd, char *err, size_t err_size)
+{
+    remote_t r;
+    if (!current_remote(&r)) {
+        strlcpy(err, "The AirPlay sender offers no remote control", err_size);
+        return ESP_ERR_NOT_SUPPORTED;
+    }
+    xSemaphoreTake(s_dacp, portMAX_DELAY);
+    int status = 0;
+    bool looked_up = strcmp(r.id, s_dacp_id) != 0 || !s_dacp_port;
+    if (looked_up) dacp_lookup(&r);
+    if (s_dacp_port) status = dacp_get(&r, s_dacp_port, cmd);
+    if (!status && !looked_up) {   // the port may have changed
+        dacp_lookup(&r);
+        if (s_dacp_port) status = dacp_get(&r, s_dacp_port, cmd);
+    }
+    uint16_t port = s_dacp_port;
+    xSemaphoreGive(s_dacp);
+    ESP_LOGI(TAG, "%s -> %d", cmd, status);
+    if (status >= 200 && status < 300) {
+        return ESP_OK;
+    }
+    if (!port) strlcpy(err, "Could not find the AirPlay sender's remote control", err_size);
+    else if (!status) strlcpy(err, "The AirPlay sender did not answer", err_size);
+    else snprintf(err, err_size, "The AirPlay sender refused (%d)", status);
+    return ESP_FAIL;
+}
+
 // AirPlay volume: 0 dB (max) .. -30 dB, -144 = mute. Map onto our 0..100 scale.
 static void apply_volume(float db)
 {
@@ -320,6 +439,14 @@ static void handle(conn_t *c, req_t *r)
     char extra[512] = "";
     const char *m = r->method;
 
+    const char *dacp = hdr(r, "DACP-ID"), *remote = hdr(r, "Active-Remote");
+    if (dacp && remote && (strcmp(dacp, c->dacp_id) || strcmp(remote, c->active_remote))) {
+        xSemaphoreTake(s_sess, portMAX_DELAY);
+        strlcpy(c->dacp_id, dacp, sizeof(c->dacp_id));
+        strlcpy(c->active_remote, remote, sizeof(c->active_remote));
+        xSemaphoreGive(s_sess);
+    }
+
     const char *challenge = hdr(r, "Apple-Challenge");
     if (challenge) {
         char sig[400];
@@ -381,6 +508,7 @@ static void handle(conn_t *c, req_t *r)
             rtp_record();
         }
         xSemaphoreGive(s_sess);
+        xTaskCreate(dacp_lookup_task, "airplay_dacp", 4096, NULL, 4, NULL);
         send_response(c, r, "200 OK", extra, NULL);
 
     } else if (strcmp(m, "FLUSH") == 0) {
@@ -624,6 +752,7 @@ esp_err_t airplay_start(void)
 {
     esp_read_mac(s_mac, ESP_MAC_WIFI_STA);
     s_sess = xSemaphoreCreateMutex();
+    s_dacp = xSemaphoreCreateMutex();
     if (crypto_init() != ESP_OK) {
         return ESP_FAIL;
     }

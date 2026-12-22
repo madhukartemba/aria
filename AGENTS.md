@@ -117,6 +117,16 @@ is playing. The USB serial number is set to the MAC by patching the component's
 `string_desc_arr` before init. With USB audio off, the code clears
 `RTC_CNTL_SW_HW_USB_PHY_SEL`, because the PHY selection survives a software restart.
 
+### Transport controls (`transport.c`)
+
+`transport_get()` / `transport_command()` act on the current source, or the last one while
+it can still resume. DLNA reuses `avt_action()`, so UPnP controllers get the events.
+AirPlay uses DACP: a GET to `/ctrl-int/1/<cmd>` on the sender's `_dacp._tcp` service with
+its `Active-Remote` token; the port lookup takes 3 s, so it runs when a session starts. USB
+presses HID consumer keys (a third interface in the vendored driver; bump `bcdDevice` when
+changing interfaces). "Playing" for AirPlay and USB means sound within the last 1.5 s,
+since senders may keep streaming silence while paused.
+
 ### Networking and control
 
 - `net.c`: Wi-Fi station with credentials from NVS (`wifi`/`ssid`,`pass`) or Kconfig.
@@ -129,7 +139,7 @@ is playing. The USB serial number is set to the MAC by patching the component's
 - `control.c`: HTTP server on port 80: the web app and assets, `GET /status` (JSON
   with everything the UI shows), `/volume?level=`, `/mute?on=`, `/tone`, `GET|POST
   /name`, `GET /api/wifi/scan`, `POST /api/wifi`, `POST /api/usb?on=`, `POST /api/chime?on=`,
-  `GET|POST /api/eq`,
+  `GET|POST /api/eq`, `POST /api/control?cmd=`,
   `POST /api/reboot`, `POST /api/reset` (erases NVS), `POST /ota`. While the setup AP is up,
   unknown URLs redirect to the setup page.
 - NVS namespaces: `audio` (volume, chime, eq), `device` (name, usb_audio), `wifi` (ssid, pass).

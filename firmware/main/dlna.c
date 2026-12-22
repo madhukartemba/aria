@@ -1136,3 +1136,40 @@ const char *dlna_state(void)
 {
     return s_tstate;
 }
+
+bool dlna_transport(dlna_transport_t *out)
+{
+    *out = (dlna_transport_t){0};
+    if (!s_mutex) {
+        return false;
+    }
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    bool loaded = s_uri != NULL;
+    out->playing = !strcmp(s_tstate, "PLAYING") || !strcmp(s_tstate, "TRANSITIONING");
+    out->active = out->playing || !strcmp(s_tstate, "PAUSED_PLAYBACK");
+    out->next = s_next_uri != NULL;
+    out->dur_ms = loaded ? track_duration_ms() : 0;
+    out->pos_ms = out->active ? dlna_player_position_ms() : 0;
+    out->seek = out->active && out->dur_ms && dlna_player_can_seek();
+    xSemaphoreGive(s_mutex);
+    return loaded;
+}
+
+esp_err_t dlna_control(const char *action, uint32_t seek_ms, char *err, size_t err_size)
+{
+    char body[96];
+    snprintf(body, sizeof(body), "<Unit>REL_TIME</Unit><Target>%u:%02u:%02u.%03u</Target>",
+             (unsigned)(seek_ms / 3600000), (unsigned)(seek_ms / 60000 % 60),
+             (unsigned)(seek_ms / 1000 % 60), (unsigned)(seek_ms % 1000));
+    soap_t r = {0};
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    avt_action(action, body, &r);
+    xSemaphoreGive(s_mutex);
+    sb_free(&r.out);
+    ESP_LOGI(TAG, "%s from the web app%s", action, r.code ? " -> error" : "");
+    if (r.code) {
+        strlcpy(err, r.desc, err_size);
+        return ESP_FAIL;
+    }
+    return ESP_OK;
+}

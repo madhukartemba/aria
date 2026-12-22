@@ -66,6 +66,9 @@ Settings → Reset to factory settings forgets the network, name and volume.
   nothing is dropped or repeated to keep in step.
 - **Switching sources**: the newest source plays. When it ends and the one it interrupted
   (AirPlay or USB) is still sending, Aria goes back to that one after a second.
+- **Controls**: play/pause, previous and next in the web app act on whatever is playing.
+  DLNA tracks also have a seek bar (next needs a queued track). For AirPlay, Aria asks the
+  sending device, which may ignore it. For USB it presses the computer's media keys.
 - **Equalizer**: ten bands in the web app (peak, shelf, high-pass, low-pass, notch) with a
   curve you can drag, presets and undo. It accepts parametric EQ text from
   [AutoEq](https://autoeq.app), REW and Equalizer APO: paste it in the app, or
@@ -80,6 +83,7 @@ Settings → Reset to factory settings forgets the network, name and volume.
   `GET /api/wifi/scan`, `POST /api/wifi` (`ssid=...&password=...`), `POST /name` (the
   name as the body), `POST /api/usb?on=0` (USB audio, applies after restart),
   `POST /api/chime?on=0` (startup sound), `GET|POST /api/eq` (equalizer),
+  `POST /api/control?cmd=playpause` (or `next`, `prev`, `seek&ms=90000`),
   `POST /ota` (firmware), `POST /api/reboot`, `POST /api/reset`.
 - **Rename**: on the web app, or `curl --data-binary 'Living Room' http://aria.local/name`.
   AirPlay and DLNA pick it up right away (no reboot) and it is kept across reboots.

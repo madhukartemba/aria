@@ -46,6 +46,8 @@ typedef struct {
     bool muted;
     uint32_t sample_rate;
     uint8_t bits;            // resolution of the playing source (0 when idle)
+    const char *last_source; // like source, but kept after it ends; "" before the first
+    uint32_t quiet_ms;       // how long the output has been silent
 } audio_stats_t;
 
 esp_err_t audio_init(void);

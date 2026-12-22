@@ -10,4 +10,8 @@ esp_err_t usb_audio_start(void);   // does nothing if turned off in settings
 bool usb_audio_enabled(void);      // setting (takes effect after a restart)
 esp_err_t usb_audio_set_enabled(bool on);
 const char *usb_audio_state(void); // "off", "unplugged", "connected", "playing"
+// Media keys for the computer (it decides which app gets them).
+typedef enum { USB_KEY_PLAYPAUSE, USB_KEY_NEXT, USB_KEY_PREV } usb_key_t;
+bool usb_audio_has_keys(void);
+bool usb_audio_key(usb_key_t key);
 const char *usb_audio_host(void);  // guessed host OS: "macos", "other", "unknown"; "" unplugged

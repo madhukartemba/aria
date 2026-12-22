@@ -57,6 +57,9 @@ uint32_t uac_device_nominal_feedback(void);
 /** Rate the host should send at, 16.16 frames per ms; read at the next feedback packet. */
 void uac_device_set_feedback(uint32_t feedback_16_16);
 
+/** Press and release a media key (HID consumer usage). False if the host is not ready. */
+bool uac_device_press_key(uint16_t usage);
+
 typedef enum {
     UAC_HOST_UNKNOWN = 0,
     UAC_HOST_MACOS,      // asked for a string before the configuration

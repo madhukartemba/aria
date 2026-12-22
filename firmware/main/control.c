@@ -24,6 +24,7 @@
 #include "net.h"
 #include "nvs_flash.h"
 #include "tcp_stream.h"
+#include "transport.h"
 #include "usb_audio.h"
 
 static const char *TAG = "control";
@@ -143,6 +144,8 @@ static esp_err_t status_get(httpd_req_t *req)
 {
     audio_stats_t st;
     audio_get_stats(&st);
+    transport_t tr;
+    transport_get(&tr);
     rtp_stats_t rs = {0};
 #if CONFIG_ARIA_AIRPLAY
     rtp_get_stats(&rs);
@@ -192,6 +195,8 @@ static esp_err_t status_get(httpd_req_t *req)
              "\"join\":\"%s\",\"join_reason\":%d,\"rssi\":%d,\"uptime_s\":%lld,"
              "\"usb\":{\"enabled\":%s,\"state\":\"%s\",\"host\":\"%s\"},"
              "\"chime\":%s,\"eq\":%s,"
+             "\"control\":{\"source\":\"%s\",\"playing\":%s,\"next\":%s,\"prev\":%s,\"seek\":%s,"
+             "\"pos_ms\":%lu,\"dur_ms\":%lu},"
              "\"free_internal\":%u,\"free_psram\":%u,\"version\":\"%s\"}",
              name_js, audio_state_name(st.state), st.source, st.volume,
              (unsigned long)st.buffered_ms, (unsigned long)st.target_ms,
@@ -208,6 +213,9 @@ static esp_err_t status_get(httpd_req_t *req)
              JOIN_NAMES[join], join_reason, net_rssi(), esp_timer_get_time() / 1000000,
              usb_audio_enabled() ? "true" : "false", usb_audio_state(), usb_audio_host(),
              audio_chime_enabled() ? "true" : "false", eq_enabled() ? "true" : "false",
+             tr.source, tr.playing ? "true" : "false", tr.next ? "true" : "false",
+             tr.prev ? "true" : "false", tr.seek ? "true" : "false",
+             (unsigned long)tr.pos_ms, (unsigned long)tr.dur_ms,
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
              esp_app_get_description()->version);
@@ -248,6 +256,28 @@ static esp_err_t tone_get(httpd_req_t *req)
     }
     audio_play_tone(freq, ms);
     return httpd_resp_sendstr(req, "ok\n");
+}
+
+// POST /api/control?cmd=playpause|next|prev, or cmd=seek&ms=90000
+static esp_err_t control_post(httpd_req_t *req)
+{
+    char q[64] = "", cmd[16] = "", err[96] = "cmd=playpause, next, prev or seek";
+    httpd_req_get_url_query_str(req, q, sizeof(q));
+    httpd_query_key_value(q, "cmd", cmd, sizeof(cmd));
+    static const char *const CMDS[] = {[TRANSPORT_PLAYPAUSE] = "playpause", [TRANSPORT_NEXT] = "next",
+                                       [TRANSPORT_PREV] = "prev", [TRANSPORT_SEEK] = "seek"};
+    int ms = query_int(req, "ms", -1);
+    for (int i = 0; i < 4; i++) {
+        if (strcmp(cmd, CMDS[i]) || (i == TRANSPORT_SEEK && ms < 0)) {
+            continue;
+        }
+        if (transport_command(i, ms, err, sizeof(err)) == ESP_OK) {
+            return send_json(req, "{\"ok\":true}");
+        }
+        httpd_resp_set_status(req, "409 Conflict");
+        return httpd_resp_sendstr(req, err);
+    }
+    return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, err);
 }
 
 // GET /api/eq: settings as JSON. POST /api/eq: new settings as text (see eq.h), so an
@@ -508,6 +538,7 @@ esp_err_t control_start(void)
         {.uri = "/api/wifi", .method = HTTP_POST, .handler = wifi_post},
         {.uri = "/api/usb", .method = HTTP_POST, .handler = usb_post},
         {.uri = "/api/chime", .method = HTTP_POST, .handler = chime_post},
+        {.uri = "/api/control", .method = HTTP_POST, .handler = control_post},
         {.uri = "/api/eq", .method = HTTP_GET, .handler = eq_get},
         {.uri = "/api/eq", .method = HTTP_POST, .handler = eq_post},
         {.uri = "/api/reboot", .method = HTTP_POST, .handler = reboot_post},

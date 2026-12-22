@@ -221,6 +221,21 @@ const char *usb_audio_state(void)
     return tud_mounted() ? "connected" : "unplugged";
 }
 
+bool usb_audio_has_keys(void)
+{
+    return s_started && tud_mounted() && !tud_suspended();
+}
+
+bool usb_audio_key(usb_key_t key)
+{
+    static const uint16_t USAGE[] = {
+        [USB_KEY_PLAYPAUSE] = HID_USAGE_CONSUMER_PLAY_PAUSE,
+        [USB_KEY_NEXT] = HID_USAGE_CONSUMER_SCAN_NEXT_TRACK,
+        [USB_KEY_PREV] = HID_USAGE_CONSUMER_SCAN_PREVIOUS_TRACK,
+    };
+    return usb_audio_has_keys() && uac_device_press_key(USAGE[key]);
+}
+
 const char *usb_audio_host(void)
 {
     if (!s_started || !tud_mounted()) return "";

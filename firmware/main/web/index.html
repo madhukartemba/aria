@@ -90,6 +90,10 @@ input:focus{border-color:var(--a1)}
 .sw i{position:absolute;inset:0;border-radius:99px;background:var(--line);transition:.2s;cursor:pointer}
 .sw i:before{content:"";position:absolute;width:1.45rem;height:1.45rem;left:.2rem;top:.2rem;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 1px 4px #0005}
 .sw input:checked+i{background:var(--grad)}.sw input:checked+i:before{transform:translateX(1.25rem)}
+.ctl{display:flex;align-items:center;justify-content:center;gap:1.4rem;margin-top:1rem}
+.ctl .icon{width:3rem;height:3rem}.ctl .icon svg{width:1.6rem;height:1.6rem}.ctl button:disabled{opacity:.3;cursor:default}
+.ctl .play{width:3.7rem;height:3.7rem;border-radius:50%;border:0;color:#fff;background:var(--grad);display:grid;place-items:center;cursor:pointer}.ctl .play svg{width:1.8rem;height:1.8rem}
+.seek{display:flex;align-items:center;gap:.6rem;margin-top:.7rem;color:var(--dim);font-size:.8rem;font-variant-numeric:tabular-nums}
 .link{display:flex;align-items:center;gap:.75rem;width:100%;margin-top:.75rem;font:inherit;color:inherit;text-align:left;cursor:pointer}
 .link svg{width:1.25rem;height:1.25rem;flex:none;color:var(--dim)}.link .k{flex:1}.link .v{color:var(--dim);font-size:.9rem}
 .graph{padding:.6rem;overflow:hidden}.graph svg{display:block;width:100%;height:auto;user-select:none;-webkit-user-select:none}
@@ -129,6 +133,12 @@ a{color:var(--a1)}
         <div class="title" id="title">Nothing playing</div>
         <div class="sub" id="sub">Play from AirPlay or a DLNA app</div>
       </div>
+    </div>
+    <div class="seek" id="seekRow" hidden><span id="posT">0:00</span><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position"><span id="durT">0:00</span></div>
+    <div class="ctl" id="ctl" hidden>
+      <button class="icon" id="cPrev" aria-label="Previous"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 6v12a1 1 0 0 1-1.6.8L9 12.8V18a1 1 0 0 1-2 0V6a1 1 0 0 1 2 0v5.2l8.4-6A1 1 0 0 1 19 6z"/></svg></button>
+      <button class="play" id="cPlay" aria-label="Play"></button>
+      <button class="icon" id="cNext" aria-label="Next"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 6v12a1 1 0 0 0 1.6.8l8.4-6V18a1 1 0 0 0 2 0V6a1 1 0 0 0-2 0v5.2l-8.4-6A1 1 0 0 0 5 6z"/></svg></button>
     </div>
     <div class="chips" id="chips"></div>
   </div>
@@ -266,6 +276,7 @@ a{color:var(--a1)}
 <script>
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const el=(t,c,txt)=>{const e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e};
+let want=false,wantUntil=0,seekBusy=0;
 let S={},volBusy=0,chimeBusy=0,view='home',setupStep=1,joinTarget='',otaBusy=false;
 
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2600)}
@@ -276,6 +287,8 @@ const form=o=>new URLSearchParams(o).toString();
 const ICON={
  spk:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>',
  mute:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4z"/><path d="M22 9l-6 6M16 9l6 6"/></svg>',
+ play:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.9l12-7.2a1 1 0 0 0 0-1.8l-12-7.2A1 1 0 0 0 7 4.8z"/></svg>',
+ pause:'<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4.4" height="15" rx="1.3"/><rect x="13.6" y="4.5" width="4.4" height="15" rx="1.3"/></svg>',
  lock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>'};
 
 function bars(rssi){const n=rssi>=-55?4:rssi>=-65?3:rssi>=-75?2:1,s=el('span','bars');for(let i=0;i<4;i++)s.append(el('b',i<n?'on':''));return s}
@@ -296,7 +309,13 @@ function render(s){
 
   const c=$('#conn');c.className='pill '+(s.ip?'on':'warn');c.lastChild.textContent=s.ip?'Online':'Offline';
 
-  const playing=s.state==='playing'&&!s.paused,np=$('#np');np.classList.toggle('playing',playing);
+  const c2=s.control||{source:''},has=!!c2.source;
+  /* right after a press, show what was asked for: the sender takes a moment */
+  const playing=has?(Date.now()<wantUntil?want:c2.playing):s.state==='playing'&&!s.paused,np=$('#np');np.classList.toggle('playing',playing);
+  $('#ctl').hidden=!has;
+  if(has){const b=$('#cPlay'),m=playing?'pause':'play';if(b.dataset.m!==m){b.dataset.m=m;b.innerHTML=ICON[m];b.setAttribute('aria-label',playing?'Pause':'Play')}$('#cPrev').disabled=!c2.prev;$('#cNext').disabled=!c2.next}
+  const sk=$('#seekRow');sk.hidden=!has||!c2.dur_ms;
+  if(!sk.hidden){$('#durT').textContent=clock(c2.dur_ms);$('#seek').disabled=!c2.seek;if(!seekBusy)setSeek(c2.pos_ms/c2.dur_ms*1000)}
   const SRC={airplay:'AirPlay',dlna:'DLNA',tcp:'Stream',usb:'USB'};let src='Ready',title='Nothing playing',sub='Waiting for AirPlay, DLNA or USB';
   if(s.source){src=SRC[s.source]||s.source;
     if(s.source==='dlna'&&s.track.title){title=s.track.title;sub=[s.track.artist,s.track.album].filter(Boolean).join(' — ')||'DLNA'}
@@ -304,7 +323,7 @@ function render(s){
     else if(s.source==='tcp'){title='Raw PCM stream';sub=s.tcp_client?'from '+s.tcp_client:''}
     else if(s.source==='usb'){title='Your computer';sub='Playing over USB'}
     else {title='Playing';sub=''}
-    if(s.state==='buffering')src+=' · buffering';else if(s.paused)src+=' · paused';}
+    if(has&&!playing)src+=' · paused';else if(s.state==='buffering')src+=' · buffering';else if(s.paused)src+=' · paused';}
   $('#src').textContent=src;$('#title').textContent=title;$('#sub').textContent=sub;
   const chips=$('#chips');chips.replaceChildren();
   const add=t=>chips.append(el('span','chip',t));
@@ -320,6 +339,8 @@ function render(s){
   $('#eqState').textContent=s.eq?'On':'Off';
   if(!chimeBusy&&s.chime!==undefined)$('#chimeOn').checked=s.chime;
 }
+const clock=ms=>{const t=Math.round(ms/1000),h=Math.floor(t/3600),m=Math.floor(t/60)%60,x=String(t%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+x:m+':'+x};
+function setSeek(v){const r=$('#seek');r.value=v;r.style.setProperty('--p',v/10+'%');$('#posT').textContent=clock(v/1000*S.control.dur_ms)}
 function setVol(v){const r=$('#vol');r.value=v;r.style.setProperty('--p',v+'%');$('#volv').textContent=v}
 
 let pollT;
@@ -333,6 +354,11 @@ let volT;
 $('#vol').addEventListener('input',e=>{const v=+e.target.value;setVol(v);volBusy=1;clearTimeout(volT);
   volT=setTimeout(async()=>{try{await api('/volume?level='+v)}catch(e){}volBusy=0},120)});
 $('#mute').onclick=async()=>{try{const r=await api('/mute?on='+(S.muted?0:1));S.muted=r.muted;render(S)}catch(e){toast('Could not reach Aria')}};
+async function control(q){try{await post('/api/control?'+q)}catch(e){wantUntil=0;toast(e.message||'Could not reach Aria')}setTimeout(poll,300)}
+$('#cPlay').onclick=()=>{want=$('#cPlay').dataset.m==='play';wantUntil=Date.now()+4000;render(S);control('cmd=playpause')};
+$('#cPrev').onclick=()=>control('cmd=prev');$('#cNext').onclick=()=>control('cmd=next');
+$('#seek').addEventListener('input',e=>{seekBusy=1;setSeek(+e.target.value)});
+$('#seek').addEventListener('change',async e=>{await control('cmd=seek&ms='+Math.round(e.target.value/1000*S.control.dur_ms));setTimeout(()=>seekBusy=0,700)});
 $('#toSettings').onclick=()=>show('settings');$('#back').onclick=()=>show('home');
 
 /* ---------- equalizer ---------- */

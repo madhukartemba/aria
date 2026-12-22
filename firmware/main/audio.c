@@ -37,6 +37,7 @@ static const char *TAG = "audio";
 #define BYTES_PER_FRAME 8   // internal format: s32 stereo
 #define BYTES_PER_SEC   (s_rate * BYTES_PER_FRAME)
 #define CHUNK_FRAMES    256
+#define QUIET_LEVEL     (8 << 16)   // samples within +-8 (of 16 bits) count as silence
 #define MS_TO_BYTES(ms) ((size_t)(((uint64_t)BYTES_PER_SEC * (ms) / 1000) & ~(uint64_t)(BYTES_PER_FRAME - 1)))
 
 #define DRIFT_START_MS  20   // start correcting when the average level is this far off
@@ -87,6 +88,7 @@ static volatile int s_volume = 60;
 static volatile int32_t s_gain;   // Q30
 static volatile uint32_t s_underruns, s_drops, s_repeats;
 static volatile uint64_t s_bytes_played;
+static volatile uint32_t s_last_loud;   // ms, when sound was last played
 
 const char *audio_state_name(audio_state_t s)
 {
@@ -518,6 +520,8 @@ void audio_get_stats(audio_stats_t *out)
     out->muted = s_muted;
     out->sample_rate = s_rate;
     out->bits = s_state == AUDIO_IDLE ? 0 : s_bits;
+    out->last_source = s_source;
+    out->quiet_ms = esp_log_timestamp() - s_last_loud;
 }
 
 // ---- playback -------------------------------------------------------------
@@ -657,6 +661,12 @@ static void playback_task(void *arg)
         } else {
             got = read_stream(buf);
             s_bytes_played += got;
+            for (size_t i = 0; i < got / sizeof(int32_t); i++) {
+                if (buf[i] > QUIET_LEVEL || buf[i] < -QUIET_LEVEL) {
+                    s_last_loud = esp_log_timestamp();
+                    break;
+                }
+            }
         }
 
         // DAC on while audio flows, soft-muted after a while without any.
