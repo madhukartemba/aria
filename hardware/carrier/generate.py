@@ -303,6 +303,14 @@ def write_board():
         b.Add(f)
         f.SetPosition(mm(x, y))
 
+    logo = pcbnew.FootprintLoad("aria.pretty", "MadhukarTemba_Logo")
+    logo.SetFPID(pcbnew.LIB_ID("aria", "MadhukarTemba_Logo"))
+    logo.SetReference("LOGO1")
+    logo.Reference().SetVisible(False); logo.Value().SetVisible(False)
+    logo.SetAttributes(pcbnew.FP_EXCLUDE_FROM_BOM | pcbnew.FP_EXCLUDE_FROM_POS_FILES | pcbnew.FP_BOARD_ONLY)
+    b.Add(logo)
+    logo.SetPosition(mm(*D.LOGO))
+
     outline(b)
     for area in D.KEEPOUT:
         z = zone(b, area)

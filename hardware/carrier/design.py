@@ -175,6 +175,9 @@ KEEPOUT = [(0.5, 0.5, 29.9, 28.0), (7.0, 28.0, 29.2, 32.0), (84.2, 0.5, 89.5, 34
 # Around the jacks the front only has ground, so that no other track passes the audio lines there
 GROUND_ONLY_FRONT = [(55.5, 73.5, 89.5, 87.5)]
 
+# Middle of the logo (aria.pretty/MadhukarTemba_Logo, 19 x 7.6 mm, ink only: no copper near the antenna)
+LOGO = (16.5, 14.5)
+
 TEXTS = [("ARIA", 18.1, 48.0, 2.2), ("carrier A", 18.1, 51.2, 1.0)]
 
 
