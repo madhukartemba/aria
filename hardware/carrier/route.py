@@ -36,9 +36,13 @@ if sys.argv[1] == "export":
     for d in list(b.GetDrawings()):
         if d.GetLayer() == pcbnew.Edge_Cuts:
             b.Delete(d)
-    s = pcbnew.PCB_SHAPE(b, pcbnew.SHAPE_T_RECT)
-    s.SetStart(mm(0.35, 0.35)); s.SetEnd(mm(D.BOARD_W - 0.35, D.BOARD_H - 0.35)); s.SetLayer(pcbnew.Edge_Cuts)
-    b.Add(s)
+    m, w, h = 0.35, D.BOARD_W, D.BOARD_H
+    f, k = (m + 0.59 * r for r in (D.CORNER_FRONT, D.CORNER_BACK))   # straight cuts inside the round corners
+    pts = [(f, m), (w - f, m), (w - m, f), (w - m, h - k), (w - k, h - m), (k, h - m), (m, h - k), (m, f)]
+    for p, q in zip(pts, pts[1:] + pts[:1]):
+        s = pcbnew.PCB_SHAPE(b, pcbnew.SHAPE_T_SEGMENT)
+        s.SetStart(mm(*p)); s.SetEnd(mm(*q)); s.SetLayer(pcbnew.Edge_Cuts)
+        b.Add(s)
     assert pcbnew.ExportSpecctraDSN(b, f"out/{N}.dsn")
 else:
     assert pcbnew.ImportSpecctraSES(b, f"out/{N}.ses")

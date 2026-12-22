@@ -239,8 +239,8 @@ def write_project():
         "board": {"design_settings": {"rules": {
             "min_clearance": 0.2, "min_resolved_spokes": 1, "min_track_width": 0.2, "min_via_diameter": 0.6, "min_through_hole_diameter": 0.3,
             "min_copper_edge_clearance": 0.4, "min_hole_clearance": 0.25, "min_hole_to_hole": 0.25, "min_via_annular_width": 0.13}}},
-        "net_settings": {"classes": [cls("Default", 0.3, 2147483647), cls("Power", 0.8, 0)], "meta": {"version": 4},
-                         "netclass_patterns": [{"netclass": "Power", "pattern": n} for n in D.POWER_NETS + ["/" + n for n in D.POWER_NETS]]},
+        "net_settings": {"classes": [cls("Default", 0.3, 2147483647)] + [cls(n, w, i) for i, (n, w) in enumerate(D.POWER_NETS.items())], "meta": {"version": 4},
+                         "netclass_patterns": [{"netclass": n, "pattern": p + n} for n in D.POWER_NETS for p in ("", "/")]},
     }, open(NAME + ".kicad_pro", "w"), indent=2)
 
 
@@ -342,8 +342,8 @@ def style_texts(b, f, ref, part):
         f.Reference().SetVisible(False)
         if "JST" in part["fp"]:                    # printed below the board, where nothing covers it
             for p, n in zip(sorted(pads, key=lambda p: int(p.GetNumber())), part["names"]):
-                add(n, cx - 2.9, p.GetPosition().y / 1e6, 0.9, back=True)
-            add(part["value"], cx + 3.6, cy, 1.0, 90, back=True)
+                add(n, p.GetPosition().x / 1e6, cy - 2.7, 0.9, 90, back=True)
+            add(part["value"], cx, 1.3, 1.0, back=True)
         else:                                      # jacks
             x, y, _ = part["at"]
             add(part["value"], x, y - 7.2, 0.8)
@@ -358,10 +358,9 @@ def style_texts(b, f, ref, part):
 
 
 def outline(b):
-    r, w, h = 2.0, D.BOARD_W, D.BOARD_H
-    s = pcbnew.PCB_SHAPE(b, pcbnew.SHAPE_T_RECT)
-    segs = [((r, 0), (w - r, 0)), ((w, r), (w, h - r)), ((w - r, h), (r, h)), ((0, h - r), (0, r))]
-    arcs = [((w - r, r), (w - r, 0)), ((w - r, h - r), (w, h - r)), ((r, h - r), (r, h)), ((r, r), (0, r))]
+    f, k, w, h = D.CORNER_FRONT, D.CORNER_BACK, D.BOARD_W, D.BOARD_H
+    segs = [((f, 0), (w - f, 0)), ((w, f), (w, h - k)), ((w - k, h), (k, h)), ((0, h - k), (0, f))]
+    arcs = [((w - f, f), (w - f, 0)), ((w - k, h - k), (w, h - k)), ((k, h - k), (k, h)), ((f, f), (0, f))]
     for a, e in segs:
         s = pcbnew.PCB_SHAPE(b, pcbnew.SHAPE_T_SEGMENT); s.SetStart(mm(*a)); s.SetEnd(mm(*e))
         s.SetLayer(pcbnew.Edge_Cuts); s.SetWidth(pcbnew.FromMM(0.1)); b.Add(s)

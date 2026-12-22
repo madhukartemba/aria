@@ -7,8 +7,11 @@ All sizes in mm; x to the right, y down, seen from the top.
 
 PITCH = 2.54
 
-# Back of the device (USB, line-out, line-in) at the bottom, JST connectors on the right.
-BOARD_W, BOARD_H = 74.5, 76.5
+# Back of the device (USB, line-in, line-out) at the bottom, JST connectors for the front panel at
+# the top. For a flat, square box with round corners (like an Apple TV), with the board close to the
+# back wall and about 10 mm left at the front for the display and the plugs.
+BOARD_W, BOARD_H = 86.0, 82.0
+CORNER_FRONT, CORNER_BACK = 4.0, 10.0
 
 
 def column(x, y0, names, first, pitch=PITCH):
@@ -55,17 +58,18 @@ ADC = dict(
     notes=[("PCM1808 ADC", -9.0, 0)],
 )
 
-# ---- GY-PCM5102 (Hubtronics), jack at the bottom right ---------------------------------------------
-# From an open recreation of this module, which matches the shop's photo. Origin: top left corner.
+# ---- GY-PCM5102 (Hubtronics), turned: its jack points to the right -----------------------------------
+# From an open recreation of this module, which matches the shop's photo. Origin: bottom left corner,
+# which is the top left one when its writing is upright.
 DAC = dict(
-    pads=[(str(1 + i), n, 1.5, 2.09 + i * PITCH) for i, n in enumerate("SCK BCK DIN LCK GND VIN".split())]
-    + [(str(7 + i), n, 7.96 + i * PITCH, 1.25) for i, n in
+    pads=[(str(1 + i), n, 2.09 + i * PITCH, -1.5) for i, n in enumerate("SCK BCK DIN LCK GND VIN".split())]
+    + [(str(7 + i), n, 1.25, -(7.96 + i * PITCH)) for i, n in
        enumerate("FLT DEMP XSMT FMT A3V3 AGND ROUT AGND LOUT".split())],
-    body=(0, 0, 31.5, 17.0),
-    notes=[("DAC", 16.8, 10.5)],
+    body=(0, -31.5, 17.0, 0),
+    notes=[("PCM5102", 11.4, -11.0), ("DAC", 11.4, -9.0)],
 )
 
-# ---- PJ-320A, 3.5 mm 4-pole jack, 5 mm high: fits under the DAC module --------------------------------
+# ---- PJ-320A, 3.5 mm 4-pole jack, 5 mm high --------------------------------
 # From XKB's drawing; origin: middle of the front face, opening upwards. Contacts as on the PJ-320D of the
 # same series: 1 sleeve, 2 ring 2, 3 ring 1, 4 tip.
 JACK_PADS = [("1", "S", -2.3, 11.4), ("2", "R2", 2.3, 3.2), ("3", "R1", 2.3, 6.2), ("4", "T", 2.3, 10.2)]
@@ -107,51 +111,52 @@ PARTS = {
         "IO9": "BT_UART_TX", "IO10": "BT_UART_RX", "IO11": "BT_EN",
         "IO15": "SDA", "IO16": "SCL", "IO17": "LED_DATA",
         "IO1": "TOUCH1", "IO2": "TOUCH2", "IO7": "TOUCH3", "IO8": "TOUCH4",
-    }, (1.7, 13.0, 0)),
+    }, (7.0, 18.5, 0)),
     "U2": module("ESP32_30PIN", "ESP32 30-pin devkit", {
         "VIN": "+5V", "GND": "GND", "EN": "BT_EN", "D26": "BT_BCK", "D25": "BT_WS", "D23": "BT_RX_DATA",
         "D22": "BT_TX_DATA", "RX2": "BT_UART_TX", "TX2": "BT_UART_RX",
-    }, (72.7, 1.7, 0)),                        # the antenna reaches over the edge
+    }, (80.0, 9.6, 0)),                        # the antenna reaches 2 mm over the edge
     "U3": module("PCM1808_MODULE", "PCM1808 module", {
         "BCK": "BCK", "LRC": "LRCK", "SCK": "MCLK", "OUT": "ADC_OUT", "GND": "GND", "3V3": "+3V3", "5V": "+5V",
         "FMT": "GND", "MD1": "GND", "MD0": "GND", "LIN": "IN_L", "RIN": "IN_R",
-    }, (52.5, 42.45, 0)),
+    }, (57.5, 50.35, 0)),
     "U4": module("GY_PCM5102", "GY-PCM5102 module", {
         "SCK": "GND", "BCK": "BCK", "DIN": "DAC_DIN", "LCK": "LRCK", "GND": "GND", "VIN": "+5V",
         "XSMT": "XSMT", "AGND": "GND", "ROUT": "OUT_R", "LOUT": "OUT_L",
-    }, (29.2, 56.55, 0)),                        # its own jack stays inside, unused
+    }, (68.7, 68.4, 0)),                       # its own jack stays inside, unused
 
-    "J6": conn("LINE OUT", "aria:PJ-320A", [("S", "GND"), ("R2", "GND"), ("R1", "OUT_R"), ("T", "OUT_L")], (39.0, BOARD_H, 180)),
-    "J7": conn("LINE IN", "aria:PJ-320A", [("S", "GND"), ("R2", "GND"), ("R1", "IN_R"), ("T", "IN_L")], (53.0, BOARD_H, 180)),
-    "R1": res("47k", "XSMT", "GND", (10.0, 52.5, 0), "Optional: no pop from the DAC at power-on"),
+    "J6": conn("LINE OUT", "aria:PJ-320A", [("S", "GND"), ("R2", "GND"), ("R1", "OUT_R"), ("T", "OUT_L")], (74.0, BOARD_H, 180)),
+    "J7": conn("LINE IN", "aria:PJ-320A", [("S", "GND"), ("R2", "GND"), ("R1", "IN_R"), ("T", "IN_L")], (59.0, BOARD_H, 180)),
+    "R1": res("47k", "XSMT", "GND", (15.5, 58.0, 0), "Optional: no pop from the DAC at power-on"),
 }
 
 I2C = [("3V3", "+3V3"), ("GND", "GND"), ("SDA", "SDA"), ("SCL", "SCL")]
 
 
-def jst_column():
-    """JST PH along the right edge, from the front (top) to the back."""
-    y = 28.7
+def jst_row():
+    """JST PH along the front edge, left to right."""
+    x = 30.6
     for ref, value, pins in (
-            ("J2", "TOUCH B", [("T3", "TOUCH3"), ("T4", "TOUCH4")]),
-            ("J1", "TOUCH A", [("3V3", "+3V3"), ("GND", "GND"), ("T1", "TOUCH1"), ("T2", "TOUCH2")]),
             ("J5", "LED 5V", [("5V", "+5V"), ("GND", "GND"), ("DATA", "LED_DATA")]),
+            ("J1", "TOUCH A", [("3V3", "+3V3"), ("GND", "GND"), ("T1", "TOUCH1"), ("T2", "TOUCH2")]),
+            ("J2", "TOUCH B", [("T3", "TOUCH3"), ("T4", "TOUCH4")]),
             ("J3", "OLED", I2C), ("J4", "LIGHT", I2C)):
         n = len(pins)
-        PARTS[ref] = conn(value, JST % (n, n), pins, (BOARD_W - 6.6, y + 1.95 + 2 * (n - 1), 90))
-        y += 2 * (n - 1) + 3.9 + 1.0
+        PARTS[ref] = conn(value, JST % (n, n), pins, (x + 1.95 + 2 * (n - 1), 6.6, 180))
+        x += 2 * (n - 1) + 3.9 + 1.0
 
 
-jst_column()
+jst_row()
 
-HOLES = [(4.2, 3.6), (14.4, 71.0), (58.0, 14.4), (62.5, 68.0)]
+HOLES = [(5.0, 5.0), (19.7, 76.5), (45.0, 75.0), (81.2, 72.8), (58.0, 22.3)]
 
-POWER_NETS = ["GND", "+5V", "+3V3"]
+# Track width in mm. 3.3 V only feeds the small parts, about 0.1 A; 0.35 fits between two pins.
+POWER_NETS = {"GND": 0.8, "+5V": 0.8, "+3V3": 0.35}
 
 # No copper under and in front of the antennas: (x1, y1, x2, y2)
-KEEPOUT = [(3.2, 0.5, 23.0, 16.0), (0.5, 0.5, 3.2, 11.5), (23.0, 0.5, 28.6, 9.0), (69.5, 4.5, 74.0, 23.0)]
+KEEPOUT = [(8.5, 0.5, 28.3, 21.5), (0.5, 0.5, 8.5, 17.0), (28.3, 9.0, 33.0, 14.5), (81.4, 0.5, 85.5, 32.0)]
 
-TEXTS = [("ARIA", 13.0, 34.0, 2.2), ("carrier A", 13.0, 37.2, 1.0)]
+TEXTS = [("ARIA", 18.5, 40.0, 2.2), ("carrier A", 18.5, 43.2, 1.0)]
 
 
 def check():

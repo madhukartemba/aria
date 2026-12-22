@@ -25,5 +25,6 @@ kicad-cli pcb render --side top --background opaque -w 1500 --height 1550 -o out
 kicad-cli pcb render --side bottom --background opaque -w 1500 --height 1550 -o out/bottom.png $N.kicad_pcb > /dev/null
 kicad-cli pcb export svg -l F.Cu,F.Mask,Edge.Cuts --mode-single --page-size-mode 2 --exclude-drawing-sheet -o out/copper-front.svg $N.kicad_pcb > /dev/null
 kicad-cli pcb export svg -l B.Cu,B.Mask,Edge.Cuts --mode-single --page-size-mode 2 --exclude-drawing-sheet -o out/copper-back.svg $N.kicad_pcb > /dev/null
-mkdir -p preview && cp out/top.png out/bottom.png out/print-1to1.pdf out/schematic.pdf preview/
+kicad-cli pcb export step --force --board-only -o out/board.step $N.kicad_pcb > /dev/null
+mkdir -p preview && cp out/top.png out/bottom.png out/print-1to1.pdf out/schematic.pdf out/board.step preview/
 echo "done: out/"

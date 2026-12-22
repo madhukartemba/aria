@@ -1,14 +1,15 @@
 # Aria carrier board, revision A
 
-A 74.5 × 76.5 mm two-layer board that the ready-made modules plug into. Hand-soldered,
+An 86 × 82 mm two-layer board that the ready-made modules plug into. Hand-soldered,
 through-hole only. **Not built yet: check it against the real modules first** (below).
 
 ![Top view](preview/top.png)
 
-- **Back edge:** the S3-PRO's USB ports, line-out, line-in.
-- **Right edge:** JST connectors for touch, LED, OLED and light sensor.
-- **Antennas:** at the front, about 60 mm apart and at right angles; the ESP32's reaches 6 mm
-  over the edge. No copper under either. Keep metal and cables about 15 mm away from them.
+- **Back edge:** the S3-PRO's USB ports; line-in and line-out. Nothing sits above the jacks.
+- **Front edge:** JST connectors for LED, touch, OLED and light sensor.
+- **Antennas:** about 65 mm apart and at right angles: the S3's points to the front, the
+  ESP32's to the side, 2 mm over the edge. No copper under either. Keep metal and cables
+  about 15 mm away from them where possible.
 
 ## Parts
 
@@ -48,6 +49,28 @@ all in `design.py` (marked MEASURE); after a change, run `./build.sh` again.
   USB cables connected: both feed the 5 V line.
 - Line-in clips above about 1 V RMS. Turn down louder sources (TV, CD player).
 
+## For the case
+
+A flat, square box with round corners. `preview/board.step` is the bare board for CAD; the
+corners have a radius of 4 mm at the front and 10 mm at the back. Position (0, 0) is the front
+left corner seen from the top, x to the right, y towards the back.
+
+| What | Where |
+| --- | --- |
+| M3 holes (3.2 mm) | (5, 5), (19.7, 76.5), (45, 75), (81.2, 72.8), (58, 22.3) |
+| Line-in, line-out | x = 59 and 74, centre 2.5 mm above the board; 5 mm barrel, 2 mm past the edge |
+| S3-PRO USB ports | around x = 19.7, about 14 mm above the board: MEASURE |
+| Highest part | the PCM1808's capacitors, about 23 mm above the board: MEASURE |
+
+- Heights assume 8.5 mm sockets. With the S3-PRO soldered in directly its USB ports come down to
+  about 6 mm, closer to the jacks.
+- Seen from behind, USB is on the left and the jacks on the right. Leave 12 mm around each jack
+  for thick plugs.
+- Leave about 10 mm between the front edge and the front wall for the OLED and the JST plugs.
+- Plastic only: metal or metallic paint blocks both radios. Put the OLED in the middle of the
+  front or to the S3's side of it, not in front of the ESP32's antenna (right end, seen from the top).
+- The touch module goes flat against the inside of the lid, up to about 2 mm thick there.
+
 ## Connectors (pin 1 first)
 
 | Connector | Pins |
@@ -69,6 +92,6 @@ order: check with a meter before connecting a module.
 | `route.py` | Exchange with the autorouter, ground planes and vias |
 | `build.sh` | All of it, then KiCad's checks, Gerbers, schematic PDF and print template in `out/` |
 | `aria-carrier.*` | The result, for KiCad 9 |
-| `preview/` | Pictures, schematic and print template |
+| `preview/` | Pictures, schematic, print template and the bare board as STEP |
 
 Changes made in KiCad are lost when `generate.py` runs again.
