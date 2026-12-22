@@ -1,4 +1,4 @@
-# Aria carrier board, revision A
+# Aria carrier board, v1
 
 A 90 × 88 mm two-layer board that the ready-made modules plug into. Hand-soldered,
 through-hole only. **Not built yet: check it against the real modules first** (below).
