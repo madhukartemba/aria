@@ -3,6 +3,8 @@
 A 74.5 × 76.5 mm two-layer board that the ready-made modules plug into. Hand-soldered,
 through-hole only. **Not built yet: check it against the real modules first** (below).
 
+![Top view](preview/top.png)
+
 - **Back edge:** the S3-PRO's USB ports, line-out, line-in.
 - **Right edge:** JST connectors for touch, LED, OLED and light sensor.
 - **Antennas:** at the front, about 60 mm apart and at right angles; the ESP32's reaches 6 mm
@@ -24,7 +26,7 @@ through-hole only. **Not built yet: check it against the real modules first** (b
 
 ## Before ordering
 
-`./build.sh` writes `out/print-1to1.pdf`. Print it at 100 %, check the 100 mm line and lay
+Print [preview/print-1to1.pdf](preview/print-1to1.pdf) at 100 %, check the 100 mm line and lay
 the modules on it:
 
 1. **S3-PRO:** distance between its pin rows (there are holes for 25.4 and 22.86 mm), the
@@ -67,5 +69,6 @@ order: check with a meter before connecting a module.
 | `route.py` | Exchange with the autorouter, ground planes and vias |
 | `build.sh` | All of it, then KiCad's checks, Gerbers, schematic PDF and print template in `out/` |
 | `aria-carrier.*` | The result, for KiCad 9 |
+| `preview/` | Pictures, schematic and print template |
 
 Changes made in KiCad are lost when `generate.py` runs again.
