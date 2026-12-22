@@ -68,17 +68,16 @@ def module_footprint(name, m):
 def jack_footprint():
     x1, y1, x2, y2 = D.JACK_BODY
     font = "(effects (font (size 1 1) (thickness 0.15)))"
-    out = ['(footprint "PJ-320A" (version 20241229) (generator "aria") (layer "F.Cu") (attr through_hole)',
+    out = ['(footprint "PJ-324M" (version 20241229) (generator "aria") (layer "F.Cu") (attr through_hole)',
            f'(property "Reference" "REF**" (at 0 {y2 + 1.2} 0) (layer "F.SilkS") {font})',
-           f'(property "Value" "PJ-320A" (at 0 {y2 / 2} 0) (layer "F.Fab") {font})']
+           f'(property "Value" "PJ-324M" (at 0 {y2 / 2} 0) (layer "F.Fab") {font})']
     for layer, w in (("F.SilkS", 0.12), ("F.Fab", 0.1)):
         out.append(f'(fp_poly (pts (xy {x1} {y1 + 0.5}) (xy {x1} {y2}) (xy {x2} {y2}) (xy {x2} {y1 + 0.5})) '
                    f'(stroke (width {w}) (type solid)) (fill no) (layer {q(layer)}))')
-    out.append(f'(fp_rect (start -2.8 {-D.JACK_BARREL}) (end 2.8 0) (stroke (width 0.1) (type solid)) (fill no) (layer "F.Fab"))')
-    for num, _, x, y in D.JACK_PADS:
-        out.append(f'(pad {q(num)} thru_hole oval (at {x} {y}) (size 1.5 2.1) (drill oval 0.8 1.4) (layers "*.Cu" "*.Mask"))')
-    for x, y in D.JACK_PEGS:
-        out.append(f'(pad "" np_thru_hole circle (at {x} {y}) (size 1.4 1.4) (drill 1.4) (layers "*.Cu" "*.Mask"))')
+    out.append(f'(fp_rect (start -3 {-D.JACK_BARREL}) (end 3 0) (stroke (width 0.1) (type solid)) (fill no) (layer "F.Fab"))')
+    for num, _, x, y, wide in D.JACK_PADS:
+        size, drill = ((2.7, 1.9), (1.8, 0.9)) if wide else ((1.9, 2.7), (0.9, 1.8))
+        out.append(f'(pad {q(num)} thru_hole oval (at {x} {y}) (size {size[0]} {size[1]}) (drill oval {drill[0]} {drill[1]}) (layers "*.Cu" "*.Mask"))')
     return "\n".join(out) + "\n)\n"
 
 
@@ -86,7 +85,7 @@ def write_footprints():
     os.makedirs("aria.pretty", exist_ok=True)
     for name, m in D.MODULES.items():
         open(f"aria.pretty/{name}.kicad_mod", "w").write(module_footprint(name, m) + "\n")
-    open("aria.pretty/PJ-320A.kicad_mod", "w").write(jack_footprint())
+    open("aria.pretty/PJ-324M.kicad_mod", "w").write(jack_footprint())
     open("fp-lib-table", "w").write('(fp_lib_table\n  (version 7)\n  (lib (name "aria")(type "KiCad")(uri "${KIPRJMOD}/aria.pretty")(options "")(descr "Modules on the carrier"))\n)\n')
     open("sym-lib-table", "w").write('(sym_lib_table\n  (version 7)\n  (lib (name "aria")(type "KiCad")(uri "${KIPRJMOD}/aria.kicad_sym")(options "")(descr "Modules on the carrier"))\n)\n')
 
@@ -348,13 +347,14 @@ def style_texts(b, f, ref, part):
     if part["kind"] == "CONN":
         f.Reference().SetVisible(False)
         if "JST" in part["fp"]:                    # printed below the board, where nothing covers it
+            out = -1 if part["at"][2] == 180 else 1
             for p, n in zip(sorted(pads, key=lambda p: int(p.GetNumber())), part["names"]):
-                add(n, p.GetPosition().x / 1e6, cy - 2.7, 0.9, 90, back=True)
-            add(part["value"], cx, 1.3, 1.0, back=True)
+                add(n, p.GetPosition().x / 1e6, cy + out * 2.7, 0.9, 90, back=True)
+            add(part["value"], cx, cy + out * 5.3, 1.0, back=True)
         else:                                      # jacks
             x, y, _ = part["at"]
-            add(part["value"], x, y - 7.2, 0.8)
-            add(part["value"], x, y - 14.0, 1.0, back=True)
+            add(part["value"], x + 0.5, y - 4.0, 0.9)
+            add(part["value"], x, y - 4.2, 1.0, back=True)
     elif part["kind"] in ("CP", "C"):
         f.Reference().SetVisible(False)
         dy = 4.0 if part["kind"] == "CP" else 2.2

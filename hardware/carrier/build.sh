@@ -21,8 +21,8 @@ kicad-cli sch export pdf -o out/schematic.pdf $N.kicad_sch > /dev/null
 # For checking against the real modules: print at 100 %, lay the modules on it.
 kicad-cli pcb export svg -l F.SilkS,F.Mask,Edge.Cuts --mode-single --black-and-white --page-size-mode 2 --exclude-drawing-sheet -o out/print.svg $N.kicad_pcb > /dev/null
 python3 template.py out/print.svg out/print-1to1.svg && rsvg-convert -f pdf -o out/print-1to1.pdf out/print-1to1.svg && rm out/print.svg out/print-1to1.svg
-kicad-cli pcb render --side top --background opaque --zoom 0.93 -w 1500 --height 1430 -o out/top.png $N.kicad_pcb > /dev/null
-kicad-cli pcb render --side bottom --background opaque --zoom 0.93 -w 1500 --height 1430 -o out/bottom.png $N.kicad_pcb > /dev/null
+kicad-cli pcb render --side top --background opaque --zoom 0.92 -w 1500 --height 1450 -o out/top.png $N.kicad_pcb > /dev/null
+kicad-cli pcb render --side bottom --background opaque --zoom 0.92 -w 1500 --height 1450 -o out/bottom.png $N.kicad_pcb > /dev/null
 kicad-cli pcb export svg -l F.Cu,F.Mask,Edge.Cuts --mode-single --page-size-mode 2 --exclude-drawing-sheet -o out/copper-front.svg $N.kicad_pcb > /dev/null
 kicad-cli pcb export svg -l B.Cu,B.Mask,Edge.Cuts --mode-single --page-size-mode 2 --exclude-drawing-sheet -o out/copper-back.svg $N.kicad_pcb > /dev/null
 kicad-cli pcb export step --force --board-only -o out/board.step $N.kicad_pcb > /dev/null

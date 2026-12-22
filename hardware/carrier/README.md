@@ -1,12 +1,13 @@
 # Aria carrier board, revision A
 
-A 90 × 86 mm two-layer board that the ready-made modules plug into. Hand-soldered,
+A 90 × 88 mm two-layer board that the ready-made modules plug into. Hand-soldered,
 through-hole only. **Not built yet: check it against the real modules first** (below).
 
 ![Top view](preview/top.png)
 
 - **Back edge:** the S3-PRO's USB ports; line-in and line-out. Nothing sits above the jacks.
-- **Front edge:** JST connectors for LED, touch, OLED and light sensor.
+- **Front edge:** JST connectors for the front panel: LED, light sensor, OLED.
+- **Back, in the middle:** JST connectors for the touch module in the lid.
 - **Room:** about 2 mm between the modules, so each can be plugged in and out by itself.
 - **Antennas:** about 70 mm apart and at right angles: the S3's points to the front, the
   ESP32's to the right side. No copper under or in front of either. Keep metal and cables
@@ -20,11 +21,13 @@ through-hole only. **Not built yet: check it against the real modules first** (b
 | 1 | ESP32 30-pin devkit, CP2102, USB-C | Bluetooth; leave it out for a speaker that only plays |
 | 1 | PCM1808 module, 34 × 27 mm, purple | Line-in; leave it out if not needed |
 | 1 | GY-PCM5102 module | Its own jack stays inside, unused |
-| 2 | PJ-320A jack, 3.5 mm, through-hole | The surface-mount PJ-320D does not fit |
+| 2 | PJ-324M jack, 3.5 mm, 5 pins, with nut | Must have all five pins (XKB's PJ-324M0; not M1 to M3) |
 | 3, 1, 1 | JST PH 2.0 mm right angle, through-hole (S4B-PH-K, S3B-PH-K, S2B-PH-K) | |
 | 3 | Female header strip, 1 × 40, 2.54 mm | Cut to 2 × 22, 2 × 15, 6 + 9 and 6 + 6 + 3 |
-| 1 | 47 kΩ resistor | Optional: no pop from the DAC at power-on |
-| 4 | M3 screws and spacers | Plastic ones next to the antennas |
+| 1 | R1, 47 kΩ | Optional: no pop from the DAC at power-on |
+| 1, 1 | R2, 10 kΩ and R4, 1 kΩ | Plug detection of line-in; without it leave them out |
+| 1 | R3, 10 kΩ | With R2, so that both channels are loaded alike |
+| 5 | M3 screws and spacers | Plastic ones next to the antennas |
 
 ## Before ordering
 
@@ -32,8 +35,10 @@ Print [preview/print-1to1.pdf](preview/print-1to1.pdf) at 100 %, check the 100 m
 the modules on it:
 
 1. **S3-PRO:** do its USB ports end level with the back edge? This is the least certain size.
-2. **All four modules:** does every pin land on its hole?
-3. **JST connectors:** 2.0 mm pitch, pins fit, opening towards the front.
+2. **All four modules and the jacks:** does every pin land on its hole?
+3. **JST connectors:** 2.0 mm pitch, pins fit.
+4. **Jacks:** with a plug in, beep its tip to pin 5, ring to 2, sleeve to 1. Without a plug, 4 and 5
+   are connected; with one they are not.
 
 Where the sizes come from (all are in `design.py`; after a change, run `./build.sh` again):
 
@@ -43,6 +48,7 @@ Where the sizes come from (all are in `design.py`; after a change, run `./build.
 | ESP32 30-pin | Shop's photos | 25.4 mm: measured 25.75 in a photo; five published footprints agree |
 | PCM1808 | Shop's photos | 25.4 mm: measured 25.37 in a straight photo |
 | PCM5102 | Photos of the real board | Open recreation of the module |
+| PJ-324M | Drawings of three makers | They differ by up to 0.3 mm; the slots have room for it |
 
 Measured in photos means a few tenths of a millimetre, enough to tell 25.4 from the other
 common distance, 22.86 mm.
@@ -65,8 +71,8 @@ left corner seen from the top, x to the right, y towards the back.
 
 | What | Where |
 | --- | --- |
-| M3 holes (3.2 mm) | (5, 5), (18.1, 79.5), (46, 78.5), (85.4, 77.5), (60.7, 23.9) |
-| Line-in, line-out | x = 61.5 and 77.5, centre 2.5 mm above the board; 5 mm barrel, 2 mm past the edge |
+| M3 holes (3.2 mm) | (5, 5), (18.1, 81.5), (47.4, 84.5), (72.25, 80), (60.7, 23.9) |
+| Line-in, line-out | x = 64 and 81, centre 3 mm above the board; M6 thread, 3.5 mm past the edge |
 | S3-PRO USB ports | about 6 mm to either side of x = 18.1, about 14 mm above the board: MEASURE |
 | S3-PRO outline | x = 2.5 to 33.7 at the back edge: its square corners stand above the board's round ones |
 | PCM5102's own jack | sticks out about 1 mm on the right, at y = 45 |
@@ -74,12 +80,19 @@ left corner seen from the top, x to the right, y towards the back.
 
 - Heights assume 8.5 mm sockets. With the S3-PRO soldered in directly its USB ports come down to
   about 6 mm, closer to the jacks.
-- Seen from behind, USB is on the left and the jacks on the right. Leave 12 mm around each jack
-  for thick plugs.
+- Seen from behind, USB is on the left and the jacks on the right. The jacks' thread goes
+  through 6.3 mm holes in the back wall, which should be no more than about 1.5 mm thick there
+  so that the nut still gets a grip.
 - Leave about 10 mm between the front edge and the front wall for the OLED and the JST plugs.
 - Plastic only: metal or metallic paint blocks both radios. Put the OLED in the middle of the
   front or to the S3's side of it, not in front of the ESP32's antenna (right end, seen from the top).
 - The touch module goes flat against the inside of the lid, up to about 2 mm thick there.
+
+## Plug detection
+
+With nothing plugged into line-in, the jack's switch connects S3 GPIO 3 to the left input, which
+R2 holds near ground: the pin reads low against its internal pull-up. A plug opens the switch and
+the pin goes high. Line-out has no detection: its switch pins are not connected.
 
 ## Connectors (pin 1 first)
 

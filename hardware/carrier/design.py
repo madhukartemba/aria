@@ -8,9 +8,9 @@ All sizes in mm; x to the right, y down, seen from the top.
 PITCH = 2.54
 
 # Back of the device (USB, line-in, line-out) at the bottom, JST connectors for the front panel at
-# the top. For a flat, square box with round corners (like an Apple TV), with the board close to the
+# the top; those for the touch module in the lid are at the back, in the middle. For a flat, square box with round corners (like an Apple TV), with the board close to the
 # back wall and about 10 mm left at the front for the display and the plugs.
-BOARD_W, BOARD_H = 90.0, 86.0
+BOARD_W, BOARD_H = 90.0, 88.0
 CORNER_FRONT, CORNER_BACK = 4.0, 5.0
 
 
@@ -72,13 +72,15 @@ DAC = dict(
     notes=[("PCM5102", 11.4, -11.0), ("DAC", 11.4, -9.0)],
 )
 
-# ---- PJ-320A, 3.5 mm 4-pole jack, 5 mm high --------------------------------
-# From XKB's drawing; origin: middle of the front face, opening upwards. Contacts as on the PJ-320D of the
-# same series: 1 sleeve, 2 ring 2, 3 ring 1, 4 tip.
-JACK_PADS = [("1", "S", -2.3, 11.4), ("2", "R2", 2.3, 3.2), ("3", "R1", 2.3, 6.2), ("4", "T", 2.3, 10.2)]
-JACK_PEGS = [(0, 1.6), (0, 8.6)]           # 1.4 mm holes
-JACK_BODY = (-3.1, 0, 3.1, 12.2)
-JACK_BARREL = 2.0
+# ---- PJ-324M, 3.5 mm stereo jack with an M6 thread and nut, 6 mm high -------------------------------
+# From the drawings of three makers (XKB, SOFNG, Chuangyue), which differ by up to 0.3 mm: middle values,
+# in slots with some room. Origin: axis at the front face, opening upwards, seen from the top.
+# 1 sleeve, 2 ring, 5 tip; 3 and 4 are connected to 2 and 5 until a plug goes in.
+# (number, name, x, y, slot along x?)
+JACK_PADS = [("1", "S", 0, 1.65, True), ("2", "R", 5.2, 9.6, False), ("3", "RSW", 2.55, 8.6, False),
+             ("4", "TSW", -4.05, 13.0, True), ("5", "T", -4.55, 5.75, False)]
+JACK_BODY = (-5.5, 0, 6.0, 14.2)
+JACK_BARREL = 3.55
 
 MODULES = {"S3_PRO": S3, "ESP32_30PIN": ESP, "PCM1808_MODULE": ADC, "GY_PCM5102": DAC}
 
@@ -113,6 +115,7 @@ PARTS = {
         "IO21": "BT_BCK", "IO38": "BT_WS", "IO47": "BT_RX_DATA", "IO13": "BT_TX_DATA",
         "IO9": "BT_UART_TX", "IO10": "BT_UART_RX", "IO11": "BT_EN",
         "IO15": "SDA", "IO16": "SCL", "IO17": "LED_DATA",
+        "IO3": "LINE_DETECT",
         "IO1": "TOUCH1", "IO2": "TOUCH2", "IO7": "TOUCH3", "IO8": "TOUCH4",
     }, (5.4, BOARD_H - S3_USB_END, 0)),       # USB ports level with the back edge
     "U2": module("ESP32_30PIN", "ESP32 30-pin devkit", {
@@ -128,30 +131,37 @@ PARTS = {
         "XSMT": "XSMT", "AGND": "GND", "ROUT": "OUT_R", "LOUT": "OUT_L",
     }, (71.5, 71.4, 0)),                       # its own jack stays inside, unused
 
-    "J6": conn("LINE OUT", "aria:PJ-320A", [("S", "GND"), ("R2", "GND"), ("R1", "OUT_R"), ("T", "OUT_L")], (77.5, BOARD_H, 180)),
-    "J7": conn("LINE IN", "aria:PJ-320A", [("S", "GND"), ("R2", "GND"), ("R1", "IN_R"), ("T", "IN_L")], (61.5, BOARD_H, 180)),
+    "J6": conn("LINE OUT", "aria:PJ-324M", [("S", "GND"), ("R", "OUT_R"), ("RSW", None), ("TSW", None), ("T", "OUT_L")],
+               (81.0, BOARD_H, 180)),
+    "J7": conn("LINE IN", "aria:PJ-324M", [("S", "GND"), ("R", "IN_R"), ("RSW", None), ("TSW", "LINE_SWITCH"), ("T", "IN_L")],
+               (64.0, BOARD_H, 180)),
     "R1": res("47k", "XSMT", "GND", (14.0, 66.5, 0), "Optional: no pop from the DAC at power-on"),
+    # Without a plug the jack connects LINE_SWITCH to the left input, which R2 holds near ground against
+    # the S3's pull-up (45k): low. A plug opens the switch: high. R4 protects the S3's pin.
+    "R2": res("10k", "GND", "IN_L", (57.5, 58.5, 0), "Plug detection of line-in"),
+    "R3": res("10k", "GND", "IN_R", (57.5, 49.0, 0), "Same load on both channels as R2"),
+    "R4": res("1k", "LINE_DETECT", "LINE_SWITCH", (57.5, 62.6, 0), "Plug detection of line-in"),
 }
 
 I2C = [("3V3", "+3V3"), ("GND", "GND"), ("SDA", "SDA"), ("SCL", "SCL")]
 
 
-def jst_row():
-    """JST PH along the front edge, left to right."""
-    x = 31.4
-    for ref, value, pins in (
-            ("J5", "LED 5V", [("5V", "+5V"), ("GND", "GND"), ("DATA", "LED_DATA")]),
-            ("J1", "TOUCH A", [("3V3", "+3V3"), ("GND", "GND"), ("T1", "TOUCH1"), ("T2", "TOUCH2")]),
-            ("J2", "TOUCH B", [("T3", "TOUCH3"), ("T4", "TOUCH4")]),
-            ("J3", "OLED", I2C), ("J4", "LIGHT", I2C)):
-        n = len(pins)
-        PARTS[ref] = conn(value, JST % (n, n), pins, (x + 1.95 + 2 * (n - 1), 6.6, 180))
-        x += 2 * (n - 1) + 3.9 + 1.7
+def jst(ref, value, pins, left, y, front):
+    """JST PH with its left side at `left` and its pins at y, opening to the front or to the back."""
+    n = len(pins)
+    x = left + 1.95 + (2 * (n - 1) if front else 0)
+    PARTS[ref] = conn(value, JST % (n, n), pins, (x, y, 180 if front else 0))
 
 
-jst_row()
+# Each one near its part. Front panel: LED at one end, display at the other, both away from the antennas.
+jst("J5", "LED 5V", [("5V", "+5V"), ("GND", "GND"), ("DATA", "LED_DATA")], 31.4, 6.6, True)
+jst("J4", "LIGHT", I2C, 45.0, 6.6, True)
+jst("J3", "OLED", I2C, 60.6, 6.6, True)
+# Touch module in the lid
+jst("J1", "TOUCH A", [("3V3", "+3V3"), ("GND", "GND"), ("T1", "TOUCH1"), ("T2", "TOUCH2")], 36.6, 71.0, False)
+jst("J2", "TOUCH B", [("T3", "TOUCH3"), ("T4", "TOUCH4")], 48.6, 71.0, False)
 
-HOLES = [(5.0, 5.0), (18.1, 79.5), (46.0, 78.5), (85.4, 77.5), (60.7, 23.9)]
+HOLES = [(5.0, 5.0), (18.1, 81.5), (47.4, 84.5), (72.25, 80.0), (60.7, 23.9)]
 
 # Track width in mm. 3.3 V only feeds the small parts, about 0.1 A; 0.35 fits between two pins.
 POWER_NETS = {"GND": 0.8, "+5V": 0.8, "+3V3": 0.35}
@@ -160,7 +170,7 @@ POWER_NETS = {"GND": 0.8, "+5V": 0.8, "+3V3": 0.35}
 KEEPOUT = [(0.5, 0.5, 29.9, 28.0), (7.0, 28.0, 29.2, 32.0), (84.2, 0.5, 89.5, 34.0)]
 
 # Around the jacks the front only has ground, so that no other track passes the audio lines there
-GROUND_ONLY_FRONT = [(52.0, 73.0, 89.5, 85.5)]
+GROUND_ONLY_FRONT = [(56.5, 73.5, 89.5, 87.5)]
 
 TEXTS = [("ARIA", 18.1, 48.0, 2.2), ("carrier A", 18.1, 51.2, 1.0)]
 

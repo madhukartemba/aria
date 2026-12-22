@@ -86,6 +86,7 @@ USB-C supply. A speaker that only plays needs just the S3-PRO and the DAC.
 | 9 | ESP32 GPIO 16 (RX2) | UART TX: control link and firmware updates |
 | 10 | ESP32 GPIO 17 (TX2) | UART RX |
 | 11 | ESP32 EN | Reset (drive open-drain) |
+| 3 | Line-in jack, plug detect | High with a plug in (internal pull-up); see `hardware/carrier/README.md` |
 | 1, 2, 7, 8 | TTP224 outputs 1–4 | These pins could also sense bare copper pads |
 | 15 | I2C SDA | OLED, BH1750 |
 | 16 | I2C SCL | OLED, BH1750 |
