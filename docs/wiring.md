@@ -62,8 +62,9 @@ but unconnected. After step 1 the DAC is silent unless this firmware runs.
 
 ## Full build (planned; firmware for these parts not written yet)
 
-Parts: S3-PRO, PCM5102 DAC, PCM1808 ADC (line-in), classic ESP32 30-pin devkit
-(Bluetooth receiver and front-panel inputs), IR receiver, 128×32 I2C OLED (SSD1306,
+Parts: S3-PRO, PCM5102 DAC, PCM1808 ADC (line-in), classic ESP32 **38-pin** devkit
+(DevKitC layout; it must have a GPIO 0 pin, which 30-pin boards usually lack, for
+updates from the S3) as Bluetooth receiver and for the front-panel inputs, IR receiver, 128×32 I2C OLED (SSD1306,
 usually sold as 0.91"), GY-302 (BH1750) light sensor, 2× TTP224 touch modules (8 pads
 in a row, used as one swipe/tap surface), NeoPixel (WS2812), two 3.5 mm panel jacks,
 5 V 2 A USB-C supply.
