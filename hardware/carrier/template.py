@@ -14,5 +14,5 @@ open(sys.argv[2], "w").write(
     '<rect width="210" height="297" fill="white"/>'
     + text(16, "Aria carrier board, true size", 6) + text(24, "Print at 100 % (not &quot;fit to page&quot;), then lay the real modules on it") + svg +
     f'<path d="M55 {y + h + 22} h100" stroke="black" stroke-width="0.3"/>' + marks + text(y + h + 28, "This line must be exactly 100 mm long") +
-    text(y + h + 40, "Check: every pin row lands on its holes. S3-PRO and ESP32: the outer or the inner row of the pair.") +
+    text(y + h + 40, "Check: every pin of every module lands on its hole.") +
     text(y + h + 46, "The USB end of the S3-PRO should be level with the bottom edge.") + "</svg>")

@@ -45,7 +45,7 @@ def module_footprint(name, m):
         shape = "rect" if num == "1" else "circle"
         out.append(f'(pad {q(num)} thru_hole {shape} (at {x:.3f} {y:.3f}) (size 1.75 1.75) (drill 1.05) (layers "*.Cu" "*.Mask"))')
         if num in seen:
-            continue   # second row for another row distance: labelled once
+            continue
         seen.add(num)
         # Pin names next to the pads, towards the middle of the module.
         vertical = sum(1 for p in m["pads"] if p[2] == x) >= sum(1 for p in m["pads"] if p[3] == y)
@@ -312,6 +312,13 @@ def write_board():
         z.SetDoNotAllowPads(False); z.SetDoNotAllowFootprints(False)
         z.SetLayerSet(pcbnew.LSET.AllCuMask(2))
         z.SetZoneName("antenna")
+    for area in D.GROUND_ONLY_FRONT:
+        z = zone(b, area)
+        z.SetIsRuleArea(True)
+        z.SetDoNotAllowTracks(True); z.SetDoNotAllowVias(False); z.SetDoNotAllowCopperPour(False)
+        z.SetDoNotAllowPads(False); z.SetDoNotAllowFootprints(False)
+        z.SetLayer(pcbnew.F_Cu)
+        z.SetZoneName("audio")
     for text, x, y, size in D.TEXTS:
         t = pcbnew.PCB_TEXT(b)
         t.SetText(text); t.SetPosition(mm(x, y)); t.SetLayer(pcbnew.F_SilkS)

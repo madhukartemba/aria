@@ -10,8 +10,8 @@ PITCH = 2.54
 # Back of the device (USB, line-in, line-out) at the bottom, JST connectors for the front panel at
 # the top. For a flat, square box with round corners (like an Apple TV), with the board close to the
 # back wall and about 10 mm left at the front for the display and the plugs.
-BOARD_W, BOARD_H = 86.0, 82.0
-CORNER_FRONT, CORNER_BACK = 4.0, 10.0
+BOARD_W, BOARD_H = 90.0, 86.0
+CORNER_FRONT, CORNER_BACK = 4.0, 5.0
 
 
 def column(x, y0, names, first, pitch=PITCH):
@@ -20,21 +20,24 @@ def column(x, y0, names, first, pitch=PITCH):
 
 
 # ---- Edgehax S3-PRO, antenna up, USB down. Pin 1 (top left) is the origin -----------------------
-# 2 x 22 pins in the order of Espressif's ESP32-S3-DevKitC-1.
-# MEASURE: distance between the pin rows. Holes for both usual distances are there.
-S3_ROWS = (25.4, 22.86)
+# Pin order from Edgehax's pinout PDF. Sizes measured in a photo of the real board, with the pin pitch
+# and the 18.0 mm wide module as scale: rows 25.8 to 26.3 mm apart, so 25.4 (the other usual distance
+# is 22.86). The board is about 31 mm wide at both ends and narrower in the middle.
+# MEASURE: how far the USB ports reach beyond the last pin (2.3 mm in the photo, 4.1 in the PDF).
+S3_ROW = 25.4
+S3_USB_END = 53.34 + 3.2
 S3_LEFT = "3V3 3V3 RST IO4 IO5 IO6 IO7 IO15 IO16 IO17 IO18 IO8 IO3 IO46 IO9 IO10 IO11 IO12 IO13 IO14 5V GND".split()
 S3_RIGHT = "GND TX RX IO1 IO2 IO42 IO41 IO40 IO39 IO38 IO37 IO36 IO35 IO0 IO45 IO48 IO47 IO21 IO20 IO19 GND GND".split()
 S3 = dict(
-    pads=column(0, 0, S3_LEFT, 1) + [p for row in S3_ROWS for p in column(row, 0, S3_RIGHT, 23)],
-    body=(-1.3, -6.5, 26.7, 63.5),          # MEASURE: outline, only drawn
-    notes=[("ANTENNA", 12.7, -4.5), ("Edgehax", 12.7, 44.0), ("S3-PRO", 12.7, 46.0), ("USB", 12.7, 61.5)],
+    pads=column(0, 0, S3_LEFT, 1) + column(S3_ROW, 0, S3_RIGHT, 23),
+    body=(-2.9, -7.2, 28.3, S3_USB_END),
+    notes=[("ANTENNA", 12.7, -4.5), ("Edgehax", 12.7, 43.0), ("S3-PRO", 12.7, 45.0), ("USB", 12.7, 54.6)],
 )
 
 # ---- ESP32 30-pin devkit (Techtonics, CP2102, USB-C), antenna to the right ------------------------
 # Origin: EN, the pin at the antenna end of the row towards the front.
-# MEASURE: distance between the pin rows.
-ESP_ROWS = (25.4, 22.86)
+# Pin order from the shop's photos; measured there like the S3-PRO: rows 25.75 mm apart, so 25.4.
+ESP_ROW = 25.4
 ESP_LEFT = "EN VP VN D34 D35 D32 D33 D25 D26 D27 D14 D12 D13 GND VIN".split()
 ESP_RIGHT = "D23 D22 TX0 RX0 D21 D19 D18 D5 TX2 RX2 D4 D2 D15 GND 3V3".split()
 def row(y, names, first):
@@ -42,9 +45,9 @@ def row(y, names, first):
 
 
 ESP = dict(
-    pads=row(0, ESP_LEFT, 1) + [p for y in ESP_ROWS for p in row(y, ESP_RIGHT, 16)],
-    body=(-43.5, -1.3, 8.0, 26.7),
-    notes=[("ESP32 30-pin (Bluetooth)", -17.8, 9.4), ("USB", -41.0, 6.0)],
+    pads=row(0, ESP_LEFT, 1) + row(ESP_ROW, ESP_RIGHT, 16),
+    body=(-45.0, -1.3, 5.8, 26.7),
+    notes=[("ESP32 30-pin (Bluetooth)", -17.8, 9.4), ("USB", -42.5, 12.7)],
 )
 
 # ---- PCM1808 module (Techtonics, 34 x 27 mm), line-in to the right -------------------------------
@@ -102,7 +105,7 @@ def module(fp, value, nets, at):
 
 
 # at = (x, y, rotation) of the footprint's origin (pin 1).
-# Neighbouring rows of sockets need 2.6 mm between them: the strips are 2.5 mm wide.
+# About 2 mm between the modules; neighbouring socket strips need 2.6 mm from pin to pin.
 PARTS = {
     "U1": module("S3_PRO", "ESP32-S3 S3-PRO N16R8", {
         "3V3": "+3V3", "5V": "+5V", "GND": "GND",
@@ -111,23 +114,23 @@ PARTS = {
         "IO9": "BT_UART_TX", "IO10": "BT_UART_RX", "IO11": "BT_EN",
         "IO15": "SDA", "IO16": "SCL", "IO17": "LED_DATA",
         "IO1": "TOUCH1", "IO2": "TOUCH2", "IO7": "TOUCH3", "IO8": "TOUCH4",
-    }, (7.0, 18.5, 0)),
+    }, (5.4, BOARD_H - S3_USB_END, 0)),       # USB ports level with the back edge
     "U2": module("ESP32_30PIN", "ESP32 30-pin devkit", {
         "VIN": "+5V", "GND": "GND", "EN": "BT_EN", "D26": "BT_BCK", "D25": "BT_WS", "D23": "BT_RX_DATA",
         "D22": "BT_TX_DATA", "RX2": "BT_UART_TX", "TX2": "BT_UART_RX",
-    }, (80.0, 9.6, 0)),                        # the antenna reaches 2 mm over the edge
+    }, (82.7, 11.2, 0)),
     "U3": module("PCM1808_MODULE", "PCM1808 module", {
         "BCK": "BCK", "LRC": "LRCK", "SCK": "MCLK", "OUT": "ADC_OUT", "GND": "GND", "3V3": "+3V3", "5V": "+5V",
         "FMT": "GND", "MD1": "GND", "MD0": "GND", "LIN": "IN_L", "RIN": "IN_R",
-    }, (57.5, 50.35, 0)),
+    }, (58.9, 53.4, 0)),
     "U4": module("GY_PCM5102", "GY-PCM5102 module", {
         "SCK": "GND", "BCK": "BCK", "DIN": "DAC_DIN", "LCK": "LRCK", "GND": "GND", "VIN": "+5V",
         "XSMT": "XSMT", "AGND": "GND", "ROUT": "OUT_R", "LOUT": "OUT_L",
-    }, (68.7, 68.4, 0)),                       # its own jack stays inside, unused
+    }, (71.5, 71.4, 0)),                       # its own jack stays inside, unused
 
-    "J6": conn("LINE OUT", "aria:PJ-320A", [("S", "GND"), ("R2", "GND"), ("R1", "OUT_R"), ("T", "OUT_L")], (74.0, BOARD_H, 180)),
-    "J7": conn("LINE IN", "aria:PJ-320A", [("S", "GND"), ("R2", "GND"), ("R1", "IN_R"), ("T", "IN_L")], (59.0, BOARD_H, 180)),
-    "R1": res("47k", "XSMT", "GND", (15.5, 58.0, 0), "Optional: no pop from the DAC at power-on"),
+    "J6": conn("LINE OUT", "aria:PJ-320A", [("S", "GND"), ("R2", "GND"), ("R1", "OUT_R"), ("T", "OUT_L")], (77.5, BOARD_H, 180)),
+    "J7": conn("LINE IN", "aria:PJ-320A", [("S", "GND"), ("R2", "GND"), ("R1", "IN_R"), ("T", "IN_L")], (61.5, BOARD_H, 180)),
+    "R1": res("47k", "XSMT", "GND", (14.0, 66.5, 0), "Optional: no pop from the DAC at power-on"),
 }
 
 I2C = [("3V3", "+3V3"), ("GND", "GND"), ("SDA", "SDA"), ("SCL", "SCL")]
@@ -135,7 +138,7 @@ I2C = [("3V3", "+3V3"), ("GND", "GND"), ("SDA", "SDA"), ("SCL", "SCL")]
 
 def jst_row():
     """JST PH along the front edge, left to right."""
-    x = 30.6
+    x = 31.4
     for ref, value, pins in (
             ("J5", "LED 5V", [("5V", "+5V"), ("GND", "GND"), ("DATA", "LED_DATA")]),
             ("J1", "TOUCH A", [("3V3", "+3V3"), ("GND", "GND"), ("T1", "TOUCH1"), ("T2", "TOUCH2")]),
@@ -143,24 +146,27 @@ def jst_row():
             ("J3", "OLED", I2C), ("J4", "LIGHT", I2C)):
         n = len(pins)
         PARTS[ref] = conn(value, JST % (n, n), pins, (x + 1.95 + 2 * (n - 1), 6.6, 180))
-        x += 2 * (n - 1) + 3.9 + 1.0
+        x += 2 * (n - 1) + 3.9 + 1.7
 
 
 jst_row()
 
-HOLES = [(5.0, 5.0), (19.7, 76.5), (45.0, 75.0), (81.2, 72.8), (58.0, 22.3)]
+HOLES = [(5.0, 5.0), (18.1, 79.5), (46.0, 78.5), (85.4, 77.5), (60.7, 23.9)]
 
 # Track width in mm. 3.3 V only feeds the small parts, about 0.1 A; 0.35 fits between two pins.
 POWER_NETS = {"GND": 0.8, "+5V": 0.8, "+3V3": 0.35}
 
 # No copper under and in front of the antennas: (x1, y1, x2, y2)
-KEEPOUT = [(8.5, 0.5, 28.3, 21.5), (0.5, 0.5, 8.5, 17.0), (28.3, 9.0, 33.0, 14.5), (81.4, 0.5, 85.5, 32.0)]
+KEEPOUT = [(0.5, 0.5, 29.9, 28.0), (7.0, 28.0, 29.2, 32.0), (84.2, 0.5, 89.5, 34.0)]
 
-TEXTS = [("ARIA", 18.5, 40.0, 2.2), ("carrier A", 18.5, 43.2, 1.0)]
+# Around the jacks the front only has ground, so that no other track passes the audio lines there
+GROUND_ONLY_FRONT = [(52.0, 73.0, 89.5, 85.5)]
+
+TEXTS = [("ARIA", 18.1, 48.0, 2.2), ("carrier A", 18.1, 51.2, 1.0)]
 
 
 def check():
-    """Socket strips must not touch (rows for the wider row distance, as used)."""
+    """Socket strips must not touch."""
     pins = []
     for ref in ("U1", "U2", "U3", "U4"):
         x0, y0, _ = PARTS[ref]["at"]
@@ -175,3 +181,23 @@ def check():
 
 
 check()
+
+
+def gaps():
+    """Room between the modules, by their outlines."""
+    out = []
+    refs = ("U1", "U2", "U3", "U4")
+    box = {}
+    for ref in refs:
+        x, y, _ = PARTS[ref]["at"]
+        a = MODULES[PARTS[ref]["fp"].split(":")[1]]["body"]
+        box[ref] = (x + a[0], y + a[1], x + a[2], y + a[3])
+    for i, a in enumerate(refs):
+        for b in refs[i + 1:]:
+            p, q = box[a], box[b]
+            dx, dy = max(p[0] - q[2], q[0] - p[2]), max(p[1] - q[3], q[1] - p[3])
+            out.append((a, b, round(max(dx, dy), 1)))
+    return out
+
+
+assert all(g >= 1.9 for _, _, g in gaps()), gaps()

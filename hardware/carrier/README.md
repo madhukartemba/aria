@@ -1,14 +1,15 @@
 # Aria carrier board, revision A
 
-An 86 × 82 mm two-layer board that the ready-made modules plug into. Hand-soldered,
+A 90 × 86 mm two-layer board that the ready-made modules plug into. Hand-soldered,
 through-hole only. **Not built yet: check it against the real modules first** (below).
 
 ![Top view](preview/top.png)
 
 - **Back edge:** the S3-PRO's USB ports; line-in and line-out. Nothing sits above the jacks.
 - **Front edge:** JST connectors for LED, touch, OLED and light sensor.
-- **Antennas:** about 65 mm apart and at right angles: the S3's points to the front, the
-  ESP32's to the side, 2 mm over the edge. No copper under either. Keep metal and cables
+- **Room:** about 2 mm between the modules, so each can be plugged in and out by itself.
+- **Antennas:** about 70 mm apart and at right angles: the S3's points to the front, the
+  ESP32's to the right side. No copper under or in front of either. Keep metal and cables
   about 15 mm away from them where possible.
 
 ## Parts
@@ -30,19 +31,26 @@ through-hole only. **Not built yet: check it against the real modules first** (b
 Print [preview/print-1to1.pdf](preview/print-1to1.pdf) at 100 %, check the 100 mm line and lay
 the modules on it:
 
-1. **S3-PRO:** distance between its pin rows (there are holes for 25.4 and 22.86 mm), the
-   pin order printed on it, and that its USB ports end at the back edge.
-2. **ESP32:** distance between its rows (holes for both) and the pin order.
-3. **PCM1808 and PCM5102:** every pin on its hole.
-4. **JST connectors:** 2.0 mm pitch, pins fit, opening to the outside.
+1. **S3-PRO:** do its USB ports end level with the back edge? This is the least certain size.
+2. **All four modules:** does every pin land on its hole?
+3. **JST connectors:** 2.0 mm pitch, pins fit, opening towards the front.
 
-Sizes come from the shops' photos and from drawings, not from measuring real parts. They are
-all in `design.py` (marked MEASURE); after a change, run `./build.sh` again.
+Where the sizes come from (all are in `design.py`; after a change, run `./build.sh` again):
+
+| Module | Pin order | Row distance |
+| --- | --- | --- |
+| S3-PRO | Edgehax's pinout PDF | 25.4 mm: measured 25.8 to 26.3 in a photo of the real board |
+| ESP32 30-pin | Shop's photos | 25.4 mm: measured 25.75 in a photo; five published footprints agree |
+| PCM1808 | Shop's photos | 25.4 mm: measured 25.37 in a straight photo |
+| PCM5102 | Photos of the real board | Open recreation of the module |
+
+Measured in photos means a few tenths of a millimetre, enough to tell 25.4 from the other
+common distance, 22.86 mm.
 
 ## Building
 
 - Solder the jacks, JST connectors and resistor first, then the female headers with the
-  modules plugged in, so that they line up. Use the row of holes that fits; the other stays empty.
+  modules plugged in, so that they line up.
 - PCM5102 module: close the SCK bridge on its front, set H1, H2 and H4 to L and **remove the
   H3 bridge** (see `docs/wiring.md`). It needs pins on both of its rows.
 - Flash the ESP32 once through its own USB **before** plugging it in, and never have both
@@ -52,14 +60,16 @@ all in `design.py` (marked MEASURE); after a change, run `./build.sh` again.
 ## For the case
 
 A flat, square box with round corners. `preview/board.step` is the bare board for CAD; the
-corners have a radius of 4 mm at the front and 10 mm at the back. Position (0, 0) is the front
+corners have a radius of 4 mm at the front and 5 mm at the back. Position (0, 0) is the front
 left corner seen from the top, x to the right, y towards the back.
 
 | What | Where |
 | --- | --- |
-| M3 holes (3.2 mm) | (5, 5), (19.7, 76.5), (45, 75), (81.2, 72.8), (58, 22.3) |
-| Line-in, line-out | x = 59 and 74, centre 2.5 mm above the board; 5 mm barrel, 2 mm past the edge |
-| S3-PRO USB ports | around x = 19.7, about 14 mm above the board: MEASURE |
+| M3 holes (3.2 mm) | (5, 5), (18.1, 79.5), (46, 78.5), (85.4, 77.5), (60.7, 23.9) |
+| Line-in, line-out | x = 61.5 and 77.5, centre 2.5 mm above the board; 5 mm barrel, 2 mm past the edge |
+| S3-PRO USB ports | about 6 mm to either side of x = 18.1, about 14 mm above the board: MEASURE |
+| S3-PRO outline | x = 2.5 to 33.7 at the back edge: its square corners stand above the board's round ones |
+| PCM5102's own jack | sticks out about 1 mm on the right, at y = 45 |
 | Highest part | the PCM1808's capacitors, about 23 mm above the board: MEASURE |
 
 - Heights assume 8.5 mm sockets. With the S3-PRO soldered in directly its USB ports come down to
