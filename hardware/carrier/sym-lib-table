@@ -1,0 +1,4 @@
+(sym_lib_table
+  (version 7)
+  (lib (name "aria")(type "KiCad")(uri "${KIPRJMOD}/aria.kicad_sym")(options "")(descr "Modules on the carrier"))
+)

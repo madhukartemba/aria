@@ -16,7 +16,7 @@ Ways to play to it (the newest source takes over the speaker):
 - `tools/send.sh`: streams any file, URL or test tone with ffmpeg and nc.
 - `tools/sync.py`: plays a file or URL on several Arias at once, in time (`docs/sync.md`).
 - `docs/wiring.md`: wiring and DAC jumper settings.
-- `docs/pcb.md`: draft design of a custom board.
+- `hardware/carrier/`: a board that the modules plug into (design, not built yet).
 
 ## Build and flash
 

@@ -1,5 +1,9 @@
 # Aria PCB, revision A
 
+**Shelved.** The board being made is [hardware/carrier](../hardware/carrier/README.md), which
+takes ready-made modules: cheaper in small numbers and solderable by hand. This one, with
+bare chips, could follow if many are to be built. Its pin map is older than the carrier's.
+
 Status: design draft (2026-12-22). No schematic or layout yet, nothing built. Line-in,
 Bluetooth and the front panel have no firmware yet either; see "Before ordering".
 
