@@ -67,8 +67,8 @@ updater that the S3 can always start (`docs/wiring.md`, Recovery), it can be sol
 3. PCM5102: close the SCK bridge on the front, set H1, H2 and H4 to L and **remove the H3 bridge**
    (see `docs/wiring.md`). H1 to H4 are on its back: out of reach once it is soldered in. It needs
    pins on both rows, 6 and 9; the PCM1808 on all three, 6, 6 and 3.
-4. Solder the resistors on the **underside** and trim their ends flush on the top, then the jacks,
-   the JST connectors and the ESP32's sockets.
+4. Solder the jacks, the JST connectors and the ESP32's sockets. The resistors stand in the open and
+   can be soldered at any time.
 5. Put in one module, solder two pins at opposite corners, check that it lies flat, then the rest.
 6. Trim the pins to 1 to 2 mm below the board. Wear eye protection. Touch up joints that got a jolt.
 7. Before connecting power, check that 5V, 3V3 and GND are not shorted to each other.

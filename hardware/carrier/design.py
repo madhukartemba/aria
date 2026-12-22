@@ -89,8 +89,7 @@ JST = "Connector_JST:JST_PH_S%dB-PH-K_1x%02d_P2.00mm_Horizontal"
 
 
 def res(value, a, b, at, note=""):
-    # On the underside: soldered-in modules leave only 2.5 mm above the board
-    return dict(kind="R", value=value, fp=R, nets={"1": a, "2": b}, at=at, note=note, back=True)
+    return dict(kind="R", value=value, fp=R, nets={"1": a, "2": b}, at=at, note=note)
 
 
 def conn(value, fp, pins, at, note=""):
@@ -136,12 +135,13 @@ PARTS = {
                (81.4, BOARD_H, 180)),
     "J7": conn("LINE IN", "aria:PJ-324M", [("S", "GND"), ("R", "IN_R"), ("RSW", None), ("TSW", "LINE_SWITCH"), ("T", "IN_L")],
                (62.4, BOARD_H, 180)),
-    "R1": res("47k", "XSMT", "GND", (14.0, 66.5, 0), "Optional: no pop from the DAC at power-on"),
+    # Resistors stand in the open, so that they can be soldered before or after the modules.
+    "R1": res("47k", "XSMT", "GND", (42.5, 86.0, 0), "Optional: no pop from the DAC at power-on"),
     # Without a plug the jack connects LINE_SWITCH to the left input, which R2 holds near ground against
     # the S3's pull-up (45k): low. A plug opens the switch: high. R4 protects the S3's pin.
-    "R2": res("10k", "GND", "IN_L", (57.5, 58.5, 0), "Plug detection of line-in"),
-    "R3": res("10k", "GND", "IN_R", (57.5, 49.0, 0), "Same load on both channels as R2"),
-    "R4": res("1k", "LINE_DETECT", "LINE_SWITCH", (57.5, 62.6, 0), "Plug detection of line-in"),
+    "R2": res("10k", "GND", "IN_L", (56.4, 68.6, 0), "Plug detection of line-in"),
+    "R3": res("10k", "GND", "IN_R", (56.4, 71.9, 0), "Same load on both channels as R2"),
+    "R4": res("1k", "LINE_DETECT", "LINE_SWITCH", (42.5, 82.6, 0), "Plug detection of line-in"),
 }
 
 I2C = [("3V3", "+3V3"), ("GND", "GND"), ("SDA", "SDA"), ("SCL", "SCL")]
@@ -217,7 +217,7 @@ assert all(g >= 1.9 for _, _, g in gaps()), gaps()
 
 
 def check_holes():
-    """No screw head under or against a module, jack or connector."""
+    """No screw head or resistor under or against a module, jack or connector."""
     boxes = {}
     for ref, part in PARTS.items():
         x, y, rot = part["at"]
@@ -231,9 +231,15 @@ def check_holes():
             b = (-1.95, -1.35, 2 * (n - 1) + 1.95, 6.25)
             if rot == 180:
                 b = (-b[2], -b[3], -b[0], -b[1])
+        elif part["kind"] == "R":
+            b = (-0.8, -1.25, 7.62 + 0.8, 1.25)
         else:
             continue
         boxes[ref] = (x + b[0], y + b[1], x + b[2], y + b[3])
+    for r in (k for k in boxes if PARTS[k]["kind"] == "R"):
+        for other, q in boxes.items():
+            p = boxes[r]
+            assert other == r or max(p[0] - q[2], q[0] - p[2], p[1] - q[3], q[1] - p[3]) >= 0.4, (r, other)
     out = []
     for hx, hy in HOLES:
         for ref, (x1, y1, x2, y2) in boxes.items():
