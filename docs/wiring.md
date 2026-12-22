@@ -102,9 +102,14 @@ USB-C supply. A speaker that only plays needs just the S3-PRO and the DAC.
   polling. Messages are framed (start byte, type, length, payload, CRC). UART2 is used
   because the devkit's USB chip sits on UART0.
 - **Updates:** the ESP32 is flashed once over its own USB. After that the S3 sends new
-  firmware over the UART and the running program writes it to its second app slot; if the
+  firmware over the UART and the running program writes it to a second app slot; if the
   new one does not start, it goes back to the old one. The ESP32's firmware ships inside
   Aria's update. (Its ROM bootloader is out of reach: 30-pin boards have no GPIO 0 pin.)
+- **Recovery:** the first flash also puts a small updater in the `factory` partition, which is
+  never overwritten. The S3 can always start it: it holds the UART line (ESP32 GPIO 16) low while
+  pulsing EN, and the ESP32's bootloader then boots `factory`
+  (`CONFIG_BOOTLOADER_FACTORY_RESET`, `..._NUM_PIN_FACTORY_RESET=16`, `BOOTLOADER_OTA_DATA_ERASE`).
+  With that written and tested, the ESP32 can be soldered in without needing its USB again.
 - **Bluetooth transmit:** Aria can also play *to* Bluetooth headphones or a Bluetooth
   speaker. The S3 sends the audio over the second data line (S3 GPIO 13 to ESP32
   GPIO 22) and the ESP32 streams it (A2DP source).

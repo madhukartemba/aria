@@ -57,8 +57,9 @@ common distance, 22.86 mm.
 ## Building
 
 The S3-PRO, PCM5102 and PCM1808 are soldered in with male pins; the ESP32 goes in sockets, since
-its USB port cannot be reached on the board and its firmware is still to be written. (Sockets for
-all of them work too: 8.5 mm more height.)
+its USB port cannot be reached on the board and its firmware is still to be written. Once it has the
+updater that the S3 can always start (`docs/wiring.md`, Recovery), it can be soldered in as well.
+(Sockets for all of them work too: 8.5 mm more height.)
 
 1. Try every module on wires first. Once soldered in, they are very hard to get out.
 2. All pins point **down, away from the components**, with the black or yellow strip between the
