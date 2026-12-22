@@ -14,6 +14,7 @@ Ways to play to it (the newest source takes over the speaker):
 - `firmware/`: ESP-IDF v6.1 firmware. I2S out on GPIO 4/5/6 in 32-bit, with the DAC clock following each stream's sample rate. Web app on port 80 (`http://aria.local/`).
 - `tools/send.sh`: streams any file, URL or test tone with ffmpeg and nc.
 - `docs/wiring.md`: wiring and DAC jumper settings.
+- `docs/pcb.md`: draft design of a custom board.
 
 ## Build and flash
 

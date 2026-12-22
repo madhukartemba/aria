@@ -24,6 +24,7 @@ real network or anything else personal.
 | `firmware/partitions.csv` | nvs, otadata, two 3 MB OTA app slots |
 | `tools/send.sh` | Streams a file, URL or tone to the TCP port with ffmpeg + nc |
 | `docs/wiring.md` | Wiring, DAC jumpers, the planned "full build" pin map |
+| `docs/pcb.md` | Draft design of the custom board: S3-WROOM-1 + ESP32-WROOM-32E, DAC, ADC |
 
 ## Build and flash
 
@@ -190,3 +191,7 @@ to update its firmware, with EN/BOOT on GPIO 11/12), two TTP224 touch modules an
 IR receiver on that ESP32, a 128×32 I2C OLED (SSD1306), a BH1750
 light sensor (0x23) and a NeoPixel on GPIO 17. Pins to avoid on the S3-PRO: 9–14
 (microSD), 19/20 (USB), 35–37 (PSRAM), 40–42 (LEDs), strapping pins 0/3/45/46.
+
+`docs/pcb.md` is the same build as one custom board. The S3 pins are identical; on the ESP32,
+touch moves to its native touch pins and IR to GPIO 34. Goal: receive Bluetooth or line-in
+on one Aria and play it in sync on the others, over the home Wi-Fi.
