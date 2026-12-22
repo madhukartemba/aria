@@ -10,9 +10,11 @@ Ways to play to it (the newest source takes over the speaker):
 | **DLNA / UPnP renderer** (port 49152) | Android apps (BubbleUPnP, Hi-Fi Cast, ...), Home Assistant, Music Assistant, Windows "Cast to device" | MP3, AAC / HE-AAC, M4A, FLAC (up to 96 kHz / 24-bit), WAV, OGG Vorbis, L16; HTTP and HTTPS, internet radio |
 | **Raw PCM over TCP** (port 7777) | `tools/send.sh` | s16le, 44.1 kHz, stereo |
 | **USB audio** (the port marked "PROG") | Mac, Windows, Linux, iPad, Android: no driver needed | 44.1 or 48 kHz, 24-bit, stereo |
+| **Synchronized playback** (UDP port 7778, experimental) | `tools/sync.py` on a computer, for several Arias playing in time | s16 or s24, 32 to 96 kHz |
 
 - `firmware/`: ESP-IDF v6.1 firmware. I2S out on GPIO 4/5/6 in 32-bit, with the DAC clock following each stream's sample rate. Web app on port 80 (`http://aria.local/`).
 - `tools/send.sh`: streams any file, URL or test tone with ffmpeg and nc.
+- `tools/sync.py`: plays a file or URL on several Arias at once, in time (`docs/sync.md`).
 - `docs/wiring.md`: wiring and DAC jumper settings.
 - `docs/pcb.md`: draft design of a custom board.
 

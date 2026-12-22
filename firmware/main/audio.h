@@ -30,6 +30,10 @@ typedef struct {
     uint32_t sample_rate;    // 0 = CONFIG_ARIA_SAMPLE_RATE; the DAC clock follows the stream
     audio_format_t format;   // what audio_write() gets
     uint8_t bits;            // source resolution shown in /status; 0 = from format
+    // Instead of audio_write(), for a source that plays at given times (sync.c): the audio
+    // task calls this for every buffer. It fills `frames` s32 stereo frames, the first of
+    // which is heard at heard_us (esp_timer clock), and returns true; false = nothing yet.
+    bool (*render)(int32_t *out, size_t frames, int64_t heard_us);
 } audio_stream_cfg_t;
 
 typedef struct {
@@ -69,6 +73,10 @@ uint32_t audio_buffered_frames(void);              // frames in the buffer now
 // len need not be a whole number of frames (a partial frame is kept for the next
 // call). Returns bytes consumed. Writes for a stale session are discarded (and reported consumed).
 size_t audio_write(uint32_t id, const void *data, size_t len, TickType_t timeout);
+
+// Run the DAC clock slightly faster (> 0) or slower than the sample rate, until this session
+// ends. The samples stay untouched.
+void audio_trim_rate(uint32_t id, double ppm);
 
 void audio_set_volume(int volume, bool persist);   // 0..100; persist: saved 2 s after the last change
 int audio_get_volume(void);

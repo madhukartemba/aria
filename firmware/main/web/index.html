@@ -316,12 +316,13 @@ function render(s){
   if(has){const b=$('#cPlay'),m=playing?'pause':'play';if(b.dataset.m!==m){b.dataset.m=m;b.innerHTML=ICON[m];b.setAttribute('aria-label',playing?'Pause':'Play')}$('#cPrev').disabled=!c2.prev;$('#cNext').disabled=!c2.next}
   const sk=$('#seekRow');sk.hidden=!has||!c2.dur_ms;
   if(!sk.hidden){$('#durT').textContent=clock(c2.dur_ms);$('#seek').disabled=!c2.seek;if(!seekBusy)setSeek(c2.pos_ms/c2.dur_ms*1000)}
-  const SRC={airplay:'AirPlay',dlna:'DLNA',tcp:'Stream',usb:'USB'};let src='Ready',title='Nothing playing',sub='Waiting for AirPlay, DLNA or USB';
+  const SRC={airplay:'AirPlay',dlna:'DLNA',tcp:'Stream',usb:'USB',sync:'Group'};let src='Ready',title='Nothing playing',sub='Waiting for AirPlay, DLNA or USB';
   if(s.source){src=SRC[s.source]||s.source;
     if(s.source==='dlna'&&s.track.title){title=s.track.title;sub=[s.track.artist,s.track.album].filter(Boolean).join(' — ')||'DLNA'}
     else if(s.source==='airplay'){const t=s.track;title=t.title||'Streaming';sub=[t.artist,t.album].filter(Boolean).join(' — ')||(s.airplay_client?'from '+(s.airplay_name||s.airplay_client):'')}
     else if(s.source==='tcp'){title='Raw PCM stream';sub=s.tcp_client?'from '+s.tcp_client:''}
     else if(s.source==='usb'){title='Your computer';sub='Playing over USB'}
+    else if(s.source==='sync'){title='Playing together';sub='In time with '+s.sync.leader}
     else {title='Playing';sub=''}
     if(has&&!playing)src+=' · paused';else if(s.state==='buffering')src+=' · buffering';else if(s.paused)src+=' · paused';}
   $('#src').textContent=src;$('#title').textContent=title;$('#sub').textContent=sub;

@@ -17,13 +17,16 @@ real network or anything else personal.
 | `firmware/main/sounds/` | `chime.raw`, the welcome chime (embedded); regenerate it with `make_chime.py` (plain Python, `make_chime.py preview.wav` also writes a WAV to listen to) |
 | `firmware/main/web/` | Web app embedded into the image (`EMBED_FILES`): `index.html` (HTML, CSS and JS in one file), manifest and icons; `make_icons.py` regenerates the PNGs |
 | `firmware/test/eq_test.c` | PC test of the equalizer (build command at the top): response, noise, clicks, stability. Run it after any change to `eq_dsp.c` |
+| `firmware/test/sync_test.c` | PC simulation of two synchronized speakers. Run it after any change to `sync_core.c` |
 | `firmware/components/alac/` | Apple's ALAC decoder (Apache 2.0), vendored; bounds checks and a fast `lead()` added (marked `Aria`) |
 | `firmware/components/usb_device_uac/` | Espressif's UAC2 device driver 1.3.2 (Apache 2.0), vendored with Aria changes (marked `Aria:`; list in its README) |
 | `firmware/sdkconfig.defaults` | Checked-in config; `sdkconfig` itself is generated and git-ignored |
 | `firmware/sdkconfig.secrets` | Git-ignored, optional: `CONFIG_ARIA_WIFI_SSID` / `CONFIG_ARIA_WIFI_PASSWORD` |
 | `firmware/partitions.csv` | nvs, otadata, two 3 MB OTA app slots |
 | `tools/send.sh` | Streams a file, URL or tone to the TCP port with ffmpeg + nc |
+| `tools/sync.py` | Leader for synchronized playback on several speakers (plain Python + ffmpeg), also its test tool |
 | `docs/wiring.md` | Wiring, DAC jumpers, the planned "full build" pin map |
+| `docs/sync.md` | Playing in time on several Arias: how it works, protocol, measurements |
 | `docs/pcb.md` | Draft design of the custom board: S3-WROOM-1 + ESP32-WROOM-32E, DAC, ADC |
 
 ## Build and flash
@@ -52,7 +55,7 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 
 `main.c` starts, in order: NVS, `name_init`, `leds_init`, `audio_init`, `usb_audio_start`
 (works without Wi-Fi), `net_init`, then `tcp_stream_start`, `control_start` (web server),
-`airplay_start` and `dlna_start`.
+`sync_start`, `airplay_start` and `dlna_start`.
 
 ### Audio core (`audio.c`)
 
@@ -63,6 +66,12 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
   for the next call. `cfg.bits` is the source resolution shown in `/status`. The I2S clock follows each
   session's sample rate (up to 96 kHz); the DAC soft-mute pin (XSMT, GPIO 48) fades
   around rate changes and idles the DAC.
+- The playback task fills the DMA buffers itself (six of 240 frames; the I2S callback
+  hands over each finished one), so it knows when every buffer will be heard. A session
+  with `cfg.render` instead of `audio_write` gets that time, and `audio_trim_rate` changes
+  the DAC clock by some ppm without a glitch (not with `i2s_channel_tune_rate`, which
+  briefly runs the clock far too fast).
+- The stream buffer is our own ring: a reset of FreeRTOS's clears all 3 MB with interrupts off.
 - Two seconds after the last audio the DAC is muted, then the I2S clocks stop and the
   task sleeps; whatever gives it work calls `wake_output()`.
 - **Sessions:** a source calls `audio_stream_begin(&cfg)` and gets an id. The newest
@@ -104,6 +113,7 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 | `tcp_stream.c` | Raw s16le/44.1 kHz/stereo on TCP 7777 | Pull-paced; a new client takes over |
 | `airplay.c`, `airplay_rtp.c` | AirPlay 1 (RAOP), RTSP 5000 | ALAC 44.1 kHz, RSA key exchange with `airport_express.der`, resend requests, fixed latency. An AirPlay 2 receiver (GPL-3.0) is on the experimental branch `airplay2`: it adds track info from Macs and multi-room. |
 | `dlna.c`, `dlna_player.c`, `dlna_xml.h` | UPnP MediaRenderer on 49152 | SSDP, SOAP for AVTransport / RenderingControl / ConnectionManager, GENA events; the player streams HTTP(S) and decodes with `esp_audio_codec`; seek via HTTP Range |
+| `sync.c`, `sync_core.c` | Follower of a leader that plays in time on several speakers, UDP 7778 | `docs/sync.md`; `/status` has `sync.error_us` |
 | `usb_audio.c` | USB Audio Class 2 speaker (`components/usb_device_uac`) | 44.1/48 kHz, 24-bit; see below |
 
 USB specifics: the component's `output_cb` gets what arrived since the last call

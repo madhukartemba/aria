@@ -12,6 +12,7 @@
 #include "name.h"
 #include "net.h"
 #include "nvs_flash.h"
+#include "sync.h"
 #include "tcp_stream.h"
 #include "usb_audio.h"
 
@@ -41,6 +42,11 @@ void app_main(void)
     if (net_init() == ESP_OK) {
         ESP_ERROR_CHECK(tcp_stream_start());
         ESP_ERROR_CHECK(control_start());
+#if CONFIG_ARIA_SYNC
+        if (sync_start() != ESP_OK) {
+            ESP_LOGE(TAG, "multi-speaker sync failed to start");
+        }
+#endif
 #if CONFIG_ARIA_AIRPLAY
         if (airplay_start() != ESP_OK) {
             ESP_LOGE(TAG, "AirPlay failed to start");

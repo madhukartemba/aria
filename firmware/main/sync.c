@@ -1,0 +1,529 @@
+// Follower side of synchronized playback: a leader sends audio with the time (on its
+// clock) at which each packet is to be heard; docs/sync.md describes the protocol.
+//
+// The network task keeps the packets in a ring and learns the leader's clock. The audio
+// task pulls samples from the ring (render), compares when they will be heard with when
+// they should be, and trims the DAC clock to remove the difference.
+
+#include "sync.h"
+
+#include <inttypes.h>
+#include <math.h>
+#include <string.h>
+#include "audio.h"
+#include "esp_heap_caps.h"
+#include "esp_log.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
+#include "freertos/semphr.h"
+#include "freertos/task.h"
+#include "lwip/sockets.h"
+#include "sdkconfig.h"
+#include "sync_core.h"
+#if CONFIG_ARIA_SYNC_PROBE
+#include "driver/gpio.h"
+#include "hal/gpio_ll.h"
+#endif
+
+#if CONFIG_ARIA_SYNC
+
+static const char *TAG = "sync";
+
+// ---- protocol (little-endian) -----------------------------------------------------------
+
+enum { P_HELLO = 1, P_AUDIO, P_END, P_TIME_REQ, P_TIME_RESP, P_RESEND, P_REPORT, P_PROBE };
+enum { FMT_S16 = 1, FMT_S24 = 2 };
+
+typedef struct __attribute__((packed)) {
+    char magic[2];      // "AS"
+    uint8_t version;    // 1
+    uint8_t type;
+    uint32_t session;   // random, new for every stream
+} hdr_t;
+
+typedef struct __attribute__((packed)) {   // HELLO (no samples) and AUDIO
+    hdr_t h;
+    uint32_t seq;       // AUDIO: 0, 1, 2...
+    uint32_t rate;
+    uint16_t frames;    // per packet, the same for the whole session
+    uint8_t format;
+    uint8_t flags;      // bit 0: sent again
+    int64_t play_at;    // leader's clock, us: when the first frame is to be heard
+    uint8_t pcm[];      // stereo, s16le or s24le
+} audio_pkt_t;
+
+typedef struct __attribute__((packed)) { hdr_t h; uint32_t seq; } end_pkt_t;   // seq: one past the last
+typedef struct __attribute__((packed)) { hdr_t h; int64_t t1; } time_req_t;
+typedef struct __attribute__((packed)) { hdr_t h; int64_t t1, t2, t3; } time_resp_t;
+typedef struct __attribute__((packed)) { hdr_t h; uint32_t seq; uint64_t mask; } resend_t;   // bit n: seq + n
+typedef struct __attribute__((packed)) { hdr_t h; int64_t at; } probe_t;
+typedef struct __attribute__((packed)) {
+    hdr_t h;
+    uint8_t clock_ready, playing;
+    int32_t error_us, peak_us;
+    float ppm, skew_ppm;
+    uint32_t clock_error_us, rtt_min_us;
+    uint32_t received, recovered, lost, late, resend_requests, resyncs;
+    uint32_t buffered_ms;
+} report_t;
+
+// ---- state --------------------------------------------------------------------------------
+
+#define MAX_PCM        1440     // fits an Ethernet frame with all headers
+#define RING           512      // packets; 4 s at 44.1 kHz/16-bit, 1.3 s at 96 kHz/24-bit
+#define REALIGN_US     3000     // a larger error is a jump, not drift
+#define FADE_FRAMES    64
+#define EARLY_US       100000   // start the output (as silence) this long before the audio
+#define TIMEOUT_US     3000000
+#define RESEND_MS      25       // before asking again
+
+typedef struct {
+    int64_t play_at;
+    uint32_t seq;
+    uint32_t asked_ms;
+    bool have;
+    uint8_t pcm[MAX_PCM];
+} slot_t;
+
+static SemaphoreHandle_t s_mx;   // everything below
+static struct {
+    bool open;
+    uint32_t id;
+    struct sockaddr_in leader;
+    uint32_t rate;
+    int frames, format;
+    slot_t *ring;
+    bool any;                    // an audio packet has arrived
+    uint32_t newest;             // highest sequence number seen...
+    int64_t newest_at;           // ...and when it is due
+    int64_t end;                 // one past the last packet, -1 = unknown
+    bool done;                   // played to the end
+    int64_t last_rx;
+    sync_clock_t clock;
+    sync_pll_t pll;
+    int64_t pos;                 // next frame to play; negative = before the first
+    bool aligned;
+    int gain;                    // 0..FADE_FRAMES
+    double err_sum;
+    int err_n;
+    sync_stats_t st;
+} S = {.end = -1};
+static uint32_t s_audio_id;      // network task and render only
+static uint32_t s_closed[4];     // sessions that ended or were replaced: ignore stragglers
+static int s_fd = -1;
+
+static slot_t *slot_of(int64_t seq)
+{
+    slot_t *s = &S.ring[seq % RING];
+    return s->have && s->seq == (uint32_t)seq ? s : NULL;
+}
+
+// When frame `pos` is due, on the leader's clock.
+static double due(int64_t pos)
+{
+    int64_t seq = pos >= 0 ? pos / S.frames : 0;
+    const slot_t *s = pos >= 0 ? slot_of(seq) : NULL;
+    int64_t from = s ? seq * S.frames : (int64_t)S.newest * S.frames;
+    int64_t at = s ? s->play_at : S.newest_at;
+    return (double)at + (double)(pos - from) * 1e6 / S.rate;
+}
+
+// ---- audio task ------------------------------------------------------------------------------
+
+static void copy_samples(int32_t *out, const slot_t *s, int off, int n, bool fade_out)
+{
+    if (S.format == FMT_S16) {
+        const uint8_t *in = s->pcm + off * 4;
+        for (int i = 0; i < 2 * n; i++, in += 2) {
+            out[i] = (int32_t)((uint32_t)in[0] << 16 | (uint32_t)in[1] << 24);
+        }
+    } else {
+        const uint8_t *in = s->pcm + off * 6;
+        for (int i = 0; i < 2 * n; i++, in += 3) {
+            out[i] = (int32_t)((uint32_t)in[0] << 8 | (uint32_t)in[1] << 16 | (uint32_t)in[2] << 24);
+        }
+    }
+    // Around a gap, fade instead of clicking.
+    int fade_from = fade_out ? S.frames - off - FADE_FRAMES : n;
+    if (S.gain == FADE_FRAMES && fade_from >= n) return;
+    for (int i = 0; i < n; i++) {
+        if (i >= fade_from) {
+            if (S.gain > 0) S.gain--;
+        } else if (S.gain < FADE_FRAMES) {
+            S.gain++;
+        }
+        out[2 * i] = out[2 * i] / FADE_FRAMES * S.gain;
+        out[2 * i + 1] = out[2 * i + 1] / FADE_FRAMES * S.gain;
+    }
+}
+
+static bool render(int32_t *out, size_t frames, int64_t heard_us)
+{
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    if (!S.open || !S.any || S.done || (!S.aligned && !sync_clock_ready(&S.clock))) {
+        xSemaphoreGive(s_mx);
+        return false;
+    }
+    double now = (double)sync_clock_to_leader(&S.clock, heard_us);
+    double err = now - due(S.pos);   // > 0: late
+    if (!S.aligned || fabs(err) > REALIGN_US) {
+        S.pos += llround(err * S.rate / 1e6);
+        if (S.pos < -(int64_t)S.rate * EARLY_US / 1000000) {   // not yet
+            S.aligned = false;
+            xSemaphoreGive(s_mx);
+            return false;
+        }
+        if (S.aligned) {
+            S.st.resyncs++;
+            ESP_LOGW(TAG, "%.1f ms off after %" PRIu32 " packets: realigning", err / 1000, S.st.received);
+        }
+        S.aligned = true;
+        S.gain = 0;
+        S.err_sum = S.err_n = 0;
+        err = now - due(S.pos);
+    }
+    for (int i = 0; i < (int)frames;) {
+        int64_t p = S.pos + i;
+        int n = (int)frames - i;
+        if (p < 0) {
+            if (n > -p) n = (int)-p;
+            memset(out + 2 * i, 0, n * 8);
+            i += n;
+            continue;
+        }
+        int64_t seq = p / S.frames;
+        int off = (int)(p % S.frames);
+        if (n > S.frames - off) n = S.frames - off;
+        const slot_t *s = slot_of(seq);
+        if (s) {
+            copy_samples(out + 2 * i, s, off, n, !slot_of(seq + 1) && seq + 1 != S.end);
+        } else {
+            memset(out + 2 * i, 0, n * 8);
+            S.gain = 0;
+            if (S.end >= 0 && seq >= S.end) {
+                S.done = true;
+            } else if (off + n == S.frames) {
+                S.st.lost++;
+            }
+        }
+        i += n;
+    }
+    S.pos += frames;
+
+    // Ten times a second: adjust the DAC clock.
+    S.err_sum += err;
+    S.err_n++;
+    if (fabs(err) > abs((int)S.st.peak_us)) S.st.peak_us = (int32_t)err;
+    bool adjust = S.err_n * frames >= S.rate / 10;
+    double ppm = 0;
+    if (adjust) {
+        double avg = S.err_sum / S.err_n;
+        ppm = sync_pll_update(&S.pll, avg, S.clock.skew, (double)(S.err_n * frames) / S.rate);
+        S.st.error_us = (int32_t)lround(avg);
+        S.st.ppm = (float)ppm;
+        S.err_sum = S.err_n = 0;
+    }
+    xSemaphoreGive(s_mx);
+    if (adjust) audio_trim_rate(s_audio_id, ppm);
+    return true;
+}
+
+// ---- network task ------------------------------------------------------------------------------
+
+static void begin_audio(void)
+{
+    const audio_stream_cfg_t cfg = {
+        .source = "sync",
+        .sample_rate = S.rate,
+        .format = AUDIO_FMT_S32,
+        .bits = S.format == FMT_S24 ? 24 : 16,
+        .render = render,
+    };
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    S.aligned = false;
+    sync_pll_reset(&S.pll);
+    xSemaphoreGive(s_mx);
+    s_audio_id = audio_stream_begin(&cfg);
+}
+
+static void close_session(const char *why)
+{
+    if (!S.open) return;
+    ESP_LOGI(TAG, "%s: %" PRIu32 " packets, %" PRIu32 " recovered, %" PRIu32 " lost, %" PRIu32 " resyncs",
+             why, S.st.received, S.st.recovered, S.st.lost, S.st.resyncs);
+    if (s_audio_id) audio_stream_stop(s_audio_id);
+    s_audio_id = 0;
+    memmove(s_closed + 1, s_closed, sizeof(s_closed) - sizeof(s_closed[0]));
+    s_closed[0] = S.id;
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    S.open = false;
+    heap_caps_free(S.ring);
+    S.ring = NULL;
+    xSemaphoreGive(s_mx);
+}
+
+static bool open_session(const audio_pkt_t *p, const struct sockaddr_in *from)
+{
+    for (int i = 0; i < 4; i++) {
+        if (s_closed[i] == p->h.session) return false;
+    }
+    int bytes = p->format == FMT_S16 ? 4 : p->format == FMT_S24 ? 6 : 0;
+    if (!bytes || p->frames < FADE_FRAMES || p->frames * bytes > MAX_PCM || p->rate < 32000 || p->rate > 96000) {
+        return false;
+    }
+    close_session("replaced");
+    slot_t *ring = heap_caps_calloc(RING, sizeof(slot_t), MALLOC_CAP_SPIRAM);
+    if (!ring) return false;
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    memset(&S, 0, sizeof(S));
+    S.ring = ring;
+    S.id = p->h.session;
+    S.leader = *from;
+    S.rate = p->rate;
+    S.frames = p->frames;
+    S.format = p->format;
+    S.end = -1;
+    S.open = true;
+    inet_ntoa_r(from->sin_addr, S.st.leader, sizeof(S.st.leader));
+    xSemaphoreGive(s_mx);
+    ESP_LOGI(TAG, "leader %s: %" PRIu32 " Hz, %d-bit", S.st.leader, S.rate, bytes * 4);
+    return true;
+}
+
+static void on_audio(const audio_pkt_t *p, int len)
+{
+    if (p->rate != S.rate || p->frames != S.frames || p->format != S.format) return;
+    int bytes = len - (int)sizeof(*p);
+    if (bytes != S.frames * (S.format == FMT_S16 ? 4 : 6)) return;
+    if (!S.any || (int32_t)(p->seq - S.newest) > 0) {
+        if (S.any && p->seq - S.newest > RING * 4) return;
+    } else if (S.newest - p->seq >= RING) {
+        return;
+    }
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    S.st.received++;
+    if (S.aligned && ((int64_t)p->seq + 1) * S.frames <= S.pos) {
+        S.st.late++;
+    } else {
+        slot_t *s = &S.ring[p->seq % RING];
+        if (!s->have || s->seq != p->seq) {
+            memcpy(s->pcm, p->pcm, bytes);
+            s->play_at = p->play_at;
+            s->seq = p->seq;
+            s->have = true;
+            s->asked_ms = 0;
+            if (p->flags & 1) S.st.recovered++;
+        }
+    }
+    if (!S.any || (int32_t)(p->seq - S.newest) > 0) {
+        S.newest = p->seq;
+        S.newest_at = p->play_at;
+        S.any = true;
+    }
+    xSemaphoreGive(s_mx);
+    if (!s_audio_id) begin_audio();
+}
+
+static void send_leader(void *pkt, size_t len, uint8_t type)
+{
+    hdr_t *h = pkt;
+    h->magic[0] = 'A';
+    h->magic[1] = 'S';
+    h->version = 1;
+    h->type = type;
+    h->session = S.id;
+    sendto(s_fd, pkt, len, 0, (struct sockaddr *)&S.leader, sizeof(S.leader));
+}
+
+// Ask for packets that are missing between what is playing and the newest.
+static void request_missing(uint32_t now_ms)
+{
+    if (!S.any || !audio_stream_active(s_audio_id)) return;
+    resend_t r = {0};
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    int64_t from = (int64_t)S.newest - RING + 1;
+    if (from < 0) from = 0;
+    if (S.aligned && S.pos / S.frames + 1 > from) from = S.pos / S.frames + 1;
+    int64_t base = -1;
+    for (int64_t q = from; q < S.newest && (base < 0 || q < base + 64); q++) {
+        slot_t *s = &S.ring[q % RING];
+        if (s->have && s->seq == (uint32_t)q) continue;
+        if (s->seq != (uint32_t)q || s->have) {   // first time it is missed
+            s->have = false;
+            s->seq = (uint32_t)q;
+            s->asked_ms = 0;
+        }
+        if (s->asked_ms && now_ms - s->asked_ms < RESEND_MS) continue;
+        s->asked_ms = now_ms | 1;
+        if (base < 0) base = q;
+        r.mask |= 1ULL << (q - base);
+    }
+    if (base >= 0) S.st.resend_requests++;
+    xSemaphoreGive(s_mx);
+    if (base >= 0) {
+        r.seq = (uint32_t)base;
+        send_leader(&r, sizeof(r), P_RESEND);
+    }
+}
+
+void sync_get_stats(sync_stats_t *out)
+{
+    if (!s_mx) {
+        *out = (sync_stats_t){0};
+        return;
+    }
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    *out = S.st;
+    if (!S.open) {
+        out->leader[0] = '\0';
+    } else {
+        out->clock_ready = sync_clock_ready(&S.clock);
+        out->playing = S.aligned;
+        out->skew_ppm = (float)S.clock.skew;
+        out->clock_error_us = (uint32_t)sync_clock_error(&S.clock);
+        out->rtt_min_us = S.clock.rtt_min;
+        int64_t ahead = S.any ? ((int64_t)S.newest + 1) * S.frames - S.pos : 0;
+        out->buffered_ms = S.aligned && ahead > 0 ? (uint32_t)(ahead * 1000 / S.rate) : 0;
+    }
+    xSemaphoreGive(s_mx);
+}
+
+static void send_report(void)
+{
+    sync_stats_t st;
+    sync_get_stats(&st);
+    report_t r = {
+        .clock_ready = st.clock_ready, .playing = st.playing && audio_stream_active(s_audio_id),
+        .error_us = st.error_us, .peak_us = st.peak_us, .ppm = st.ppm, .skew_ppm = st.skew_ppm,
+        .clock_error_us = st.clock_error_us, .rtt_min_us = st.rtt_min_us,
+        .received = st.received, .recovered = st.recovered, .lost = st.lost, .late = st.late,
+        .resend_requests = st.resend_requests, .resyncs = st.resyncs, .buffered_ms = st.buffered_ms,
+    };
+    send_leader(&r, sizeof(r), P_REPORT);
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    S.st.peak_us = 0;
+    xSemaphoreGive(s_mx);
+}
+
+#if CONFIG_ARIA_SYNC_PROBE
+// Development: when does a click after silence really leave the chip? The data pin
+// interrupts on its first rising edge.
+static volatile int64_t s_probe_us;
+
+static void IRAM_ATTR on_probe(void *arg)
+{
+    s_probe_us = esp_timer_get_time();
+    gpio_ll_intr_disable(&GPIO, CONFIG_ARIA_I2S_DOUT_GPIO);
+}
+
+static void probe_init(void)
+{
+    gpio_install_isr_service(ESP_INTR_FLAG_IRAM);
+    gpio_input_enable(CONFIG_ARIA_I2S_DOUT_GPIO);
+    gpio_set_intr_type(CONFIG_ARIA_I2S_DOUT_GPIO, GPIO_INTR_POSEDGE);
+    gpio_isr_handler_add(CONFIG_ARIA_I2S_DOUT_GPIO, on_probe, NULL);
+}
+
+static void probe_tick(void)
+{
+    int64_t at = s_probe_us;
+    if (at && esp_timer_get_time() - at > 100000) {
+        s_probe_us = 0;
+        probe_t p = {.at = sync_clock_to_leader(&S.clock, at)};
+        send_leader(&p, sizeof(p), P_PROBE);
+        gpio_intr_enable(CONFIG_ARIA_I2S_DOUT_GPIO);
+    }
+}
+#endif
+
+static void sync_task(void *arg)
+{
+    uint8_t *buf = heap_caps_malloc(1600, MALLOC_CAP_SPIRAM);
+    int64_t next_time = 0, next_report = 0;
+    int asked = 0;
+#if CONFIG_ARIA_SYNC_PROBE
+    probe_init();
+#endif
+    for (;;) {
+        // Without a session there is nothing to do but wait for one.
+        struct timeval tv = {.tv_usec = S.open ? 5000 : 0};
+        setsockopt(s_fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+        struct sockaddr_in from;
+        socklen_t flen = sizeof(from);
+        int n = recvfrom(s_fd, buf, 1600, 0, (struct sockaddr *)&from, &flen);
+        int64_t now = esp_timer_get_time();
+        const hdr_t *h = (const hdr_t *)buf;
+        if (n >= (int)sizeof(hdr_t) && h->magic[0] == 'A' && h->magic[1] == 'S' && h->version == 1) {
+            if ((h->type == P_HELLO || h->type == P_AUDIO) && n >= (int)sizeof(audio_pkt_t) &&
+                (!S.open || h->session != S.id) && open_session((audio_pkt_t *)buf, &from)) {
+                next_time = next_report = now;
+                asked = 0;
+            }
+            if (S.open && h->session == S.id && from.sin_addr.s_addr == S.leader.sin_addr.s_addr) {
+                S.last_rx = now;
+                if (h->type == P_AUDIO && n >= (int)sizeof(audio_pkt_t)) {
+                    on_audio((audio_pkt_t *)buf, n);
+                } else if (h->type == P_END && n >= (int)sizeof(end_pkt_t)) {
+                    xSemaphoreTake(s_mx, portMAX_DELAY);
+                    S.end = ((end_pkt_t *)buf)->seq;
+                    xSemaphoreGive(s_mx);
+                } else if (h->type == P_TIME_RESP && n >= (int)sizeof(time_resp_t)) {
+                    const time_resp_t *t = (const time_resp_t *)buf;
+                    xSemaphoreTake(s_mx, portMAX_DELAY);
+                    sync_clock_add(&S.clock, t->t1, t->t2, t->t3, now);
+                    xSemaphoreGive(s_mx);
+                }
+            }
+        }
+        if (!S.open) continue;
+
+        now = esp_timer_get_time();
+        if (S.done || (S.end == 0)) {
+            close_session("finished");
+            continue;
+        }
+        if (now - S.last_rx > TIMEOUT_US) {
+            close_session("leader gone");
+            continue;
+        }
+        if (now >= next_time) {   // quickly at first, then five times a second
+            next_time = now + (++asked < 25 ? 20000 : asked < 45 ? 50000 : 200000);
+            time_req_t t = {.t1 = esp_timer_get_time()};
+            send_leader(&t, sizeof(t), P_TIME_REQ);
+        }
+        request_missing((uint32_t)(now / 1000));
+        if (now >= next_report) {
+            next_report = now + 1000000;
+            send_report();
+        }
+        // Another source took the speaker: come back when it has finished.
+        if (s_audio_id && !audio_stream_active(s_audio_id) && audio_stream_may_resume(s_audio_id)) {
+            begin_audio();
+        }
+#if CONFIG_ARIA_SYNC_PROBE
+        probe_tick();
+#endif
+    }
+}
+
+esp_err_t sync_start(void)
+{
+    s_mx = xSemaphoreCreateMutex();
+    s_fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    struct sockaddr_in addr = {
+        .sin_family = AF_INET,
+        .sin_port = htons(CONFIG_ARIA_SYNC_PORT),
+        .sin_addr.s_addr = htonl(INADDR_ANY),
+    };
+    if (!s_mx || s_fd < 0 || bind(s_fd, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
+        return ESP_FAIL;
+    }
+    int tos = 0xB8;   // expedited: Wi-Fi sends our clock requests ahead of other traffic
+    setsockopt(s_fd, IPPROTO_IP, IP_TOS, &tos, sizeof(tos));
+    BaseType_t ok = xTaskCreatePinnedToCoreWithCaps(sync_task, "sync", 5120, NULL, 14, NULL, 0,
+                                                    MALLOC_CAP_SPIRAM);   // it never writes flash
+    return ok == pdPASS ? ESP_OK : ESP_ERR_NO_MEM;
+}
+
+#endif

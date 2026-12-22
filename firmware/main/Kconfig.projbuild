@@ -63,6 +63,20 @@ menu "Aria"
         depends on ARIA_DLNA
         default 49152
 
+    config ARIA_SYNC
+        bool "Play in time with other speakers (follower of a leader, see docs/sync.md)"
+        default y
+
+    config ARIA_SYNC_PORT
+        int "UDP port for synchronized audio"
+        depends on ARIA_SYNC
+        default 7778
+
+    config ARIA_SYNC_PROBE
+        bool "Development: time test clicks on the I2S data pin and report them to the leader"
+        depends on ARIA_SYNC
+        default n
+
     config ARIA_I2S_BCK_GPIO
         int "I2S BCK GPIO (PCM5102 BCK)"
         default 4

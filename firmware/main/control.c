@@ -23,6 +23,7 @@
 #include "name.h"
 #include "net.h"
 #include "nvs_flash.h"
+#include "sync.h"
 #include "tcp_stream.h"
 #include "transport.h"
 #include "usb_audio.h"
@@ -195,6 +196,11 @@ static esp_err_t status_get(httpd_req_t *req)
     json_esc(artist_js, META_JS, artist);
     json_esc(album_js, META_JS, album);
     json_esc(ssid_js, META_JS, net_ssid());
+    sync_stats_t sy = {0};
+#if CONFIG_ARIA_SYNC
+    sync_get_stats(&sy);
+    if (!strcmp(st.source, "sync")) st.buffered_ms = st.target_ms = sy.buffered_ms;
+#endif
     char name[NAME_MAX_LEN + 1];
     name_get(name, sizeof(name));
     json_esc(name_js, 2 * NAME_MAX_LEN + 8, name);
@@ -209,6 +215,8 @@ static esp_err_t status_get(httpd_req_t *req)
              "\"airplay\":{\"packets\":%lu,\"resend_requests\":%lu,\"resent\":%lu,"
              "\"lost\":%lu,\"decode_errors\":%lu},"
              "\"dlna\":{\"state\":\"%s\",\"format\":\"%s\"},"
+             "\"sync\":{\"leader\":\"%s\",\"error_us\":%ld,\"ppm\":%.2f,\"clock_error_us\":%lu,"
+             "\"received\":%lu,\"recovered\":%lu,\"lost\":%lu,\"resyncs\":%lu},"
              "\"track\":{\"title\":\"%s\",\"artist\":\"%s\",\"album\":\"%s\"},"
              "\"sample_rate\":%lu,\"bits\":%u,\"paused\":%s,\"muted\":%s,"
              "\"ip\":\"%s\",\"ssid\":\"%s\",\"hostname\":\"%s\",\"setup_ap\":\"%s\","
@@ -226,7 +234,11 @@ static esp_err_t status_get(httpd_req_t *req)
              (unsigned long)rs.packets, (unsigned long)rs.resend_requests,
              (unsigned long)rs.resent_received, (unsigned long)rs.lost,
              (unsigned long)rs.decode_errors,
-             dlna, dlna_fmt, title_js, artist_js, album_js,
+             dlna, dlna_fmt,
+             sy.leader, (long)sy.error_us, sy.ppm, (unsigned long)sy.clock_error_us,
+             (unsigned long)sy.received, (unsigned long)sy.recovered, (unsigned long)sy.lost,
+             (unsigned long)sy.resyncs,
+             title_js, artist_js, album_js,
              (unsigned long)st.sample_rate, (unsigned)st.bits,
              st.paused ? "true" : "false", st.muted ? "true" : "false",
              net_ip(), ssid_js, net_hostname(), net_setup_ap(),
