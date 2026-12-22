@@ -20,7 +20,8 @@ static const char *TAG = "usb_audio";
 #define STOPPED_US     (300 * 1000LL)    // no packets this long: the host stopped the stream
 #define RELEASE_US     (5 * 1000000LL)   // silence this long: let other sources have the speaker
 #define UNBLOCK_US     (1 * 1000000LL)   // after being cut off, wait for this much silence
-#define IDLE_CHECK_US  (250 * 1000LL)    // while cut off, how often to look for the speaker freeing up
+#define INSIST_US      (3 * 1000000LL)   // sound must last this long to interrupt another source...
+#define INSIST_GAP_US  (500 * 1000LL)    // ...with no pause longer than this
 #define SOUND_LEVEL    (8 << 16)         // samples within +-8 (of 16 bits) count as silence
 #define BPS            CONFIG_UAC_BYTES_PER_SAMPLE
 
@@ -49,7 +50,9 @@ static const audio_stream_cfg_t USB_CFG = {
 static SemaphoreHandle_t s_lock;
 static bool s_started;
 static uint32_t s_sess;
-static int64_t s_last_rx_us, s_last_sound_us, s_last_idle_check_us;
+static int64_t s_last_rx_us, s_last_sound_us;
+static int64_t s_sound_since_us;   // start of the current stretch of sound
+static uint32_t s_cut_off;   // our session that another source interrupted
 static bool s_blocked;   // another source took over while the host was still playing;
                          // cleared when the host goes quiet or the speaker is idle again
 static uint32_t s_rate;  // sample rate of s_sess
@@ -68,6 +71,15 @@ static bool has_sound(const uint8_t *p, size_t len)
         }
     }
     return false;
+}
+
+// Computers play short sounds (notifications, clicks) on their own; those must not cut
+// off music from another source.
+static bool other_source_playing(void)
+{
+    audio_stats_t st;
+    audio_get_stats(&st);
+    return st.state == AUDIO_PLAYING && !st.paused && st.source != USB_CFG.source;
 }
 
 // Called for every batch: tell the host how fast to send.
@@ -104,9 +116,13 @@ static esp_err_t on_output(uint8_t *buf, size_t len, void *ctx)
     xSemaphoreTake(s_lock, portMAX_DELAY);
     s_last_rx_us = now;
     if (sound) {
+        if (now - s_last_sound_us > INSIST_GAP_US) {
+            s_sound_since_us = now;
+        }
         s_last_sound_us = now;
     }
     if (s_sess && !audio_stream_active(s_sess)) {   // newest source won
+        s_cut_off = s_sess;
         s_sess = 0;
         s_blocked = true;
         ESP_LOGI(TAG, "another source took over");
@@ -114,22 +130,18 @@ static esp_err_t on_output(uint8_t *buf, size_t len, void *ctx)
     if (s_blocked && !sound && now - s_last_sound_us > UNBLOCK_US) {
         s_blocked = false;   // the host has gone quiet; the next sound is a new play
     }
-    if (s_blocked && sound && now - s_last_idle_check_us > IDLE_CHECK_US) {
+    if (s_blocked && sound && audio_stream_may_resume(s_cut_off)) {
         // Whatever took over has finished: fall back to the computer, like a TV
         // returning to its input.
-        s_last_idle_check_us = now;
-        audio_stats_t st;
-        audio_get_stats(&st);
-        if (st.state == AUDIO_IDLE) {
-            s_blocked = false;
-        }
+        s_blocked = false;
     }
     if (s_sess && rate != s_rate) {   // the host switched rates: start over at the new one
         audio_stream_stop(s_sess);
         s_sess = 0;
         s_blocked = false;
     }
-    if (!s_sess && sound && !s_blocked) {
+    if (!s_sess && sound && !s_blocked &&
+        (now - s_sound_since_us > INSIST_US || !other_source_playing())) {
         audio_stream_cfg_t cfg = USB_CFG;
         cfg.sample_rate = rate;
         s_sess = audio_stream_begin(&cfg);

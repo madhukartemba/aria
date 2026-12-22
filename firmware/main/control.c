@@ -9,6 +9,7 @@
 #include "airplay_rtp.h"
 #include "dlna.h"
 #include "dlna_player.h"
+#include "eq.h"
 #include "audio.h"
 #include "esp_app_desc.h"
 #include "esp_heap_caps.h"
@@ -190,7 +191,7 @@ static esp_err_t status_get(httpd_req_t *req)
              "\"ip\":\"%s\",\"ssid\":\"%s\",\"hostname\":\"%s\",\"setup_ap\":\"%s\","
              "\"join\":\"%s\",\"join_reason\":%d,\"rssi\":%d,\"uptime_s\":%lld,"
              "\"usb\":{\"enabled\":%s,\"state\":\"%s\",\"host\":\"%s\"},"
-             "\"chime\":%s,"
+             "\"chime\":%s,\"eq\":%s,"
              "\"free_internal\":%u,\"free_psram\":%u,\"version\":\"%s\"}",
              name_js, audio_state_name(st.state), st.source, st.volume,
              (unsigned long)st.buffered_ms, (unsigned long)st.target_ms,
@@ -206,7 +207,7 @@ static esp_err_t status_get(httpd_req_t *req)
              net_ip(), ssid_js, net_hostname(), net_setup_ap(),
              JOIN_NAMES[join], join_reason, net_rssi(), esp_timer_get_time() / 1000000,
              usb_audio_enabled() ? "true" : "false", usb_audio_state(), usb_audio_host(),
-             audio_chime_enabled() ? "true" : "false",
+             audio_chime_enabled() ? "true" : "false", eq_enabled() ? "true" : "false",
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
              esp_app_get_description()->version);
@@ -247,6 +248,33 @@ static esp_err_t tone_get(httpd_req_t *req)
     }
     audio_play_tone(freq, ms);
     return httpd_resp_sendstr(req, "ok\n");
+}
+
+// GET /api/eq: settings as JSON. POST /api/eq: new settings as text (see eq.h), so an
+// AutoEq or REW file works as is: curl --data-binary @ParametricEQ.txt http://aria.local/api/eq
+static esp_err_t eq_get(httpd_req_t *req)
+{
+    enum { SIZE = 1536 };
+    char *json = malloc(SIZE);
+    if (!json) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no memory");
+    }
+    eq_json(json, SIZE);
+    esp_err_t err = send_json(req, json);
+    free(json);
+    return err;
+}
+
+static esp_err_t eq_post(httpd_req_t *req)
+{
+    enum { SIZE = 4096 };
+    char *body = malloc(SIZE), err[128] = "settings must be 1-4095 bytes of text";
+    if (!body) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no memory");
+    }
+    bool ok = read_body(req, body, SIZE) >= 0 && eq_set_text(body, err, sizeof(err)) == ESP_OK;
+    free(body);
+    return ok ? eq_get(req) : httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, err);
 }
 
 // Diagnostics: /i2s?bck=4&ws=5&dout=6
@@ -480,6 +508,8 @@ esp_err_t control_start(void)
         {.uri = "/api/wifi", .method = HTTP_POST, .handler = wifi_post},
         {.uri = "/api/usb", .method = HTTP_POST, .handler = usb_post},
         {.uri = "/api/chime", .method = HTTP_POST, .handler = chime_post},
+        {.uri = "/api/eq", .method = HTTP_GET, .handler = eq_get},
+        {.uri = "/api/eq", .method = HTTP_POST, .handler = eq_post},
         {.uri = "/api/reboot", .method = HTTP_POST, .handler = reboot_post},
         {.uri = "/api/reset", .method = HTTP_POST, .handler = reset_post},
         {.uri = "/ota", .method = HTTP_POST, .handler = ota_post},

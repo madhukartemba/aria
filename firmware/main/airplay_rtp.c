@@ -177,6 +177,18 @@ static void drain(void)
     }
 }
 
+// Another source cut us off, but the sender is still playing: carry on once it is over.
+static bool take_back(bool resent)
+{
+    if (resent || !audio_stream_may_resume(s_audio_id)) {
+        return false;
+    }
+    ESP_LOGI(TAG, "speaker is free again, resuming");
+    s_audio_id = audio_stream_begin(&AIRPLAY_CFG);
+    reset_reorder();
+    return true;
+}
+
 static void handle_audio(const uint8_t *rtp, size_t len, bool resent)
 {
     if (len <= 12) {
@@ -186,8 +198,8 @@ static void handle_audio(const uint8_t *rtp, size_t len, bool resent)
     uint32_t ts = rd32(rtp + 4);
 
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    if (!audio_stream_active(s_audio_id)) {
-        goto out;   // not recording yet, or another source took over
+    if (!audio_stream_active(s_audio_id) && !take_back(resent)) {
+        goto out;   // not recording yet, or another source has the speaker
     }
     if (s_flush_pending) {
         if ((int32_t)(ts - s_flush_rtptime) < 0) {

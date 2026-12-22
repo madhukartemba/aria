@@ -16,6 +16,7 @@ real network or anything else personal.
 | `firmware/main/` | All application code (one component) |
 | `firmware/main/sounds/` | `chime.raw`, the welcome chime (embedded); regenerate it with `make_chime.py` (plain Python, `make_chime.py preview.wav` also writes a WAV to listen to) |
 | `firmware/main/web/` | Web app embedded into the image (`EMBED_FILES`): `index.html` (HTML, CSS and JS in one file), manifest and icons; `make_icons.py` regenerates the PNGs |
+| `firmware/test/eq_test.c` | PC test of the equalizer (build command at the top): response, noise, clicks, stability. Run it after any change to `eq_dsp.c` |
 | `firmware/components/alac/` | Apple's ALAC decoder (Apache 2.0), vendored |
 | `firmware/components/usb_device_uac/` | Espressif's UAC2 device driver 1.3.2 (Apache 2.0), vendored with Aria changes (marked `Aria:`; list in its README) |
 | `firmware/sdkconfig.defaults` | Checked-in config; `sdkconfig` itself is generated and git-ignored |
@@ -55,7 +56,7 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 ### Audio core (`audio.c`)
 
 - One PSRAM stream buffer, s32 stereo (left-justified), plus a playback task that
-  applies volume (s32 x Q15 gain in 64-bit) and writes 32-bit slots to I2S (GPIO 4/5/6).
+  applies the equalizer and volume (Q30 gain in 64-bit, gliding over a chunk) and writes 32-bit slots to I2S (GPIO 4/5/6).
   Sources write their own format (`cfg.format`: `AUDIO_FMT_S16` for AirPlay and TCP,
   `S24_3LE` for USB, `S32` for DLNA); `audio_write` converts and keeps a partial frame
   for the next call. `cfg.bits` is the source resolution shown in `/status`. The I2S clock follows each
@@ -63,18 +64,35 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
   around rate changes and idles the DAC.
 - **Sessions:** a source calls `audio_stream_begin(&cfg)` and gets an id. The newest
   session always wins; writes with a stale id are discarded, and a source should check
-  `audio_stream_active(id)` to notice it was cut off. `audio_stream_end` plays out the
+  `audio_stream_active(id)` to notice it was cut off. AirPlay and USB keep the id and
+  begin again once `audio_stream_may_resume(id)` says so (last interrupted goes first). `audio_stream_end` plays out the
   buffer; `stop` drops it; `flush` re-prebuffers (seek); `pause` holds it.
 - `audio_stream_cfg_t`: `prebuffer_ms`, `max_fill_ms` (writers block above this, which
   paces pull sources such as TCP), `drift_correct` (push sources with their own clock:
   the core holds the level near `prebuffer_ms` by dropping or repeating single frames),
   `sample_rate`, `format`, `bits`.
-- 16-bit sources produce exactly the same output as the old 16-bit pipeline; the
+- At full volume with the EQ off, samples reach the DAC unchanged; the
   buffer costs 8 bytes per frame (3 MB for 4 s at 96 kHz).
 - The welcome chime plays at startup unless turned off (NVS `audio`/`chime`, default
   `CONFIG_ARIA_BOOT_CHIME`; `POST /api/chime?on=`). It is queued like `audio_play_tone`,
   resampled from 44.1 kHz when the I2S clock is elsewhere, and cached per rate in PSRAM.
 - Volume 0..100 is 0.5 dB per step (100 = 0 dB, 1 = -49.5 dB, 0 = off) and persists in NVS 2 s after the last change.
+
+### Equalizer (`eq.c`, `eq_dsp.c`)
+
+- `eq_dsp.c` is plain C (no ESP-IDF). Design in double: analog-matched biquads (poles by
+  impulse invariance, zeros fitted to the analog magnitude, refined by a small search);
+  a cut is the exact inverse of the boost. Processing: direct form I, 32-bit data with
+  4 bits (24 dB) of headroom, 64-bit sums, second-order noise shaping; error about
+  -158 dBFS with ten bands. Changes ramp the coefficients over 20 ms; a band that is
+  turned off moves its zeros onto its poles, rings out and is then dropped.
+- Volume is applied after the EQ and before leaving the headroom format, so only what is
+  too loud *after* the volume can clip (counted as `clipped`).
+- `eq.c`: settings (NVS `audio`/`eq`, saved 2 s after a change), the text format
+  (`eq.h`), redesign on a sample rate change, and hand-over to the audio task.
+- `load` in `GET /api/eq` is the EQ's share of core 1: about 3 % per band at 48 kHz,
+  56 % for ten bands at 96 kHz.
+- The web app draws the analog curve (`bandDb`); keep it in step with `prototype()`.
 
 ### Sources
 
@@ -93,8 +111,8 @@ feedback endpoint from the averaged buffer level (target `prebuffer_ms`, ±0.5%)
 the host follows the DAC clock and `drift_*` stay flat; the feedback format (10.14
 for macOS, 16.16 otherwise) follows a host OS guess from the descriptor request order,
 shown as `usb.host` in `/status`. The session starts on sound,
-ends 300 ms after packets stop or after 5 s of silence, yields to newer sources and
-re-takes the speaker once they finish. Host volume and mute are applied only while USB
+ends 300 ms after packets stop or after 5 s of silence. While another source is playing,
+sound must last 3 s to take over, so notifications do not interrupt music. Host volume and mute are applied only while USB
 is playing. The USB serial number is set to the MAC by patching the component's
 `string_desc_arr` before init. With USB audio off, the code clears
 `RTC_CNTL_SW_HW_USB_PHY_SEL`, because the PHY selection survives a software restart.
@@ -111,9 +129,10 @@ is playing. The USB serial number is set to the MAC by patching the component's
 - `control.c`: HTTP server on port 80: the web app and assets, `GET /status` (JSON
   with everything the UI shows), `/volume?level=`, `/mute?on=`, `/tone`, `GET|POST
   /name`, `GET /api/wifi/scan`, `POST /api/wifi`, `POST /api/usb?on=`, `POST /api/chime?on=`,
+  `GET|POST /api/eq`,
   `POST /api/reboot`, `POST /api/reset` (erases NVS), `POST /ota`. While the setup AP is up,
   unknown URLs redirect to the setup page.
-- NVS namespaces: `audio` (volume, chime), `device` (name, usb_audio), `wifi` (ssid, pass).
+- NVS namespaces: `audio` (volume, chime, eq), `device` (name, usb_audio), `wifi` (ssid, pass).
 
 ## Conventions
 

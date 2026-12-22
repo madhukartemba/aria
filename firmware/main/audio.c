@@ -1,4 +1,4 @@
-// Audio output: PSRAM stream buffer (s32 stereo) -> volume -> I2S -> PCM5102.
+// Audio output: PSRAM stream buffer (s32 stereo) -> EQ -> volume -> I2S -> PCM5102.
 //
 // Sources (raw TCP, AirPlay) open a session with audio_stream_begin(); the
 // newest session wins and writes from older sessions are dropped. Writers are
@@ -25,6 +25,7 @@
 #include "freertos/semphr.h"
 #include "freertos/stream_buffer.h"
 #include "freertos/task.h"
+#include "eq.h"
 #include "leds.h"
 #include "esp_timer.h"
 #include "nvs.h"
@@ -64,6 +65,8 @@ static size_t s_capacity;
 // Session (changed only with both locks held)
 static uint32_t s_session;          // 0 = none
 static uint32_t s_session_counter;
+static uint32_t s_cut_off;          // last session that another one interrupted
+static volatile uint32_t s_idle_since;   // ms, valid while idle
 static const char *s_source = "";
 static size_t s_prebuf_bytes;
 static size_t s_max_fill_bytes;
@@ -81,7 +84,7 @@ static int s_adjusting;             // +1 dropping, -1 repeating, 0 none
 static volatile bool s_paused, s_muted;
 static volatile uint64_t s_session_frames;   // frames of the current session played
 static volatile int s_volume = 60;
-static volatile int32_t s_gain_q15;
+static volatile int32_t s_gain;   // Q30
 static volatile uint32_t s_underruns, s_drops, s_repeats;
 static volatile uint64_t s_bytes_played;
 
@@ -99,6 +102,7 @@ static void set_state(audio_state_t s)
 {
     if (s_state != s) {
         ESP_LOGI(TAG, "%s -> %s (%s)", audio_state_name(s_state), audio_state_name(s), s_source);
+        if (s == AUDIO_IDLE) s_idle_since = esp_log_timestamp();
         s_state = s;
         leds_set_playing(s == AUDIO_PLAYING);
     }
@@ -106,12 +110,12 @@ static void set_state(audio_state_t s)
 
 // ---- volume ---------------------------------------------------------------
 
-static int32_t volume_to_gain_q15(int v)
+static int32_t volume_to_gain(int v)
 {
     if (v <= 0) return 0;
-    if (v >= 100) return 32768;
+    if (v >= 100) return 1 << 30;
     float db = (v - 100) * 0.5f;   // 0.5 dB per step: 100 -> 0 dB, 1 -> -49.5 dB
-    return (int32_t)lroundf(32768.0f * powf(10.0f, db / 20.0f));
+    return (int32_t)lround(ldexp(pow(10.0, db / 20), 30));
 }
 
 // Volume is saved 2 s after the last change, so dragging a slider (dozens of
@@ -138,7 +142,7 @@ void audio_set_volume(int v, bool persist)
     if (v < 0) v = 0;
     if (v > 100) v = 100;
     s_volume = v;
-    s_gain_q15 = volume_to_gain_q15(v);
+    s_gain = volume_to_gain(v);
     if (persist && s_save_timer) {
         esp_timer_stop(s_save_timer);
         esp_timer_start_once(s_save_timer, 2000 * 1000);
@@ -271,6 +275,7 @@ static void set_rate(uint32_t rate)
     if (err == ESP_OK) {
         ESP_LOGI(TAG, "sample rate %" PRIu32 " -> %" PRIu32 " Hz", s_rate, rate);
         s_rate = rate;
+        eq_set_rate(rate);
     } else {
         ESP_LOGE(TAG, "cannot switch to %" PRIu32 " Hz: %s", rate, esp_err_to_name(err));
     }
@@ -293,6 +298,9 @@ uint32_t audio_stream_begin(const audio_stream_cfg_t *cfg)
     lock_both();
     xStreamBufferReset(s_sb);   // nobody blocks on s_sb, so this always succeeds
     set_rate(cfg->sample_rate ? cfg->sample_rate : DEFAULT_RATE);
+    if (s_session && s_state != AUDIO_IDLE && !s_eos) {
+        s_cut_off = s_session;
+    }
     s_paused = false;
     s_session_frames = 0;
     if (++s_session_counter == 0) {
@@ -321,6 +329,12 @@ uint32_t audio_stream_begin(const audio_stream_cfg_t *cfg)
 bool audio_stream_active(uint32_t id)
 {
     return id != 0 && id == s_session;
+}
+
+bool audio_stream_may_resume(uint32_t id)
+{
+    return id && id != s_session && s_state == AUDIO_IDLE &&
+           esp_log_timestamp() - s_idle_since >= (id == s_cut_off ? 1000 : 3000);
 }
 
 void audio_stream_end(uint32_t id)
@@ -570,6 +584,33 @@ static size_t read_stream(int32_t *buf)
     return got;
 }
 
+// Apply the volume to EQ output that is shifted down by `shift` bits. The gain glides
+// to its new value over the chunk, so volume steps and mute do not click.
+static void apply_volume(int32_t *buf, size_t frames, int shift)
+{
+    static int32_t gain;
+    int32_t target = s_muted ? 0 : s_gain;
+    if (gain == target && target == 1 << 30 && shift == 0) {
+        return;   // full volume, no EQ: samples pass unchanged
+    }
+    int32_t step = (target - gain) / (int32_t)frames;
+    const int down = 30 - shift;
+    const int64_t half = 1LL << (down - 1);
+    uint32_t clipped = 0;
+    for (size_t i = 0; i < 2 * frames; i++) {
+        int64_t v = ((int64_t)buf[i] * gain + half) >> down;
+        int32_t out = (int32_t)v;
+        if (out != v) {
+            out = v < 0 ? INT32_MIN : INT32_MAX;
+            clipped++;
+        }
+        buf[i] = out;
+        if (i & 1) gain += step;
+    }
+    gain = target;
+    if (clipped) eq_count_clipped(clipped);
+}
+
 static void playback_task(void *arg)
 {
     static int32_t buf[(CHUNK_FRAMES + 1) * 2];   // s32 stereo; volume is applied in place
@@ -577,6 +618,7 @@ static void playback_task(void *arg)
     int tone_total = 0, tone_left = 0;
     float phase = 0;
     int64_t idle_since = 0;
+    int eq_tail = 0;   // frames of silence still to run through the EQ
 
     for (;;) {
         size_t got;
@@ -630,17 +672,21 @@ static void playback_task(void *arg)
             }
         }
 
-        // Volume in 64-bit: s32 x Q15 gain keeps every bit of a 24-bit source
-        // down to -48 dB; unity gain (32768) leaves the sample unchanged.
-        int32_t gain = s_muted ? 0 : s_gain_q15;
-        size_t samples = got / sizeof(int32_t);
-        for (size_t i = 0; i < samples; i++) {
-            buf[i] = (int32_t)(((int64_t)buf[i] * gain) >> 15);
-        }
         // A short or empty chunk is padded with silence to a full chunk.
+        size_t samples = got / sizeof(int32_t);
         size_t out_samples = samples > CHUNK_FRAMES * 2 ? samples : CHUNK_FRAMES * 2;
         if (samples < out_samples) {
             memset(buf + samples, 0, (out_samples - samples) * sizeof(int32_t));
+        }
+        size_t frames = out_samples / 2;
+        if (got) {
+            eq_tail = s_rate;   // when the audio ends, let the filters ring out for 1 s
+        }
+        if (eq_tail > 0) {
+            apply_volume(buf, frames, eq_process(buf, frames));
+            if (!got && (eq_tail -= frames) <= 0) {
+                eq_idle();
+            }
         }
         size_t out = out_samples * sizeof(int32_t);
 
@@ -737,6 +783,7 @@ esp_err_t audio_init(void)
         gpio_set_direction(DAC_MUTE_PIN, GPIO_MODE_OUTPUT);
         gpio_set_level(DAC_MUTE_PIN, 0);
     }
+    eq_init(s_rate);
     ESP_RETURN_ON_ERROR(i2s_init(), TAG, "i2s");
     ESP_LOGI(TAG, "buffer capacity %u bytes (%d ms), volume %d",
              (unsigned)s_capacity, CONFIG_ARIA_BUFFER_CAPACITY_MS, s_volume);

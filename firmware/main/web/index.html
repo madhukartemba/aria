@@ -90,6 +90,22 @@ input:focus{border-color:var(--a1)}
 .sw i{position:absolute;inset:0;border-radius:99px;background:var(--line);transition:.2s;cursor:pointer}
 .sw i:before{content:"";position:absolute;width:1.45rem;height:1.45rem;left:.2rem;top:.2rem;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 1px 4px #0005}
 .sw input:checked+i{background:var(--grad)}.sw input:checked+i:before{transform:translateX(1.25rem)}
+.link{display:flex;align-items:center;gap:.75rem;width:100%;margin-top:.75rem;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.link svg{width:1.25rem;height:1.25rem;flex:none;color:var(--dim)}.link .k{flex:1}.link .v{color:var(--dim);font-size:.9rem}
+.graph{padding:.6rem;overflow:hidden}.graph svg{display:block;width:100%;height:auto;user-select:none;-webkit-user-select:none}
+.graph text{font-size:9px;fill:var(--dim)}.graph .gl{stroke:var(--line);stroke-width:1}.graph .g0{stroke:var(--dim);stroke-width:1;opacity:.6}
+.graph .one{fill:none;stroke:var(--dim);stroke-width:1.2;stroke-dasharray:3 3}
+.graph .node,.graph .node *{cursor:grab;touch-action:none}.graph .node circle.h{fill:transparent}
+.graph .node circle.d{fill:var(--card);stroke:var(--a1);stroke-width:2}.graph .node.sel circle.d{fill:var(--a1);stroke:#fff}
+.graph .node text{fill:var(--text);text-anchor:middle;font-weight:700;pointer-events:none}.graph .node.sel text{fill:#fff}.graph .node.off{opacity:.4}
+.graph.bypass .sum{opacity:.35}
+.bandhead{display:flex;align-items:center;gap:.6rem;margin-bottom:.4rem}.bandhead b{flex:1}
+select{font:inherit;color:var(--text);background:var(--card2);border:1px solid var(--line);border-radius:.7rem;padding:.45rem .6rem;outline:none}
+.param{display:flex;align-items:center;gap:.6rem}.param label{width:2.6rem;color:var(--dim);font-size:.85rem}
+.param input[type=number]{width:5.4rem;font:inherit;font-size:.9rem;text-align:right;color:var(--text);background:var(--card2);border:1px solid var(--line);border-radius:.6rem;padding:.35rem .5rem;outline:none;-moz-appearance:textfield}
+.param input::-webkit-inner-spin-button{display:none}.param .u{width:1.4rem;color:var(--dim);font-size:.8rem}
+.btns{display:flex;flex-wrap:wrap;gap:.5rem}.btns .btn{padding:.5rem .9rem;font-size:.9rem}
+textarea{width:100%;height:9rem;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--text);background:var(--card2);border:1px solid var(--line);border-radius:.85rem;padding:.7rem;outline:none;resize:vertical}
 [hidden]{display:none!important}
 a{color:var(--a1)}
 </style>
@@ -124,7 +140,50 @@ a{color:var(--a1)}
       <output id="volv">50</output>
     </div>
   </div>
+  <button class="card link" id="toEq">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 21v-6M5 11V3M12 21v-9M12 8V3M19 21v-4M19 13V3M2.5 15h5M9.5 8h5M16.5 17h5"/></svg>
+    <span class="k">Equalizer</span><span class="v" id="eqState">Off</span>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>
+  </button>
   <p class="note" id="hint">Pick <b class="nm">Aria</b> in your AirPlay menu, or as the output in any DLNA app.</p>
+</div>
+
+<!-- ============ equalizer ============ -->
+<div id="eqv" hidden>
+  <header>
+    <button class="icon" id="eqBack" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <h1>Equalizer</h1>
+    <label class="sw"><input type="checkbox" id="eqOn" aria-label="Equalizer on"><i></i></label>
+  </header>
+  <div class="card graph" id="graph"></div>
+  <p class="note err" id="eqClip" hidden></p>
+  <div class="card" id="band" hidden style="margin-top:.75rem">
+    <div class="bandhead"><b id="bName"></b>
+      <select id="bType" aria-label="Filter type"><option value="PK">Peak</option><option value="LS">Low shelf</option><option value="HS">High shelf</option><option value="HP">High-pass</option><option value="LP">Low-pass</option><option value="NO">Notch</option></select>
+      <label class="sw"><input type="checkbox" id="bOn" aria-label="Band on"><i></i></label></div>
+    <div class="param"><label for="fN">Freq</label><input type="range" id="fR" min="0" max="1000" aria-label="Frequency"><input type="number" id="fN" min="20" max="20000" step="any" inputmode="decimal"><span class="u">Hz</span></div>
+    <div class="param" id="gP"><label for="gN">Gain</label><input type="range" id="gR" min="-15" max="15" step="0.1" aria-label="Gain"><input type="number" id="gN" min="-15" max="15" step="any"><span class="u">dB</span></div>
+    <div class="param"><label for="qN">Q</label><input type="range" id="qR" min="0" max="1000" aria-label="Q"><input type="number" id="qN" min="0.1" max="20" step="any" inputmode="decimal"><span class="u"></span></div>
+    <p class="note" id="bNote"></p>
+  </div>
+  <div class="btns" style="margin-top:.75rem"><button class="btn ghost" id="bAdd">Add band</button><button class="btn ghost" id="bDel">Remove band</button><button class="btn ghost" id="eqUndo" disabled>Undo</button></div>
+
+  <h2>Presets</h2>
+  <div class="btns" id="presets"></div>
+
+  <h2>Level</h2>
+  <div class="list">
+    <div class="row"><span class="k">Automatic level<div class="sub" style="font-size:.8rem;white-space:normal" id="preNote"></div></span>
+      <label class="sw"><input type="checkbox" id="preAuto" aria-label="Automatic level"><i></i></label></div>
+    <div class="expand" id="preX" hidden><div class="param"><label for="pN">Preamp</label><input type="range" id="pR" min="-24" max="0" step="0.1" aria-label="Preamp"><input type="number" id="pN" min="-40" max="0" step="any"><span class="u">dB</span></div></div>
+  </div>
+
+  <h2>Import and export</h2>
+  <div class="card">
+    <textarea id="eqText" spellcheck="false" aria-label="Equalizer settings as text"></textarea>
+    <div class="btns" style="margin-top:.6rem"><button class="btn" id="eqImport">Apply text</button><button class="btn ghost" id="eqExport">Show current</button></div>
+    <p class="note" id="eqMsg">Paste filters from AutoEq, REW or Equalizer APO (up to 10).</p>
+  </div>
 </div>
 
 <!-- ============ settings ============ -->
@@ -171,7 +230,7 @@ a{color:var(--a1)}
     <button class="row" id="reboot"><span class="k">Restart</span></button>
     <button class="row" id="reset"><span class="k err">Reset to factory settings</span></button>
   </div>
-  <p class="note">Factory reset forgets the Wi-Fi network, name and volume.</p>
+  <p class="note">Factory reset forgets the Wi-Fi network, name, volume and equalizer.</p>
 </div>
 
 <!-- ============ first-time setup ============ -->
@@ -222,7 +281,7 @@ const ICON={
 function bars(rssi){const n=rssi>=-55?4:rssi>=-65?3:rssi>=-75?2:1,s=el('span','bars');for(let i=0;i<4;i++)s.append(el('b',i<n?'on':''));return s}
 function setBars(node,rssi){[...node.children].forEach((b,i)=>b.className=rssi&&i<(rssi>=-55?4:rssi>=-65?3:rssi>=-75?2:1)?'on':'')}
 
-function show(v){view=v;$('#home').hidden=v!=='home';$('#settings').hidden=v!=='settings';$('#setup').hidden=v!=='setup';scrollTo(0,0)}
+function show(v){view=v;$('#home').hidden=v!=='home';$('#settings').hidden=v!=='settings';$('#eqv').hidden=v!=='eq';$('#setup').hidden=v!=='setup';scrollTo(0,0)}
 
 /* ---------- rendering ---------- */
 function render(s){
@@ -258,12 +317,14 @@ function render(s){
   $('#wssid').textContent=s.ssid||'–';setBars($('#wbars'),s.rssi);
   $('#waddr').textContent=s.ip?`${s.ip} · ${s.hostname}.local`:'not connected';
   $('#ver').textContent=s.version;
+  $('#eqState').textContent=s.eq?'On':'Off';
   if(!chimeBusy&&s.chime!==undefined)$('#chimeOn').checked=s.chime;
 }
 function setVol(v){const r=$('#vol');r.value=v;r.style.setProperty('--p',v+'%');$('#volv').textContent=v}
 
 let pollT;
 async function poll(){clearTimeout(pollT);try{render(await api('/status'))}catch(e){if(view==='setup'&&setupStep===3)lost()}
+  if(view==='eq'&&E&&!eqBusy&&!eqDirty)try{eqMeta(await api('/api/eq'))}catch(e){}
   pollT=setTimeout(poll,document.hidden?5000:1000)}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
 
@@ -274,6 +335,87 @@ $('#vol').addEventListener('input',e=>{const v=+e.target.value;setVol(v);volBusy
 $('#mute').onclick=async()=>{try{const r=await api('/mute?on='+(S.muted?0:1));S.muted=r.muted;render(S)}catch(e){toast('Could not reach Aria')}};
 $('#toSettings').onclick=()=>show('settings');$('#back').onclick=()=>show('home');
 
+/* ---------- equalizer ---------- */
+let E=null,sel=0,eqBusy=false,eqDirty=false,undo=[],eqT;
+const PRESETS={Flat:[],Bass:[['LS',90,5,.71]],Warm:[['LS',160,2.5,.71],['HS',6000,-2,.71]],Bright:[['HS',5000,3,.71]],
+  Voice:[['PK',200,-2.5,.9],['PK',2500,3,.8]],'Quiet listening':[['LS',110,6,.71],['HS',8000,3.5,.71]]};
+const F0=20,F1=20000,GW=340,GH=190,GL=22,GR=334,GT=8,GB=172,GMAX=16;
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v)),hasGain=t=>'PKLSHS'.includes(t),maxQ=t=>/LS|HS/.test(t)?2:20;
+const f2x=f=>GL+(GR-GL)*Math.log(f/F0)/Math.log(F1/F0),x2f=x=>F0*Math.pow(F1/F0,(x-GL)/(GR-GL));
+const g2y=g=>GT+(GB-GT)*(GMAX-g)/(2*GMAX),y2g=y=>GMAX-(y-GT)/(GB-GT)*2*GMAX;
+const f2r=f=>1000*Math.log(f/F0)/Math.log(F1/F0),r2f=r=>F0*Math.pow(F1/F0,r/1000),q2r=(q,t)=>1000*Math.log(q/.1)/Math.log(maxQ(t)/.1),r2q=(r,t)=>.1*Math.pow(maxQ(t)/.1,r/1000);
+const nice=f=>f>=1000?+(f/1000).toPrecision(3)*1000:+f.toPrecision(3);
+/* analog response in dB; Aria's filters are fitted to this curve */
+function bandDb(b,f){const x=f/b.f,x2=x*x,A=Math.pow(10,b.g/40),r=Math.sqrt(A)/b.q;let n,d;
+  switch(b.type){case'LS':n=[A*A,A*r,A];d=[1,r,A];break;case'HS':n=[A,A*r,A*A];d=[A,r,1];break;
+    case'LP':n=[1,0,0];d=[1,1/b.q,1];break;case'HP':n=[0,0,1];d=[1,1/b.q,1];break;case'NO':n=[1,0,1];d=[1,1/b.q,1];break;
+    default:n=[1,A/b.q,1];d=[1,1/(A*b.q),1]}
+  const m=c=>(c[0]-c[2]*x2)**2+c[1]*c[1]*x2;return 10*Math.log10(Math.max(m(n),1e-12)/m(d))}
+function path(bands){let p='';for(let x=GL;x<=GR;x+=1.5){const f=x2f(x);let g=0;for(const b of bands)g+=bandDb(b,f);p+=(p?'L':'M')+x.toFixed(1)+' '+g2y(clamp(g,-GMAX-2,GMAX+2)).toFixed(1)}return p}
+function drawEq(){
+  let h=`<svg viewBox="0 0 ${GW} ${GH}"><defs><linearGradient id="eg" x1="0" x2="1"><stop stop-color="var(--a1)"/><stop offset="1" stop-color="var(--a2)"/></linearGradient><clipPath id="ec"><rect x="${GL}" y="${GT}" width="${GR-GL}" height="${GB-GT}"/></clipPath></defs>`;
+  for(const g of[-12,-6,0,6,12])h+=`<line class="${g?'gl':'g0'}" x1="${GL}" x2="${GR}" y1="${g2y(g)}" y2="${g2y(g)}"/><text x="${GL-4}" y="${g2y(g)+3}" text-anchor="end">${g>0?'+':''}${g}</text>`;
+  for(const f of[20,50,100,200,500,1000,2000,5000,10000,20000])h+=`<line class="gl" x1="${f2x(f)}" x2="${f2x(f)}" y1="${GT}" y2="${GB}"/><text x="${f2x(f)}" y="${GB+13}" text-anchor="${f===20000?'end':'middle'}">${f>=1000?f/1000+'k':f}</text>`;
+  h+='<g id="ecv" clip-path="url(#ec)"></g>';
+  E.bands.forEach((b,i)=>{h+=`<g class="node" data-i="${i}"><circle class="h" r="17"/><circle class="d" r="8"/><text y="3.2">${i+1}</text></g>`});
+  /* dots are moved, not redrawn: replacing the one under a finger would end the drag */
+  const G=$('#graph');if($$('#graph .node').length!==E.bands.length||!G.firstChild)G.innerHTML=h+'</svg>';
+  const on=E.bands.filter(b=>b.on),p=path(on),b=E.bands[sel];
+  $('#ecv').innerHTML=`<path class="sum" d="${p}L${GR} ${g2y(0)}L${GL} ${g2y(0)}Z" fill="url(#eg)" opacity=".18"/>`+(b&&on.length>1?`<path class="one" d="${path([b])}"/>`:'')+
+    `<path class="sum" d="${p}" fill="none" stroke="url(#eg)" stroke-width="2.4" stroke-linejoin="round"/>`;
+  $$('#graph .node').forEach((n,i)=>{const b=E.bands[i];n.setAttribute('class',`node${i===sel?' sel':''}${b.on?'':' off'}`);n.setAttribute('transform',`translate(${f2x(b.f).toFixed(1)} ${g2y(hasGain(b.type)?b.g:0).toFixed(1)})`)});
+  G.classList.toggle('bypass',!E.on)}
+const setR=(id,v,lo,hi)=>{const r=$(id);r.value=v;r.style.setProperty('--p',clamp((v-lo)/(hi-lo)*100,0,100)+'%')},setN=(id,v)=>{const n=$(id);if(document.activeElement!==n)n.value=v};
+function renderEq(){
+  drawEq();$('#eqOn').checked=E.on;const b=E.bands[sel];$('#band').hidden=!b;
+  if(b){$('#bName').textContent='Band '+(sel+1);$('#bType').value=b.type;$('#bOn').checked=b.on;
+    setR('#fR',f2r(b.f),0,1000);setN('#fN',+b.f.toPrecision(5));setR('#gR',b.g,-15,15);setN('#gN',+b.g.toFixed(2));setR('#qR',q2r(b.q,b.type),0,1000);setN('#qN',+b.q.toFixed(3));
+    $('#gP').hidden=!hasGain(b.type);
+    $('#bNote').textContent={PK:'Higher Q is narrower. Drag the dot, or scroll over it to change Q.',LS:'Raises or lowers everything below the frequency. Q 0.7 is the smoothest.',HS:'Raises or lowers everything above the frequency. Q 0.7 is the smoothest.',HP:'Removes everything below. Q 0.7 is flat.',LP:'Removes everything above. Q 0.7 is flat.',NO:'Removes one frequency, such as mains hum.'}[b.type]}
+  $('#bAdd').disabled=E.bands.length>=10;$('#bDel').disabled=!b;$('#eqUndo').disabled=!undo.length;
+  $('#preAuto').checked=E.auto;$('#preX').hidden=E.auto;setR('#pR',E.preamp,-24,0);setN('#pN',+E.preamp.toFixed(2));eqMeta(E)}
+function eqMeta(m){E.active_preamp=m.active_preamp;E.clipped=m.clipped;
+  $('#preNote').textContent=E.auto?(E.on&&E.active_preamp<0?`Lowered by ${(-E.active_preamp).toFixed(1)} dB so boosts don't distort`:'Makes room for boosts so they don\'t distort'):'Off: boosts can distort at high volume';
+  const c=$('#eqClip');c.hidden=!E.clipped;c.textContent=E.auto?'The loudest peaks were cut off at this volume. Turn the volume down slightly.':'The sound is distorting. Lower the preamp or turn on automatic level.'}
+const num=(v,d)=>+(+v).toFixed(d);
+function eqText(e){return`EQ: ${e.on?'ON':'OFF'}\nPreamp: ${e.auto?'auto':num(e.preamp,2)+' dB'}\n`+e.bands.map((b,i)=>`Filter ${i+1}: ${b.on?'ON':'OFF'} ${b.type} Fc ${num(b.f,2)} Hz${hasGain(b.type)?` Gain ${num(b.g,2)} dB`:''} Q ${num(b.q,3)}\n`).join('')}
+/* one request at a time; the newest settings always go last */
+async function eqSend(){if(eqBusy){eqDirty=true;return}eqBusy=true;eqDirty=false;
+  try{const r=await post('/api/eq',eqText(E));if(!eqDirty)eqMeta(r);S.eq=E.on;$('#eqState').textContent=E.on?'On':'Off'}catch(e){toast(e.message||'Could not reach Aria')}
+  eqBusy=false;if(eqDirty)eqLater()}
+function eqLater(){eqDirty=true;clearTimeout(eqT);eqT=setTimeout(eqSend,60)}
+const snap=()=>{const t=JSON.stringify({on:E.on,auto:E.auto,preamp:E.preamp,bands:E.bands});if(undo[undo.length-1]!==t)undo.push(t);if(undo.length>50)undo.shift()};
+function change(fn){fn();sel=clamp(sel,0,Math.max(0,E.bands.length-1));renderEq();eqLater()}
+$('#toEq').onclick=async()=>{try{E=await api('/api/eq');undo=[];sel=0;show('eq');renderEq()}catch(e){toast('Could not reach Aria')}};
+$('#eqBack').onclick=()=>show('home');
+$('#eqOn').onchange=e=>{snap();change(()=>E.on=e.target.checked)};
+$('#eqUndo').onclick=()=>{const u=undo.pop();if(u)change(()=>Object.assign(E,JSON.parse(u)))};
+$('#bAdd').onclick=()=>{snap();change(()=>{const used=E.bands.map(b=>Math.log(b.f));/* widest gap */const pts=[Math.log(30),...used,Math.log(16000)].sort((a,b)=>a-b);let at=0,w=0;
+  for(let i=1;i<pts.length;i++)if(pts[i]-pts[i-1]>w){w=pts[i]-pts[i-1];at=(pts[i]+pts[i-1])/2}
+  E.bands.push({type:'PK',on:true,f:nice(Math.exp(at)),g:0,q:1});sel=E.bands.length-1;E.on=true})};
+$('#bDel').onclick=()=>{snap();change(()=>E.bands.splice(sel,1))};
+$('#bOn').onchange=e=>{snap();change(()=>E.bands[sel].on=e.target.checked)};
+$('#bType').onchange=e=>{snap();change(()=>{const b=E.bands[sel],t=e.target.value;if(!hasGain(b.type))b.g=0;b.type=t;if(t==='NO')b.q=8;else if(t!=='PK')b.q=.71;else b.q=clamp(b.q,.1,4)})};
+const ranges={'#fR':v=>E.bands[sel].f=nice(r2f(v)),'#gR':v=>E.bands[sel].g=+v,'#qR':v=>{const b=E.bands[sel];b.q=+r2q(v,b.type).toPrecision(3)},'#pR':v=>E.preamp=+v};
+for(const id in ranges){const r=$(id);let act=false;r.addEventListener('input',()=>{if(!act){snap();act=true}change(()=>ranges[id](+r.value))});r.addEventListener('change',()=>act=false)}
+const nums={'#fN':v=>E.bands[sel].f=clamp(v,20,20000),'#gN':v=>E.bands[sel].g=clamp(v,-15,15),'#qN':v=>{const b=E.bands[sel];b.q=clamp(v,.1,maxQ(b.type))},'#pN':v=>E.preamp=clamp(v,-40,0)};
+for(const id in nums){const n=$(id);n.addEventListener('change',()=>{const v=parseFloat(n.value);n.blur();if(isFinite(v)){snap();change(()=>nums[id](v))}else renderEq()})}
+$('#preAuto').onchange=e=>{snap();change(()=>{E.auto=e.target.checked;if(!E.auto)E.preamp=num(E.active_preamp||0,1)})};
+/* drag a dot: frequency and gain (Q for filters without gain) */
+$('#graph').addEventListener('pointerdown',e=>{const n=e.target.closest('.node');if(!n)return;e.preventDefault();$('#graph').setPointerCapture(e.pointerId);
+  sel=+n.dataset.i;const b=E.bands[sel],box=$('#graph svg').getBoundingClientRect(),k=GW/box.width,x0=e.clientX,y0=e.clientY,nx=f2x(b.f),ny=g2y(hasGain(b.type)?b.g:0),q0=b.q;let moved=false;renderEq();
+  const mv=m=>{if(m.pointerId!==e.pointerId)return;const dx=(m.clientX-x0)*k,dy=(m.clientY-y0)*k;if(!moved){if(Math.hypot(dx,dy)<2)return;moved=true;snap()}
+    change(()=>{b.f=nice(clamp(x2f(nx+dx),20,20000));if(hasGain(b.type))b.g=num(clamp(y2g(ny+dy),-15,15),1);else b.q=num(clamp(q0*Math.exp(-dy/40),.1,maxQ(b.type)),2)})};
+  const up=m=>{if(m.pointerId!==e.pointerId)return;removeEventListener('pointermove',mv);removeEventListener('pointerup',up);removeEventListener('pointercancel',up)};
+  addEventListener('pointermove',mv);addEventListener('pointerup',up);addEventListener('pointercancel',up)});
+/* no scrolling while dragging a dot */
+$('#graph').addEventListener('touchstart',e=>{if(e.target.closest('.node'))e.preventDefault()},{passive:false});
+let wheelT;$('#graph').addEventListener('wheel',e=>{const n=e.target.closest('.node');if(!n)return;e.preventDefault();if(!wheelT)snap();clearTimeout(wheelT);wheelT=setTimeout(()=>wheelT=0,600);
+  sel=+n.dataset.i;change(()=>{const b=E.bands[sel];b.q=num(clamp(b.q*Math.exp(-clamp(e.deltaY,-60,60)/300),.1,maxQ(b.type)),2)})},{passive:false});
+for(const name in PRESETS){const b=el('button','btn ghost',name);b.onclick=()=>{snap();change(()=>{E.bands=PRESETS[name].map(([type,f,g,q])=>({type,on:true,f,g,q}));E.auto=true;E.on=true;sel=0})};$('#presets').append(b)}
+$('#eqExport').onclick=()=>{$('#eqText').value=eqText(E);$('#eqText').select()};
+$('#eqImport').onclick=async()=>{const m=$('#eqMsg');try{const r=await post('/api/eq',$('#eqText').value);snap();E=r;sel=0;renderEq();m.className='note okc';m.textContent=`Applied ${r.bands.length} band${r.bands.length===1?'':'s'}.`}catch(e){m.className='note err';m.textContent=e.message}};
+
 /* ---------- settings ---------- */
 $$('[data-x]').forEach(b=>b.onclick=()=>{const x=document.getElementById(b.dataset.x);x.hidden=!x.hidden;
   if(!x.hidden&&b.dataset.x==='wifiX')wifiPicker(x.querySelector('.wifipick'),false)});
@@ -282,7 +424,7 @@ $('#nameIn').onkeydown=e=>{if(e.key==='Enter')$('#nameSave').click()};
 $('#chimeOn').onchange=async e=>{chimeBusy=1;try{await post('/api/chime?on='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}chimeBusy=0};
 $('#tone').onclick=()=>{api('/tone?freq=440&ms=800').catch(()=>{});toast('Playing a 440 Hz tone')};
 $('#reboot').onclick=async()=>{if(!confirm('Restart Aria?'))return;try{await post('/api/reboot')}catch(e){}toast('Restarting…')};
-$('#reset').onclick=async()=>{if(!confirm('Forget Wi-Fi, name and volume, and restart?'))return;
+$('#reset').onclick=async()=>{if(!confirm('Forget Wi-Fi, name, volume and equalizer, and restart?'))return;
   try{await post('/api/reset')}catch(e){}toast('Resetting… join the Aria-Setup Wi-Fi to set it up again')};
 
 $('#otaFile').onchange=e=>{$('#otaGo').disabled=!e.target.files.length};

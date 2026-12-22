@@ -53,6 +53,10 @@ esp_err_t audio_init(void);
 // Start a stream; the previous one (any source) is cut off. Returns a session id.
 uint32_t audio_stream_begin(const audio_stream_cfg_t *cfg);
 bool audio_stream_active(uint32_t id);
+// For a session cut off by another source whose audio keeps coming: true once it may
+// begin again. The speaker must have been free for a moment (1 s, more than a gap between
+// tracks); the source cut off last goes first, others wait 3 s.
+bool audio_stream_may_resume(uint32_t id);
 void audio_stream_end(uint32_t id);     // play out what is buffered, then idle
 void audio_stream_stop(uint32_t id);    // drop buffered audio, idle now
 void audio_stream_flush(uint32_t id);   // drop buffered audio, prebuffer again

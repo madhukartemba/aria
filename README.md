@@ -59,11 +59,19 @@ Settings → Reset to factory settings forgets the network, name and volume.
   ```
 - **USB**: plug a computer, phone or tablet into the port marked "PROG" and choose
   "Aria" as the sound output. The computer's volume keys set Aria's volume while it plays.
-  It takes over the speaker when sound starts, lets go after 5 s of silence, and if
-  another source takes over it waits; when that source finishes and the computer is still
-  playing, Aria goes back to it. It runs at 24-bit, at 44.1 or 48 kHz as the computer
+  It takes over the speaker when sound starts (if something else is playing, only after
+  3 s of continuous sound, so notifications don't interrupt music) and lets go after 5 s
+  of silence. It runs at 24-bit, at 44.1 or 48 kHz as the computer
   picks (on a Mac: Audio MIDI Setup), and paces the computer to its own clock, so
   nothing is dropped or repeated to keep in step.
+- **Switching sources**: the newest source plays. When it ends and the one it interrupted
+  (AirPlay or USB) is still sending, Aria goes back to that one after a second.
+- **Equalizer**: ten bands in the web app (peak, shelf, high-pass, low-pass, notch) with a
+  curve you can drag, presets and undo. It accepts parametric EQ text from
+  [AutoEq](https://autoeq.app), REW and Equalizer APO: paste it in the app, or
+  `curl --data-binary @ParametricEQ.txt http://aria.local/api/eq`. "Automatic level"
+  lowers the volume just enough that boosts don't distort. When off, audio passes through
+  untouched.
 - **Web app**: `http://aria.local/` (or the speaker's IP). Now playing (with track
   details from DLNA apps), volume and mute; Settings has rename, the startup sound, Wi-Fi, firmware update
   from a `.bin` file, restart and factory reset. On a phone, "Add to Home
@@ -71,7 +79,7 @@ Settings → Reset to factory settings forgets the network, name and volume.
 - **API**: `GET /status`, `/volume?level=40`, `/mute?on=1`, `/tone?freq=440&ms=500`,
   `GET /api/wifi/scan`, `POST /api/wifi` (`ssid=...&password=...`), `POST /name` (the
   name as the body), `POST /api/usb?on=0` (USB audio, applies after restart),
-  `POST /api/chime?on=0` (startup sound),
+  `POST /api/chime?on=0` (startup sound), `GET|POST /api/eq` (equalizer),
   `POST /ota` (firmware), `POST /api/reboot`, `POST /api/reset`.
 - **Rename**: on the web app, or `curl --data-binary 'Living Room' http://aria.local/name`.
   AirPlay and DLNA pick it up right away (no reboot) and it is kept across reboots.
