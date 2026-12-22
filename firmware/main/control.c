@@ -164,13 +164,23 @@ static esp_err_t status_get(httpd_req_t *req)
     char *title = m, *artist = title + META, *album = artist + META;
     char *title_js = album + META, *artist_js = title_js + META_JS, *album_js = artist_js + META_JS;
     char *ssid_js = album_js + META_JS, *name_js = ssid_js + META_JS;
+    title[0] = artist[0] = album[0] = '\0';
 #if CONFIG_ARIA_DLNA
     const char *dlna = dlna_state(), *dlna_fmt = dlna_player_format();
     dlna_track(title, artist, album, META);
 #else
     const char *dlna = "", *dlna_fmt = "";
-    title[0] = artist[0] = album[0] = '\0';
 #endif
+#if CONFIG_ARIA_AIRPLAY
+    if (!strcmp(st.source, "airplay")) {
+        airplay_track(title, artist, album, META);
+    }
+#endif
+    char ap_name[64] = "", ap_name_js[136];
+#if CONFIG_ARIA_AIRPLAY
+    airplay_client_name(ap_name, sizeof(ap_name));
+#endif
+    json_esc(ap_name_js, sizeof(ap_name_js), ap_name);
     json_esc(title_js, META_JS, title);
     json_esc(artist_js, META_JS, artist);
     json_esc(album_js, META_JS, album);
@@ -185,7 +195,7 @@ static esp_err_t status_get(httpd_req_t *req)
              "{\"name\":\"%s\",\"state\":\"%s\",\"source\":\"%s\",\"volume\":%d,"
              "\"buffered_ms\":%lu,\"target_ms\":%lu,\"underruns\":%lu,"
              "\"drift_drops\":%lu,\"drift_repeats\":%lu,\"bytes_played\":%llu,"
-             "\"tcp_client\":\"%s\",\"airplay_client\":\"%s\","
+             "\"tcp_client\":\"%s\",\"airplay_client\":\"%s\",\"airplay_name\":\"%s\","
              "\"airplay\":{\"packets\":%lu,\"resend_requests\":%lu,\"resent\":%lu,"
              "\"lost\":%lu,\"decode_errors\":%lu},"
              "\"dlna\":{\"state\":\"%s\",\"format\":\"%s\"},"
@@ -202,7 +212,7 @@ static esp_err_t status_get(httpd_req_t *req)
              (unsigned long)st.buffered_ms, (unsigned long)st.target_ms,
              (unsigned long)st.underruns, (unsigned long)st.drift_drops,
              (unsigned long)st.drift_repeats, (unsigned long long)st.bytes_played,
-             tcp_stream_client(), ap_client,
+             tcp_stream_client(), ap_client, ap_name_js,
              (unsigned long)rs.packets, (unsigned long)rs.resend_requests,
              (unsigned long)rs.resent_received, (unsigned long)rs.lost,
              (unsigned long)rs.decode_errors,

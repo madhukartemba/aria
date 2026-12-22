@@ -42,6 +42,7 @@ typedef struct {
     char ip[16];
     uint8_t local_ip[4];
     bool have_sdp;
+    char name[64];              // the sender's own name
     rtp_params_t params;
     char dacp_id[24];           // the sender's remote-control service, if it offers one
     char active_remote[16];
@@ -62,6 +63,7 @@ static uint8_t s_mac[6];
 static SemaphoreHandle_t s_sess;    // guards s_owner and every rtp_* call
 static conn_t *s_owner;
 static char s_client_ip[16];
+static char s_title[128], s_artist[128], s_album[128];   // of s_owner's track; guarded by s_sess
 static volatile int s_conns;
 static float s_volume_db = -15.0f;
 
@@ -228,8 +230,16 @@ static void send_response(conn_t *c, const req_t *r, const char *status, const c
 
 // ---- sessions -----------------------------------------------------------
 
+static void clear_track(void)
+{
+    s_title[0] = s_artist[0] = s_album[0] = '\0';
+}
+
 static void claim(conn_t *c)
 {
+    if (s_owner != c) {
+        clear_track();
+    }
     if (s_owner && s_owner != c) {
         ESP_LOGI(TAG, "%s takes over from %s", c->ip, s_owner->ip);
         rtp_stop();
@@ -246,7 +256,88 @@ static void release(conn_t *c)
         rtp_stop();
         s_owner = NULL;
         s_client_ip[0] = '\0';
+        clear_track();
     }
+    xSemaphoreGive(s_sess);
+}
+
+// ---- track info -------------------------------------------------------------
+
+// Copy text of a given length; if it does not fit, cut between UTF-8 characters.
+static void copy_text(char *out, size_t n, const uint8_t *in, size_t len)
+{
+    if (len > n - 1) {
+        len = n - 1;
+        while (len && (in[len] & 0xC0) == 0x80) len--;
+    }
+    memcpy(out, in, len);
+    out[len] = '\0';
+}
+
+// macOS (tested with AirPlay/960 and /1005) sends empty fields when the whole system's
+// sound goes to us, and its DACP service refuses now-playing queries (400).
+//
+// The session name line of an SDP body, "i=<name of the sending device>".
+static void sdp_name(const char *body, int len, char *out, size_t n)
+{
+    out[0] = '\0';
+    for (int i = 0; body && i + 2 < len; i++) {
+        if ((i == 0 || body[i - 1] == '\n') && body[i] == 'i' && body[i + 1] == '=') {
+            int e = i + 2;
+            while (e < len && body[e] != '\r' && body[e] != '\n') e++;
+            copy_text(out, n, (const uint8_t *)body + i + 2, e - i - 2);
+            return;
+        }
+    }
+}
+
+// DMAP: items of a 4-character code, a 32-bit big-endian length and the value; the track
+// is one "mlit" item holding the others. Caller holds s_sess.
+static void parse_track(const uint8_t *p, size_t len)
+{
+    clear_track();
+    while (len >= 8) {
+        size_t n = (size_t)p[4] << 24 | p[5] << 16 | p[6] << 8 | p[7];
+        const uint8_t *v = p + 8;
+        if (!memcmp(p, "mlit", 4)) {
+            n = 0;   // step inside
+        } else if (n > len - 8) {
+            break;
+        } else if (!memcmp(p, "minm", 4)) {
+            copy_text(s_title, sizeof(s_title), v, n);
+        } else if (!memcmp(p, "asar", 4)) {
+            copy_text(s_artist, sizeof(s_artist), v, n);
+        } else if (!memcmp(p, "asal", 4)) {
+            copy_text(s_album, sizeof(s_album), v, n);
+        }
+        p = v + n;
+        len -= 8 + n;
+    }
+}
+
+void airplay_client_name(char *out, size_t n)
+{
+    out[0] = '\0';
+    if (!s_sess) {
+        return;
+    }
+    xSemaphoreTake(s_sess, portMAX_DELAY);
+    if (s_owner) {
+        strlcpy(out, s_owner->name, n);
+    }
+    xSemaphoreGive(s_sess);
+}
+
+void airplay_track(char *title, char *artist, char *album, size_t n)
+{
+    title[0] = artist[0] = album[0] = '\0';
+    if (!s_sess) {
+        return;
+    }
+    xSemaphoreTake(s_sess, portMAX_DELAY);
+    strlcpy(title, s_title, n);
+    strlcpy(artist, s_artist, n);
+    strlcpy(album, s_album, n);
     xSemaphoreGive(s_sess);
 }
 
@@ -461,6 +552,11 @@ static void handle(conn_t *c, req_t *r)
         send_response(c, r, "200 OK", extra, NULL);
 
     } else if (strcmp(m, "ANNOUNCE") == 0) {
+        char name[sizeof(c->name)];
+        sdp_name(r->body, r->body_len, name, sizeof(name));
+        xSemaphoreTake(s_sess, portMAX_DELAY);
+        strlcpy(c->name, name, sizeof(c->name));
+        xSemaphoreGive(s_sess);
         c->have_sdp = r->body && parse_sdp(c, r->body, r->body_len);
         if (!c->have_sdp) {
             send_response(c, r, "415 Unsupported Media Type", extra, NULL);
@@ -472,6 +568,7 @@ static void handle(conn_t *c, req_t *r)
         ESP_LOGI(TAG, "ANNOUNCE from %s: %s, %s", c->ip,
                  c->params.codec == RTP_CODEC_ALAC ? "ALAC" : "L16",
                  c->params.encrypted ? "encrypted" : "clear");
+        ESP_LOGI(TAG, "sender: %s", hdr(r, "User-Agent") ? hdr(r, "User-Agent") : "?");
         send_response(c, r, "200 OK", extra, NULL);
 
     } else if (strcmp(m, "SETUP") == 0) {
@@ -536,6 +633,13 @@ static void handle(conn_t *c, req_t *r)
             if (v && s_owner == c) {
                 apply_volume(strtof(v + 7, NULL));
             }
+        } else if (r->body && ct && strstr(ct, "application/x-dmap-tagged")) {
+            xSemaphoreTake(s_sess, portMAX_DELAY);
+            if (s_owner == c) {
+                parse_track((const uint8_t *)r->body, r->body_len);
+                ESP_LOGI(TAG, "track: \"%s\" / \"%s\" / \"%s\"", s_title, s_artist, s_album);
+            }
+            xSemaphoreGive(s_sess);
         }
         send_response(c, r, "200 OK", extra, NULL);
 
@@ -741,6 +845,7 @@ static void advertise(void)
         {"ek", "1"},      {"sv", "false"},   {"da", "true"}, {"sr", "44100"},
         {"ss", "16"},     {"pw", "false"},   {"vn", "3"},    {"tp", "UDP"},
         {"vs", "105.1"},  {"sf", "0x4"},     {"am", "Aria"},
+        {"md", "0,1,2"},   // send track info; cover art and progress are ignored
     };
     esp_err_t err = mdns_service_add(instance, "_raop", "_tcp", CONFIG_ARIA_AIRPLAY_PORT, txt,
                                      sizeof(txt) / sizeof(txt[0]));

@@ -319,7 +319,7 @@ function render(s){
   const SRC={airplay:'AirPlay',dlna:'DLNA',tcp:'Stream',usb:'USB'};let src='Ready',title='Nothing playing',sub='Waiting for AirPlay, DLNA or USB';
   if(s.source){src=SRC[s.source]||s.source;
     if(s.source==='dlna'&&s.track.title){title=s.track.title;sub=[s.track.artist,s.track.album].filter(Boolean).join(' — ')||'DLNA'}
-    else if(s.source==='airplay'){title='Streaming';sub=s.airplay_client?'from '+s.airplay_client:''}
+    else if(s.source==='airplay'){const t=s.track;title=t.title||'Streaming';sub=[t.artist,t.album].filter(Boolean).join(' — ')||(s.airplay_client?'from '+(s.airplay_name||s.airplay_client):'')}
     else if(s.source==='tcp'){title='Raw PCM stream';sub=s.tcp_client?'from '+s.tcp_client:''}
     else if(s.source==='usb'){title='Your computer';sub='Playing over USB'}
     else {title='Playing';sub=''}

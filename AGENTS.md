@@ -166,7 +166,8 @@ since senders may keep streaming silence while paused.
 - Note the volume before testing and put it back afterwards (`/volume?level=N`); test
   tools such as pyatv and host mixers change it, and it is persisted.
 - Useful checks: `tools/send.sh --tone 440 <host>` (TCP), `/tone?freq=440&ms=500`,
-  pyatv `atvremote --protocol raop stream_file=...` (AirPlay), any DLNA control point or
+  pyatv `atvremote --protocol raop stream_file=...` (AirPlay; it sends wrong lengths for
+  non-ASCII track info), any DLNA control point or
   Home Assistant (DLNA), `aplay -D hw:CARD=Aria` on a Linux host (USB).
 - `/status` counters to watch: `underruns`, `drift_drops`, `drift_repeats`,
   `buffered_ms` vs `target_ms`, `airplay.lost`, `dlna.state`.

@@ -76,7 +76,7 @@ Settings → Reset to factory settings forgets the network, name and volume.
   lowers the volume just enough that boosts don't distort. When off, audio passes through
   untouched.
 - **Web app**: `http://aria.local/` (or the speaker's IP). Now playing (with track
-  details from DLNA apps), volume and mute; Settings has rename, the startup sound, Wi-Fi, firmware update
+  details, if the sender shares them; a Mac sending all its sound over AirPlay does not), volume and mute; Settings has rename, the startup sound, Wi-Fi, firmware update
   from a `.bin` file, restart and factory reset. On a phone, "Add to Home
   Screen" makes it an app icon.
 - **API**: `GET /status`, `/volume?level=40`, `/mute?on=1`, `/tone?freq=440&ms=500`,
