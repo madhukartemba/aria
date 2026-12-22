@@ -115,7 +115,9 @@ USB-C supply. A speaker that only plays needs just the S3-PRO and the DAC.
   GPIO 22) and the ESP32 streams it (A2DP source).
   - Receive or transmit, not both at once: ESP-IDF runs only one A2DP role at a time.
     Switching restarts the ESP32's A2DP, with a short gap.
-  - The built-in codec is SBC (compressed, 44.1 or 48 kHz).
+  - ESP-IDF's built-in SBC codec transmits at 44.1 kHz only (up to bitpool 53, about
+    328 kbit/s) and receives 44.1 and 48 kHz. AAC needs its external codec path; it has
+    examples for both directions on the ESP32 (`a2dp_sink_stream_aac`, `a2dp_source_aac`).
   - Bluetooth adds delay, typically 100–300 ms depending on the headphones, so this
     output is not in sync with the line-out or other Arias unless that is compensated.
   - Not for linking Arias together; that goes over Wi-Fi (`docs/sync.md`).
