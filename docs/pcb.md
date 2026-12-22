@@ -47,7 +47,7 @@ The S3 keeps the pins of [wiring.md](wiring.md), so the current firmware runs un
 | 39 | ADC OUT |
 | 48 | DAC XSMT, 47 kΩ to GND |
 | 21, 38, 47 | ESP32 GPIO 26, 25, 23: Bluetooth audio BCK, WS, DATA (ESP32 is master) |
-| 2 | ESP32 GPIO 22: audio *to* the ESP32 (Bluetooth headphones, later) |
+| 13 | ESP32 GPIO 22: audio *to* the ESP32, for Bluetooth transmit (headphones, speakers) |
 | 9, 10 | ESP32 GPIO 3 (RX0), GPIO 1 (TX0), 1 kΩ in series each |
 | 11, 12 | ESP32 EN, GPIO 0 (open-drain) |
 | 15, 16 | I2C SDA, SCL, 2.2 kΩ to 3V3 |
@@ -56,12 +56,12 @@ The S3 keeps the pins of [wiring.md](wiring.md), so the current firmware runs un
 | 19, 20 | USB D−, D+ through the USBLC6 |
 | 43, 44 | UART0 TX, RX: 4-pin header with GND and 3V3 (logs, flashing) |
 | 0, EN | BOOT and RESET buttons; EN has 10 kΩ to 3V3 and 1 µF to GND |
-| 1, 7, 8, 13, 14 | Spare, to test pads |
+| 1, 2, 7, 8, 14 | Spare, to test pads |
 | 3, 35–37, 40, 45, 46 | Not connected (strapping, PSRAM, unused) |
 
 | ESP32 GPIO | Net | Compared with wiring.md |
 | --- | --- | --- |
-| 26, 25, 23, 22 | I2S link | 22 is new |
+| 26, 25, 23, 22 | I2S link: BCK, WS, DATA out, DATA in | same |
 | 1, 3, 0, EN | Control link and updates; 10 kΩ pull-ups on 0 and EN, 1 µF on EN; test pads | same |
 | 4, 13, 14, 27, 32, 33, 15, 2 | Touch pads 1–8 | **moved** to pins with built-in touch sensing |
 | 34 | IR receiver | **moved** from 33 |

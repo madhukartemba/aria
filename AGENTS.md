@@ -186,7 +186,7 @@ since senders may keep streaming silence while paused.
 ## Hardware plans
 
 `docs/wiring.md` has the planned full build: PCM1808 ADC (line in), a classic ESP32 as
-Bluetooth bridge (I2S audio link; UART control link on GPIO 9/10 that the S3 also uses
+Bluetooth bridge, receive or transmit (I2S audio link with a data line each way; UART control link on GPIO 9/10 that the S3 also uses
 to update its firmware, with EN/BOOT on GPIO 11/12), two TTP224 touch modules and an
 IR receiver on that ESP32, a 128×32 I2C OLED (SSD1306), a BH1750
 light sensor (0x23) and a NeoPixel on GPIO 17. Pins to avoid on the S3-PRO: 9–14
