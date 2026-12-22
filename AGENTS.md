@@ -17,7 +17,7 @@ real network or anything else personal.
 | `firmware/main/sounds/` | `chime.raw`, the welcome chime (embedded); regenerate it with `make_chime.py` (plain Python, `make_chime.py preview.wav` also writes a WAV to listen to) |
 | `firmware/main/web/` | Web app embedded into the image (`EMBED_FILES`): `index.html` (HTML, CSS and JS in one file), manifest and icons; `make_icons.py` regenerates the PNGs |
 | `firmware/test/eq_test.c` | PC test of the equalizer (build command at the top): response, noise, clicks, stability. Run it after any change to `eq_dsp.c` |
-| `firmware/components/alac/` | Apple's ALAC decoder (Apache 2.0), vendored |
+| `firmware/components/alac/` | Apple's ALAC decoder (Apache 2.0), vendored; bounds checks and a fast `lead()` added (marked `Aria`) |
 | `firmware/components/usb_device_uac/` | Espressif's UAC2 device driver 1.3.2 (Apache 2.0), vendored with Aria changes (marked `Aria:`; list in its README) |
 | `firmware/sdkconfig.defaults` | Checked-in config; `sdkconfig` itself is generated and git-ignored |
 | `firmware/sdkconfig.secrets` | Git-ignored, optional: `CONFIG_ARIA_WIFI_SSID` / `CONFIG_ARIA_WIFI_PASSWORD` |
@@ -62,6 +62,8 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
   for the next call. `cfg.bits` is the source resolution shown in `/status`. The I2S clock follows each
   session's sample rate (up to 96 kHz); the DAC soft-mute pin (XSMT, GPIO 48) fades
   around rate changes and idles the DAC.
+- Two seconds after the last audio the DAC is muted, then the I2S clocks stop and the
+  task sleeps; whatever gives it work calls `wake_output()`.
 - **Sessions:** a source calls `audio_stream_begin(&cfg)` and gets an id. The newest
   session always wins; writes with a stale id are discarded, and a source should check
   `audio_stream_active(id)` to notice it was cut off. AirPlay and USB keep the id and
@@ -99,7 +101,7 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 | File | Source | Notes |
 |---|---|---|
 | `tcp_stream.c` | Raw s16le/44.1 kHz/stereo on TCP 7777 | Pull-paced; a new client takes over |
-| `airplay.c`, `airplay_rtp.c` | AirPlay 1 (RAOP), RTSP 5000 | ALAC 44.1 kHz, RSA key exchange with `airport_express.der`, resend requests, fixed latency. AirPlay 2 is not possible (needs Apple's MFi/FairPlay). |
+| `airplay.c`, `airplay_rtp.c` | AirPlay 1 (RAOP), RTSP 5000 | ALAC 44.1 kHz, RSA key exchange with `airport_express.der`, resend requests, fixed latency. An AirPlay 2 receiver (GPL-3.0) is on the experimental branch `airplay2`: it adds track info from Macs and multi-room. |
 | `dlna.c`, `dlna_player.c`, `dlna_xml.h` | UPnP MediaRenderer on 49152 | SSDP, SOAP for AVTransport / RenderingControl / ConnectionManager, GENA events; the player streams HTTP(S) and decodes with `esp_audio_codec`; seek via HTTP Range |
 | `usb_audio.c` | USB Audio Class 2 speaker (`components/usb_device_uac`) | 44.1/48 kHz, 24-bit; see below |
 
@@ -173,6 +175,12 @@ since senders may keep streaming silence while paused.
   `buffered_ms` vs `target_ms`, `airplay.lost`, `dlna.state`.
 - USB audio through a VM's USB passthrough (QEMU) can inject stale samples into
   silent packets; judge silence and glitch behaviour from a real host.
+
+- `idf.py menuconfig` options `FREERTOS_USE_TRACE_FACILITY` and
+  `FREERTOS_GENERATE_RUN_TIME_STATS` add `GET /api/tasks`: CPU share since the last call
+  and unused stack of every task.
+- Internal RAM is what runs out first. Tasks that never write flash can have their stack in
+  PSRAM (`xTaskCreatePinnedToCoreWithCaps`), as the DLNA and TCP tasks do.
 
 ## Hardware plans
 

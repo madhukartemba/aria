@@ -30,7 +30,7 @@
 static const char *TAG = "control";
 
 #define ASSET(sym) extern const uint8_t _binary_##sym##_start[], _binary_##sym##_end[]
-ASSET(index_html);
+ASSET(index_html_gz);
 ASSET(manifest_json);
 ASSET(icon_svg);
 ASSET(icon_180_png);
@@ -39,18 +39,28 @@ ASSET(icon_512_png);
 typedef struct {
     const uint8_t *start, *end;
     const char *type;
-    bool cache;
+    bool cache, gzip;
 } asset_t;
 
-static const asset_t A_INDEX = {_binary_index_html_start, _binary_index_html_end, "text/html; charset=utf-8", false};
-static const asset_t A_MANIFEST = {_binary_manifest_json_start, _binary_manifest_json_end, "application/manifest+json", true};
-static const asset_t A_SVG = {_binary_icon_svg_start, _binary_icon_svg_end, "image/svg+xml", true};
-static const asset_t A_180 = {_binary_icon_180_png_start, _binary_icon_180_png_end, "image/png", true};
-static const asset_t A_512 = {_binary_icon_512_png_start, _binary_icon_512_png_end, "image/png", true};
+static const asset_t A_INDEX = {_binary_index_html_gz_start, _binary_index_html_gz_end, "text/html; charset=utf-8", false, true};
+static const asset_t A_MANIFEST = {_binary_manifest_json_start, _binary_manifest_json_end, "application/manifest+json", true, false};
+static const asset_t A_SVG = {_binary_icon_svg_start, _binary_icon_svg_end, "image/svg+xml", true, false};
+static const asset_t A_180 = {_binary_icon_180_png_start, _binary_icon_180_png_end, "image/png", true, false};
+static const asset_t A_512 = {_binary_icon_512_png_start, _binary_icon_512_png_end, "image/png", true, false};
 
 static esp_err_t asset_get(httpd_req_t *req)
 {
     const asset_t *a = req->user_ctx;
+    // The assets change only with the firmware: a browser that has them gets "304".
+    char tag[20], have[24] = "";
+    snprintf(tag, sizeof(tag), "\"%.16s\"", esp_app_get_elf_sha256_str());
+    httpd_resp_set_hdr(req, "ETag", tag);
+    httpd_req_get_hdr_value_str(req, "If-None-Match", have, sizeof(have));
+    if (!strcmp(have, tag)) {
+        httpd_resp_set_status(req, "304 Not Modified");
+        return httpd_resp_send(req, NULL, 0);
+    }
+    if (a->gzip) httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
     httpd_resp_set_type(req, a->type);
     httpd_resp_set_hdr(req, "Cache-Control", a->cache ? "max-age=86400" : "no-cache");
     return httpd_resp_send(req, (const char *)a->start, a->end - a->start);
@@ -290,6 +300,38 @@ static esp_err_t control_post(httpd_req_t *req)
     return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, err);
 }
 
+#if CONFIG_FREERTOS_USE_TRACE_FACILITY && CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS
+// GET /api/tasks (development builds): CPU share since the last call, and unused stack.
+static esp_err_t tasks_get(httpd_req_t *req)
+{
+    enum { MAX = 48 };
+    static struct { TaskHandle_t h; uint32_t t; } last[MAX];
+    static uint32_t last_total;
+    TaskStatus_t *st = malloc(MAX * sizeof(*st));
+    if (!st) return ESP_ERR_NO_MEM;
+    uint32_t total;
+    int n = uxTaskGetSystemState(st, MAX, &total);
+    uint32_t span = total - last_total;
+    last_total = total;
+    char line[96];
+    for (int i = 0; i < n; i++) {
+        uint32_t before = 0;
+        for (int k = 0; k < MAX; k++) if (last[k].h == st[i].xHandle) before = last[k].t;
+        snprintf(line, sizeof(line), "%-16s core %d prio %2d cpu %5.2f%% stack left %u\n", st[i].pcTaskName,
+                 xTaskGetCoreID(st[i].xHandle) == tskNO_AFFINITY ? -1 : (int)xTaskGetCoreID(st[i].xHandle), (int)st[i].uxCurrentPriority,
+                 span ? 100.0 * (st[i].ulRunTimeCounter - before) / span : 0.0, (unsigned)st[i].usStackHighWaterMark);
+        httpd_resp_sendstr_chunk(req, line);
+    }
+    memset(last, 0, sizeof(last));
+    for (int i = 0; i < n; i++) {
+        last[i].h = st[i].xHandle;
+        last[i].t = st[i].ulRunTimeCounter;
+    }
+    free(st);
+    return httpd_resp_sendstr_chunk(req, NULL);
+}
+#endif
+
 // GET /api/eq: settings as JSON. POST /api/eq: new settings as text (see eq.h), so an
 // AutoEq or REW file works as is: curl --data-binary @ParametricEQ.txt http://aria.local/api/eq
 static esp_err_t eq_get(httpd_req_t *req)
@@ -524,7 +566,7 @@ esp_err_t control_start(void)
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.stack_size = 8192;
     cfg.recv_wait_timeout = 15;
-    cfg.max_uri_handlers = 24;
+    cfg.max_uri_handlers = 28;
     cfg.lru_purge_enable = true;   // phones open many sockets while probing a portal
     httpd_handle_t server;
     esp_err_t err = httpd_start(&server, &cfg);
@@ -551,6 +593,9 @@ esp_err_t control_start(void)
         {.uri = "/api/control", .method = HTTP_POST, .handler = control_post},
         {.uri = "/api/eq", .method = HTTP_GET, .handler = eq_get},
         {.uri = "/api/eq", .method = HTTP_POST, .handler = eq_post},
+#if CONFIG_FREERTOS_USE_TRACE_FACILITY && CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS
+        {.uri = "/api/tasks", .method = HTTP_GET, .handler = tasks_get},
+#endif
         {.uri = "/api/reboot", .method = HTTP_POST, .handler = reboot_post},
         {.uri = "/api/reset", .method = HTTP_POST, .handler = reset_post},
         {.uri = "/ota", .method = HTTP_POST, .handler = ota_post},

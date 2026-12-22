@@ -2,8 +2,10 @@
 
 #include <string.h>
 #include "audio.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
 #include "freertos/task.h"
 #include "lwip/sockets.h"
 #include "sdkconfig.h"
@@ -133,6 +135,7 @@ static void stream_task(void *arg)
 
 esp_err_t tcp_stream_start(void)
 {
-    BaseType_t ok = xTaskCreatePinnedToCore(stream_task, "tcp_stream", 6144, NULL, 12, NULL, 0);
+    BaseType_t ok = xTaskCreatePinnedToCoreWithCaps(stream_task, "tcp_stream", 6144, NULL, 12, NULL, 0,
+                                                    MALLOC_CAP_SPIRAM);   // it never writes flash
     return ok == pdPASS ? ESP_OK : ESP_ERR_NO_MEM;
 }

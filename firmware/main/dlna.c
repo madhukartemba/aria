@@ -26,6 +26,7 @@
 #include "esp_random.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "lwip/sockets.h"
@@ -1069,6 +1070,7 @@ esp_err_t dlna_start(void)
     cfg.max_open_sockets = 6;
     cfg.lru_purge_enable = true;
     cfg.stack_size = 8192;
+    cfg.task_caps = MALLOC_CAP_SPIRAM;
     cfg.recv_wait_timeout = 10;
     httpd_handle_t server;
     err = httpd_start(&server, &cfg);
@@ -1093,8 +1095,10 @@ esp_err_t dlna_start(void)
         }
     }
 
-    if (xTaskCreatePinnedToCore(ssdp_task, "ssdp", 4096, NULL, 4, NULL, 0) != pdPASS ||
-        xTaskCreatePinnedToCore(event_task, "dlna_evt", 6144, NULL, 4, NULL, 0) != pdPASS) {
+    // Stacks in PSRAM, here and in the player: these tasks never write flash (which
+    // makes PSRAM unavailable), and internal RAM is scarce.
+    if (xTaskCreatePinnedToCoreWithCaps(ssdp_task, "ssdp", 4096, NULL, 4, NULL, 0, MALLOC_CAP_SPIRAM) != pdPASS ||
+        xTaskCreatePinnedToCoreWithCaps(event_task, "dlna_evt", 6144, NULL, 4, NULL, 0, MALLOC_CAP_SPIRAM) != pdPASS) {
         return ESP_ERR_NO_MEM;
     }
     char name[NAME_MAX_LEN + 1];

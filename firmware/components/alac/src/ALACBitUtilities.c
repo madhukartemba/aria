@@ -45,6 +45,8 @@ uint32_t BitBufferRead( BitBuffer * bits, uint8_t numBits )
 	
 	//Assert( numBits <= 16 );
 
+	if ( bits->cur >= bits->end )	// Aria: past the end of a damaged packet
+		return 0;
 	returnBits = ((uint32_t)bits->cur[0] << 16) | ((uint32_t)bits->cur[1] << 8) | ((uint32_t)bits->cur[2]);
 	returnBits = returnBits << bits->bitIndex;
 	returnBits &= 0x00FFFFFF;
@@ -70,6 +72,8 @@ uint8_t BitBufferReadSmall( BitBuffer * bits, uint8_t numBits )
 	
 	//Assert( numBits <= 8 );
 	
+	if ( bits->cur >= bits->end )	// Aria: past the end of a damaged packet
+		return 0;
 	returnBits = (bits->cur[0] << 8) | bits->cur[1];
 	returnBits = returnBits << bits->bitIndex;
 	
@@ -92,6 +96,8 @@ uint8_t BitBufferReadOne( BitBuffer * bits )
 {
 	uint8_t		returnBits;
 
+	if ( bits->cur >= bits->end )	// Aria: past the end of a damaged packet
+		return 0;
 	returnBits = (bits->cur[0] >> (7 - bits->bitIndex)) & 1;
 
 	bits->bitIndex++;

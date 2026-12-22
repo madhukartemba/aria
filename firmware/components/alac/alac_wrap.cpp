@@ -1,12 +1,17 @@
 #include "alac_wrap.h"
 
 #include <new>
+#include <string.h>
 #include "ALACBitUtilities.h"
 #include "ALACDecoder.h"
+
+// A frame is at most a little over its size as PCM (352 x 4 bytes).
+#define MAX_PACKET 1536
 
 struct alac_wrap {
     ALACDecoder dec;
     uint32_t channels;
+    uint8_t in[MAX_PACKET + 16];   // see alac_wrap_decode()
 };
 
 static void put32(uint8_t *p, uint32_t v)
@@ -50,8 +55,15 @@ extern "C" void alac_wrap_free(alac_wrap_t *d)
 
 extern "C" uint32_t alac_wrap_decode(alac_wrap_t *d, uint8_t *in, uint32_t in_len, int16_t *out, uint32_t max_frames)
 {
+    // The decoder reads a few bytes past the end of a damaged packet, and from internal
+    // RAM it is quicker than from PSRAM.
+    if (in_len == 0 || in_len > MAX_PACKET) {
+        return 0;
+    }
+    memcpy(d->in, in, in_len);
+    memset(d->in + in_len, 0, sizeof(d->in) - MAX_PACKET);
     BitBuffer bits;
-    BitBufferInit(&bits, in, in_len);
+    BitBufferInit(&bits, d->in, in_len);
     uint32_t frames = 0;
     uint32_t n = d->dec.mConfig.frameLength;
     if (n > max_frames) {

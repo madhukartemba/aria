@@ -90,16 +90,8 @@ void set_ag_params(AGParamRecPtr params, uint32_t m, uint32_t p, uint32_t k, uin
 // note: implementing this with some kind of "count leading zeros" assembly is a big performance win
 static inline int32_t lead( int32_t m )
 {
-	long j;
-	unsigned long c = (1ul << 31);
-
-	for(j=0; j < 32; j++)
-	{
-		if((c & m) != 0)
-			break;
-		c >>= 1;
-	}
-	return (j);
+	// Aria: one instruction instead of a loop over the bits
+	return m ? __builtin_clz( (uint32_t) m ) : 32;
 }
 
 #define arithmin(a, b) ((a) < (b) ? (a) : (b))
@@ -287,7 +279,8 @@ int32_t dyn_decomp( AGParamRecPtr params, BitBuffer * bitstream, int32_t * pc, i
 
 	in = bitstream->cur;
 	startPos = bitstream->bitIndex;
-	maxPos = bitstream->byteSize * 8;
+	// Aria: what is left of the packet; upstream had its whole size here.
+	maxPos = bitstream->cur < bitstream->end ? (uint32_t)(bitstream->end - bitstream->cur) * 8 : 0;
 	bitPos = startPos;
 
     mb = params->mb0;

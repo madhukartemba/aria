@@ -207,6 +207,7 @@ int32_t ALACDecoder::Decode( BitBuffer * bits, uint8_t * sampleBuffer, uint32_t 
 	samples = (int16_t *) sampleBuffer;
 
 	status = ALAC_noErr;
+	const uint32_t		frameMax = numSamples < mConfig.frameLength ? numSamples : mConfig.frameLength;	// Aria
 	*outNumSamples = numSamples;
 
 	while ( status == ALAC_noErr )
@@ -244,6 +245,7 @@ int32_t ALACDecoder::Decode( BitBuffer * bits, uint8_t * sampleBuffer, uint32_t 
 
 				escapeFlag = headerByte & 0x1;
 
+				RequireAction( bytesShifted * 8 < mConfig.bitDepth, status = kALAC_ParamError; goto Exit; );	// Aria
 				chanBits = mConfig.bitDepth - (bytesShifted * 8);
 				
 				// check for partial frame to override requested numSamples
@@ -251,6 +253,8 @@ int32_t ALACDecoder::Decode( BitBuffer * bits, uint8_t * sampleBuffer, uint32_t 
 				{
 					numSamples  = BitBufferRead( bits, 16 ) << 16;
 					numSamples |= BitBufferRead( bits, 16 );
+					// Aria: the buffers hold one frame; upstream trusts the packet here.
+					RequireAction( numSamples <= frameMax, status = kALAC_ParamError; goto Exit; );
 				}
 
 				if ( escapeFlag == 0 )
@@ -395,6 +399,7 @@ int32_t ALACDecoder::Decode( BitBuffer * bits, uint8_t * sampleBuffer, uint32_t 
 
 				escapeFlag = headerByte & 0x1;
 
+				RequireAction( bytesShifted * 8 < mConfig.bitDepth, status = kALAC_ParamError; goto Exit; );	// Aria
 				chanBits = mConfig.bitDepth - (bytesShifted * 8) + 1;
 				
 				// check for partial frame length to override requested numSamples
@@ -402,6 +407,8 @@ int32_t ALACDecoder::Decode( BitBuffer * bits, uint8_t * sampleBuffer, uint32_t 
 				{
 					numSamples  = BitBufferRead( bits, 16 ) << 16;
 					numSamples |= BitBufferRead( bits, 16 );
+					// Aria: the buffers hold one frame; upstream trusts the packet here.
+					RequireAction( numSamples <= frameMax, status = kALAC_ParamError; goto Exit; );
 				}
 
 				if ( escapeFlag == 0 )

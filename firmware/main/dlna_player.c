@@ -21,6 +21,7 @@
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 
@@ -891,7 +892,7 @@ esp_err_t dlna_player_init(dlna_player_cb_t cb)
     }
     esp_audio_dec_register_default();
     esp_audio_simple_dec_register_default();
-    if (xTaskCreatePinnedToCore(player_task, "dlna_play", 12288, NULL, 6, &s_task, 0) != pdPASS) {
+    if (xTaskCreatePinnedToCoreWithCaps(player_task, "dlna_play", 12288, NULL, 6, &s_task, 0, MALLOC_CAP_SPIRAM) != pdPASS) {
         return ESP_ERR_NO_MEM;
     }
     return ESP_OK;
