@@ -89,7 +89,8 @@ JST = "Connector_JST:JST_PH_S%dB-PH-K_1x%02d_P2.00mm_Horizontal"
 
 
 def res(value, a, b, at, note=""):
-    return dict(kind="R", value=value, fp=R, nets={"1": a, "2": b}, at=at, note=note)
+    # On the underside: soldered-in modules leave only 2.5 mm above the board
+    return dict(kind="R", value=value, fp=R, nets={"1": a, "2": b}, at=at, note=note, back=True)
 
 
 def conn(value, fp, pins, at, note=""):

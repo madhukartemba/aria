@@ -23,7 +23,7 @@ through-hole only. **Not built yet: check it against the real modules first** (b
 | 1 | GY-PCM5102 module | Its own jack stays inside, unused |
 | 2 | PJ-324M jack, 3.5 mm, 5 pins, with nut | Must have all five pins (XKB's PJ-324M0; not M1 to M3) |
 | 3, 1, 1 | JST PH 2.0 mm right angle, through-hole (S4B-PH-K, S3B-PH-K, S2B-PH-K) | |
-| 3 | Female header strip, 1 × 40, 2.54 mm | Cut to 2 × 22, 2 × 15, 6 + 9 and 6 + 6 + 3 |
+| 1 | Female header strip, 1 × 40, 2.54 mm | Cut to 2 × 15 for the ESP32; the others are soldered in with their own pins |
 | 1 | R1, 47 kΩ | Optional: no pop from the DAC at power-on |
 | 1, 1 | R2, 10 kΩ and R4, 1 kΩ | Plug detection of line-in; without it leave them out |
 | 1 | R3, 10 kΩ | With R2, so that both channels are loaded alike |
@@ -56,10 +56,22 @@ common distance, 22.86 mm.
 
 ## Building
 
-- Solder the jacks, JST connectors and resistor first, then the female headers with the
-  modules plugged in, so that they line up.
-- PCM5102 module: close the SCK bridge on its front, set H1, H2 and H4 to L and **remove the
-  H3 bridge** (see `docs/wiring.md`). It needs pins on both of its rows.
+The S3-PRO, PCM5102 and PCM1808 are soldered in with male pins; the ESP32 goes in sockets, since
+its USB port cannot be reached on the board and its firmware is still to be written. (Sockets for
+all of them work too: 8.5 mm more height.)
+
+1. Try every module on wires first. Once soldered in, they are very hard to get out.
+2. All pins point **down, away from the components**, with the black or yellow strip between the
+   module and the board. A PCM5102 whose pins are on the component side needs them moved.
+3. PCM5102: close the SCK bridge on the front, set H1, H2 and H4 to L and **remove the H3 bridge**
+   (see `docs/wiring.md`). H1 to H4 are on its back: out of reach once it is soldered in. It needs
+   pins on both rows, 6 and 9; the PCM1808 on all three, 6, 6 and 3.
+4. Solder the resistors on the **underside** and trim their ends flush on the top, then the jacks,
+   the JST connectors and the ESP32's sockets.
+5. Put in one module, solder two pins at opposite corners, check that it lies flat, then the rest.
+6. Trim the pins to 1 to 2 mm below the board. Wear eye protection. Touch up joints that got a jolt.
+7. Before connecting power, check that 5V, 3V3 and GND are not shorted to each other.
+
 - Flash the ESP32 once through its own USB **before** plugging it in, and never have both
   USB cables connected: both feed the 5 V line.
 - Line-in clips above about 1 V RMS. Turn down louder sources (TV, CD player).
@@ -74,18 +86,16 @@ left corner seen from the top, x to the right, y towards the back.
 | --- | --- |
 | M3 holes (3.2 mm) | (5, 5), (85, 5), (38, 84), (71.65, 80.5): none is under a module |
 | Line-in, line-out | x = 62.4 and 81.4, centre 3 mm above the board; M6 thread, 3.5 mm past the edge |
-| S3-PRO USB ports | about 6 mm to either side of x = 18.1, about 14 mm above the board: MEASURE |
+| S3-PRO USB ports | about 6 mm to either side of x = 18.1, centre about 6 mm above the board (14 mm in sockets): MEASURE |
 | S3-PRO outline | x = 2.5 to 33.7 at the back edge: its square corners stand above the board's round ones |
 | PCM5102's own jack | sticks out about 1 mm on the right, at y = 45 |
-| Highest part | the PCM1808's capacitors, about 23 mm above the board: MEASURE |
+| Highest part | the PCM1808's capacitors and the ESP32 in its sockets, both about 15 to 17 mm above the board: MEASURE |
 
 - **Posts:** 5 mm high or more, about 8 mm wide, for heat-set inserts (hole as their maker says,
   usually 4.0 to 4.2 mm, at least 6 mm deep). Without inserts: M3 × 10 mm self-tapping screws in
   2.5 mm holes, which wear out after some openings.
 - **Support under the S3-PRO:** its back corner, under the USB ports, has no screw. Put a plain post
   or ledge of the same height there, at about (18, 84), between the two pin rows.
-- Heights assume 8.5 mm sockets. With the S3-PRO soldered in directly its USB ports come down to
-  about 6 mm, closer to the jacks.
 - Seen from behind, USB is on the left and the jacks on the right. The jacks' thread goes
   through 6.3 mm holes in the back wall, which should be no more than about 1.5 mm thick there
   so that the nut still gets a grip.

@@ -289,6 +289,8 @@ def write_board():
         x, y, rot = part["at"]
         f.SetPosition(mm(x, y))
         f.SetOrientationDegrees(rot)
+        if part.get("back"):
+            f.Flip(f.GetPosition(), pcbnew.FLIP_DIRECTION_TOP_BOTTOM)
         for p in f.Pads():
             net = nets.get((ref, p.GetNumber()))
             if net:
@@ -361,7 +363,7 @@ def style_texts(b, f, ref, part):
         add(f'{ref} {part["value"]}', cx, cy - dy)
     else:
         f.Reference().SetVisible(False)
-        add(f'{ref} {part["value"]}', cx, cy - 1.9, 0.8)
+        add(f'{ref} {part["value"]}', cx, cy - 2.0, 0.9, back=bool(part.get("back")))
 
 
 def outline(b):
