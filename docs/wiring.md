@@ -62,7 +62,9 @@ but unconnected. After step 1 the DAC is silent unless this firmware runs.
 
 ## Full build (planned; firmware for these parts not written yet)
 
-`hardware/carrier/` is a board that all of this plugs into.
+`hardware/v2/` is a board with all of this on it except display and light sensor, with bare chips; it uses the
+same S3 pins. Its ESP32 is wired to UART0 (GPIO 1, 3) and GPIO 0 (S3 GPIO 12) instead of UART2. This build is its test on a
+breadboard. `hardware/carrier/` is a board that the modules plug into instead.
 
 Parts: S3-PRO, PCM5102 DAC, PCM1808 ADC (line-in), classic ESP32 30-pin devkit
 (Bluetooth), 128×32 I2C OLED (SSD1306, usually sold as 0.91"), GY-302 (BH1750) light

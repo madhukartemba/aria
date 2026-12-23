@@ -1,12 +1,8 @@
 # Aria PCB, revision A
 
-**For later: version 2.** First comes [hardware/carrier](../hardware/carrier/README.md), a board for
-ready-made modules, on which the firmware for line-in, Bluetooth, touch and display is written. This
-one, with bare chips and hand-assembled with hot air and a stencil, follows when that works. Its pin
-map is older than the carrier's: take the carrier's.
-
-Status: design draft (2026-12-22). No schematic or layout yet, nothing built. Line-in,
-Bluetooth and the front panel have no firmware yet either; see "Before ordering".
+**Superseded by the real board: [hardware/v2](../hardware/v2/README.md).** This was its draft
+(2026-12-22) and is kept for the reasons behind the circuits, the choice of parts and their prices.
+Where the two differ (touch, connectors, size, pin map), the board is right.
 
 One board with everything from the "Full build" in [wiring.md](wiring.md): an
 ESP32-S3-WROOM-1 (Wi-Fi, USB, audio), an ESP32-WROOM-32E (Bluetooth Classic, touch, IR),

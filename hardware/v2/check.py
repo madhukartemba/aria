@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""Layout rules that KiCad's own check does not know: noise, antennas, solderability. Fails on a violation."""
+import math
+import sys
+from collections import Counter, defaultdict
+import pcbnew
+import design as D
+
+b = pcbnew.LoadBoard("aria-v2.kicad_pcb")
+xy = lambda p: (p.x / 1e6, p.y / 1e6)
+tracks = [t for t in b.GetTracks() if t.GetClass() != "PCB_VIA"]
+vias = [t for t in b.GetTracks() if t.GetClass() == "PCB_VIA"]
+name = lambda t: t.GetNetname().lstrip("/")
+bad = []
+
+# 1. Short connections where length matters (mm of track in total)
+length = defaultdict(float)
+for t in tracks:
+    length[name(t)] += t.GetLength() / 1e6
+for net, limit in dict(VNEG=5, CAPP=5, CAPM=6, LDOO=5, VREF=9, SW=6, FB=8, ADC_DOUT=6, DAC_L=12, DAC_R=12, USB_DP=10, USB_DM=10).items():
+    if length[net] > limit:
+        bad.append(f"{net} is {length[net]:.1f} mm long, at most {limit}")
+
+# 2. Quiet lines must not run beside fast ones (less than 0.6 mm apart on the same layer)
+QUIET = {f"TOUCH{i}{s}" for i in range(1, 5) for s in ("", "_S3")} | {f"{n}_{s}" for n in ("IN", "DIV", "VIN", "OUT", "DAC") for s in "LR"} | {"VREF"}
+FAST = {"BCK", "LRCK", "DAC_DIN", "MCLK", "ADC_OUT", "ADC_DOUT", "BCK_S3", "LRCK_S3", "DIN_S3", "MCLK_S3", "BT_BCK", "BT_WS", "BT_RX_DATA", "BT_TX_DATA",
+        "USB_P", "USB_N", "USB_DP", "USB_DM", "SW", "CAPP", "CAPM", "VNEG", "LED_S3", "LED_D1", "LED_D2", "LED_D3"}
+def distance(p, s, e):
+    dx, dy = e[0] - s[0], e[1] - s[1]
+    u = max(0, min(1, ((p[0] - s[0]) * dx + (p[1] - s[1]) * dy) / ((dx * dx + dy * dy) or 1)))
+    return math.hypot(p[0] - s[0] - u * dx, p[1] - s[1] - u * dy)
+beside = Counter()
+for q in tracks:
+    if name(q) not in QUIET: continue
+    a, e, n = xy(q.GetStart()), xy(q.GetEnd()), max(1, int(q.GetLength() / 2e5))
+    for f in tracks:
+        if name(f) in FAST and f.GetLayer() == q.GetLayer():
+            for i in range(n):
+                u = (i + 0.5) / n
+                if distance((a[0] + u * (e[0] - a[0]), a[1] + u * (e[1] - a[1])), xy(f.GetStart()), xy(f.GetEnd())) - (q.GetWidth() + f.GetWidth()) / 2e6 < 0.6:
+                    beside[name(q), name(f)] += q.GetLength() / 1e6 / n
+for (q, f), mm in beside.most_common():
+    print(f"  {q} beside {f}: {mm:.1f} mm")
+    if mm > (15 if q.startswith("TOUCH") else 5):
+        bad.append(f"{q} runs beside {f} for {mm:.1f} mm")
+
+# 3. No vias in soldering pads (they suck the solder away); the ground pads under the two modules have them on purpose
+for v in vias:
+    for f in b.GetFootprints():
+        for p in f.Pads():
+            if p.GetAttribute() == pcbnew.PAD_ATTRIB_SMD and p.GetBoundingBox().Contains(v.GetPosition()) and f.GetReference() not in ("U1", "U2"):
+                bad.append(f"via in pad {f.GetReference()}.{p.GetNumber()}")
+
+# 4. The antennas stick out past the board's edge
+for ref, over in (("U1", lambda bb: -bb.GetLeft() / 1e6), ("U2", lambda bb: bb.GetRight() / 1e6 - D.W)):
+    fab = [g.GetBoundingBox() for g in b.FindFootprintByReference(ref).GraphicalItems() if g.GetLayer() == pcbnew.F_Fab and g.GetClass() == "PCB_SHAPE"]
+    out = max(over(bb) for bb in fab)
+    print(f"  {ref}: module extends {out:.1f} mm past the edge")
+    if out < 5.9:
+        bad.append(f"{ref}: antenna over the board")
+
+# 5. Ground plane whole: only pads, vias and the springs' openings in it
+if any(t.GetLayer() == pcbnew.In1_Cu for t in tracks):
+    bad.append("tracks in the ground plane")
+
+# 6. No fast or analog line below a touch spring
+for z in b.Zones():
+    if z.GetIsRuleArea() and not z.GetDoNotAllowTracks():
+        c = xy(z.GetBoundingBox().GetCenter())
+        for net, layer in {(name(t), t.GetLayerName()) for t in tracks if name(t) in FAST | QUIET and not name(t).startswith("TOUCH") and distance(c, xy(t.GetStart()), xy(t.GetEnd())) < 3}:
+            bad.append(f"{net} on {layer} below the spring at {c}")
+
+print("\n".join("BAD: " + x for x in bad) or "layout rules: ok")
+sys.exit(bool(bad))
