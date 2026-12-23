@@ -41,7 +41,7 @@ def C(value, a, near, b="GND", note=""):
 
 LCSC = {"10": "C22859", "22": "C23345", "33": "C23140", "330": "C23138", "470": "C23179", "1k": "C21190", "4k7": "C23162", "5k1": "C23186",
         "10k": "C25804", "12k": "C22790", "22k": "C31850", "47k": "C25819", "100k": "C25803",
-        "100p": "C14858", "2n2": "C1604", "100n": "C14663", "1u": "C15849", "2u2": "C23630", "10u": "C15850", "22u": "C45783"}
+        "100p": "C14858", "2n2": "C1604", "10n": "C57112", "100n": "C14663", "1u": "C15849", "2u2": "C23630", "10u": "C15850", "22u": "C45783"}
 
 # ---- USB-C: power, USB audio, flashing -------------------------------------------------------------
 ic("J1", "USB-C", "Connector:USB_C_Receptacle_USB2.0_16P", "Connector_USB:USB_C_Receptacle_XKB_U262-16XN-4BVC11", {
@@ -86,6 +86,7 @@ ic("U1", "ESP32-S3-WROOM-1-N16R8", "RF_Module:ESP32-S3-WROOM-1", "RF_Module:ESP3
     "IO21": "BT_BCK", "IO38": "BT_WS", "IO47": "BT_RX_DATA", "IO13": "BT_TX_DATA",
     "IO9": "BT_UART_TX", "IO10": "BT_UART_RX", "IO11": "BT_EN", "IO12": "BT_BOOT",
     "IO15": "SDA", "IO16": "SCL",
+    "IO40": "KNOB_A", "IO41": "KNOB_B", "IO42": "KNOB_PUSH", "IO17": "POWER_LIGHT",
     "IO1": "TOUCH1_S3", "IO2": "TOUCH2_S3", "IO7": "TOUCH3_S3", "IO8": "TOUCH4_S3", "IO3": "TOUCH5_S3", "IO14": "TOUCH6_S3"}, (13.2, 26.35, 90), "C2913202", "Antenna in the left cut-out")
 C("10u", "+3V3", ("U1", "2"), note="TLV62569 allows 47 uF in total on 3.3 V")
 C("100n", "+3V3", ("U1", "2"))
@@ -106,7 +107,7 @@ ic("U2", "ESP32-WROOM-32E-N4", "RF_Module:ESP32-WROOM-32E", "RF_Module:ESP32-WRO
     "VDD": "+3V3_BT", "GND": "GND", "EN": "BT_EN", "IO0": "BT_BOOT", "RXD0/IO3": "BT_UART_TX", "TXD0/IO1": "BT_UART_RX",
     "IO26": "BT_BCK", "IO25": "BT_WS", "IO23": "BT_RX_DATA", "IO22": "BT_TX_DATA",
     "IO32": "OUT_DETECT", "IO33": "LINE_DETECT", "SENSOR_VP": "CC1_SENSE", "SENSOR_VN": "CC2_SENSE", "IO34": "5V_SENSE",
-    "IO4": "LIGHT_IN", "IO21": "LIGHT_OUT", "IO19": "INDICATOR1", "IO17": "INDICATOR2", "IO16": "INDICATOR3", "IO2": "INDICATOR4", "IO27": "INDICATOR5", "IO18": "POWER_LIGHT", "IO14": "MIC_CLK_BT", "IO13": "MIC_DATA"}, (57.75, 26.35, 270), "C701341",
+    "IO4": "LIGHT_IN", "IO21": "LIGHT_OUT", "IO19": "INDICATOR1", "IO17": "INDICATOR2", "IO16": "INDICATOR3", "IO18": "INDICATOR4", "IO27": "INDICATOR5", "IO14": "MIC_CLK_BT", "IO13": "MIC_DATA"}, (57.75, 26.35, 270), "C701341",
    "Antenna in the right cut-out")
 C("10u", "+3V3_BT", ("U2", "2"))
 C("100n", "+3V3_BT", ("U2", "2"))
@@ -200,11 +201,11 @@ ic("U8", "VEML7700-TR", ["SCL", "VDD", "GND", "SDA"], "aria:VEML7700_SIDE", {
 C("100n", "+3V3", ("U8", "2"))
 
 # ---- power light beside the USB port ----------------------------------------------------------------------------------------
-# Like the others: on when the ESP32's pin is high, dark until its firmware fades it in.
+# On the S3, so that it also works without the ESP32: on when the pin is high, dark until the firmware fades it in.
 two("LED", "D24", "White", WHITE, "GND", "POWER_LIGHT_A", (6.8, H - 1.65, 0), "C2290", "Power")
-R("1k", "POWER_LIGHT", "POWER_LIGHT_A", ("U2", "30"))
+R("1k", "POWER_LIGHT", "POWER_LIGHT_A", ("U1", "10"))
 # ---- five free indicator lights along the front edge, evenly spaced and lying along it, the outer two in line with the outer ones at the back; they shine upwards; on when the ESP32's pin is high. Their
-# resistors sit behind the display, near the ESP32. GPIO 2 must be low or open while the ESP32 is flashed: a light to ground keeps it low ---
+# resistors sit behind the display, near the ESP32. None is on a pin that matters while the ESP32 starts ---
 for i in range(5):
     two("LED", f"D{25 + i}", "White", WHITE, "GND", f"D{25 + i}_A", (W / 2 + (W / 2 - 6.8) / 2 * (i - 2), 1.65, 0), "C2290")
     R("1k", f"INDICATOR{i + 1}", f"D{25 + i}_A", (W / 2 + 3 * (i - 2), 25.0, 90))
@@ -214,6 +215,14 @@ ic("U9", "SPH0641LM4H-1", "Sensor_Audio:SPH0641LU4H-1", "Sensor_Audio:Knowles_LG
     "DATA": "MIC_DATA", "CLOCK": "MIC_CLK", "SEL": "GND", "GND": "GND", "VDD": "+3V3"}, (69.0, 7.1, 0), "C497724", "Do not wash the board or blow into the hole")
 C("100n", "+3V3", ("U9", "5"))
 R("33", "MIC_CLK_BT", "MIC_CLK", ("U2", "13"))
+
+# ---- knob: four holes for wires to an EC11 encoder with push switch, held by its nut in the case; optional ---------------------------------
+# The contacts close to ground; 10 k and 10 nF take the worst of their bounce, the S3's pulse counter filters the rest.
+ic("J9", "KNOB", ["GND", "A", "B", "PUSH"], "Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical", {
+    "GND": "GND", "A": "KNOB_A", "B": "KNOB_B", "PUSH": "KNOB_PUSH"}, (24.5, 49.4, 0), note="Holes for wires, 3.3 V signals. The encoder's middle pin and the switch's other pin go to GND")
+for i, net in enumerate(("KNOB_A", "KNOB_B", "KNOB_PUSH")):         # each beside its hole
+    R("10k", "+3V3", net, (17.8, 51.94 + 2.54 * i, 0))
+    C("10n", net, (21.0, 51.94 + 2.54 * i, 180))
 
 # ---- test pads on the underside: bare copper, 1.5 mm, for a probe or a thin wire ------------------------------------------------
 # label, net, position (seen from the top)
@@ -251,7 +260,7 @@ QUIET |= {"LIGHT_IN_A": 0.4, "LIGHT_OUT_A": 0.4, "POWER_LIGHT_A": 0.4}     # dim
 # ---- factory assembly: JLCPCB's Economic service, 2026-12-23 ---------------------------------------------------------
 # It does not take the two ESP32 modules and has no PCM5102A; jacks, springs and display are quick by hand, fuse and buttons
 # as well, which saves their fees (about $3 for every type of part that is not "basic" or "preferred").
-FACTORY_SKIP = {"F1", "SW1", "SW2", "U1", "U2", "U4", "J6", "J7", "J8", "DS1", "SW3", "SW4", "SW5", "SW6", "SW7", "SW8"}
+FACTORY_SKIP = {"F1", "SW1", "SW2", "U1", "U2", "U4", "J6", "J7", "J8", "J9", "DS1", "SW3", "SW4", "SW5", "SW6", "SW7", "SW8"}
 FACTORY_SKIP |= {f"TP{i + 1}" for i in range(len(TEST))}
 # Light sensor and microphone: left off to save about $8 each for 5 boards (2026-12-23), fees included. Their pads and small parts
 # stay, so removing this line brings them back without touching the board.

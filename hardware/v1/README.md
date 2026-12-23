@@ -1,6 +1,6 @@
 # Aria v1: one board, bare chips
 
-71 × 77 mm, four layers, all parts on the top side. JLCPCB's Economic assembly places 99 small parts;
+71 × 77 mm, four layers, all parts on the top side. JLCPCB's Economic assembly places 105 small parts;
 16 are soldered by hand, and the light sensor and microphone are left off to save money (see [Ordering](#ordering)). **Not built yet, and not to be ordered before the breadboard tests below.**
 
 ![Top view](preview/top.png)
@@ -16,10 +16,11 @@ This describes the full board. As ordered now, the places of the light sensor an
 - **Back edge:** power light, USB-C, RESET, BOOT, light, line-in, line-out, light. All white lights can be dimmed.
 - **Sides:** the two antennas, 70 mm apart, in cut-outs of the board with rounded corners.
 - **Underside:** labelled test pads for USB, power, audio and both chips.
-- One USB-C port: power, USB audio and flashing. No cables or connectors inside.
+- One USB-C port: power, USB audio and flashing. No cables or connectors inside, unless you add a knob.
+- **Left of the lowest spring:** four holes for wires to a knob (J9), an EC11 encoder in the case. Optional; it works beside the springs.
 - **Left edge:** a connector for a serial adapter (J8, JST PH with 2 mm pitch: GND, TX, RX, 5V from front to back).
 
-The S3 does Wi-Fi, USB, audio, touch, display and light sensor. The ESP32 does Bluetooth and the small jobs: the white lights,
+The S3 does Wi-Fi, USB, audio, touch, knob, display, light sensor and the power light. The ESP32 does Bluetooth and the small jobs: the other white lights,
 plug detection of both jacks, what the charger can deliver (voltage on CC1 and CC2), the 5 V rail and the microphone.
 
 | File | What |
@@ -63,7 +64,7 @@ At JLCPCB: upload the gerbers, choose 4 layers, 1.6 mm, then **PCB Assembly, Eco
 
 By hand: U1 and U2 (Economic does not take the modules), U4 (PCM5102A, from DigiKey or Mouser; PCM5102 fits as well; out of stock there), J6 and J7 (PJ-324M), six springs,
 F1, SW1 and SW2 (only to save their fees; take them out of `FACTORY_SKIP` in `design.py` otherwise), DS1 (the usual 0.91 inch SSD1306 module with 4 pins, printed "JMD0.91A", or HS91L02W2C01),
-J8 (JST PH, 4 pins, right-angle, through-hole: S4B-PH-K).
+J8 (JST PH, 4 pins, right-angle, through-hole: S4B-PH-K). J9 stays empty without a knob.
 
 ## Soldering
 
@@ -81,6 +82,21 @@ the web update, BOOT + RESET again, or a serial adapter on J8 with **3.3 V signa
 pins, so TX goes to the adapter's RX. Its 5 V pin can power the board, through D1 and the fuse: enough for logs and flashing, and safe with USB-C plugged in as well. The S3 programs
 the ESP32 itself, even a blank one: it has the ESP32's UART0, EN and GPIO 0.
 
+## Knob (optional)
+
+An EC11 rotary encoder with push switch, held by its nut in the case, on short wires (up to about 10 cm, away from the antennas) to J9:
+
+| EC11 | J9 |
+| --- | --- |
+| Side with three pins: the outer two | A, B (swap them if it turns the wrong way) |
+| Side with three pins: the middle one | GND |
+| Side with two pins | PUSH and GND |
+
+The pull-ups (10 kΩ) and filters (10 nF) are on the board. Encoder modules such as the KY-040 have pull-ups of their own: leave their + pin open.
+
+**Firmware for this board must not drive GPIO 41 and 42:** the S3-PRO has its status LEDs there, and a closed knob contact would short the pin to ground.
+Until the firmware knows the board, set `ARIA_LED_WIFI_GPIO` and `ARIA_LED_PLAY_GPIO` to -1 in `idf.py menuconfig`.
+
 ## Pins
 
 | ESP32 GPIO | Job |
@@ -91,10 +107,10 @@ the ESP32 itself, even a blank one: it has the ESP32's UART0, EN and GPIO 0.
 | 36, 39 | CC1, CC2: the higher one tells the charger's limit: about 0.4 V 0.5 A, 0.9 V 1.5 A, 1.7 V 3 A |
 | 34 | 5 V rail × 0.353 |
 | 4, 21 | Lights beside line-in and line-out |
-| 18 | Power light: on when high like the others, so dark until the firmware fades it in |
-| 19, 17, 16, 2, 27 | Indicator lights 1 to 5, from the left. GPIO 2 must be low or open while the ESP32 is flashed: a light to ground is fine there |
+| 19, 17, 16, 18, 27 | Indicator lights 1 to 5, from the left |
 
-S3: as in `docs/wiring.md`, but 3 and 14 are touch springs and 42 is free, and so is 17: there is no RGB light. Free: 17, 40, 41, 42. ESP32, free: 35, input only (and the strapping pins 5, 12, 15).
+S3: as in `docs/wiring.md`, but 3 and 14 are touch springs, 40, 41 and 42 the knob (A, B, push; low when closed), and 17 is the power light instead of the RGB light: on when high
+like the others, so dark until the firmware fades it in. Free: none but the strapping pins 45 and 46. ESP32, free: 35, input only (and the strapping pins 2, 5, 12, 15).
 
 ## Against noise
 
@@ -129,6 +145,7 @@ vias in pads, the antennas' place), and the build stops if a rule is broken.
 | Debug connector J8 | left edge, y = 55.4 to 65.6, up to 4.8 mm above the board, its mouth level with the edge: a slot in the left wall. Its pins stand out about 2 mm below the board |
 | RESET, BOOT | x = 23.55, 30.4; 0.5 mm past the back edge, about 1 mm above the board: small holes, so that nobody presses them by accident |
 | Line-in, line-out | x = 43.7, 56.0; thread 3.6 mm past the back edge, so that the nut holds the board to a wall of 1.5 mm |
+| Knob holes J9 | x = 24.5, y = 49.4 to 57.0: GND, A, B, PUSH from front to back, 2.54 mm apart, 1 mm holes. The knob itself can go anywhere in the case |
 | Touch springs | row: x = 19, 30, 41, 52 at y = 41.5; up (35.5, 31.7), down (35.5, 51.3) |
 | Display | visible area 22.4 × 5.6 mm, centre (35.5, 10.1); module from x = 16.7 to 54.7 and y = 4.9 to 16.9, top about 5 mm above the board |
 | Light sensor | left side, y = 4.6 to 11.4, centre 8.0 and about 2 mm above the board: a slit in the side wall, away from the glow of the display and the indicator lights |

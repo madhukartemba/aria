@@ -377,6 +377,7 @@ def write_board():
             for p in f.Pads():                     # heat vias: KiCad has 0.2 mm, below JLCPCB's standard 0.3 mm
                 if 0 < p.GetDrillSize().x < pcbnew.FromMM(0.3): p.SetDrillSize(mm(0.3, 0.3)); p.SetSize(mm(0.61, 0.61) if ref == "U2" else mm(0.6, 0.6))      # U2: the ring must stay 0.15 mm
         assert f, part["fp"]
+        if ref == "J9": f.Models().clear()         # bare holes, no pin header
         f.SetFPID(pcbnew.LIB_ID(lib, name)); f.SetReference(ref); f.SetValue(part["value"])
         f.SetPath(pcbnew.KIID_PATH("/" + uid(ref))); f.SetSheetname("/"); f.SetSheetfile(NAME + ".kicad_sch")
         b.Add(f); fps[ref] = f
@@ -414,7 +415,7 @@ def write_board():
 
 def style(b, f, ref, part):
     f.Value().SetVisible(False)
-    small = part["kind"] in ("R", "C", "FB", "LED", "D") or ref in ("U5", "U6", "L1", "J1", "J6", "J7", "J8")      # the last ones have a plain name instead, or none
+    small = part["kind"] in ("R", "C", "FB", "LED", "D") or ref in ("U5", "U6", "L1", "J1", "J6", "J7", "J8", "J9")      # the last ones have a plain name instead, or none
     r = f.Reference()
     r.SetTextSize(mm(0.7, 0.7)); r.SetTextThickness(pcbnew.FromMM(0.11))
     if small:
@@ -539,6 +540,10 @@ def marks(b):
     text("J8 DEBUG", x + 2.4, y - 2.4, 1.0, left=True)
     for ref, t in (("SW1", "RESET"), ("SW2", "BOOT")): text(t, D.PARTS[ref]["at"][0], D.H - 4.4, 1.0)
     for ref, t in (("J7", "LINE IN"), ("J6", "LINE OUT")): text(t, D.PARTS[ref]["at"][0] - 0.3, D.H - 6.0, 1.0)
+    kx, ky = D.PARTS["J9"]["at"][:2]                           # wires to the knob, labelled on both sides
+    text("KNOB", kx, ky - 2.3, 1.0); text("KNOB", kx, ky - 2.4, 1.2, True)
+    for i, t in enumerate(D.PARTS["J9"]["symbol"]):
+        text(t, kx + 1.9, ky + 2.54 * i, 1.0, left=True); text(t, kx - 1.5, ky + 2.54 * i, 1.0, True, left=True)
     # underside
     logo("MadhukarTemba_Logo", cx, 8.0, True)
     wordmark(cx, 17.2, 3.2, 0.45, True)
