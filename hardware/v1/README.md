@@ -1,11 +1,13 @@
 # Aria v1: one board, bare chips
 
-71 × 77 mm, four layers, all parts on the top side. JLCPCB's Economic assembly places 130 small parts;
-15 are soldered by hand. **Not built yet, and not to be ordered before the breadboard tests below.**
+71 × 77 mm, four layers, all parts on the top side. JLCPCB's Economic assembly places 113 small parts;
+15 are soldered by hand, and the light bar, light sensor and microphone are left off to save money (see [Ordering](#ordering)). **Not built yet, and not to be ordered before the breadboard tests below.**
 
 ![Top view](preview/top.png)
 
 (Parts without a 3D model show as outlines or bare pads: USB socket, buttons, jacks, lights, display, fuse.)
+
+This describes the full board. As ordered now, the places of the 15 RGB lights, the light sensor and the microphone stay empty.
 
 - **Front edge:** 15 RGB lights that shine forward, 4.58 mm apart, one exactly in the centre; the outer two follow the round corners.
 - **Behind them:** a ready-made 0.91 inch OLED module (128 × 32), its visible area centred, with no parts below it, and three free white
@@ -40,7 +42,7 @@ Each of these would mean a new board if it failed:
 3. **Touch:** the S3's own touch inputs (GPIO 1, 2, 7, 8, 3, 14) through plastic as thick as the lid, taps and swipes. Copper foil of
    about 10 × 10 mm under the lid, one piece on each spring, makes them stronger and closes the gaps.
 4. **Plug detection:** ESP32 GPIO 33 (line-in) and 32 (line-out) with their pull-ups: high with a plug in, low without.
-5. **Display and light sensor (VEML7700):** on one I2C bus (GPIO 15, 16), addresses 0x3C and 0x10.
+5. **Display and light sensor (VEML7700, if fitted):** on one I2C bus (GPIO 15, 16), addresses 0x3C and 0x10.
 6. **Jacks (PJ-324M):** with a plug in, its tip beeps to pin 5, ring to 2, sleeve to 1. Without a plug, 4 and 5 are connected.
 7. **Display module:** its pins must read GND, VCC, SCL, SDA (some modules have GND and VCC swapped, which destroys them); 38 × 12 mm.
 8. **Springs:** at most 6 mm wide, with a pin that fits a 1 mm hole, and as tall as the gap to the lid.
@@ -51,10 +53,13 @@ At JLCPCB: upload the gerbers, choose 4 layers, 1.6 mm, then **PCB Assembly, Eco
 
 - **Check the preview.** Compare every chip's pin 1 with the red dots in `assembly.pdf` and turn what is wrong. The rotations
   in `cpl.csv` come from public lists and are not proven for U3, U5 to U9 and any LED or diode. J1 must
-  face the back edge, D1 to D15 the front edge, U8 the left edge; U9 has its hole towards the back.
-- Every type of part that is neither "basic" nor "preferred" costs about $3 once per order (8 types here), so several boards at once are much
-  cheaper each: estimated on 2026-12-23 at $54 for 2, $73 for 5 and $100 for 10, without the bare boards, shipping and taxes.
-- Do not have the board washed: U9 is a microphone with an open hole.
+  face the back edge; if fitted, D1 to D15 the front edge, U8 the left edge, and U9 with its hole towards the back.
+- Every type of part that is neither "basic" nor "preferred" costs about $3 once per order (5 types here), so several boards at once are much
+  cheaper each: estimated on 2026-12-23 at about $41 for 5, without the bare boards ($8), shipping and taxes
+  (with the light bar, light sensor, microphone and the earlier USB-C socket it was $72).
+- If U9 is fitted, do not have the board washed: it is a microphone with an open hole.
+- **Left off to save money:** D1 to D15, U8 and U9. Their pads and small parts are still there: take them out of `FACTORY_SKIP` in `design.py`
+  to have them placed again. The firmware must do without them.
 
 By hand: U1 and U2 (Economic does not take the modules), U4 (PCM5102A, from DigiKey or Mouser; PCM5102 fits as well; out of stock there), J6 and J7 (PJ-324M), six springs,
 F1, SW1 and SW2 (only to save their fees; take them out of `FACTORY_SKIP` in `design.py` otherwise), DS1 (the usual 0.91 inch SSD1306 module with 4 pins, printed "JMD0.91A", or HS91L02W2C01).

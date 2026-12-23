@@ -44,9 +44,9 @@ LCSC = {"10": "C22859", "22": "C23345", "33": "C23140", "330": "C23138", "470": 
         "100p": "C14858", "2n2": "C1604", "100n": "C14663", "1u": "C15849", "2u2": "C23630", "10u": "C15850", "22u": "C45783"}
 
 # ---- USB-C: power, USB audio, flashing -------------------------------------------------------------
-ic("J1", "USB-C", "Connector:USB_C_Receptacle_USB2.0_16P", "Connector_USB:USB_C_Receptacle_GCT_USB4110", {
+ic("J1", "USB-C", "Connector:USB_C_Receptacle_USB2.0_16P", "Connector_USB:USB_C_Receptacle_XKB_U262-16XN-4BVC11", {
     "VBUS": "VBUS", "GND": "GND", "SHIELD": "GND", "CC1": "CC1", "CC2": "CC2", "D+": "USB_P", "D-": "USB_N"},
-   (14.6, H - 2.28, 0), "C5143397", "Mouth 1.45 mm past the edge: level with the outside of a 1.5 mm wall")
+   (14.6, H - 2.28, 0), "C319148", "U262-161N-4BVC11. Mouth 1.45 mm past the edge: level with the outside of a 1.5 mm wall")
 R("5k1", "CC1", "GND", ("J1", "A5"))
 R("5k1", "CC2", "GND", ("J1", "B5"))
 R("10k", "CC1", "CC1_SENSE", ("J1", "A5"), "0.4 V: 0.5 A, 0.9 V: 1.5 A, 1.7 V: 3 A")
@@ -274,6 +274,10 @@ QUIET |= {"LIGHT_IN_A": 0.4, "LIGHT_OUT_A": 0.4}     # dimmed by switching, and 
 # as well, which saves their fees (about $3 for every type of part that is not "basic" or "preferred").
 FACTORY_SKIP = {"F1", "SW1", "SW2", "U1", "U2", "U4", "J6", "J7", "J8", "DS1", "SW3", "SW4", "SW5", "SW6", "SW7", "SW8"}
 FACTORY_SKIP |= {f"TP{i + 1}" for i in range(len(TEST))}
+# Left off to save money; their pads stay, so removing a line here brings the part back without touching the board. For 5 boards
+# (2026-12-23) that saves about $10 for the light bar and $8 each for the light sensor and the microphone, fees included.
+FACTORY_SKIP |= {f"D{i + 1}" for i in range(LIGHTS)}      # the light bar
+FACTORY_SKIP |= {"U8", "U9"}                              # light sensor, microphone
 FACTORY_PART = {}                          # other part numbers than on the board, e.g. {"U4": ("PCM5100APWR", "C131154")}
 # What JLCPCB's drawings are turned by, compared with KiCad's (their preview shows whether it is right)
 FACTORY_TURN = {"SOT-23": 180, "TSSOP-": 270}

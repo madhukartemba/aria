@@ -382,6 +382,8 @@ def write_board():
                 if g.GetLayer() == pcbnew.F_CrtYd: f.Delete(g)
             r = pcbnew.PCB_SHAPE(f, pcbnew.SHAPE_T_RECT); r.SetStart(mm(-9.75, -13.0)); r.SetEnd(mm(9.75, 13.75))
             r.SetLayer(pcbnew.F_CrtYd); r.SetWidth(pcbnew.FromMM(0.05)); f.Add(r)
+            for p in f.Pads():                     # heat vias: KiCad has 0.2 mm, below JLCPCB's standard 0.3 mm
+                if 0 < p.GetDrillSize().x < pcbnew.FromMM(0.3): p.SetDrillSize(mm(0.3, 0.3)); p.SetSize(mm(0.61, 0.61) if ref == "U2" else mm(0.6, 0.6))      # U2: the ring must stay 0.15 mm
         assert f, part["fp"]
         f.SetFPID(pcbnew.LIB_ID(lib, name)); f.SetReference(ref); f.SetValue(part["value"])
         f.SetPath(pcbnew.KIID_PATH("/" + uid(ref))); f.SetSheetname("/"); f.SetSheetfile(NAME + ".kicad_sch")

@@ -47,8 +47,12 @@ def stitch():
     done = []
     spots = [(1.2 + i * 2.0, 1.2 + j * 2.0) for j in range(int(D.H / 2)) for i in range(int(D.W / 2))]
     edge = lambda x, y: min(x, y, D.W - x, D.H - y) < 3
+    holes = [(p.GetPosition(), p.GetDrillSize()) for f in b.GetFootprints() for p in f.Pads()] + [(t.GetPosition(), mm(0.3, 0.3)) for t in b.GetTracks() if t.GetClass() == "PCB_VIA"]
+    holes = [(q.x / 1e6, q.y / 1e6, max(d.x, d.y) / 2e6) for q, d in holes if d.x]      # at least 0.45 mm must stay between two holes
     for x, y in sorted(spots, key=lambda s: not edge(*s)):
         if any((x - u) ** 2 + (y - v) ** 2 < (2.5 if edge(x, y) else 4.5) ** 2 for u, v in done):
+            continue
+        if any((x - u) ** 2 + (y - v) ** 2 < (r0 + 0.15 + 0.46) ** 2 for u, v, r0 in holes):
             continue
         around = [(x + dx * r, y + dy * r) for dx in (-1, 0, 1) for dy in (-1, 0, 1)]
         if all(z.HitTestFilledArea(z.GetFirstLayer(), mm(*q), 0) for z in ground for q in around):
