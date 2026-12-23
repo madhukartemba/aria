@@ -1,4 +1,0 @@
-(fp_lib_table
-  (version 7)
-  (lib (name "aria")(type "KiCad")(uri "${KIPRJMOD}/aria.pretty")(options "")(descr "Modules on the carrier"))
-)
