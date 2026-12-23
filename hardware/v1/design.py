@@ -259,3 +259,5 @@ FACTORY_SKIP |= {"U8", "U9"}
 FACTORY_PART = {}                          # other part numbers than on the board, e.g. {"U4": ("PCM5100APWR", "C131154")}
 # What JLCPCB's drawings are turned by, compared with KiCad's (their preview shows whether it is right)
 FACTORY_TURN = {"SOT-23": 180, "TSSOP-": 270}
+# Where their middle of a part lies, seen from KiCad's, before turning (mm). USB-C: compared by the holes of its legs.
+FACTORY_SHIFT = {"USB_C_Receptacle_XKB_U262": (0, -1.386)}
