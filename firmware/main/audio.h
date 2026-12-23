@@ -91,3 +91,7 @@ void audio_get_stats(audio_stats_t *out);
 // Diagnostics: move the I2S pins at runtime (not saved).
 esp_err_t audio_i2s_reconfig(int bck, int ws, int dout);
 const char *audio_state_name(audio_state_t s);
+
+// For the display: keep a copy of the latest samples played (mono, before the volume).
+esp_err_t audio_scope_enable(void);
+bool audio_scope_read(int16_t *out, size_t frames);   // the latest ones; false: not enabled

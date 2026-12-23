@@ -2,7 +2,7 @@
 set(INDEX_GZ "${CMAKE_CURRENT_BINARY_DIR}/index.html.gz")
 
 idf_component_register(
-    SRCS "main.c" "audio.c" "tcp_stream.c" "net.c" "control.c" "leds.c" "display.c" "name.c" "captive.c" "usb_audio.c"
+    SRCS "main.c" "audio.c" "tcp_stream.c" "net.c" "control.c" "leds.c" "display.c" "screen/screen.c" "screen/spectrum.c" "name.c" "captive.c" "usb_audio.c"
          "eq.c" "eq_dsp.c" "transport.c" "sync.c" "sync_core.c"
          "airplay.c" "airplay_rtp.c" "dlna.c" "dlna_player.c"
     INCLUDE_DIRS "."

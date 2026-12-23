@@ -164,6 +164,10 @@ static volatile uint32_t s_underruns, s_drops, s_repeats;
 static volatile uint64_t s_bytes_played;
 static volatile uint32_t s_last_loud;   // ms, when sound was last played
 
+#define SCOPE_FRAMES 1024               // power of two
+static int16_t *volatile s_scope;       // latest samples for the display; NULL without one
+static volatile uint32_t s_scope_pos;
+
 const char *audio_state_name(audio_state_t s)
 {
     switch (s) {
@@ -692,6 +696,20 @@ void audio_get_stats(audio_stats_t *out)
     out->quiet_ms = esp_log_timestamp() - s_last_loud;
 }
 
+esp_err_t audio_scope_enable(void)
+{
+    if (!s_scope) s_scope = heap_caps_calloc(SCOPE_FRAMES, sizeof(int16_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    return s_scope ? ESP_OK : ESP_ERR_NO_MEM;
+}
+
+bool audio_scope_read(int16_t *out, size_t frames)
+{
+    if (!s_scope) return false;
+    uint32_t pos = s_scope_pos - frames;   // a buffer that is being written does not matter for a picture
+    for (size_t i = 0; i < frames; i++) out[i] = s_scope[pos++ % SCOPE_FRAMES];
+    return true;
+}
+
 // ---- playback -------------------------------------------------------------
 
 // read_stream() for a session with its own render function, which runs unlocked.
@@ -892,6 +910,15 @@ static void playback_task(void *arg)
                     break;
                 }
             }
+        }
+
+        int16_t *scope = s_scope;
+        if (scope) {   // only reads the samples
+            uint32_t pos = s_scope_pos;
+            for (size_t i = 0; i < got / BYTES_PER_FRAME; i++) {
+                scope[pos++ % SCOPE_FRAMES] = (buf[2 * i] >> 17) + (buf[2 * i + 1] >> 17);
+            }
+            s_scope_pos = pos;
         }
 
         // DAC on while audio flows, soft-muted after a while without any, then asleep.

@@ -17,6 +17,7 @@ real network or anything else personal.
 | `firmware/main/sounds/` | `chime.raw`, the welcome chime (embedded); regenerate it with `make_chime.py` (plain Python, `make_chime.py preview.wav` also writes a WAV to listen to) |
 | `firmware/main/web/` | Web app embedded into the image (`EMBED_FILES`): `index.html` (HTML, CSS and JS in one file), manifest and icons; `make_icons.py` regenerates the PNGs |
 | `firmware/test/eq_test.c` | PC test of the equalizer (build command at the top): response, noise, clicks, stability. Run it after any change to `eq_dsp.c` |
+| `firmware/test/screen_preview.c`, `.py` | Runs the display's screens on a PC, checks them and makes a GIF. Run it after any change in `main/screen/` |
 | `firmware/test/sync_test.c` | PC simulation of two synchronized speakers. Run it after any change to `sync_core.c` |
 | `firmware/components/alac/` | Apple's ALAC decoder (Apache 2.0), vendored; bounds checks and a fast `lead()` added (marked `Aria`) |
 | `firmware/components/usb_device_uac/` | Espressif's UAC2 device driver 1.3.2 (Apache 2.0), vendored with Aria changes (marked `Aria:`; list in its README) |
@@ -142,6 +143,18 @@ presses HID consumer keys (a third interface in the vendored driver; bump `bcdDe
 changing interfaces). "Playing" for AirPlay and USB means sound within the last 1.5 s,
 since senders may keep streaming silence while paused.
 
+### Display (`display.c`, `screen/`)
+
+- 0.91" OLED (SSD1306, 128x32, I2C 0x3C, GPIO 15/16, found either way round); without one nothing of this runs.
+- `screen/screen.c` is plain C without ESP-IDF: `screen_render(state, time)` picks the screen (start animation, home,
+  setup, track, source, volume), draws it and does slides, dimming (30 s) and switching off (60 s without sound).
+  A picture is 128 columns of 32 bits. After any change run `test/screen_preview.c`, look at `test/screen_preview.py`'s GIF.
+- `screen/spectrum.c`: FFT for the level bars, from `audio_scope_read()`, a copy of the samples before the volume.
+- `screen/fonts.h` is made by `screen/make_fonts.py` (Outfit, with Inter for Greek and Cyrillic). No other scripts: a title in
+  one of them gives way to the source's name.
+- `display.c` sends the changed rectangle only. 400 kHz I2C allows a full picture every 12 ms; it runs at 62 per second while
+  something moves (about 5 ms each while playing), else at 10. Task priority 1 on core 0, stack in PSRAM.
+
 ### Networking and control
 
 - `net.c`: Wi-Fi station with credentials from NVS (`wifi`/`ssid`,`pass`) or Kconfig.
@@ -200,8 +213,7 @@ since senders may keep streaming silence while paused.
 `docs/wiring.md` has the planned full build: PCM1808 ADC (line in), a classic ESP32 as
 Bluetooth bridge, receive or transmit (I2S link with a data line each way, UART control link
 that also updates its firmware), a TTP224 touch module on the S3, a 128×32 I2C OLED
-(SSD1306), a BH1750 light sensor (0x23) and a NeoPixel on GPIO 17. Only the display has firmware so far:
-`display.c` finds it on GPIO 15/16 (either way round) and shows a test picture; without one the speaker runs as before. Pins to avoid on the S3-PRO: 9–14 (microSD, left empty in the full build), 19/20 (USB),
+(SSD1306), a BH1750 light sensor (0x23) and a NeoPixel on GPIO 17. Only the display has firmware so far (below). Pins to avoid on the S3-PRO: 9–14 (microSD, left empty in the full build), 19/20 (USB),
 35–37 (PSRAM), 40–42 (LEDs), strapping pins 0/3/45/46.
 
 The plan is to test that on a breadboard and then build `hardware/v1/`, one board with bare chips

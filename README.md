@@ -89,6 +89,8 @@ Settings → Reset to factory settings forgets the network, name and volume.
   `POST /api/chime?on=0` (startup sound), `GET|POST /api/eq` (equalizer),
   `POST /api/control?cmd=playpause` (or `next`, `prev`, `seek&ms=90000`),
   `POST /ota` (firmware), `POST /api/reboot`, `POST /api/reset`.
+- **Display** (optional, 0.91" OLED, `docs/wiring.md`): title and artist, level bars and progress while playing, the volume when it
+  changes, name and IP address when idle. It turns off after a minute without sound.
 - **Rename**: on the web app, or `curl --data-binary 'Living Room' http://aria.local/name`.
   AirPlay and DLNA pick it up right away (no reboot) and it is kept across reboots.
 
@@ -100,4 +102,4 @@ Settings → Reset to factory settings forgets the network, name and volume.
 
 ## Licenses
 
-The ALAC decoder in `firmware/components/alac` is Apple's (Apache 2.0). The USB audio driver in `firmware/components/usb_device_uac` is Espressif's `usb_device_uac` 1.3.2 (Apache 2.0), with changes listed in its README. DLNA decoding uses Espressif's `esp_audio_codec` (fetched by the component manager, Espressif license: for use on Espressif chips).
+The ALAC decoder in `firmware/components/alac` is Apple's (Apache 2.0). The USB audio driver in `firmware/components/usb_device_uac` is Espressif's `usb_device_uac` 1.3.2 (Apache 2.0), with changes listed in its README. The display's fonts are made from [Outfit](https://github.com/Outfitio/Outfit-Fonts) and [Inter](https://github.com/rsms/inter) (SIL Open Font License 1.1). DLNA decoding uses Espressif's `esp_audio_codec` (fetched by the component manager, Espressif license: for use on Espressif chips).

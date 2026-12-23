@@ -1,119 +1,215 @@
-// 0.91" OLED, SSD1306, 128x32, on I2C. So far a test picture: all pixels on, then the name and a live line.
+// 0.91" OLED, SSD1306, 128x32, on I2C. Collects what there is to show, lets screen/screen.c draw it
+// and sends the part of the picture that changed. Runs on core 0 below everything that handles audio.
 
 #include "display.h"
 
 #include <stdio.h>
 #include <string.h>
 
+#include "airplay.h"
 #include "audio.h"
+#include "dlna.h"
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #include "esp_check.h"
 #include "esp_lcd_io_i2c.h"
+#include "esp_lcd_panel_io.h"
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_panel_ssd1306.h"
 #include "esp_log.h"
+#include "esp_rom_sys.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "name.h"
+#include "net.h"
+#include "screen/screen.h"
 #include "sdkconfig.h"
+#include "transport.h"
 
-#define W 128
-#define H 32
+#define W SCREEN_W
+#define H SCREEN_H
+#define PAGES (H / 8)
+#define FRAME_MS 16          // while something moves: 62 pictures per second
+#define STILL_MS 100
+#define TEXTS_MS 250         // how often titles and names are looked up
 
 static const char *TAG = "display";
 
+static esp_lcd_panel_io_handle_t s_io;
 static esp_lcd_panel_handle_t s_panel;
-static uint8_t s_frame[W * H / 8];   // the SSD1306's layout: bytes are 8 pixels high, bit 0 on top
 
-// 5x7 font, ASCII 32 to 126: five columns per character, bit 0 on top
-static const uint8_t s_font[][5] = {
-    {0x00,0x00,0x00,0x00,0x00}, {0x00,0x00,0x5F,0x00,0x00}, {0x00,0x07,0x00,0x07,0x00}, {0x14,0x7F,0x14,0x7F,0x14},
-    {0x24,0x2A,0x7F,0x2A,0x12}, {0x23,0x13,0x08,0x64,0x62}, {0x36,0x49,0x55,0x22,0x50}, {0x00,0x05,0x03,0x00,0x00},
-    {0x00,0x1C,0x22,0x41,0x00}, {0x00,0x41,0x22,0x1C,0x00}, {0x14,0x08,0x3E,0x08,0x14}, {0x08,0x08,0x3E,0x08,0x08},
-    {0x00,0x50,0x30,0x00,0x00}, {0x08,0x08,0x08,0x08,0x08}, {0x00,0x60,0x60,0x00,0x00}, {0x20,0x10,0x08,0x04,0x02},
-    {0x3E,0x51,0x49,0x45,0x3E}, {0x00,0x42,0x7F,0x40,0x00}, {0x42,0x61,0x51,0x49,0x46}, {0x21,0x41,0x45,0x4B,0x31},
-    {0x18,0x14,0x12,0x7F,0x10}, {0x27,0x45,0x45,0x45,0x39}, {0x3C,0x4A,0x49,0x49,0x30}, {0x01,0x71,0x09,0x05,0x03},
-    {0x36,0x49,0x49,0x49,0x36}, {0x06,0x49,0x49,0x29,0x1E}, {0x00,0x36,0x36,0x00,0x00}, {0x00,0x56,0x36,0x00,0x00},
-    {0x08,0x14,0x22,0x41,0x00}, {0x14,0x14,0x14,0x14,0x14}, {0x00,0x41,0x22,0x14,0x08}, {0x02,0x01,0x51,0x09,0x06},
-    {0x32,0x49,0x79,0x41,0x3E}, {0x7E,0x11,0x11,0x11,0x7E}, {0x7F,0x49,0x49,0x49,0x36}, {0x3E,0x41,0x41,0x41,0x22},
-    {0x7F,0x41,0x41,0x22,0x1C}, {0x7F,0x49,0x49,0x49,0x41}, {0x7F,0x09,0x09,0x09,0x01}, {0x3E,0x41,0x49,0x49,0x7A},
-    {0x7F,0x08,0x08,0x08,0x7F}, {0x00,0x41,0x7F,0x41,0x00}, {0x20,0x40,0x41,0x3F,0x01}, {0x7F,0x08,0x14,0x22,0x41},
-    {0x7F,0x40,0x40,0x40,0x40}, {0x7F,0x02,0x0C,0x02,0x7F}, {0x7F,0x04,0x08,0x10,0x7F}, {0x3E,0x41,0x41,0x41,0x3E},
-    {0x7F,0x09,0x09,0x09,0x06}, {0x3E,0x41,0x51,0x21,0x5E}, {0x7F,0x09,0x19,0x29,0x46}, {0x46,0x49,0x49,0x49,0x31},
-    {0x01,0x01,0x7F,0x01,0x01}, {0x3F,0x40,0x40,0x40,0x3F}, {0x1F,0x20,0x40,0x20,0x1F}, {0x3F,0x40,0x38,0x40,0x3F},
-    {0x63,0x14,0x08,0x14,0x63}, {0x07,0x08,0x70,0x08,0x07}, {0x61,0x51,0x49,0x45,0x43}, {0x00,0x7F,0x41,0x41,0x00},
-    {0x02,0x04,0x08,0x10,0x20}, {0x00,0x41,0x41,0x7F,0x00}, {0x04,0x02,0x01,0x02,0x04}, {0x40,0x40,0x40,0x40,0x40},
-    {0x00,0x01,0x02,0x04,0x00}, {0x20,0x54,0x54,0x54,0x78}, {0x7F,0x48,0x44,0x44,0x38}, {0x38,0x44,0x44,0x44,0x20},
-    {0x38,0x44,0x44,0x48,0x7F}, {0x38,0x54,0x54,0x54,0x18}, {0x08,0x7E,0x09,0x01,0x02}, {0x0C,0x52,0x52,0x52,0x3E},
-    {0x7F,0x08,0x04,0x04,0x78}, {0x00,0x44,0x7D,0x40,0x00}, {0x20,0x40,0x44,0x3D,0x00}, {0x7F,0x10,0x28,0x44,0x00},
-    {0x00,0x41,0x7F,0x40,0x00}, {0x7C,0x04,0x18,0x04,0x78}, {0x7C,0x08,0x04,0x04,0x78}, {0x38,0x44,0x44,0x44,0x38},
-    {0x7C,0x14,0x14,0x14,0x08}, {0x08,0x14,0x14,0x18,0x7C}, {0x7C,0x08,0x04,0x04,0x08}, {0x48,0x54,0x54,0x54,0x20},
-    {0x04,0x3F,0x44,0x40,0x20}, {0x3C,0x40,0x40,0x20,0x7C}, {0x1C,0x20,0x40,0x20,0x1C}, {0x3C,0x40,0x30,0x40,0x3C},
-    {0x44,0x28,0x10,0x28,0x44}, {0x0C,0x50,0x50,0x50,0x3C}, {0x44,0x64,0x54,0x4C,0x44}, {0x00,0x08,0x36,0x41,0x00},
-    {0x00,0x00,0x7F,0x00,0x00}, {0x00,0x41,0x36,0x08,0x00}, {0x08,0x04,0x08,0x10,0x08},
-};
+// ---- what there is to show ----------------------------------------------------
 
-static void fill(int x, int y, int w, int h)
+static const char *source_name(const char *source)
 {
-    for (int j = y; j < y + h; j++) {
-        for (int i = x; i < x + w; i++) {
-            if (i >= 0 && i < W && j >= 0 && j < H) {
-                s_frame[j / 8 * W + i] |= 1 << (j % 8);
-            }
+    static const char *const names[][2] = {{"airplay", "AirPlay"}, {"dlna", "DLNA"}, {"usb", "USB"}, {"tcp", "Network"}, {"sync", "Sync"}};
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        if (!strcmp(source, names[i][0])) return names[i][1];
+    }
+    return source;
+}
+
+static void collect(screen_state_t *s, uint32_t now)
+{
+    static char title[128], artist[128], album[128], detail[64], name[NAME_MAX_LEN + 1];
+    static const char *source = "";
+    static uint32_t looked_up, pos_at;
+    static transport_t tr;
+    audio_stats_t st;
+    audio_get_stats(&st);
+
+    if (!looked_up || now - looked_up >= TEXTS_MS || strcmp(source, st.source[0] ? st.source : source)) {
+        looked_up = now | 1;
+        pos_at = now;
+        transport_get(&tr);
+        source = st.source[0] ? st.source : tr.source;
+        title[0] = artist[0] = detail[0] = '\0';
+#if CONFIG_ARIA_AIRPLAY
+        if (!strcmp(source, "airplay")) {
+            airplay_track(title, artist, album, sizeof(title));
+            airplay_client_name(detail, sizeof(detail));
+        }
+#endif
+#if CONFIG_ARIA_DLNA
+        if (!strcmp(source, "dlna")) dlna_track(title, artist, album, sizeof(title));
+#endif
+        if (!detail[0] && st.bits) {
+            char khz[8];
+            snprintf(khz, sizeof(khz), st.sample_rate % 1000 ? "%.1f" : "%.0f", st.sample_rate / 1000.0);
+            snprintf(detail, sizeof(detail), "%u/%s kHz", st.bits, khz);
+        }
+        name_get(name, sizeof(name));
+        s->rssi = net_rssi();
+    }
+    bool sounding = st.state == AUDIO_PLAYING && st.quiet_ms < 1500;
+    s->playing = !st.paused && (st.state == AUDIO_BUFFERING || sounding || (st.state != AUDIO_IDLE && tr.playing));
+    s->paused = !s->playing && (st.state != AUDIO_IDLE || (tr.source[0] && tr.prev));
+    s->source = s->playing || s->paused ? source_name(source) : "";
+    s->title = title;
+    s->artist = artist;
+    s->detail = detail;
+    s->dur_ms = tr.dur_ms;
+    s->pos_ms = tr.pos_ms + (s->playing ? now - pos_at : 0);
+    s->volume = st.volume;
+    s->muted = st.muted;
+    s->name = name;
+    s->ip = net_ip();
+    s->setup_ap = net_setup_ap();
+}
+
+// ---- sending ------------------------------------------------------------------
+
+// Sends the smallest rectangle (in pages of 8 rows) that holds all changes. The I2C bus is what limits
+// the speed: a full picture takes 12 ms at 400 kHz.
+static esp_err_t send_changes(const uint32_t *col, bool all)
+{
+    static uint32_t shown[W];
+    static uint8_t bytes[W * PAGES];
+    int x1 = W, x2 = -1;
+    uint32_t changed = 0;
+    for (int x = 0; x < W; x++) {
+        uint32_t d = all ? 0xffffffff : col[x] ^ shown[x];
+        if (d) {
+            changed |= d;
+            if (x < x1) x1 = x;
+            x2 = x;
         }
     }
-}
-
-static int text_width(const char *s, int scale)
-{
-    return ((int)strlen(s) * 6 - 1) * scale;
-}
-
-static void text(int x, int y, int scale, const char *s)
-{
-    for (; *s; s++, x += 6 * scale) {
-        int c = *s < ' ' || *s > '~' ? '?' : *s;
-        for (int i = 0; i < 5; i++) {
-            for (int j = 0; j < 7; j++) {
-                if (s_font[c - ' '][i] >> j & 1) {
-                    fill(x + i * scale, y + j * scale, scale, scale);
-                }
-            }
-        }
+    if (!changed) return ESP_OK;
+    int p1 = __builtin_ctz(changed) / 8, p2 = (31 - __builtin_clz(changed)) / 8;
+    uint8_t *b = bytes;
+    for (int p = p1; p <= p2; p++) {
+        for (int x = x1; x <= x2; x++) *b++ = col[x] >> (8 * p);
     }
-}
-
-static esp_err_t show(void)
-{
-    return esp_lcd_panel_draw_bitmap(s_panel, 0, 0, W, H, s_frame);
+    esp_err_t err = esp_lcd_panel_draw_bitmap(s_panel, x1, p1 * 8, x2 + 1, (p2 + 1) * 8, bytes);
+    if (err == ESP_OK) memcpy(shown, col, sizeof(shown));
+    return err;
 }
 
 static void display_task(void *arg)
 {
-    memset(s_frame, 0xff, sizeof(s_frame));
-    show();
-    vTaskDelay(pdMS_TO_TICKS(2000));
+    static screen_out_t out;
+    static float bars[SPECTRUM_BARS];
+    static int16_t pcm[SPECTRUM_FRAMES];
+    screen_state_t state = {.bars = bars};
+    bool on = true, all = true;
+    uint8_t contrast = 0;
+    int64_t start = esp_timer_get_time(), last = start;
+    TickType_t wake = xTaskGetTickCount();
 
-    for (int step = 0;; step++) {
-        memset(s_frame, 0, sizeof(s_frame));
-        text((W - text_width("ARIA", 3)) / 2, 0, 3, "ARIA");
-        char line[24];
-        int s = esp_timer_get_time() / 1000000;
-        snprintf(line, sizeof(line), "Vol %d  %d:%02d", audio_get_volume(), s / 60, s % 60);
-        text(0, 25, 1, line);
-        fill(90 + (step % 36 < 18 ? step % 36 : 35 - step % 36) * 2, 27, 4, 4);   // moves, so that a frozen picture shows
-        if (show() != ESP_OK) {
-            ESP_LOGW(TAG, "the display stopped answering");
-            vTaskDelay(pdMS_TO_TICKS(5000));
+    for (;;) {
+        int64_t us = esp_timer_get_time();
+        float dt = (us - last) / 1e6f;
+        last = us;
+        uint32_t now = (us - start) / 1000;
+        collect(&state, now);
+        bool sound = state.playing && audio_scope_read(pcm, SPECTRUM_FRAMES);
+        spectrum_update(sound ? pcm : NULL, audio_get_rate(), dt, bars);
+        screen_render(&state, now, &out);
+
+        esp_err_t err = ESP_OK;
+        if (out.on && !on) all = true;
+        if (out.on) err = send_changes(out.col, all);
+        if (err == ESP_OK) all = false;
+        if (err == ESP_OK && out.contrast != contrast) {
+            err = esp_lcd_panel_io_tx_param(s_io, 0x81, &out.contrast, 1);
+            contrast = out.contrast;
         }
-        vTaskDelay(pdMS_TO_TICKS(100));
+        if (err == ESP_OK && out.on != on) {
+            err = esp_lcd_panel_io_tx_param(s_io, out.on ? 0xAF : 0xAE, NULL, 0);   // disp_on_off() would wait 100 ms
+            on = out.on;
+        }
+        if (err != ESP_OK) {   // unplugged? set it up again when it is back
+            ESP_LOGW(TAG, "the display does not answer");
+            do {
+                vTaskDelay(pdMS_TO_TICKS(3000));
+            } while (esp_lcd_panel_init(s_panel) != ESP_OK || esp_lcd_panel_disp_on_off(s_panel, true) != ESP_OK);
+            on = all = true;
+            contrast = 0;
+            wake = xTaskGetTickCount();
+        }
+        TickType_t pause = pdMS_TO_TICKS(out.moving ? FRAME_MS : STILL_MS);
+        if (xTaskGetTickCount() - wake >= pause) wake = xTaskGetTickCount() - pause + 1;   // late: do not catch up
+        vTaskDelayUntil(&wake, pause);
     }
+}
+
+// ---- start --------------------------------------------------------------------
+
+// A restart can cut a transfer short: the display then waits in the middle of a byte, holds the data line and
+// blocks the bus. Clock it until it lets go, then send a stop.
+static void release_bus(int data, int clock)
+{
+    const int pins[] = {data, clock};
+    for (int i = 0; i < 2; i++) {
+        gpio_reset_pin(pins[i]);
+        gpio_set_level(pins[i], 1);
+        gpio_set_direction(pins[i], GPIO_MODE_INPUT_OUTPUT_OD);
+        gpio_set_pull_mode(pins[i], GPIO_PULLUP_ONLY);
+    }
+    esp_rom_delay_us(20);
+    for (int i = 0; i < 18; i++) {   // at least a whole byte and its acknowledge
+        gpio_set_level(clock, 0);
+        esp_rom_delay_us(5);
+        gpio_set_level(clock, 1);
+        esp_rom_delay_us(5);
+        if (i >= 8 && gpio_get_level(data)) break;
+    }
+    gpio_set_level(clock, 0);
+    esp_rom_delay_us(5);
+    gpio_set_level(data, 0);
+    esp_rom_delay_us(5);
+    gpio_set_level(clock, 1);
+    esp_rom_delay_us(5);
+    gpio_set_level(data, 1);
+    esp_rom_delay_us(20);
 }
 
 // Opens the bus and returns the display's address, or 0 (then the bus is closed again).
 static uint8_t find(int sda, int scl, i2c_master_bus_handle_t *bus)
 {
+    release_bus(sda, scl);
     const i2c_master_bus_config_t cfg = {
         .i2c_port = -1,
         .sda_io_num = sda,
@@ -151,7 +247,6 @@ esp_err_t display_start(void)
         return ESP_ERR_NOT_FOUND;
     }
 
-    esp_lcd_panel_io_handle_t io;
     const esp_lcd_panel_io_i2c_config_t io_cfg = {
         .dev_addr = address,
         .scl_speed_hz = 400000,
@@ -161,18 +256,21 @@ esp_err_t display_start(void)
         .lcd_param_bits = 8,
         .transaction_timeout_ms = 100,
     };
-    ESP_RETURN_ON_ERROR(esp_lcd_new_panel_io_i2c(bus, &io_cfg, &io), TAG, "panel IO");
+    ESP_RETURN_ON_ERROR(esp_lcd_new_panel_io_i2c(bus, &io_cfg, &s_io), TAG, "panel IO");
     esp_lcd_panel_ssd1306_config_t ssd1306 = { .height = H, .contrast = 128 };
     const esp_lcd_panel_dev_config_t panel_cfg = {
         .bits_per_pixel = 1,
         .reset_gpio_num = -1,
         .vendor_config = &ssd1306,
     };
-    ESP_RETURN_ON_ERROR(esp_lcd_new_panel_ssd1306(io, &panel_cfg, &s_panel), TAG, "panel");
+    ESP_RETURN_ON_ERROR(esp_lcd_new_panel_ssd1306(s_io, &panel_cfg, &s_panel), TAG, "panel");
     ESP_RETURN_ON_ERROR(esp_lcd_panel_reset(s_panel), TAG, "reset");
     ESP_RETURN_ON_ERROR(esp_lcd_panel_init(s_panel), TAG, "init");
+    static const uint32_t black[W];   // its memory is random after power-on
+    ESP_RETURN_ON_ERROR(send_changes(black, true), TAG, "clear");
     ESP_RETURN_ON_ERROR(esp_lcd_panel_disp_on_off(s_panel, true), TAG, "on");
-    if (xTaskCreatePinnedToCoreWithCaps(display_task, "display", 3072, NULL, 1, NULL, 0, MALLOC_CAP_SPIRAM) != pdPASS) {
+    ESP_RETURN_ON_ERROR(audio_scope_enable(), TAG, "scope");
+    if (xTaskCreatePinnedToCoreWithCaps(display_task, "display", 5120, NULL, 1, NULL, 0, MALLOC_CAP_SPIRAM) != pdPASS) {
         return ESP_ERR_NO_MEM;
     }
     ESP_LOGI(TAG, "128x32 display at 0x%02x", address);
