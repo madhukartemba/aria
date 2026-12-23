@@ -261,12 +261,15 @@ QUIET.update({f"TOUCH{i + 1}": 0.6 for i in range(TOUCHES)})  # they reach acros
 QUIET |= {"LIGHT_IN_A": 0.4, "LIGHT_OUT_A": 0.4, "POWER_LIGHT_A": 0.4}     # dimmed by switching, and they pass the audio parts
 
 # ---- factory assembly: JLCPCB's Economic service, 2026-12-23 ---------------------------------------------------------
-# It does not take the two ESP32 modules and has no PCM5102A; jacks, springs and display are quick by hand, fuse and buttons
+# It does not take the two ESP32 modules; jacks, springs and display are quick by hand, fuse and buttons
 # as well, which saves their fees (about $3 for every type of part that is not "basic" or "preferred").
-FACTORY_SKIP = {"F1", "SW1", "SW2", "U1", "U2", "U4", "J6", "J7", "J8", "J9", "DS1", "SW3", "SW4", "SW5", "SW6", "SW7", "SW8"}
+FACTORY_SKIP = {"F1", "SW1", "SW2", "U1", "U2", "J6", "J7", "J8", "J9", "DS1", "SW3", "SW4", "SW5", "SW6", "SW7", "SW8"}
 FACTORY_SKIP |= {f"TP{i + 1}" for i in range(len(TEST))}
-FACTORY_PART = {}                          # other part numbers than on the board, e.g. {"U4": ("PCM5100APWR", "C131154")}
+# Other part numbers than on the board. U4: the same chip in another packing, to be pre-ordered there first (2 of C107671 and none of this one
+# in stock on 2026-12-24). In stock and fits as well, but with more noise (100 instead of 112 dB): ("PCM5100APWR", "C131154")
+FACTORY_PART = {"U4": ("PCM5102APW", "C1520792")}
 # What JLCPCB's drawings are turned by, compared with KiCad's (their preview shows whether it is right)
 FACTORY_TURN = {"SOT-23": 180, "TSSOP-": 270}
-# Where their middle of a part lies, seen from KiCad's, before turning (mm). USB-C: compared by the holes of its legs.
-FACTORY_SHIFT = {"USB_C_Receptacle_XKB_U262": (0, -1.386)}
+# Where their middle of a part lies, seen from KiCad's, before turning (mm): for them it is the middle of the pads. USB-C: compared by the
+# holes of its legs. Light sensor: by its body, so that its four contacts lie within our pads.
+FACTORY_SHIFT = {"USB_C_Receptacle_XKB_U262": (0, -1.386), "VEML7700_SIDE": (0, 0.5)}

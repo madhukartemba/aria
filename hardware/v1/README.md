@@ -1,7 +1,7 @@
 # Aria v1: one board, bare chips
 
-71 × 77 mm, four layers, all parts on the top side. JLCPCB's Economic assembly places 109 small parts;
-16 are soldered by hand. **Not built yet, and not to be ordered before the breadboard tests below.**
+71 × 77 mm, four layers, all parts on the top side. JLCPCB's Economic assembly places 110 parts;
+15 are soldered by hand. **Not built yet, and not to be ordered before the breadboard tests below.**
 
 ![Top view](preview/top.png)
 
@@ -52,21 +52,25 @@ Each of these would mean a new board if it failed:
 
 At JLCPCB: upload the gerbers, choose 4 layers, 1.6 mm, then **PCB Assembly, Economic, top side**, and upload `bom.csv` and `cpl.csv`.
 
+- **Order the audio chip first.** U4 (PCM5102APW, C1520792) was not in stock there on 2026-12-24: pre-order it for your parts library (about $2.70 each),
+  and order the boards once it has arrived. Parts bought this way can only be used for assembly there. The PCM5100A (C131154) is in stock and fits, with more noise:
+  see `FACTORY_PART` in `design.py`. To solder U4 yourself, add it to `FACTORY_SKIP`.
+- **Tick J1 and U9** in the parts list: they are left out at first, because they need special handling.
 - **Check the preview.** Compare every chip's pin 1 with the red dots in `assembly.pdf` and turn what is wrong. The rotations
   in `cpl.csv` come from public lists and are not proven for U3, U5 to U9 and any LED or diode. J1 must
   face the back edge; if fitted, U8 the left edge, and U9 with its hole towards the back.
-- Every type of part that is neither "basic" nor "preferred" costs about $3 once per order (7 types here), so several boards at once are much
-  cheaper each: estimated on 2026-12-23 at about $57 for 5, without the bare boards ($8), shipping and taxes. The light sensor and the
+- Every type of part that is neither "basic" nor "preferred" costs about $3 once per order (8 types here), so several boards at once are much
+  cheaper each: estimated on 2026-12-23 at about $74 for 5 with the audio chip, without the bare boards ($8), shipping and taxes. The light sensor and the
   microphone are about $16 of it: to leave them off, add `U8` and `U9` to `FACTORY_SKIP` in `design.py`.
 - Do not have the board washed: U9 is a microphone with an open hole.
 
-By hand: U1 and U2 (Economic does not take the modules), U4 (PCM5102A, from DigiKey or Mouser; PCM5102 fits as well; out of stock there), J6 and J7 (PJ-324M), six springs,
+By hand: U1 and U2 (Economic does not take the modules), J6 and J7 (PJ-324M), six springs,
 F1, SW1 and SW2 (only to save their fees; take them out of `FACTORY_SKIP` in `design.py` otherwise), DS1 (the usual 0.91 inch SSD1306 module with 4 pins, printed "JMD0.91A", or HS91L02W2C01),
 J8 (JST PH, 4 pins, right-angle, through-hole: S4B-PH-K). J9 stays empty without a knob.
 
 ## Soldering
 
-1. **U4 first**, while there is room: flux, one corner pin, check that all pins sit on their pads, then the rest; remove bridges with braid.
+1. **U4 first** if it was not fitted, while there is room: flux, one corner pin, check that all pins sit on their pads, then the rest; remove bridges with braid.
 2. **U1 and U2:** a thin layer of paste on the pads and a little on the ground pad, then hot air from above, better with heat from below. Keep the hot air off
    the lights and the USB socket (kapton tape).
 3. Before connecting power, measure to GND: 5 V (F1, right end), 3.3 V (test pad 3V3) and 3.3 V audio (C5) must not be shorted.
