@@ -9,7 +9,7 @@
 
 This describes the full board. As ordered now, the places of the light sensor and the microphone stay empty.
 
-- **Front edge:** three free white indicator lights, evenly spaced, shining upwards.
+- **Front edge:** three free white indicator lights, evenly spaced and lying along the edge, shining upwards.
 - **Behind them:** a ready-made 0.91 inch OLED module (128 × 32), its visible area centred, with no parts below it.
 - **Front corners:** left a light sensor that looks out sideways, right a microphone that hears through a hole in the board from below.
 - **Middle:** six touch springs in a cross that press against the lid, for taps, sliding and swipes in all four directions.

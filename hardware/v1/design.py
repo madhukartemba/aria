@@ -203,10 +203,10 @@ C("100n", "+3V3", ("U8", "2"))
 two("LED", "D24", "White", WHITE, "POWER_LIGHT", "D24_A", (6.8, H - 1.65, 90), "C2290", "Power")
 R("1k", "+3V3", "D24_A", ("D24", "2"))
 R("1k", "POWER_LIGHT", "GND", ("D24", "1"))
-# ---- three free indicator lights along the front edge, evenly spaced; they shine upwards; on when the ESP32's pin is high. Their
+# ---- three free indicator lights along the front edge, evenly spaced and lying along it; they shine upwards; on when the ESP32's pin is high. Their
 # resistors sit behind the display, near the ESP32 ---------------
 for i in range(3):
-    two("LED", f"D{25 + i}", "White", WHITE, "GND", f"D{25 + i}_A", (W / 4 * (i + 1), 1.65, 270), "C2290")
+    two("LED", f"D{25 + i}", "White", WHITE, "GND", f"D{25 + i}_A", (W / 4 * (i + 1), 1.65, 0), "C2290")
     R("1k", f"INDICATOR{i + 1}", f"D{25 + i}_A", (W / 2 + 7 * (i - 1), 25.0, 90))
 
 # ---- microphone, for tuning the equalizer to the room later: on the ESP32, at the front right corner, hears through a hole in the board from below ------------
