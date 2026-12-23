@@ -8,7 +8,8 @@ What to install to work on Aria on a new machine. There are three independent pa
 | [Send audio from the command line](#2-audio-tools) | ffmpeg, nc, Python 3 |
 | [Change the circuit board](#3-circuit-board) | KiCad 9, Freerouting, librsvg |
 
-Works on Ubuntu 24.04 (x64), with the versions named here. The macOS steps follow the makers' instructions but
+Tried on 2026-12-23 in empty Ubuntu 24.04 (x64) containers: installing everything, building the firmware, the PC tests, and drawing,
+checking and exporting the board. The macOS steps follow the makers' instructions but
 **have not been tried with this project**. On Windows, use Ubuntu 24.04 in WSL 2.
 
 First, for all three:
