@@ -53,7 +53,7 @@ static void run(double seconds)
 int main(int argc, char **argv)
 {
     s_file = argc > 1 ? fopen(argv[1], "wb") : NULL;
-    s_state = (screen_state_t){.source = "", .title = "", .artist = "", .detail = "", .volume = 63, .name = "Aria", .ip = "", .setup_ap = "",
+    s_state = (screen_state_t){.source = "", .title = "", .artist = "", .detail = "", .volume = 63, .brightness = 90, .name = "Aria", .ip = "", .setup_ap = "",
                                .rssi = -50, .bars = s_bars};
     run(2.2);
     CHECK(pixels() > 500, "the name is on the screen after the start (%d pixels)", pixels());
@@ -83,7 +83,7 @@ int main(int argc, char **argv)
     s_state.playing = false;
     s_state.paused = true;
     run(3);
-    s_state = (screen_state_t){.playing = true, .source = "USB", .title = "", .artist = "", .detail = "24/48 kHz", .volume = 85, .name = "Aria",
+    s_state = (screen_state_t){.playing = true, .source = "USB", .title = "", .artist = "", .detail = "24/48 kHz", .volume = 85, .brightness = 90, .name = "Aria",
                                .ip = "192.168.1.20", .setup_ap = "", .rssi = -50, .bars = s_bars};
     run(7);
     s_state.title = "तुम ही हो";
@@ -93,6 +93,15 @@ int main(int argc, char **argv)
     s_file = NULL;
     run(40);
     CHECK(s_out.contrast < 0x80, "dimmed after a while on the same screen");
+    s_state.brightness = 100;
+    run(0.1);
+    CHECK(s_out.contrast == 255, "lights up to show a new brightness");
+    s_state.brightness = 1;
+    run(0.1);
+    CHECK(s_out.contrast < 5 && s_out.on, "lowest brightness is dark, but on");
+    s_state.brightness = 90;
+    run(6);
+    CHECK(s_out.contrast < 0x80, "and dims again");
     s_state.playing = false;
     s_state.source = s_state.title = "";
     run(59);

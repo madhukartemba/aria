@@ -19,6 +19,7 @@ typedef struct {
     uint32_t pos_ms, dur_ms;   // dur_ms 0 = unknown
     int volume;                // 0..100
     bool muted;
+    int brightness;            // 1..100
     const char *name;          // of the speaker
     const char *ip;            // "" = not connected
     int rssi;

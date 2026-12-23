@@ -166,11 +166,11 @@ since senders may keep streaming silence while paused.
   AirPlay and DLNA (SSDP byebye + alive).
 - `control.c`: HTTP server on port 80: the web app and assets, `GET /status` (JSON
   with everything the UI shows), `/volume?level=`, `/mute?on=`, `/tone`, `GET|POST
-  /name`, `GET /api/wifi/scan`, `POST /api/wifi`, `POST /api/usb?on=`, `POST /api/chime?on=`,
+  /name`, `GET /api/wifi/scan`, `POST /api/wifi`, `POST /api/usb?on=`, `POST /api/chime?on=`, `POST /api/display?brightness=`,
   `GET|POST /api/eq`, `POST /api/control?cmd=`,
   `POST /api/reboot`, `POST /api/reset` (erases NVS), `POST /ota`. While the setup AP is up,
   unknown URLs redirect to the setup page.
-- NVS namespaces: `audio` (volume, chime, eq), `device` (name, usb_audio), `wifi` (ssid, pass).
+- NVS namespaces: `audio` (volume, chime, eq), `device` (name, usb_audio, brightness), `wifi` (ssid, pass).
 
 ## Conventions
 

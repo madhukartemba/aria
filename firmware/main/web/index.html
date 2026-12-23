@@ -212,6 +212,8 @@ a{color:var(--a1)}
     </div>
     <div class="row"><span class="k">Startup sound<div class="sub" style="font-size:.8rem">A short chime when Aria turns on</div></span>
       <label class="sw"><input type="checkbox" id="chimeOn"><i></i></label></div>
+    <div class="row" id="dispRow" hidden><span class="k">Display brightness</span>
+      <input type="range" id="bright" min="1" max="100" value="90" aria-label="Display brightness" style="max-width:11rem"></div>
     <button class="row" id="tone"><span class="k">Play test tone</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12h3l3-8 4 16 3-8h7"/></svg></button>
   </div>
 
@@ -277,7 +279,7 @@ a{color:var(--a1)}
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const el=(t,c,txt)=>{const e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e};
 let want=false,wantUntil=0,seekBusy=0;
-let S={},volBusy=0,chimeBusy=0,view='home',setupStep=1,joinTarget='',otaBusy=false;
+let S={},volBusy=0,chimeBusy=0,brightBusy=0,view='home',setupStep=1,joinTarget='',otaBusy=false;
 
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2600)}
 async function api(path,opt){const r=await fetch(path,opt);if(!r.ok)throw new Error((await r.text())||r.statusText);const ct=r.headers.get('content-type')||'';return ct.includes('json')?r.json():r.text()}
@@ -338,11 +340,14 @@ function render(s){
   $('#waddr').textContent=s.ip?`${s.ip} · ${s.hostname}.local`:'not connected';
   $('#ver').textContent=s.version;
   $('#eqState').textContent=s.eq?'On':'Off';
+  const d=s.display||{};$('#dispRow').hidden=!d.present;if(d.present&&!brightBusy)setBright(d.brightness);
   if(!chimeBusy&&s.chime!==undefined)$('#chimeOn').checked=s.chime;
 }
 const clock=ms=>{const t=Math.round(ms/1000),h=Math.floor(t/3600),m=Math.floor(t/60)%60,x=String(t%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+x:m+':'+x};
 function setSeek(v){const r=$('#seek');r.value=v;r.style.setProperty('--p',v/10+'%');$('#posT').textContent=clock(v/1000*S.control.dur_ms)}
 function setVol(v){const r=$('#vol');r.value=v;r.style.setProperty('--p',v+'%');$('#volv').textContent=v}
+
+function setBright(v){const r=$('#bright');r.value=v;r.style.setProperty('--p',(v-1)/.99+'%')}
 
 let pollT;
 async function poll(){clearTimeout(pollT);try{render(await api('/status'))}catch(e){if(view==='setup'&&setupStep===3)lost()}
@@ -449,6 +454,9 @@ $$('[data-x]').forEach(b=>b.onclick=()=>{const x=document.getElementById(b.datas
 $('#nameSave').onclick=async()=>{try{await post('/name',$('#nameIn').value.trim());toast('Renamed');$('#nameX').hidden=true;poll()}catch(e){toast(e.message)}};
 $('#nameIn').onkeydown=e=>{if(e.key==='Enter')$('#nameSave').click()};
 $('#chimeOn').onchange=async e=>{chimeBusy=1;try{await post('/api/chime?on='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}chimeBusy=0};
+let brightNew;   /* one request at a time, always with the latest value: the display follows the finger */
+$('#bright').addEventListener('input',async e=>{brightNew=+e.target.value;setBright(brightNew);if(brightBusy)return;brightBusy=1;
+  try{while(brightNew){const v=brightNew;brightNew=0;await post('/api/display?brightness='+v)}}catch(x){brightNew=0;toast(x.message||'Could not reach Aria')}brightBusy=0});
 $('#tone').onclick=()=>{api('/tone?freq=440&ms=800').catch(()=>{});toast('Playing a 440 Hz tone')};
 $('#reboot').onclick=async()=>{if(!confirm('Restart Aria?'))return;try{await post('/api/reboot')}catch(e){}toast('Restarting…')};
 $('#reset').onclick=async()=>{if(!confirm('Forget Wi-Fi, name, volume and equalizer, and restart?'))return;

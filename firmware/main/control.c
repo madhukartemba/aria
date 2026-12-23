@@ -7,6 +7,7 @@
 #include <string.h>
 #include "airplay.h"
 #include "airplay_rtp.h"
+#include "display.h"
 #include "dlna.h"
 #include "dlna_player.h"
 #include "eq.h"
@@ -222,7 +223,7 @@ static esp_err_t status_get(httpd_req_t *req)
              "\"ip\":\"%s\",\"ssid\":\"%s\",\"hostname\":\"%s\",\"setup_ap\":\"%s\","
              "\"join\":\"%s\",\"join_reason\":%d,\"rssi\":%d,\"uptime_s\":%lld,"
              "\"usb\":{\"enabled\":%s,\"state\":\"%s\",\"host\":\"%s\"},"
-             "\"chime\":%s,\"eq\":%s,"
+             "\"chime\":%s,\"eq\":%s,\"display\":{\"present\":%s,\"brightness\":%d},"
              "\"control\":{\"source\":\"%s\",\"playing\":%s,\"next\":%s,\"prev\":%s,\"seek\":%s,"
              "\"pos_ms\":%lu,\"dur_ms\":%lu},"
              "\"free_internal\":%u,\"free_psram\":%u,\"version\":\"%s\"}",
@@ -245,6 +246,7 @@ static esp_err_t status_get(httpd_req_t *req)
              JOIN_NAMES[join], join_reason, net_rssi(), esp_timer_get_time() / 1000000,
              usb_audio_enabled() ? "true" : "false", usb_audio_state(), usb_audio_host(),
              audio_chime_enabled() ? "true" : "false", eq_enabled() ? "true" : "false",
+             display_present() ? "true" : "false", display_get_brightness(),
              tr.source, tr.playing ? "true" : "false", tr.next ? "true" : "false",
              tr.prev ? "true" : "false", tr.seek ? "true" : "false",
              (unsigned long)tr.pos_ms, (unsigned long)tr.dur_ms,
@@ -491,6 +493,19 @@ static esp_err_t wifi_post(httpd_req_t *req)
 
 // ---- system ---------------------------------------------------------------------------
 
+// POST /api/display?brightness=1..100
+static esp_err_t display_post(httpd_req_t *req)
+{
+    int percent = query_int(req, "brightness", -1);
+    if (percent < 1 || percent > 100) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "brightness=1 to 100");
+    }
+    display_set_brightness(percent);
+    char out[32];
+    snprintf(out, sizeof(out), "{\"brightness\":%d}", percent);
+    return send_json(req, out);
+}
+
 // POST /api/chime?on=0|1: the welcome chime at startup; turning it on plays it
 static esp_err_t chime_post(httpd_req_t *req)
 {
@@ -601,6 +616,7 @@ esp_err_t control_start(void)
         {.uri = "/api/wifi/scan", .method = HTTP_GET, .handler = scan_get},
         {.uri = "/api/wifi", .method = HTTP_POST, .handler = wifi_post},
         {.uri = "/api/usb", .method = HTTP_POST, .handler = usb_post},
+        {.uri = "/api/display", .method = HTTP_POST, .handler = display_post},
         {.uri = "/api/chime", .method = HTTP_POST, .handler = chime_post},
         {.uri = "/api/control", .method = HTTP_POST, .handler = control_post},
         {.uri = "/api/eq", .method = HTTP_GET, .handler = eq_get},

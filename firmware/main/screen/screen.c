@@ -36,8 +36,7 @@ typedef struct {
 #define SETUP_OFF_MS 600000    // while waiting for Wi-Fi setup
 #define DIM_MS       30000     // darker after this long on the same screen: OLEDs burn in
 #define CLOSE_MS     280       // switching off and on
-#define BRIGHT       0xCF
-#define DIM          0x28
+#define LIT_MS       5000      // not darker right after the brightness was changed
 
 // ---- drawing ----------------------------------------------------------------
 
@@ -367,8 +366,8 @@ void screen_render(const screen_state_t *s, uint32_t now, screen_out_t *out)
         bool started, awake;
         page_t page;
         uint32_t key;                       // what is on the page: a new title slides in like a new page
-        uint32_t since, slide, active, volume_at, toggled, last;
-        int volume, slide_dir;
+        uint32_t since, slide, active, volume_at, lit_at, toggled, last;
+        int volume, brightness, slide_dir;
         bool muted, playing;
         float shown;                        // volume, gliding to its value
         uint32_t old[W], now[W];            // picture before the change, latest picture
@@ -379,7 +378,8 @@ void screen_render(const screen_state_t *s, uint32_t now, screen_out_t *out)
         g.page = BOOT;
         g.since = g.active = now;
         g.slide = g.toggled = now - 10000;
-        g.volume_at = now - 100000;
+        g.volume_at = g.lit_at = now - 100000;
+        g.brightness = s->brightness;
         g.last = now;
         g.volume = s->volume;
         g.muted = s->muted;
@@ -393,6 +393,10 @@ void screen_render(const screen_state_t *s, uint32_t now, screen_out_t *out)
         g.volume = s->volume;
         g.muted = s->muted;
         if (!booting) g.volume_at = g.active = now;
+    }
+    if (s->brightness != g.brightness) {
+        g.brightness = s->brightness;
+        g.lit_at = g.active = now;
     }
     if (s->playing || s->playing != g.playing) g.active = now;
     g.playing = s->playing;
@@ -433,7 +437,9 @@ void screen_render(const screen_state_t *s, uint32_t now, screen_out_t *out)
     }
     uint32_t toggling = now - g.toggled;
     out->on = g.awake || toggling < CLOSE_MS;
-    out->contrast = now - g.since < DIM_MS || page == VOLUME ? BRIGHT : DIM;
+    bool dim = now - g.since >= DIM_MS && now - g.lit_at >= LIT_MS && page != VOLUME;
+    int contrast = s->brightness * s->brightness * 255 / 10000;   // squared: even steps for the eye
+    out->contrast = dim ? contrast / 5 : contrast;
     out->moving = false;
     memset(out->col, 0, sizeof(out->col));
     if (!out->on) return;

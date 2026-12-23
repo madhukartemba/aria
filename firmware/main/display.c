@@ -23,6 +23,7 @@
 #include "freertos/task.h"
 #include "name.h"
 #include "net.h"
+#include "nvs.h"
 #include "screen/screen.h"
 #include "sdkconfig.h"
 #include "transport.h"
@@ -38,6 +39,50 @@ static const char *TAG = "display";
 
 static esp_lcd_panel_io_handle_t s_io;
 static esp_lcd_panel_handle_t s_panel;
+
+// ---- brightness -----------------------------------------------------------------
+
+#define BRIGHTNESS_DEFAULT 90
+static volatile int s_brightness = BRIGHTNESS_DEFAULT;
+static int s_saved_brightness = BRIGHTNESS_DEFAULT;
+static esp_timer_handle_t s_save_timer;   // also says that there is a display
+
+static void load_brightness(void)
+{
+    nvs_handle_t h;
+    uint8_t v;
+    if (nvs_open("device", NVS_READONLY, &h) != ESP_OK) return;
+    if (nvs_get_u8(h, "brightness", &v) == ESP_OK && v >= 1 && v <= 100) s_brightness = s_saved_brightness = v;
+    nvs_close(h);
+}
+
+static void save_brightness(void *arg)   // on the timer's task: ours has its stack in PSRAM and must not write flash
+{
+    int v = s_brightness;
+    nvs_handle_t h;
+    if (v == s_saved_brightness || nvs_open("device", NVS_READWRITE, &h) != ESP_OK) return;
+    if (nvs_set_u8(h, "brightness", v) == ESP_OK && nvs_commit(h) == ESP_OK) s_saved_brightness = v;
+    nvs_close(h);
+}
+
+bool display_present(void)
+{
+    return s_save_timer != NULL;
+}
+
+int display_get_brightness(void)
+{
+    return s_brightness;
+}
+
+void display_set_brightness(int percent)
+{
+    s_brightness = percent < 1 ? 1 : percent > 100 ? 100 : percent;
+    if (s_save_timer) {
+        esp_timer_stop(s_save_timer);
+        esp_timer_start_once(s_save_timer, 2000000);
+    }
+}
 
 // ---- what there is to show ----------------------------------------------------
 
@@ -93,6 +138,7 @@ static void collect(screen_state_t *s, uint32_t now)
     s->pos_ms = tr.pos_ms + (s->playing ? now - pos_at : 0);
     s->volume = st.volume;
     s->muted = st.muted;
+    s->brightness = s_brightness;
     s->name = name;
     s->ip = net_ip();
     s->setup_ap = net_setup_ap();
@@ -270,9 +316,12 @@ esp_err_t display_start(void)
     ESP_RETURN_ON_ERROR(send_changes(black, true), TAG, "clear");
     ESP_RETURN_ON_ERROR(esp_lcd_panel_disp_on_off(s_panel, true), TAG, "on");
     ESP_RETURN_ON_ERROR(audio_scope_enable(), TAG, "scope");
+    load_brightness();
     if (xTaskCreatePinnedToCoreWithCaps(display_task, "display", 5120, NULL, 1, NULL, 0, MALLOC_CAP_SPIRAM) != pdPASS) {
         return ESP_ERR_NO_MEM;
     }
+    const esp_timer_create_args_t save = {.callback = save_brightness, .name = "brightness"};
+    ESP_RETURN_ON_ERROR(esp_timer_create(&save, &s_save_timer), TAG, "timer");
     ESP_LOGI(TAG, "128x32 display at 0x%02x", address);
     return ESP_OK;
 }

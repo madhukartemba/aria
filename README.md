@@ -86,11 +86,11 @@ Settings → Reset to factory settings forgets the network, name and volume.
 - **API**: `GET /status`, `/volume?level=40`, `/mute?on=1`, `/tone?freq=440&ms=500`,
   `GET /api/wifi/scan`, `POST /api/wifi` (`ssid=...&password=...`), `POST /name` (the
   name as the body), `POST /api/usb?on=0` (USB audio, applies after restart),
-  `POST /api/chime?on=0` (startup sound), `GET|POST /api/eq` (equalizer),
+  `POST /api/chime?on=0` (startup sound), `POST /api/display?brightness=60` (1 to 100), `GET|POST /api/eq` (equalizer),
   `POST /api/control?cmd=playpause` (or `next`, `prev`, `seek&ms=90000`),
   `POST /ota` (firmware), `POST /api/reboot`, `POST /api/reset`.
 - **Display** (optional, 0.91" OLED, `docs/wiring.md`): title and artist, level bars and progress while playing, the volume when it
-  changes, name and IP address when idle. It turns off after a minute without sound.
+  changes, name and IP address when idle. It turns off after a minute without sound. Its brightness is in the web app's Settings.
 - **Rename**: on the web app, or `curl --data-binary 'Living Room' http://aria.local/name`.
   AirPlay and DLNA pick it up right away (no reboot) and it is kept across reboots.
 
