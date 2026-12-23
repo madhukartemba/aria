@@ -82,7 +82,7 @@ for ref, part in D.PARTS.items():
         part["pins"] = [("1", "1"), ("2", "2")]
 
 
-# ---- own footprint: spring, light --------------------------------------------------------------------
+# ---- own footprints --------------------------------------------------------------------
 
 def write_footprints():
     font = "(effects (font (size 0.8 0.8) (thickness 0.12)))"
@@ -92,14 +92,6 @@ def write_footprints():
            '(fp_circle (center 0 0) (end 3.4 0) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))',
            '(pad "1" thru_hole circle (at 0 0) (size 2.2 2.2) (drill 1.0) (layers "*.Cu" "*.Mask"))']
     open("aria.pretty/TOUCH_SPRING.kicad_mod", "w").write("\n".join(out) + "\n)\n")
-    # Side-shining light (datasheet SK6812SIDE-A-012, page 5; outer pads a little narrower). It shines towards -y, the front edge.
-    out = ['(footprint "LED_SIDE_4020" (version 20241229) (generator "aria") (layer "F.Cu") (attr smd)',
-           f'(property "Reference" "REF**" (at 0 1.6 0) (layer "F.Fab") {font})', f'(property "Value" "LED" (at 0 2.6 0) (layer "F.Fab") {font})',
-           '(fp_rect (start -2 -1.4) (end 2 0.2) (stroke (width 0.1) (type solid)) (fill no) (layer "F.Fab"))',
-           '(fp_rect (start -2.2 -1.45) (end 2.2 0.8) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))']
-    for num, x, w in ((1, 1.7, 0.8), (2, 0.45, 0.7), (3, -0.575, 0.45), (4, -1.7, 0.8)):
-        out.append(f'(pad "{num}" smd rect (at {x} 0) (size {w} 1.2) (layers "F.Cu" "F.Paste" "F.Mask"))')
-    open("aria.pretty/LED_SIDE_4020.kicad_mod", "w").write("\n".join(out) + "\n)\n")
     # OLED module, display up, pins on the left. Origin: centre of the visible area, 18.81 mm from the pins' edge and 0.8 mm off the middle.
     out = ['(footprint "OLED_091_MODULE" (version 20241229) (generator "aria") (layer "F.Cu") (attr through_hole)',
            f'(property "Reference" "REF**" (at -14 0.8 90) (layer "F.Fab") {font})', f'(property "Value" "OLED" (at 0 0 0) (layer "F.Fab") {font})',
@@ -425,7 +417,7 @@ def style(b, f, ref, part):
     small = part["kind"] in ("R", "C", "FB", "LED", "D")
     r = f.Reference()
     r.SetTextSize(mm(0.7, 0.7)); r.SetTextThickness(pcbnew.FromMM(0.11))
-    if small or part["fp"].endswith("LED_SIDE_4020"):
+    if small:
         r.SetLayer(pcbnew.F_Fab)                   # no room on the board: see the assembly drawing
         r.SetPosition(f.GetPosition())
         r.SetTextSize(mm(0.5, 0.5)); r.SetTextThickness(pcbnew.FromMM(0.08))

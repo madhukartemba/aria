@@ -77,7 +77,7 @@ free = lambda net: net.startswith("unconnected")
 for g in (35, 36, 37): check(free(s3[g]), f"S3 GPIO {g} belongs to the PSRAM")
 for g in (45, 46): check(free(s3[g]), f"S3 GPIO {g} is a strapping pin")      # 3 only chooses the JTAG source, and only with an eFuse burnt
 for g, net in {0: "S3_BOOT", 1: "TOUCH1_S3", 2: "TOUCH2_S3", 7: "TOUCH3_S3", 8: "TOUCH4_S3", 3: "TOUCH5_S3", 14: "TOUCH6_S3", 4: "BCK_S3", 5: "LRCK_S3", 6: "DIN_S3", 18: "MCLK_S3", 39: "ADC_OUT", 48: "XSMT",
-               19: "USB_DM", 20: "USB_DP", 15: "SDA", 16: "SCL", 17: "LED_S3", 43: "S3_TX", 44: "S3_RX", 21: "BT_BCK", 38: "BT_WS", 47: "BT_RX_DATA", 13: "BT_TX_DATA",
+               19: "USB_DM", 20: "USB_DP", 15: "SDA", 16: "SCL", 43: "S3_TX", 44: "S3_RX", 21: "BT_BCK", 38: "BT_WS", 47: "BT_RX_DATA", 13: "BT_TX_DATA",
                9: "BT_UART_TX", 10: "BT_UART_RX", 11: "BT_EN", 12: "BT_BOOT"}.items():
     check(s3[g] == net, f"S3 GPIO {g} is {s3[g]}, should be {net}")
 check(all(g <= 14 for g, n in s3.items() if n.startswith("TOUCH")), "touch only works on GPIO 1 to 14")
@@ -108,7 +108,7 @@ check(between("OUT_SWITCH", "OUT_DETECT", "4k7", "R") and between("OUT_DETECT", 
 # net: (sender, receivers); "S3 9" is GPIO 9 of the S3, "BT 3" GPIO 3 of the ESP32, others are part.pin
 SIGNALS = {
     "BCK_S3": ("S3 4", "U4.13 U3.8"), "LRCK_S3": ("S3 5", "U4.15 U3.7"), "DIN_S3": ("S3 6", "U4.14"), "MCLK_S3": ("S3 18", "U3.6"),
-    "ADC_OUT": ("U3.9", "S3 39"), "XSMT": ("S3 48", "U4.17"), "LED_S3": ("S3 17", "D1.1"),
+    "ADC_OUT": ("U3.9", "S3 39"), "XSMT": ("S3 48", "U4.17"),
     "BT_BCK": ("BT 26", "S3 21"), "BT_WS": ("BT 25", "S3 38"), "BT_RX_DATA": ("BT 23", "S3 47"), "BT_TX_DATA": ("S3 13", "BT 22"),
     "BT_UART_TX": ("S3 9", "BT 3"), "BT_UART_RX": ("BT 1", "S3 10"), "MIC_CLK_BT": ("BT 14", "U9.4"), "MIC_DATA": ("U9.1", "BT 13"),
     "LIGHT_IN": ("BT 4", ""), "LIGHT_OUT": ("BT 21", ""), "POWER_LIGHT": ("BT 18", ""), "INDICATOR1": ("BT 19", ""), "INDICATOR2": ("BT 16", ""), "INDICATOR3": ("BT 17", ""),
@@ -142,10 +142,7 @@ other = {"S3_BOOT", "SDA", "SCL", "USB_DM", "USB_DP", "S3_TX", "S3_RX", "BT_EN",
 for name, m in (("S3", s3), ("ESP32", e)):
     for g, n in m.items(): check(free(n) or n in SIGNALS or n in other, f"{name} GPIO {g}: {n} has no direction")
 
-# ---- light bar, I2C, microphone, test pads
-for i in range(1, D.LIGHTS + 1):
-    pins(f"D{i}", f"LED_D{i}", "+5V_D1" if i == 1 else "+5V", f"LED_D{i + 1}" if i < D.LIGHTS else None, G)
-check(pin["D23", "2"] == "+5V" and pin["D23", "1"] == "+5V_D1", "diode of the first light")
+# ---- I2C, microphone, white lights, test pads
 pins("DS1", G, "+3V3", "SCL", "SDA"); pins("U8", "SCL", "+3V3", G, "SDA"); pins("U9", "MIC_DATA", G, G, "MIC_CLK", "+3V3")
 for r in ("D21", "D22", "D25", "D26", "D27"): check(pin[r, "1"] == G, f"{r}: cathode to ground")
 check(pin["D24", "1"] == "POWER_LIGHT" and between("+3V3", pin["D24", "2"], "1k", "R") and between("POWER_LIGHT", G, "1k", "R"), "D24: on without firmware, never without a resistor")

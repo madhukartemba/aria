@@ -85,7 +85,7 @@ ic("U1", "ESP32-S3-WROOM-1-N16R8", "RF_Module:ESP32-S3-WROOM-1", "RF_Module:ESP3
     "IO4": "BCK_S3", "IO5": "LRCK_S3", "IO6": "DIN_S3", "IO18": "MCLK_S3", "IO39": "ADC_OUT", "IO48": "XSMT",
     "IO21": "BT_BCK", "IO38": "BT_WS", "IO47": "BT_RX_DATA", "IO13": "BT_TX_DATA",
     "IO9": "BT_UART_TX", "IO10": "BT_UART_RX", "IO11": "BT_EN", "IO12": "BT_BOOT",
-    "IO15": "SDA", "IO16": "SCL", "IO17": "LED_S3",
+    "IO15": "SDA", "IO16": "SCL",
     "IO1": "TOUCH1_S3", "IO2": "TOUCH2_S3", "IO7": "TOUCH3_S3", "IO8": "TOUCH4_S3", "IO3": "TOUCH5_S3", "IO14": "TOUCH6_S3"}, (13.2, 26.35, 90), "C2913202", "Antenna in the left cut-out")
 C("10u", "+3V3", ("U1", "2"), note="TLV62569 allows 47 uF in total on 3.3 V")
 C("100n", "+3V3", ("U1", "2"))
@@ -141,7 +141,7 @@ ic("U3", "PCM1808", "VREF AGND VCC VDD DGND SCKI LRCK BCK DOUT MD0 MD1 FMT VINL 
     "SCKI": "MCLK", "LRCK": "LRCK", "BCK": "BCK", "DOUT": "ADC_DOUT", "VINL": "VIN_L", "VINR": "VIN_R"}, (49.5, 50.6, 180), "C55513")
 C("100n", "+5V_ADC", (54.95, 51.55, 0))
 C("10u", "+5V_ADC", ("U3", "3"))
-# The lights draw their 5 V in pulses at 1 kHz, where a bead does nothing: 10 ohm and 54 uF take most of it away from the ADC (0.1 V drop).
+# Against ripple on the 5 V below what a bead can stop: 10 ohm and 54 uF in front of the ADC (0.1 V drop).
 R("10", "+5VA", "+5V_ADC", ("U3", "3"))
 C("22u", "+5V_ADC", ("U3", "3"))
 C("22u", "+5V_ADC", ("U3", "3"))
@@ -163,7 +163,7 @@ JACK = ["S", "R", "RSW", "TSW", "T"]
 ic("J6", "LINE OUT", JACK, "aria:PJ-324M", {"S": "GND", "R": "OUT_R", "T": "OUT_L", "TSW": "OUT_SWITCH"}, (57.3, H, 180))
 ic("J7", "LINE IN", JACK, "aria:PJ-324M", {"S": "GND", "R": "IN_R", "T": "IN_L", "TSW": "LINE_SWITCH"}, (45.0, H, 180))
 
-# ---- touch springs, lights, display ------------------------------------------------------------------------
+# ---- touch springs, white lights, display ------------------------------------------------------------------------
 # A cross: four in a row for sliding left and right, one above and one below their middle for up and down. All neighbours are about
 # 11 mm apart, close enough for a finger to reach the next one before it leaves the last.
 CROSS = [(W / 2 - 16.5, 41.5), (W / 2 - 5.5, 41.5), (W / 2 + 5.5, 41.5), (W / 2 + 16.5, 41.5), (W / 2, 31.7), (W / 2, 51.3)]   # ... up, down
@@ -174,28 +174,6 @@ for i, spot in enumerate(CROSS):
                       at=(*spot, 0), lcsc="", note="Spring that presses against the lid")
 for i, pin in enumerate(("39", "38", "7", "12", "15", "22")):     # GPIO 1, 2, 7, 8, 3, 14
     R("470", f"TOUCH{i + 1}_S3", f"TOUCH{i + 1}", ("U1", pin))
-
-# A row of side-shining lights along the front edge, close enough to blend behind a diffuser. The outermost two follow the round
-# corners, turned by 30 degrees. Odd number: one is in the centre. Data runs from right to left.
-LIGHTS, PITCH = 15, 4.58
-
-
-def light(i):
-    if i in (0, LIGHTS - 1):
-        return (W - 3.45, 2.31, 330) if i == 0 else (3.45, 2.31, 30)
-    return W / 2 + PITCH * (LIGHTS // 2 - i), 1.5, 0
-
-
-R("330", "LED_S3", "LED_D1", ("U1", "10"))
-for i in range(LIGHTS):
-    nets = {"VDD": "+5V" if i else "+5V_D1", "GND": "GND", "DIN": f"LED_D{i + 1}"}
-    if i < LIGHTS - 1:
-        nets["DOUT"] = f"LED_D{i + 2}"
-    ic(f"D{i + 1}", "SK6812SIDE-A", ["DIN", "VDD", "DOUT", "GND"], "aria:LED_SIDE_4020", nets, light(i), "C5378721")
-    C("100n", nets["VDD"], (f"D{i + 1}", "2"))
-C("22u", "+5V", (12.9, 5.6, 0), note="Keeps the current pulses of the lights at the lights")
-# The first light runs on 4.3 V: at 5 V it would want 3.25 V for its data, too close to the S3's 3.3 V. It hands on enough for the rest.
-two("D", "D23", "1N4148W", "Diode_SMD:D_SOD-123", "+5V_D1", "+5V", (57.5, 5.4, 180), "C81598")
 
 WHITE = "LED_SMD:LED_0603_1608Metric"                          # KT-0603W, a basic part: no fee; shines upwards
 # One light on the outer side of each jack, so that the two frame the pair; seen through a hole in the back wall: on while something is plugged in, or whatever the firmware likes
@@ -214,7 +192,7 @@ ic("DS1", "OLED 0.91 module", ["GND", "VCC", "SCL", "SDA"], "aria:OLED_091_MODUL
 R("4k7", "+3V3", "SDA", (12.7, 8.0, 0))
 R("4k7", "+3V3", "SCL", (12.7, 10.0, 0))
 
-# ---- ambient light, for the brightness of lights and display: at the front left corner, looks out of the side through a slit in the case -----------
+# ---- ambient light, for the brightness of display and lights: at the front left corner, looks out of the side through a slit in the case -----------
 ic("U8", "VEML7700-TR", ["SCL", "VDD", "GND", "SDA"], "aria:VEML7700_SIDE", {
     "SCL": "SCL", "VDD": "+3V3", "GND": "GND", "SDA": "SDA"}, (1.85, 8.0, 90), "C504893", "I2C address 0x10")
 C("100n", "+3V3", ("U8", "2"))
@@ -225,9 +203,10 @@ C("100n", "+3V3", ("U8", "2"))
 two("LED", "D24", "White", WHITE, "POWER_LIGHT", "D24_A", (6.8, H - 1.65, 90), "C2290", "Power")
 R("1k", "+3V3", "D24_A", ("D24", "2"))
 R("1k", "POWER_LIGHT", "GND", ("D24", "1"))
-# ---- three free indicator lights behind the display, symmetrical about the middle; on when the ESP32's pin is high --------------
+# ---- three free indicator lights along the front edge, evenly spaced; they shine upwards; on when the ESP32's pin is high. Their
+# resistors sit behind the display, near the ESP32 ---------------
 for i in range(3):
-    two("LED", f"D{25 + i}", "White", WHITE, "GND", f"D{25 + i}_A", (W / 2 + 7 * (i - 1), 21.0, 90), "C2290")
+    two("LED", f"D{25 + i}", "White", WHITE, "GND", f"D{25 + i}_A", (W / 4 * (i + 1), 1.65, 270), "C2290")
     R("1k", f"INDICATOR{i + 1}", f"D{25 + i}_A", (W / 2 + 7 * (i - 1), 25.0, 90))
 
 # ---- microphone, for tuning the equalizer to the room later: on the ESP32, at the front right corner, hears through a hole in the board from below ------------
@@ -262,7 +241,7 @@ SPRING_TRACKS = 3.2        # no tracks but its own within this radius
 SPRING_ROOM = 3.4          # no parts within this radius
 
 # Track widths; everything else 0.2. GND and +3V3 have a layer of their own.
-WIDTHS = {"+5V_D1": 0.3, "+5V_ADC": 0.3, "GND": 0.3, "+3V3": 0.4, "+5V": 0.6, "VBUS": 0.6, "SW": 0.6, "+3V3_BT": 0.5, "+5VA": 0.3, "+3V3A": 0.3}
+WIDTHS = {"+5V_ADC": 0.3, "GND": 0.3, "+3V3": 0.4, "+5V": 0.6, "VBUS": 0.6, "SW": 0.6, "+3V3_BT": 0.5, "+5VA": 0.3, "+3V3A": 0.3}
 
 # More distance to other nets than the usual 0.15 for touch lines and analog audio.
 QUIET = {n: 0.3 for n in ("IN_L", "IN_R", "DIV_L", "DIV_R", "OUT_L", "OUT_R")}
@@ -274,10 +253,9 @@ QUIET |= {"LIGHT_IN_A": 0.4, "LIGHT_OUT_A": 0.4}     # dimmed by switching, and 
 # as well, which saves their fees (about $3 for every type of part that is not "basic" or "preferred").
 FACTORY_SKIP = {"F1", "SW1", "SW2", "U1", "U2", "U4", "J6", "J7", "J8", "DS1", "SW3", "SW4", "SW5", "SW6", "SW7", "SW8"}
 FACTORY_SKIP |= {f"TP{i + 1}" for i in range(len(TEST))}
-# Left off to save money; their pads stay, so removing a line here brings the part back without touching the board. For 5 boards
-# (2026-12-23) that saves about $10 for the light bar and $8 each for the light sensor and the microphone, fees included.
-FACTORY_SKIP |= {f"D{i + 1}" for i in range(LIGHTS)}      # the light bar
-FACTORY_SKIP |= {"U8", "U9"}                              # light sensor, microphone
+# Light sensor and microphone: left off to save about $8 each for 5 boards (2026-12-23), fees included. Their pads and small parts
+# stay, so removing this line brings them back without touching the board.
+FACTORY_SKIP |= {"U8", "U9"}
 FACTORY_PART = {}                          # other part numbers than on the board, e.g. {"U4": ("PCM5100APWR", "C131154")}
 # What JLCPCB's drawings are turned by, compared with KiCad's (their preview shows whether it is right)
 FACTORY_TURN = {"SOT-23": 180, "TSSOP-": 270}
