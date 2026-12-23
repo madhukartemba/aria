@@ -1,6 +1,6 @@
 # Aria PCB, revision A
 
-**Superseded by the real board: [hardware/v2](../hardware/v2/README.md).** This was its draft
+**Superseded by the real board: [hardware/v1](../hardware/v1/README.md).** This was its draft
 (2026-12-22) and is kept for the reasons behind the circuits, the choice of parts and their prices.
 Where the two differ (touch, connectors, size, pin map), the board is right.
 

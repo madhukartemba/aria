@@ -15,8 +15,9 @@ Ways to play to it (the newest source takes over the speaker):
 - `firmware/`: ESP-IDF v6.1 firmware. I2S out on GPIO 4/5/6 in 32-bit, with the DAC clock following each stream's sample rate. Web app on port 80 (`http://aria.local/`).
 - `tools/send.sh`: streams any file, URL or test tone with ffmpeg and nc.
 - `tools/sync.py`: plays a file or URL on several Arias at once, in time (`docs/sync.md`).
+- `docs/setup.md`: what to install on a new computer (firmware, tools, circuit board).
 - `docs/wiring.md`: wiring and DAC jumper settings.
-- `hardware/v2/`: the Aria board, with bare chips and everything on it (design, not built yet).
+- `hardware/v1/`: the Aria board, with bare chips and everything on it (design, not built yet).
 
 ## Build and flash
 

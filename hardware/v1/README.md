@@ -1,19 +1,22 @@
-# Aria v2: one board, bare chips
+# Aria v1: one board, bare chips
 
-71 × 77 mm, four layers, all parts on the top side. JLCPCB's Economic assembly places 126 small parts;
-13 are soldered by hand. **Not built yet, and not to be ordered before the breadboard tests below.**
+71 × 77 mm, four layers, all parts on the top side. JLCPCB's Economic assembly places 130 small parts;
+15 are soldered by hand. **Not built yet, and not to be ordered before the breadboard tests below.**
+
+> **In progress (2026-12-23):** the KiCad files show the new layout before routing. Everything in `preview/`, including the files for JLCPCB,
+> is still from the previous layout: do not order with it.
 
 ![Top view](preview/top.png)
 
 (Parts without a 3D model show as outlines or bare pads: USB socket, buttons, jacks, lights, display, fuse.)
 
 - **Front edge:** 15 RGB lights that shine forward, 4.58 mm apart, one exactly in the centre; the outer two follow the round corners.
-- **Behind them:** a ready-made 0.91 inch OLED module (128 × 32), its visible area centred, with no parts below it, and four free white
+- **Behind them:** a ready-made 0.91 inch OLED module (128 × 32), its visible area centred, with no parts below it, and three free white
   indicator lights.
 - **Front corners:** left a light sensor that looks out sideways, right a microphone that hears through a hole in the board from below.
-- **Middle:** four touch springs in a row that press against the lid, for taps and swipes.
-- **Back edge:** USB-C, RESET, BOOT, line-in and line-out with a light beside each jack.
-- **Sides:** the two antennas, 70 mm apart, in cut-outs of the board.
+- **Middle:** six touch springs in a cross that press against the lid, for taps, sliding and swipes in all four directions.
+- **Back edge:** power light, USB-C, RESET, BOOT, light, line-in, line-out, light. All white lights can be dimmed.
+- **Sides:** the two antennas, 70 mm apart, in cut-outs of the board with rounded corners.
 - **Underside:** labelled test pads for USB, power, audio and both chips.
 - One USB-C port: power, USB audio and flashing. No cables or connectors inside.
 
@@ -27,7 +30,7 @@ plug detection of both jacks, what the charger can deliver (voltage on CC1 and C
 | [preview/bom.csv](preview/bom.csv) | All parts with LCSC numbers |
 | [preview/jlcpcb/](preview/jlcpcb) | The three files to upload to JLCPCB |
 | [preview/board.step](preview/board.step) | 3D model for the case |
-| `aria-v2.kicad_*` | KiCad files, **generated**: change `design.py`, run `./build.sh` |
+| `aria-v1.kicad_*` | KiCad files, **generated**: change `design.py`, run `./build.sh` |
 
 ## Before ordering
 
@@ -37,8 +40,8 @@ Each of these would mean a new board if it failed:
    divides that clock from 160 MHz, unevenly (jitter of up to 6.25 ns).
 2. **Bluetooth:** ESP32 as I2S master towards the S3, receiving and sending. On this board the control link
    is on the ESP32's UART0 (GPIO 1 and 3), not UART2 as on the 30-pin devkit.
-3. **Touch:** the S3's own touch inputs (GPIO 1, 2, 7, 8) through plastic as thick as the lid, taps and swipes. Copper foil of
-   about 11 × 15 mm under the lid, one piece on each spring, makes them stronger and closes the gaps.
+3. **Touch:** the S3's own touch inputs (GPIO 1, 2, 7, 8, 3, 14) through plastic as thick as the lid, taps and swipes. Copper foil of
+   about 10 × 10 mm under the lid, one piece on each spring, makes them stronger and closes the gaps.
 4. **Plug detection:** ESP32 GPIO 33 (line-in) and 32 (line-out) with their pull-ups: high with a plug in, low without.
 5. **Display and light sensor (VEML7700):** on one I2C bus (GPIO 15, 16), addresses 0x3C and 0x10.
 6. **Jacks (PJ-324M):** with a plug in, its tip beeps to pin 5, ring to 2, sleeve to 1. Without a plug, 4 and 5 are connected.
@@ -56,7 +59,7 @@ At JLCPCB: upload the gerbers, choose 4 layers, 1.6 mm, then **PCB Assembly, Eco
   cheaper each: estimated on 2026-12-23 at $54 for 2, $73 for 5 and $100 for 10, without the bare boards, shipping and taxes.
 - Do not have the board washed: U9 is a microphone with an open hole.
 
-By hand: U1 and U2 (Economic does not take the modules), U4 (PCM5102A, from DigiKey or Mouser; PCM5102 fits as well; out of stock there), J6 and J7 (PJ-324M), four springs,
+By hand: U1 and U2 (Economic does not take the modules), U4 (PCM5102A, from DigiKey or Mouser; PCM5102 fits as well; out of stock there), J6 and J7 (PJ-324M), six springs,
 F1, SW1 and SW2 (only to save their fees; take them out of `FACTORY_SKIP` in `design.py` otherwise), DS1 (the usual 0.91 inch SSD1306 module with 4 pins, printed "JMD0.91A", or HS91L02W2C01).
 
 ## Soldering
@@ -84,9 +87,10 @@ the ESP32 itself, even a blank one: it has the ESP32's UART0, EN and GPIO 0.
 | 36, 39 | CC1, CC2: the higher one tells the charger's limit: about 0.4 V 0.5 A, 0.9 V 1.5 A, 1.7 V 3 A |
 | 34 | 5 V rail × 0.353 |
 | 4, 21 | Lights beside line-in and line-out |
-| 18, 19, 16, 17 | Indicator lights 1 to 4. **1 is inverted:** on without firmware as a power light, off when high |
+| 18 | Power light, **inverted:** on without firmware, off when high |
+| 19, 16, 17 | Indicator lights 1 to 3 |
 
-S3: as in `docs/wiring.md`, without 3 and 42; light bar on 17. Free: 3, 14, 40, 41, 42. ESP32, free: 27, 35 (and the strapping pins 2, 5, 12, 15).
+S3: as in `docs/wiring.md`, but 3 and 14 are touch springs and 42 is free; light bar on 17. Free: 40, 41, 42. ESP32, free: 27, 35 (and the strapping pins 2, 5, 12, 15).
 
 ## Against noise
 
@@ -98,7 +102,11 @@ S3: as in `docs/wiring.md`, without 3 and 42; light bar on 17. Free: 3, 14, 40, 
   more than half of it away. The firmware should still dim the light bar while line-in is in use.
 - At most 47 µF on 3.3 V: the converter is not stable with more.
 - 33 Ω in the audio clocks at the S3 softens their edges.
-- No copper areas within 4 mm of a spring, and no clock or audio line below one.
+- No copper areas within 3.5 mm of a spring, and no clock or audio line below one. Touch lines keep 2 to 4 times the usual distance from all
+  others and run beside switching lines or each other for at most 5 mm.
+- Analog audio stays on the top layer next to the ground plane as far as possible; the wires of the dimmed lights keep 0.4 mm away from it. The
+  firmware should dim those lights at 25 kHz or more, which nobody can hear.
+- With nothing plugged into line-out, the firmware should mute the DAC.
 - Antennas: 3 mm of air around them and no copper or parts within 4 mm of the cut-outs. That is less than the 15 mm Espressif
   recommends; without the arms of the board around them they would reach a little further.
 
@@ -116,17 +124,17 @@ others. All 15 at full white take about 0.54 A: the firmware must limit them to 
 
 | What | Where |
 | --- | --- |
-| M3 holes | (7.2, 7.5), (63.8, 7.5), (4, 71.5), (67, 71.5). Nylon screws at the front: they are about 10 mm from the antennas. A post below the middle helps against pressing |
-| Cut-outs | y = 14.3 to 38.4, 6.5 mm deep on both sides; the antennas end 0.4 mm inside the edge |
-| USB-C | x = 14.2 |
-| Lights beside the jacks | x = 38.25 and 65.05, 1.1 mm inside the back edge, shining upwards: a hole in the back wall just above the board, better with a piece of clear filament |
-| RESET, BOOT | x = 25.3, 32.3; 0.5 mm past the back edge, about 1 mm above the board: small holes, so that nobody presses them by accident |
-| Line-in, line-out | x = 45.6, 57.7; thread 3.5 mm past the back edge |
-| Touch springs | x = 17.5, 29.5, 41.5, 53.5; y = 42 |
+| M3 holes | (7.2, 7.5), (63.8, 7.5), (4, 70.5), (67, 70.5). Nylon screws at the front: they are about 10 mm from the antennas. A post below the middle helps against pressing |
+| Cut-outs | y = 14.3 to 38.4, 6.5 mm deep on both sides; corners rounded by 1.5 mm; the antennas end 0.4 mm inside the edge |
+| USB-C | x = 14.6; its mouth is 1.45 mm past the back edge, level with the outside of a 1.5 mm wall |
+| Power light, lights beside the jacks | x = 6.8; 38.05 and 64.25; about 1.6 mm inside the back edge, shining upwards: a hole in the back wall just above the board, better with a piece of clear filament |
+| RESET, BOOT | x = 26.6, 33.5; 0.5 mm past the back edge, about 1 mm above the board: small holes, so that nobody presses them by accident |
+| Line-in, line-out | x = 45.0, 57.3; thread 3.6 mm past the back edge, so that the nut holds the board to a wall of 1.5 mm |
+| Touch springs | row: x = 19, 30, 41, 52 at y = 41.5; up (35.5, 31.7), down (35.5, 51.3) |
 | Display | visible area 22.4 × 5.6 mm, centre (35.5, 10.1); module from x = 16.7 to 54.7 and y = 4.9 to 16.9, top about 5 mm above the board |
 | Light sensor | left side, y = 4.6 to 11.4, centre 8.0 and about 2 mm above the board: a slit in the side wall, with a wall towards the lights |
 | Microphone | hole at (69.0, 7.9), open to the underside: a 1.5 mm hole in the bottom of the case, sealed to the board with a ring of soft foam, and feet of 2 mm |
-| Indicator lights | x = 28, 33, 38, 43; y = 21 |
+| Indicator lights | x = 28.5, 35.5, 42.5; y = 21 |
 | Lights | x = 8 to 63 along the front edge plus one at each corner, turned by 30 degrees; frosted strip 4 to 5 mm in front of them |
 
 - The jacks are the tallest parts, about 6 mm above the board.

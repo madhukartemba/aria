@@ -4,7 +4,7 @@ import sys
 import pcbnew
 import design as D
 
-N = "aria-v2"
+N = "aria-v1"
 mm = lambda x, y: pcbnew.VECTOR2I(pcbnew.FromMM(float(x)), pcbnew.FromMM(float(y)))
 b = pcbnew.LoadBoard(N + ".kicad_pcb")
 

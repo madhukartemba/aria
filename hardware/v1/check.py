@@ -6,7 +6,7 @@ from collections import Counter, defaultdict
 import pcbnew
 import design as D
 
-b = pcbnew.LoadBoard("aria-v2.kicad_pcb")
+b = pcbnew.LoadBoard("aria-v1.kicad_pcb")
 xy = lambda p: (p.x / 1e6, p.y / 1e6)
 tracks = [t for t in b.GetTracks() if t.GetClass() != "PCB_VIA"]
 vias = [t for t in b.GetTracks() if t.GetClass() == "PCB_VIA"]
@@ -22,27 +22,41 @@ for net, limit in dict(VNEG=5, CAPP=5, CAPM=6, LDOO=5, VREF=9, SW=6, FB=8, ADC_D
         bad.append(f"{net} is {length[net]:.1f} mm long, at most {limit}")
 
 # 2. Quiet lines must not run beside fast ones (less than 0.6 mm apart on the same layer)
-QUIET = {f"TOUCH{i}{s}" for i in range(1, 5) for s in ("", "_S3")} | {f"{n}_{s}" for n in ("IN", "DIV", "VIN", "OUT", "DAC") for s in "LR"} | {"VREF"}
+QUIET = {f"TOUCH{i}{s}" for i in range(1, D.TOUCHES + 1) for s in ("", "_S3")} | {f"{n}_{s}" for n in ("IN", "DIV", "VIN", "OUT", "DAC") for s in "LR"} | {"VREF"}
 FAST = {"BCK", "LRCK", "DAC_DIN", "MCLK", "ADC_OUT", "ADC_DOUT", "BCK_S3", "LRCK_S3", "DIN_S3", "MCLK_S3", "BT_BCK", "BT_WS", "BT_RX_DATA", "BT_TX_DATA",
-        "USB_P", "USB_N", "USB_DP", "USB_DM", "SW", "CAPP", "CAPM", "VNEG", "LED_S3", "MIC_CLK", "MIC_CLK_BT", "MIC_DATA"} | {f"LED_D{i + 1}" for i in range(D.LIGHTS)}
+        "USB_P", "USB_N", "USB_DP", "USB_DM", "SW", "CAPP", "CAPM", "VNEG", "LED_S3", "MIC_CLK", "MIC_CLK_BT", "MIC_DATA", "LIGHT_IN_A", "LIGHT_OUT_A", "POWER_LIGHT"} | {f"LED_D{i + 1}" for i in range(D.LIGHTS)}
 def distance(p, s, e):
     dx, dy = e[0] - s[0], e[1] - s[1]
     u = max(0, min(1, ((p[0] - s[0]) * dx + (p[1] - s[1]) * dy) / ((dx * dx + dy * dy) or 1)))
     return math.hypot(p[0] - s[0] - u * dx, p[1] - s[1] - u * dy)
+SWITCHING = FAST | {"SDA", "SCL", "S3_TX", "S3_RX", "BT_UART_TX", "BT_UART_RX", "LIGHT_IN", "LIGHT_OUT", "INDICATOR1", "INDICATOR2", "INDICATOR3"}
+TOUCH = {n for n in QUIET if n.startswith("TOUCH")}
+def disturbs(f, q):                                # a touch line also must not run beside another one, or a tap is felt twice
+    return name(f) in SWITCHING or name(f) in TOUCH and name(f)[:6] != name(q)[:6] if name(q) in TOUCH else name(f) in FAST
 beside = Counter()
 for q in tracks:
     if name(q) not in QUIET: continue
     a, e, n = xy(q.GetStart()), xy(q.GetEnd()), max(1, int(q.GetLength() / 2e5))
     for f in tracks:
-        if name(f) in FAST and f.GetLayer() == q.GetLayer():
+        if disturbs(f, q) and f.GetLayer() == q.GetLayer():
             for i in range(n):
                 u = (i + 0.5) / n
                 if distance((a[0] + u * (e[0] - a[0]), a[1] + u * (e[1] - a[1])), xy(f.GetStart()), xy(f.GetEnd())) - (q.GetWidth() + f.GetWidth()) / 2e6 < 0.6:
                     beside[name(q), name(f)] += q.GetLength() / 1e6 / n
 for (q, f), mm in beside.most_common():
     print(f"  {q} beside {f}: {mm:.1f} mm")
-    if mm > (15 if q.startswith("TOUCH") else 5):
+    if mm > 5:
         bad.append(f"{q} runs beside {f} for {mm:.1f} mm")
+
+# 2b. Analog audio belongs on the top, next to the ground plane; the bottom is next to the 3.3 V layer with its digital noise
+below = Counter()
+for t in tracks:
+    if t.GetLayer() == pcbnew.B_Cu and name(t) in QUIET and not name(t).startswith("TOUCH"):
+        below[name(t)] += t.GetLength() / 1e6
+for q, mm in below.most_common():
+    print(f"  {q} on the bottom: {mm:.1f} mm")
+    if mm > (0 if q[:3] in ("VRE", "DAC", "VIN") else 25):
+        bad.append(f"{q} runs on the bottom for {mm:.1f} mm")
 
 # 3. No vias in soldering pads (they suck the solder away); the ground pads under the two modules have them on purpose
 for v in vias:

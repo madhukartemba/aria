@@ -4,7 +4,7 @@ import sys
 import pcbnew
 import design as D
 
-b = pcbnew.LoadBoard("aria-v2.kicad_pcb")
+b = pcbnew.LoadBoard("aria-v1.kicad_pcb")
 pin = {(f.GetReference(), p.GetNumber()): p.GetNetname().lstrip("/") for f in b.GetFootprints() for p in f.Pads() if p.GetNumber()}
 on = {}
 for k, net in pin.items():
@@ -75,8 +75,8 @@ S3 = {4: 4, 5: 5, 6: 6, 7: 7, 8: 15, 9: 16, 10: 17, 11: 18, 12: 8, 13: 19, 14: 2
 s3 = {g: pin["U1", str(p)] for p, g in S3.items()}
 free = lambda net: net.startswith("unconnected")
 for g in (35, 36, 37): check(free(s3[g]), f"S3 GPIO {g} belongs to the PSRAM")
-for g in (3, 45, 46): check(free(s3[g]), f"S3 GPIO {g} is a strapping pin")
-for g, net in {0: "S3_BOOT", 1: "TOUCH1_S3", 2: "TOUCH2_S3", 7: "TOUCH3_S3", 8: "TOUCH4_S3", 4: "BCK_S3", 5: "LRCK_S3", 6: "DIN_S3", 18: "MCLK_S3", 39: "ADC_OUT", 48: "XSMT",
+for g in (45, 46): check(free(s3[g]), f"S3 GPIO {g} is a strapping pin")      # 3 only chooses the JTAG source, and only with an eFuse burnt
+for g, net in {0: "S3_BOOT", 1: "TOUCH1_S3", 2: "TOUCH2_S3", 7: "TOUCH3_S3", 8: "TOUCH4_S3", 3: "TOUCH5_S3", 14: "TOUCH6_S3", 4: "BCK_S3", 5: "LRCK_S3", 6: "DIN_S3", 18: "MCLK_S3", 39: "ADC_OUT", 48: "XSMT",
                19: "USB_DM", 20: "USB_DP", 15: "SDA", 16: "SCL", 17: "LED_S3", 43: "S3_TX", 44: "S3_RX", 21: "BT_BCK", 38: "BT_WS", 47: "BT_RX_DATA", 13: "BT_TX_DATA",
                9: "BT_UART_TX", 10: "BT_UART_RX", 11: "BT_EN", 12: "BT_BOOT"}.items():
     check(s3[g] == net, f"S3 GPIO {g} is {s3[g]}, should be {net}")
@@ -103,13 +103,54 @@ for name, r in (("line-in", 1.0 + 1 / (1 / 10 + 1 / 22)), ("line-out", 4.7 + 0.4
     check(low[1] < 0.825, f"{name}: no plug reads {low[1]:.2f} V")
     print(f"  {name} without a plug: {low[0]:.2f} V, at worst {low[1]:.2f} V (limit 0.83 V)")
 
+check(between("OUT_SWITCH", "OUT_DETECT", "4k7", "R") and between("OUT_DETECT", G, "2u2", "C"), "line-out detection needs its filter: the music would pull the pin below 0 V")
+# ---- directions: every signal has exactly one sender, and each pin can do its part (ESP32 GPIO 34 to 39 are inputs only)
+# net: (sender, receivers); "S3 9" is GPIO 9 of the S3, "BT 3" GPIO 3 of the ESP32, others are part.pin
+SIGNALS = {
+    "BCK_S3": ("S3 4", "U4.13 U3.8"), "LRCK_S3": ("S3 5", "U4.15 U3.7"), "DIN_S3": ("S3 6", "U4.14"), "MCLK_S3": ("S3 18", "U3.6"),
+    "ADC_OUT": ("U3.9", "S3 39"), "XSMT": ("S3 48", "U4.17"), "LED_S3": ("S3 17", "D1.1"),
+    "BT_BCK": ("BT 26", "S3 21"), "BT_WS": ("BT 25", "S3 38"), "BT_RX_DATA": ("BT 23", "S3 47"), "BT_TX_DATA": ("S3 13", "BT 22"),
+    "BT_UART_TX": ("S3 9", "BT 3"), "BT_UART_RX": ("BT 1", "S3 10"), "MIC_CLK_BT": ("BT 14", "U9.4"), "MIC_DATA": ("U9.1", "BT 13"),
+    "LIGHT_IN": ("BT 4", ""), "LIGHT_OUT": ("BT 21", ""), "POWER_LIGHT": ("BT 18", ""), "INDICATOR1": ("BT 19", ""), "INDICATOR2": ("BT 16", ""), "INDICATOR3": ("BT 17", ""),
+    "LINE_DETECT": ("J7.4", "BT 33"), "OUT_DETECT": ("J6.4", "BT 32"), "CC1_SENSE": ("J1.A5", "BT 36"), "CC2_SENSE": ("J1.B5", "BT 39"), "5V_SENSE": ("", "BT 34")}
+RX0, TX0 = "BT 3", "BT 1"                          # the ESP32's boot loader listens on 3 and answers on 1, for flashing by the S3
+
+
+def net_of(end):
+    if end.startswith("S3 "): return s3[int(end[3:])]
+    if end.startswith("BT "): return e[int(end[3:])]
+    return pin[tuple(end.split("."))]
+
+
+def reaches(end, net):
+    """Directly or through one series resistor."""
+    n = net_of(end)
+    return n == net or any({pin[r, "1"], pin[r, "2"]} == {n, net} for r in D.PARTS if r[0] == "R" and r[1:].isdigit())
+
+
+for net, (sender, receivers) in SIGNALS.items():
+    if sender:
+        check(reaches(sender, net), f"{net}: {sender} does not send it")
+        check(not (sender.startswith("BT ") and int(sender[3:]) >= 34), f"{net}: ESP32 GPIO {sender[3:]} cannot send")
+    for x in [receivers] if receivers.startswith(("S3 ", "BT ")) else receivers.split():
+        check(reaches(x, net), f"{net}: {x} does not receive it")
+    chips = {f"{u} {g}" for u, m in (("S3", s3), ("BT", e)) for g, n in m.items() if n == net}
+    check(chips <= {sender, receivers}, f"{net}: another pin is on it: {chips}")
+check(SIGNALS["BT_UART_TX"][1] == RX0 and SIGNALS["BT_UART_RX"][0] == TX0, "S3 sends to the ESP32's RX and hears its TX")
+# Everything on the two chips is either in the table above or of a kind that needs no direction
+other = {"S3_BOOT", "SDA", "SCL", "USB_DM", "USB_DP", "S3_TX", "S3_RX", "BT_EN", "BT_BOOT"} | {f"TOUCH{i + 1}_S3" for i in range(D.TOUCHES)}
+for name, m in (("S3", s3), ("ESP32", e)):
+    for g, n in m.items(): check(free(n) or n in SIGNALS or n in other, f"{name} GPIO {g}: {n} has no direction")
+
 # ---- light bar, I2C, microphone, test pads
 for i in range(1, D.LIGHTS + 1):
     pins(f"D{i}", f"LED_D{i}", "+5V_D1" if i == 1 else "+5V", f"LED_D{i + 1}" if i < D.LIGHTS else None, G)
 check(pin["D23", "2"] == "+5V" and pin["D23", "1"] == "+5V_D1", "diode of the first light")
 pins("DS1", G, "+3V3", "SCL", "SDA"); pins("U8", "SCL", "+3V3", G, "SDA"); pins("U9", "MIC_DATA", G, G, "MIC_CLK", "+3V3")
 for r in ("D21", "D22", "D25", "D26", "D27"): check(pin[r, "1"] == G, f"{r}: cathode to ground")
-check(pin["D24", "1"] == "INDICATOR1" and pin["D24", "2"] == "+3V3" and between("INDICATOR1", G, "1k", "R"), "D24 is on without firmware")
+check(pin["D24", "1"] == "POWER_LIGHT" and between("+3V3", pin["D24", "2"], "1k", "R") and between("POWER_LIGHT", G, "1k", "R"), "D24: on without firmware, never without a resistor")
+for r in ("D21", "D22", "D24", "D25", "D26", "D27"):
+    check(any(value(q) == "1k" for q, _ in on[pin[r, "2"]] if q[0] == "R"), f"{r} needs its own resistor")
 # Every net has at least two ends, every small part two different ones
 for net, ends in on.items():
     if not free(net) and net: check(len({r for r, _ in ends if not r.startswith("TP")}) >= 2, f"{net} leads nowhere")

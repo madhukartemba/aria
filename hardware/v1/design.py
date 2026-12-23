@@ -1,11 +1,11 @@
-"""Aria v2 as data: parts, connections and placement. generate.py draws it.
+"""Aria v1 as data: parts, connections and placement. generate.py draws it.
 
 One board with bare chips: ESP32-S3-WROOM-1, ESP32-WROOM-32E, DAC, ADC, power, touch, light.
 All sizes in mm; x to the right, y towards the back, seen from the top. Pins are named as in
 KiCad's symbol libraries, from which generate.py takes the pin numbers.
 """
 
-VERSION, DATE = "v2", "Dec 2026"
+VERSION, DATE = "v1", "Dec 2026"
 W, H = 71.0, 77.0
 CORNER = 5.0
 
@@ -46,13 +46,13 @@ LCSC = {"10": "C22859", "22": "C23345", "33": "C23140", "330": "C23138", "470": 
 # ---- USB-C: power, USB audio, flashing -------------------------------------------------------------
 ic("J1", "USB-C", "Connector:USB_C_Receptacle_USB2.0_16P", "Connector_USB:USB_C_Receptacle_GCT_USB4110", {
     "VBUS": "VBUS", "GND": "GND", "SHIELD": "GND", "CC1": "CC1", "CC2": "CC2", "D+": "USB_P", "D-": "USB_N"},
-   (14.2, H - 3.68, 0), "C5143397", "Same connector as on ir_hub V3 and esp_click")
+   (14.6, H - 2.28, 0), "C5143397", "Mouth 1.45 mm past the edge: level with the outside of a 1.5 mm wall")
 R("5k1", "CC1", "GND", ("J1", "A5"))
 R("5k1", "CC2", "GND", ("J1", "B5"))
 R("10k", "CC1", "CC1_SENSE", ("J1", "A5"), "0.4 V: 0.5 A, 0.9 V: 1.5 A, 1.7 V: 3 A")
 R("10k", "CC2", "CC2_SENSE", ("J1", "B5"))
 ic("U6", "SRV05-4", "Power_Protection:SRV05-4", "Package_TO_SOT_SMD:SOT-23-6", {
-    "IO1": "USB_N", "IO4": "USB_N", "IO2": "USB_P", "IO3": "USB_P", "VN": "GND", "VP": "VBUS"}, (14.3, H - 11.4, 90), "C85364",
+    "IO1": "USB_N", "IO4": "USB_N", "IO2": "USB_P", "IO3": "USB_P", "VN": "GND", "VP": "VBUS"}, (14.6, H - 11.4, 90), "C85364",
    "USBLC6-2SC6 fits as well; this one has no extra fee at JLCPCB")
 R("22", "USB_N", "USB_DM", ("U1", "13"))
 R("22", "USB_P", "USB_DP", ("U1", "14"))
@@ -74,7 +74,7 @@ R("22k", "FB", "GND", ("U5", "5"), "3.33 V")
 BEAD = ("Inductor_SMD:L_0603_1608Metric", "C14709")
 two("FB", "FB1", "120 ohm bead", BEAD[0], "+5V", "+5VA", ("U7", "1"), BEAD[1])
 ic("U7", "TPS7A2033", "Regulator_Linear:LP5907MFX-3.3", "Package_TO_SOT_SMD:SOT-23-5", {
-    "IN": "+5VA", "EN": "+5VA", "GND": "GND", "OUT": "+3V3A"}, (61.7, 43.5, 0), "C2862740", "LP5907MFX-3.3 fits as well")
+    "IN": "+5VA", "EN": "+5VA", "GND": "GND", "OUT": "+3V3A"}, (67.0, 45.0, 0), "C2862740", "LP5907MFX-3.3 fits as well")
 C("1u", "+5VA", ("U7", "1"))
 C("1u", "+3V3A", ("U7", "5"), note="No more than 10 uF in total on +3V3A")
 
@@ -86,15 +86,15 @@ ic("U1", "ESP32-S3-WROOM-1-N16R8", "RF_Module:ESP32-S3-WROOM-1", "RF_Module:ESP3
     "IO21": "BT_BCK", "IO38": "BT_WS", "IO47": "BT_RX_DATA", "IO13": "BT_TX_DATA",
     "IO9": "BT_UART_TX", "IO10": "BT_UART_RX", "IO11": "BT_EN", "IO12": "BT_BOOT",
     "IO15": "SDA", "IO16": "SCL", "IO17": "LED_S3",
-    "IO1": "TOUCH1_S3", "IO2": "TOUCH2_S3", "IO7": "TOUCH3_S3", "IO8": "TOUCH4_S3"}, (13.2, 26.35, 90), "C2913202", "Antenna in the left cut-out")
+    "IO1": "TOUCH1_S3", "IO2": "TOUCH2_S3", "IO7": "TOUCH3_S3", "IO8": "TOUCH4_S3", "IO3": "TOUCH5_S3", "IO14": "TOUCH6_S3"}, (13.2, 26.35, 90), "C2913202", "Antenna in the left cut-out")
 C("10u", "+3V3", ("U1", "2"), note="TLV62569 allows 47 uF in total on 3.3 V")
 C("100n", "+3V3", ("U1", "2"))
 R("10k", "+3V3", "S3_EN", ("U1", "3"))
 C("1u", "S3_EN", ("U1", "3"))
 R("10k", "+3V3", "S3_BOOT", ("U1", "27"))
 SW = "aria:BUTTON_SIDE"                                         # as on esp_click; pressed through the back wall
-two("SW", "SW1", "RESET", SW, "S3_EN", "GND", (25.3, H - 1.6, 180), "C2910651", "YTS-A002-2")
-two("SW", "SW2", "BOOT", SW, "S3_BOOT", "GND", (32.3, H - 1.6, 180), "C2910651", "YTS-A002-2")
+two("SW", "SW1", "RESET", SW, "S3_EN", "GND", (26.6, H - 1.6, 180), "C2910651", "YTS-A002-2")
+two("SW", "SW2", "BOOT", SW, "S3_BOOT", "GND", (33.5, H - 1.6, 180), "C2910651", "YTS-A002-2")
 R("33", "BCK_S3", "BCK", ("U1", "4"))
 R("33", "LRCK_S3", "LRCK", ("U1", "5"))
 R("33", "DIN_S3", "DAC_DIN", ("U1", "6"))
@@ -106,7 +106,7 @@ ic("U2", "ESP32-WROOM-32E-N4", "RF_Module:ESP32-WROOM-32E", "RF_Module:ESP32-WRO
     "VDD": "+3V3_BT", "GND": "GND", "EN": "BT_EN", "IO0": "BT_BOOT", "RXD0/IO3": "BT_UART_TX", "TXD0/IO1": "BT_UART_RX",
     "IO26": "BT_BCK", "IO25": "BT_WS", "IO23": "BT_RX_DATA", "IO22": "BT_TX_DATA",
     "IO32": "OUT_DETECT", "IO33": "LINE_DETECT", "SENSOR_VP": "CC1_SENSE", "SENSOR_VN": "CC2_SENSE", "IO34": "5V_SENSE",
-    "IO4": "LIGHT_IN", "IO21": "LIGHT_OUT", "IO19": "INDICATOR2", "IO16": "INDICATOR3", "IO17": "INDICATOR4", "IO18": "INDICATOR1", "IO14": "MIC_CLK_BT", "IO13": "MIC_DATA"}, (57.75, 26.35, 270), "C701341",
+    "IO4": "LIGHT_IN", "IO21": "LIGHT_OUT", "IO19": "INDICATOR1", "IO16": "INDICATOR2", "IO17": "INDICATOR3", "IO18": "POWER_LIGHT", "IO14": "MIC_CLK_BT", "IO13": "MIC_DATA"}, (57.75, 26.35, 270), "C701341",
    "Antenna in the right cut-out")
 C("10u", "+3V3_BT", ("U2", "2"))
 C("100n", "+3V3_BT", ("U2", "2"))
@@ -157,19 +157,23 @@ for side, pin, jack in (("L", "13", "5"), ("R", "14", "2")):     # 2 Vrms become
     R("10k", f"IN_{side}", "GND", ("J7", jack), "Holds the input at ground for the plug detection")
 R("1k", "LINE_SWITCH", "LINE_DETECT", ("J7", "4"), "Low without a plug, high with one (ESP32 pull-up)")
 
-R("4k7", "OUT_SWITCH", "OUT_DETECT", ("J6", "4"), "Like LINE_DETECT; without a plug the audio is on this pin, hence not less")
+R("4k7", "OUT_SWITCH", "OUT_DETECT", ("J6", "4"), "Like LINE_DETECT")
+C("2u2", "OUT_DETECT", ("U2", "8"), note="Without a plug the music is on this line: keeps it from pulling the ESP32's pin below 0 V")
 JACK = ["S", "R", "RSW", "TSW", "T"]
-ic("J6", "LINE OUT", JACK, "aria:PJ-324M", {"S": "GND", "R": "OUT_R", "T": "OUT_L", "TSW": "OUT_SWITCH"}, (57.7, H, 180))
-ic("J7", "LINE IN", JACK, "aria:PJ-324M", {"S": "GND", "R": "IN_R", "T": "IN_L", "TSW": "LINE_SWITCH"}, (45.6, H, 180))
+ic("J6", "LINE OUT", JACK, "aria:PJ-324M", {"S": "GND", "R": "OUT_R", "T": "OUT_L", "TSW": "OUT_SWITCH"}, (57.3, H, 180))
+ic("J7", "LINE IN", JACK, "aria:PJ-324M", {"S": "GND", "R": "IN_R", "T": "IN_L", "TSW": "LINE_SWITCH"}, (45.0, H, 180))
 
 # ---- touch springs, lights, display ------------------------------------------------------------------------
-# In a row, close enough for a finger to reach the next one before it leaves the last: that makes swipes possible.
-for i in range(4):
+# A cross: four in a row for sliding left and right, one above and one below their middle for up and down. All neighbours are about
+# 11 mm apart, close enough for a finger to reach the next one before it leaves the last.
+CROSS = [(W / 2 - 16.5, 41.5), (W / 2 - 5.5, 41.5), (W / 2 + 5.5, 41.5), (W / 2 + 16.5, 41.5), (W / 2, 31.7), (W / 2, 51.3)]   # ... up, down
+TOUCHES = len(CROSS)
+for i, spot in enumerate(CROSS):
     ref = f"SW{i + 3}"
     PARTS[ref] = dict(kind="TOUCH", value=f"TOUCH {i + 1}", fp="aria:TOUCH_SPRING", nets={"1": f"TOUCH{i + 1}"},
-                      at=(17.5 + 12 * i, 42.0, 0), lcsc="", note="Spring that presses against the lid")
-for i, spot in enumerate((("U1", "39"), ("U1", "38"), ("U1", "7"), (20.25, 37.1, 180))):     # at the S3
-    R("470", f"TOUCH{i + 1}_S3", f"TOUCH{i + 1}", spot)
+                      at=(*spot, 0), lcsc="", note="Spring that presses against the lid")
+for i, pin in enumerate(("39", "38", "7", "12", "15", "22")):     # GPIO 1, 2, 7, 8, 3, 14
+    R("470", f"TOUCH{i + 1}_S3", f"TOUCH{i + 1}", ("U1", pin))
 
 # A row of side-shining lights along the front edge, close enough to blend behind a diffuser. The outermost two follow the round
 # corners, turned by 30 degrees. Odd number: one is in the centre. Data runs from right to left.
@@ -194,9 +198,9 @@ C("22u", "+5V", (12.9, 5.6, 0), note="Keeps the current pulses of the lights at 
 two("D", "D23", "1N4148W", "Diode_SMD:D_SOD-123", "+5V_D1", "+5V", (57.5, 5.4, 180), "C81598")
 
 WHITE = "LED_SMD:LED_0603_1608Metric"                          # KT-0603W, a basic part: no fee; shines upwards
-# One light beside each jack, seen through a hole in the back wall: on while something is plugged in, or whatever the firmware likes
-for ref, x, jack, pin, net in (("D21", 38.25, "line-in", ("U2", "26"), "LIGHT_IN"), ("D22", 65.05, "line-out", ("U2", "33"), "LIGHT_OUT")):
-    two("LED", ref, "White", WHITE, "GND", net + "_A", (x, H - 1.1, 0), "C2290", "Beside " + jack)
+# One light on the outer side of each jack, so that the two frame the pair; seen through a hole in the back wall: on while something is plugged in, or whatever the firmware likes
+for ref, x, jack, pin, net in (("D21", 38.05, "line-in", ("U2", "26"), "LIGHT_IN"), ("D22", 64.25, "line-out", ("U2", "33"), "LIGHT_OUT")):
+    two("LED", ref, "White", WHITE, "GND", net + "_A", (x, H - 1.65, 90), "C2290", "Beside " + jack)
     R("1k", net, net + "_A", pin)
 
 HDR = "Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical"
@@ -215,13 +219,16 @@ ic("U8", "VEML7700-TR", ["SCL", "VDD", "GND", "SDA"], "aria:VEML7700_SIDE", {
     "SCL": "SCL", "VDD": "+3V3", "GND": "GND", "SDA": "SDA"}, (1.85, 8.0, 90), "C504893", "I2C address 0x10")
 C("100n", "+3V3", ("U8", "2"))
 
-# ---- four free indicator lights behind the display, symmetrical about the middle; all on the ESP32 -----------------------------
-# The first one is on by itself as soon as there is 3.3 V, without any firmware, and goes out when GPIO 18 is high. The others are on when high.
-two("LED", "D24", "White", WHITE, "INDICATOR1", "+3V3", (28.0, 21.0, 90), "C2290")
-R("1k", "INDICATOR1", "GND", (28.0, 25.0, 270))
-for i in range(1, 4):
-    two("LED", f"D{24 + i}", "White", WHITE, "GND", f"D{24 + i}_A", (28.0 + 5 * i, 21.0, 90), "C2290")
-    R("1k", f"INDICATOR{i + 1}", f"D{24 + i}_A", (28.0 + 5 * i, 25.0, 90))
+# ---- power light beside the USB port ----------------------------------------------------------------------------------------
+# 3.3 V - 1 k - LED - GPIO 18, with 1 k to ground: glows by itself as soon as there is 3.3 V, without any firmware. The pin fades it like the
+# others, only upside down: low is full brightness, high is off.
+two("LED", "D24", "White", WHITE, "POWER_LIGHT", "D24_A", (6.8, H - 1.65, 90), "C2290", "Power")
+R("1k", "+3V3", "D24_A", ("D24", "2"))
+R("1k", "POWER_LIGHT", "GND", ("D24", "1"))
+# ---- three free indicator lights behind the display, symmetrical about the middle; on when the ESP32's pin is high --------------
+for i in range(3):
+    two("LED", f"D{25 + i}", "White", WHITE, "GND", f"D{25 + i}_A", (W / 2 + 7 * (i - 1), 21.0, 90), "C2290")
+    R("1k", f"INDICATOR{i + 1}", f"D{25 + i}_A", (W / 2 + 7 * (i - 1), 25.0, 90))
 
 # ---- microphone, for tuning the equalizer to the room later: on the ESP32, at the front right corner, hears through a hole in the board from below ------------
 ic("U9", "SPH0641LM4H-1", "Sensor_Audio:SPH0641LU4H-1", "Sensor_Audio:Knowles_LGA-5_3.5x2.65mm", {
@@ -234,22 +241,23 @@ R("33", "MIC_CLK_BT", "MIC_CLK", ("U2", "13"))
 TEST = [("VBUS", "VBUS", 11.0, 58.5), ("D-", "USB_N", 14.0, 58.5), ("D+", "USB_P", 17.0, 58.5), ("GND", "GND", 20.0, 58.5),      # USB, near its lines
         ("5V", "+5V", 23.0, 58.5), ("3V3", "+3V3", 26.0, 58.5),
         ("EN", "S3_EN", 11.0, 62.5), ("IO0", "S3_BOOT", 14.0, 62.5),                                                           # S3; TX and RX are on J8
-        ("MCLK", "MCLK", 29.0, 50.0), ("BCK", "BCK", 32.0, 50.0), ("LRCK", "LRCK", 35.0, 50.0), ("DAC", "DAC_DIN", 38.0, 50.0),  # audio
-        ("ADC", "ADC_OUT", 41.0, 50.0), ("GND", "GND", 44.0, 50.0), ("3V3A", "+3V3A", 66.5, 49.0), ("5VA", "+5VA", 66.5, 45.5),
+        ("MCLK", "MCLK", 29.0, 55.3), ("BCK", "BCK", 32.0, 55.3), ("LRCK", "LRCK", 35.0, 55.3), ("DAC", "DAC_DIN", 38.0, 55.3),  # audio
+        ("ADC", "ADC_OUT", 41.0, 55.3), ("GND", "GND", 44.0, 55.3), ("3V3A", "+3V3A", 67.5, 53.5), ("5VA", "+5VA", 67.5, 50.0),
         ("TX", "BT_UART_RX", 47.0, 31.0), ("RX", "BT_UART_TX", 50.0, 31.0), ("EN", "BT_EN", 53.0, 31.0), ("IO0", "BT_BOOT", 56.0, 31.0),  # ESP32
         ("GND", "GND", 59.0, 31.0)]
 for i, (label, net, x, y) in enumerate(TEST):
     PARTS[f"TP{i + 1}"] = dict(kind="TP", value=label, fp="aria:TEST_PAD", nets={"1": net}, at=(x, y, 0), lcsc="", note="Bare pad")
 
 # ---- board ------------------------------------------------------------------------------------------------------------
-HOLES = [(7.2, 7.5), (W - 7.2, 7.5), (4.0, H - 5.5), (W - 4.0, H - 5.5)]     # M3, one in each corner
+HOLES = [(7.2, 7.5), (W - 7.2, 7.5), (4.0, H - 6.5), (W - 4.0, H - 6.5)]     # M3, one in each corner
 SCREW_HEAD = 6.0
 # Cut-outs for the antennas, as on esp_click but with 3 mm of air on both sides; x, y, x, y
+NOTCH_RADIUS = 1.5                         # of all corners of the cut-outs
 NOTCHES = [(0, 14.3, 6.5, 38.4), (W - 6.5, 14.3, W, 38.4)]
 KEEP_FLAT = (16.7, 4.9, 54.7, 16.9)       # no parts below the display module
 NOTCH_CLEAR = 4.0                          # neither copper nor parts on the arms within this distance of a cut-out
 
-SPRING_CLEAR = 4.0         # no copper areas within this radius of a spring
+SPRING_CLEAR = 3.5         # no copper areas within this radius of a spring
 SPRING_TRACKS = 3.2        # no tracks but its own within this radius
 SPRING_ROOM = 3.4          # no parts within this radius
 
@@ -257,13 +265,14 @@ SPRING_ROOM = 3.4          # no parts within this radius
 WIDTHS = {"+5V_D1": 0.3, "+5V_ADC": 0.3, "GND": 0.3, "+3V3": 0.4, "+5V": 0.6, "VBUS": 0.6, "SW": 0.6, "+3V3_BT": 0.5, "+5VA": 0.3, "+3V3A": 0.3}
 
 # More distance to other nets than the usual 0.15 for touch lines and analog audio.
-QUIET = {n: 0.3 for n in ("TOUCH1", "TOUCH2", "TOUCH3", "TOUCH4", "IN_L", "IN_R", "DIV_L", "DIV_R", "OUT_L", "OUT_R")}
-QUIET.update(TOUCH2=0.4, TOUCH4=0.45)       # these reach across the board, past fast lines
+QUIET = {n: 0.3 for n in ("IN_L", "IN_R", "DIV_L", "DIV_R", "OUT_L", "OUT_R")}
+QUIET.update({f"TOUCH{i + 1}": 0.4 for i in range(TOUCHES)})  # they reach across the board, past fast lines
+QUIET |= {"LIGHT_IN_A": 0.4, "LIGHT_OUT_A": 0.4}     # dimmed by switching, and they pass the audio parts
 
 # ---- factory assembly: JLCPCB's Economic service, 2026-12-23 ---------------------------------------------------------
 # It does not take the two ESP32 modules and has no PCM5102A; jacks, springs and display are quick by hand, fuse and buttons
 # as well, which saves their fees (about $3 for every type of part that is not "basic" or "preferred").
-FACTORY_SKIP = {"F1", "SW1", "SW2", "U1", "U2", "U4", "J6", "J7", "J8", "DS1", "SW3", "SW4", "SW5", "SW6"}
+FACTORY_SKIP = {"F1", "SW1", "SW2", "U1", "U2", "U4", "J6", "J7", "J8", "DS1", "SW3", "SW4", "SW5", "SW6", "SW7", "SW8"}
 FACTORY_SKIP |= {f"TP{i + 1}" for i in range(len(TEST))}
 FACTORY_PART = {}                          # other part numbers than on the board, e.g. {"U4": ("PCM5100APWR", "C131154")}
 # What JLCPCB's drawings are turned by, compared with KiCad's (their preview shows whether it is right)

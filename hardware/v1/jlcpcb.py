@@ -5,7 +5,7 @@ import os
 import pcbnew
 import design as D
 
-b = pcbnew.LoadBoard("aria-v2.kicad_pcb")
+b = pcbnew.LoadBoard("aria-v1.kicad_pcb")
 os.makedirs("out/jlcpcb", exist_ok=True)
 groups, rows = {}, []
 for ref, p in D.PARTS.items():
