@@ -98,6 +98,14 @@ menu "Aria"
             rate changes, unmuted while audio plays. Needs the module's H3
             bridge removed and XMT wired to this pin (47k to GND).
 
+    config ARIA_I2C_SDA_GPIO
+        int "I2C SDA GPIO (display)"
+        default 15
+
+    config ARIA_I2C_SCL_GPIO
+        int "I2C SCL GPIO (display)"
+        default 16
+
     config ARIA_LED_WIFI_GPIO
         int "Wi-Fi status LED GPIO (-1 = none)"
         default 42

@@ -3,6 +3,7 @@
 #include "airplay.h"
 #include "audio.h"
 #include "control.h"
+#include "display.h"
 #include "dlna.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
@@ -33,6 +34,10 @@ void app_main(void)
 
     if (audio_chime_enabled()) {
         audio_play_chime();
+    }
+
+    if (display_start() != ESP_OK) {
+        ESP_LOGI(TAG, "running without a display");
     }
 
     if (usb_audio_start() != ESP_OK) {   // works without Wi-Fi too

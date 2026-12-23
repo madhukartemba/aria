@@ -55,7 +55,7 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 
 ## Architecture
 
-`main.c` starts, in order: NVS, `name_init`, `leds_init`, `audio_init`, `usb_audio_start`
+`main.c` starts, in order: NVS, `name_init`, `leds_init`, `audio_init`, `display_start`, `usb_audio_start`
 (works without Wi-Fi), `net_init`, then `tcp_stream_start`, `control_start` (web server),
 `sync_start`, `airplay_start` and `dlna_start`.
 
@@ -200,8 +200,8 @@ since senders may keep streaming silence while paused.
 `docs/wiring.md` has the planned full build: PCM1808 ADC (line in), a classic ESP32 as
 Bluetooth bridge, receive or transmit (I2S link with a data line each way, UART control link
 that also updates its firmware), a TTP224 touch module on the S3, a 128×32 I2C OLED
-(SSD1306), a BH1750 light sensor (0x23) and a NeoPixel on GPIO 17. None of it has firmware
-yet. Pins to avoid on the S3-PRO: 9–14 (microSD, left empty in the full build), 19/20 (USB),
+(SSD1306), a BH1750 light sensor (0x23) and a NeoPixel on GPIO 17. Only the display has firmware so far:
+`display.c` finds it on GPIO 15/16 (either way round) and shows a test picture; without one the speaker runs as before. Pins to avoid on the S3-PRO: 9–14 (microSD, left empty in the full build), 19/20 (USB),
 35–37 (PSRAM), 40–42 (LEDs), strapping pins 0/3/45/46.
 
 The plan is to test that on a breadboard and then build `hardware/v1/`, one board with bare chips
