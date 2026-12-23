@@ -9,6 +9,29 @@ mm = lambda x, y: pcbnew.VECTOR2I(pcbnew.FromMM(float(x)), pcbnew.FromMM(float(y
 b = pcbnew.LoadBoard(N + ".kicad_pcb")
 
 
+def pump_ground():
+    """Where straighten_charge_pump() puts its via."""
+    pin = [p.GetPosition() for p in b.FindFootprintByReference("U4").Pads() if p.GetNumber() == "3"][0]
+    return pcbnew.VECTOR2I(pin.x, pin.y - 1400000)
+
+
+def microphone_ground():
+    """Where ground_microphone() puts its via."""
+    ring = [p.GetPosition() for p in b.FindFootprintByReference("U9").Pads() if p.GetNumber() == "3"][0]
+    return pcbnew.VECTOR2I(ring.x, ring.y + pcbnew.FromMM(0.95))
+
+
+def reserve(spot, *layers):
+    """Keep the router away from a via that is only added after it."""
+    z = pcbnew.ZONE(b); z.SetIsRuleArea(True); z.SetDoNotAllowTracks(True); z.SetDoNotAllowVias(True); z.SetDoNotAllowPads(False); z.SetDoNotAllowFootprints(False)
+    s = pcbnew.LSET()
+    for l in layers: s.AddLayer(l)
+    z.SetLayerSet(s)
+    r, k, o = 480000, 200000, z.Outline(); o.NewOutline()
+    for x, y in ((-k, -r), (k, -r), (r, -k), (r, k), (k, r), (-k, r), (-r, k), (-r, -k)): o.Append(spot.x + x, spot.y + y)
+    b.Add(z)
+
+
 def straighten_charge_pump():
     """The router likes to put the DAC's ground pin 3 into the only lane from pin 4 to its capacitor. Give CAPM the lane, ground a via under the chip."""
     chip, cap = b.FindFootprintByReference("U4"), b.FindFootprintByReference("C12")
@@ -25,7 +48,7 @@ def straighten_charge_pump():
             t = pcbnew.PCB_TRACK(b); t.SetStart(p); t.SetEnd(q); t.SetNet(b.FindNet(net)); t.SetWidth(pcbnew.FromMM(0.2)); t.SetLayer(pcbnew.F_Cu); b.Add(t)
     P = pcbnew.VECTOR2I
     track("/CAPM", pin["4"], P(pin["4"].x, end.y - (pin["4"].x - end.x)), end)
-    ground = P(pin["3"].x, pin["3"].y - 1400000)
+    ground = pump_ground()
     track("/GND", pin["3"], ground)
     v = pcbnew.PCB_VIA(b); v.SetPosition(ground); v.SetNet(b.FindNet("/GND")); v.SetWidth(pcbnew.FromMM(0.6)); v.SetDrill(pcbnew.FromMM(0.3)); b.Add(v)
 
@@ -33,7 +56,7 @@ def straighten_charge_pump():
 def ground_microphone():
     """The router cannot handle the ring around the sound hole: connect it to the ground plane here."""
     ring = [p.GetPosition() for p in b.FindFootprintByReference("U9").Pads() if p.GetNumber() == "3"][0]
-    end = pcbnew.VECTOR2I(ring.x, ring.y + pcbnew.FromMM(0.95))
+    end = microphone_ground()
     t = pcbnew.PCB_TRACK(b); t.SetStart(pcbnew.VECTOR2I(ring.x, ring.y + pcbnew.FromMM(0.1))); t.SetEnd(end); t.SetNet(b.FindNet("/GND")); t.SetWidth(pcbnew.FromMM(0.3)); t.SetLayer(pcbnew.F_Cu); b.Add(t)
     v = pcbnew.PCB_VIA(b); v.SetPosition(end); v.SetNet(b.FindNet("/GND")); v.SetWidth(pcbnew.FromMM(0.6)); v.SetDrill(pcbnew.FromMM(0.3)); b.Add(v)
 
@@ -79,9 +102,13 @@ if sys.argv[1] == "export":
     for z in list(b.Zones()):                       # the router needs the two inner planes only
         if not z.GetIsRuleArea() and z.GetFirstLayer() in (pcbnew.F_Cu, pcbnew.B_Cu):
             b.Delete(z)
+    reserve(pump_ground(), pcbnew.B_Cu)
+    reserve(microphone_ground(), pcbnew.F_Cu, pcbnew.B_Cu)
     assert pcbnew.ExportSpecctraDSN(b, f"out/{N}.dsn")
 else:
     assert pcbnew.ImportSpecctraSES(b, f"out/{N}.ses")
+    for t in b.GetTracks():                         # the router narrows some stubs at fine pins more than the factory allows
+        if t.GetClass() != "PCB_VIA" and t.GetWidth() < pcbnew.FromMM(0.15): t.SetWidth(pcbnew.FromMM(0.15))
     straighten_charge_pump()
     ground_microphone()
     stitch()

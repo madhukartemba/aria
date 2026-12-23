@@ -206,7 +206,7 @@ yet. Pins to avoid on the S3-PRO: 9–14 (microSD, left empty in the full build)
 
 The plan is to test that on a breadboard and then build `hardware/v1/`, one board with bare chips
 (six touch springs in a cross on the S3's own touch inputs, a 128×32 SSD1306 module and a
-VEML7700 light sensor on the I2C bus; the ESP32 also runs six white LEDs, plug detection, supply measurement and a PDM
+VEML7700 light sensor on the I2C bus; the ESP32 also runs eight white LEDs, plug detection, supply measurement and a PDM
 microphone: pin table in its README).
 JLCPCB's Economic service places most parts; `design.py` says which not (`FACTORY_SKIP`). `./build.sh keep` reuses the
 last routing in `out/` as long as no part moves.

@@ -93,8 +93,8 @@ R("10k", "+3V3", "S3_EN", ("U1", "3"))
 C("1u", "S3_EN", ("U1", "3"))
 R("10k", "+3V3", "S3_BOOT", ("U1", "27"))
 SW = "aria:BUTTON_SIDE"                                         # as on esp_click; pressed through the back wall
-two("SW", "SW1", "RESET", SW, "S3_EN", "GND", (26.6, H - 1.6, 180), "C2910651", "YTS-A002-2")
-two("SW", "SW2", "BOOT", SW, "S3_BOOT", "GND", (33.5, H - 1.6, 180), "C2910651", "YTS-A002-2")
+two("SW", "SW1", "RESET", SW, "S3_EN", "GND", (23.55, H - 1.6, 180), "C2910651", "YTS-A002-2")
+two("SW", "SW2", "BOOT", SW, "S3_BOOT", "GND", (30.4, H - 1.6, 180), "C2910651", "YTS-A002-2")
 R("33", "BCK_S3", "BCK", ("U1", "4"))
 R("33", "LRCK_S3", "LRCK", ("U1", "5"))
 R("33", "DIN_S3", "DAC_DIN", ("U1", "6"))
@@ -106,7 +106,7 @@ ic("U2", "ESP32-WROOM-32E-N4", "RF_Module:ESP32-WROOM-32E", "RF_Module:ESP32-WRO
     "VDD": "+3V3_BT", "GND": "GND", "EN": "BT_EN", "IO0": "BT_BOOT", "RXD0/IO3": "BT_UART_TX", "TXD0/IO1": "BT_UART_RX",
     "IO26": "BT_BCK", "IO25": "BT_WS", "IO23": "BT_RX_DATA", "IO22": "BT_TX_DATA",
     "IO32": "OUT_DETECT", "IO33": "LINE_DETECT", "SENSOR_VP": "CC1_SENSE", "SENSOR_VN": "CC2_SENSE", "IO34": "5V_SENSE",
-    "IO4": "LIGHT_IN", "IO21": "LIGHT_OUT", "IO19": "INDICATOR1", "IO16": "INDICATOR2", "IO17": "INDICATOR3", "IO18": "POWER_LIGHT", "IO14": "MIC_CLK_BT", "IO13": "MIC_DATA"}, (57.75, 26.35, 270), "C701341",
+    "IO4": "LIGHT_IN", "IO21": "LIGHT_OUT", "IO19": "INDICATOR1", "IO17": "INDICATOR2", "IO16": "INDICATOR3", "IO2": "INDICATOR4", "IO27": "INDICATOR5", "IO18": "POWER_LIGHT", "IO14": "MIC_CLK_BT", "IO13": "MIC_DATA"}, (57.75, 26.35, 270), "C701341",
    "Antenna in the right cut-out")
 C("10u", "+3V3_BT", ("U2", "2"))
 C("100n", "+3V3_BT", ("U2", "2"))
@@ -160,8 +160,8 @@ R("1k", "LINE_SWITCH", "LINE_DETECT", ("J7", "4"), "Low without a plug, high wit
 R("4k7", "OUT_SWITCH", "OUT_DETECT", ("J6", "4"), "Like LINE_DETECT")
 C("2u2", "OUT_DETECT", ("U2", "8"), note="Without a plug the music is on this line: keeps it from pulling the ESP32's pin below 0 V")
 JACK = ["S", "R", "RSW", "TSW", "T"]
-ic("J6", "LINE OUT", JACK, "aria:PJ-324M", {"S": "GND", "R": "OUT_R", "T": "OUT_L", "TSW": "OUT_SWITCH"}, (57.3, H, 180))
-ic("J7", "LINE IN", JACK, "aria:PJ-324M", {"S": "GND", "R": "IN_R", "T": "IN_L", "TSW": "LINE_SWITCH"}, (45.0, H, 180))
+ic("J6", "LINE OUT", JACK, "aria:PJ-324M", {"S": "GND", "R": "OUT_R", "T": "OUT_L", "TSW": "OUT_SWITCH"}, (56.0, H, 180))
+ic("J7", "LINE IN", JACK, "aria:PJ-324M", {"S": "GND", "R": "IN_R", "T": "IN_L", "TSW": "LINE_SWITCH"}, (43.7, H, 180))
 
 # ---- touch springs, white lights, display ------------------------------------------------------------------------
 # A cross: four in a row for sliding left and right, one above and one below their middle for up and down. All neighbours are about
@@ -177,13 +177,15 @@ for i, pin in enumerate(("39", "38", "7", "12", "15", "22")):     # GPIO 1, 2, 7
 
 WHITE = "LED_SMD:LED_0603_1608Metric"                          # KT-0603W, a basic part: no fee; shines upwards
 # One light on the outer side of each jack, so that the two frame the pair; seen through a hole in the back wall: on while something is plugged in, or whatever the firmware likes
-for ref, x, jack, pin, net in (("D21", 38.05, "line-in", ("U2", "26"), "LIGHT_IN"), ("D22", 64.25, "line-out", ("U2", "33"), "LIGHT_OUT")):
-    two("LED", ref, "White", WHITE, "GND", net + "_A", (x, H - 1.65, 90), "C2290", "Beside " + jack)
+for ref, x, jack, pin, net in (("D21", W / 2, "line-in", ("U2", "26"), "LIGHT_IN"), ("D22", W - 6.8, "line-out", ("U2", "33"), "LIGHT_OUT")):
+    two("LED", ref, "White", WHITE, "GND", net + "_A", (x, H - 1.65, 0), "C2290", "Beside " + jack)
     R("1k", net, net + "_A", pin)
 
-HDR = "Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical"
-ic("J8", "UART", ["GND", "TX", "RX", "3V3"], HDR, {"GND": "GND", "TX": "S3_TX", "RX": "S3_RX", "3V3": "+3V3"}, (2.4, 57.5, 0),
-   note="Logs and flashing with a 3.3 V USB-serial adapter; not fitted")
+HDR = "Connector_JST:JST_PH_S4B-PH-K_1x04_P2.00mm_Horizontal"      # 4.8 mm high; its mouth is level with the left edge
+ic("J8", "UART", ["GND", "TX", "RX", "5V"], HDR, {"GND": "GND", "TX": "S3_TX", "RX": "S3_RX", "5V": "DEBUG_5V"}, (6.3, 57.5, 270),
+   note="Logs and flashing with a USB-serial adapter: 5 V supply, 3.3 V signals; JST PH, soldered by hand")
+# The adapter can power the board, through the fuse; with USB-C plugged in as well, nothing flows back into the adapter.
+two("D", "D1", "B5819W", "Diode_SMD:D_SOD-123", "VBUS", "DEBUG_5V", (14.6, 60.8, 0), "C8598", "Cathode to VBUS")
 # ---- display: 0.91 inch OLED module, 128 x 32, SSD1306 (38 x 12 x 2.6 mm) -----------------------------------------------
 # Drawing of HS91L02W2C01. Its visible area is centred on the board; the module lies above the small parts. Pin 1 is GND, at the back.
 ic("DS1", "OLED 0.91 module", ["GND", "VCC", "SCL", "SDA"], "aria:OLED_091_MODULE", {
@@ -198,16 +200,14 @@ ic("U8", "VEML7700-TR", ["SCL", "VDD", "GND", "SDA"], "aria:VEML7700_SIDE", {
 C("100n", "+3V3", ("U8", "2"))
 
 # ---- power light beside the USB port ----------------------------------------------------------------------------------------
-# 3.3 V - 1 k - LED - GPIO 18, with 1 k to ground: glows by itself as soon as there is 3.3 V, without any firmware. The pin fades it like the
-# others, only upside down: low is full brightness, high is off.
-two("LED", "D24", "White", WHITE, "POWER_LIGHT", "D24_A", (6.8, H - 1.65, 90), "C2290", "Power")
-R("1k", "+3V3", "D24_A", ("D24", "2"))
-R("1k", "POWER_LIGHT", "GND", ("D24", "1"))
-# ---- three free indicator lights along the front edge, evenly spaced and lying along it; they shine upwards; on when the ESP32's pin is high. Their
-# resistors sit behind the display, near the ESP32 ---------------
-for i in range(3):
-    two("LED", f"D{25 + i}", "White", WHITE, "GND", f"D{25 + i}_A", (W / 4 * (i + 1), 1.65, 0), "C2290")
-    R("1k", f"INDICATOR{i + 1}", f"D{25 + i}_A", (W / 2 + 7 * (i - 1), 25.0, 90))
+# Like the others: on when the ESP32's pin is high, dark until its firmware fades it in.
+two("LED", "D24", "White", WHITE, "GND", "POWER_LIGHT_A", (6.8, H - 1.65, 0), "C2290", "Power")
+R("1k", "POWER_LIGHT", "POWER_LIGHT_A", ("U2", "30"))
+# ---- five free indicator lights along the front edge, evenly spaced and lying along it, the outer two in line with the outer ones at the back; they shine upwards; on when the ESP32's pin is high. Their
+# resistors sit behind the display, near the ESP32. GPIO 2 must be low or open while the ESP32 is flashed: a light to ground keeps it low ---
+for i in range(5):
+    two("LED", f"D{25 + i}", "White", WHITE, "GND", f"D{25 + i}_A", (W / 2 + (W / 2 - 6.8) / 2 * (i - 2), 1.65, 0), "C2290")
+    R("1k", f"INDICATOR{i + 1}", f"D{25 + i}_A", (W / 2 + 3 * (i - 2), 25.0, 90))
 
 # ---- microphone, for tuning the equalizer to the room later: on the ESP32, at the front right corner, hears through a hole in the board from below ------------
 ic("U9", "SPH0641LM4H-1", "Sensor_Audio:SPH0641LU4H-1", "Sensor_Audio:Knowles_LGA-5_3.5x2.65mm", {
@@ -217,13 +217,13 @@ R("33", "MIC_CLK_BT", "MIC_CLK", ("U2", "13"))
 
 # ---- test pads on the underside: bare copper, 1.5 mm, for a probe or a thin wire ------------------------------------------------
 # label, net, position (seen from the top)
-TEST = [("VBUS", "VBUS", 11.0, 58.5), ("D-", "USB_N", 14.0, 58.5), ("D+", "USB_P", 17.0, 58.5), ("GND", "GND", 20.0, 58.5),      # USB, near its lines
-        ("5V", "+5V", 23.0, 58.5), ("3V3", "+3V3", 26.0, 58.5),
-        ("EN", "S3_EN", 11.0, 62.5), ("IO0", "S3_BOOT", 14.0, 62.5),                                                           # S3; TX and RX are on J8
-        ("MCLK", "MCLK", 29.0, 55.3), ("BCK", "BCK", 32.0, 55.3), ("LRCK", "LRCK", 35.0, 55.3), ("DAC", "DAC_DIN", 38.0, 55.3),  # audio
-        ("ADC", "ADC_OUT", 41.0, 55.3), ("GND", "GND", 44.0, 55.3), ("3V3A", "+3V3A", 67.5, 53.5), ("5VA", "+5VA", 67.5, 50.0),
-        ("TX", "BT_UART_RX", 47.0, 31.0), ("RX", "BT_UART_TX", 50.0, 31.0), ("EN", "BT_EN", 53.0, 31.0), ("IO0", "BT_BOOT", 56.0, 31.0),  # ESP32
-        ("GND", "GND", 59.0, 31.0)]
+TEST = [("VBUS", "VBUS", 10.8, 61.6), ("D-", "USB_N", 14.8, 61.6), ("D+", "USB_P", 18.8, 61.6), ("GND", "GND", 22.8, 61.6),      # USB, near its lines
+        ("5V", "+5V", 26.8, 61.6), ("3V3", "+3V3", 30.8, 61.6),                                                                # 4 mm apart: room for readable labels
+        ("EN", "S3_EN", 10.8, 66.0), ("IO0", "S3_BOOT", 14.8, 66.0),                                                           # S3; TX and RX are on J8
+        ("MCLK", "MCLK", 31.0, 55.8), ("BCK", "BCK", 35.0, 55.8), ("LRCK", "LRCK", 39.0, 55.8), ("DAC", "DAC_DIN", 43.0, 55.8),  # audio
+        ("ADC", "ADC_OUT", 47.0, 55.8), ("GND", "GND", 51.0, 55.8), ("3V3A", "+3V3A", 67.5, 53.7), ("5VA", "+5VA", 67.5, 49.4),
+        ("TX", "BT_UART_RX", 45.0, 32.3), ("RX", "BT_UART_TX", 49.0, 32.3), ("EN", "BT_EN", 53.0, 32.3), ("IO0", "BT_BOOT", 57.0, 32.3),  # ESP32
+        ("GND", "GND", 61.0, 32.3)]
 for i, (label, net, x, y) in enumerate(TEST):
     PARTS[f"TP{i + 1}"] = dict(kind="TP", value=label, fp="aria:TEST_PAD", nets={"1": net}, at=(x, y, 0), lcsc="", note="Bare pad")
 
@@ -241,12 +241,12 @@ SPRING_TRACKS = 3.2        # no tracks but its own within this radius
 SPRING_ROOM = 3.4          # no parts within this radius
 
 # Track widths; everything else 0.2. GND and +3V3 have a layer of their own.
-WIDTHS = {"+5V_ADC": 0.3, "GND": 0.3, "+3V3": 0.4, "+5V": 0.6, "VBUS": 0.6, "SW": 0.6, "+3V3_BT": 0.5, "+5VA": 0.3, "+3V3A": 0.3}
+WIDTHS = {"+5V_ADC": 0.3, "GND": 0.3, "+3V3": 0.4, "+5V": 0.6, "VBUS": 0.6, "DEBUG_5V": 0.6, "SW": 0.6, "+3V3_BT": 0.5, "+5VA": 0.3, "+3V3A": 0.3}
 
 # More distance to other nets than the usual 0.15 for touch lines and analog audio.
 QUIET = {n: 0.3 for n in ("IN_L", "IN_R", "DIV_L", "DIV_R", "OUT_L", "OUT_R")}
 QUIET.update({f"TOUCH{i + 1}": 0.6 for i in range(TOUCHES)})  # they reach across the board, past fast lines
-QUIET |= {"LIGHT_IN_A": 0.4, "LIGHT_OUT_A": 0.4}     # dimmed by switching, and they pass the audio parts
+QUIET |= {"LIGHT_IN_A": 0.4, "LIGHT_OUT_A": 0.4, "POWER_LIGHT_A": 0.4}     # dimmed by switching, and they pass the audio parts
 
 # ---- factory assembly: JLCPCB's Economic service, 2026-12-23 ---------------------------------------------------------
 # It does not take the two ESP32 modules and has no PCM5102A; jacks, springs and display are quick by hand, fuse and buttons

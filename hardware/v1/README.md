@@ -1,7 +1,7 @@
 # Aria v1: one board, bare chips
 
-71 × 77 mm, four layers, all parts on the top side. JLCPCB's Economic assembly places 95 small parts;
-15 are soldered by hand, and the light sensor and microphone are left off to save money (see [Ordering](#ordering)). **Not built yet, and not to be ordered before the breadboard tests below.**
+71 × 77 mm, four layers, all parts on the top side. JLCPCB's Economic assembly places 99 small parts;
+16 are soldered by hand, and the light sensor and microphone are left off to save money (see [Ordering](#ordering)). **Not built yet, and not to be ordered before the breadboard tests below.**
 
 ![Top view](preview/top.png)
 
@@ -9,7 +9,7 @@
 
 This describes the full board. As ordered now, the places of the light sensor and the microphone stay empty.
 
-- **Front edge:** three free white indicator lights, evenly spaced and lying along the edge, shining upwards.
+- **Front edge:** five free white indicator lights, evenly spaced and lying along the edge, shining upwards; the outer and middle ones are in line with the lights at the back.
 - **Behind them:** a ready-made 0.91 inch OLED module (128 × 32), its visible area centred, with no parts below it.
 - **Front corners:** left a light sensor that looks out sideways, right a microphone that hears through a hole in the board from below.
 - **Middle:** six touch springs in a cross that press against the lid, for taps, sliding and swipes in all four directions.
@@ -17,6 +17,7 @@ This describes the full board. As ordered now, the places of the light sensor an
 - **Sides:** the two antennas, 70 mm apart, in cut-outs of the board with rounded corners.
 - **Underside:** labelled test pads for USB, power, audio and both chips.
 - One USB-C port: power, USB audio and flashing. No cables or connectors inside.
+- **Left edge:** a connector for a serial adapter (J8, JST PH with 2 mm pitch: GND, TX, RX, 5V from front to back).
 
 The S3 does Wi-Fi, USB, audio, touch, display and light sensor. The ESP32 does Bluetooth and the small jobs: the white lights,
 plug detection of both jacks, what the charger can deliver (voltage on CC1 and CC2), the 5 V rail and the microphone.
@@ -61,21 +62,23 @@ At JLCPCB: upload the gerbers, choose 4 layers, 1.6 mm, then **PCB Assembly, Eco
   to have them placed again. The firmware must do without them.
 
 By hand: U1 and U2 (Economic does not take the modules), U4 (PCM5102A, from DigiKey or Mouser; PCM5102 fits as well; out of stock there), J6 and J7 (PJ-324M), six springs,
-F1, SW1 and SW2 (only to save their fees; take them out of `FACTORY_SKIP` in `design.py` otherwise), DS1 (the usual 0.91 inch SSD1306 module with 4 pins, printed "JMD0.91A", or HS91L02W2C01).
+F1, SW1 and SW2 (only to save their fees; take them out of `FACTORY_SKIP` in `design.py` otherwise), DS1 (the usual 0.91 inch SSD1306 module with 4 pins, printed "JMD0.91A", or HS91L02W2C01),
+J8 (JST PH, 4 pins, right-angle, through-hole: S4B-PH-K).
 
 ## Soldering
 
 1. **U4 first**, while there is room: flux, one corner pin, check that all pins sit on their pads, then the rest; remove bridges with braid.
 2. **U1 and U2:** a thin layer of paste on the pads and a little on the ground pad, then hot air from above, better with heat from below. Keep the hot air off
    the lights and the USB socket (kapton tape).
-3. Before connecting power, measure to GND: 5 V (F1, right end), 3.3 V (J8, last pin) and 3.3 V audio (C5) must not be shorted.
-4. Power up from a supply with a current limit, 5 V at 200 mA: 3.3 V at J8, 3.3 V at C5.
-5. Flash and test, then the jacks and the springs. (F1, SW1 and SW2 come before step 3: without F1 the board has no power.)
+3. Before connecting power, measure to GND: 5 V (F1, right end), 3.3 V (test pad 3V3) and 3.3 V audio (C5) must not be shorted.
+4. Power up from a supply with a current limit, 5 V at 200 mA: 3.3 V at the test pad 3V3, 3.3 V at C5.
+5. Flash and test, then the jacks, J8 and the springs. (F1, SW1 and SW2 come before step 3: without F1 the board has no power.)
 6. **Display last:** its pins come out of its back. Push it in until the plastic strip touches the board, GND towards the back edge, solder
    the pins from below and trim them.
 
 **First flash:** hold BOOT, tap RESET, flash over USB-C. After that USB-C is the speaker's USB audio, so later use
-the web update, BOOT + RESET again, or a **3.3 V** serial adapter on J8 (GND, TX, RX; leave its 3.3 V pin open). The S3 programs
+the web update, BOOT + RESET again, or a serial adapter on J8 with **3.3 V signals** (5 V ones can destroy the S3). J8 names the board's own
+pins, so TX goes to the adapter's RX. Its 5 V pin can power the board, through D1 and the fuse: enough for logs and flashing, and safe with USB-C plugged in as well. The S3 programs
 the ESP32 itself, even a blank one: it has the ESP32's UART0, EN and GPIO 0.
 
 ## Pins
@@ -88,10 +91,10 @@ the ESP32 itself, even a blank one: it has the ESP32's UART0, EN and GPIO 0.
 | 36, 39 | CC1, CC2: the higher one tells the charger's limit: about 0.4 V 0.5 A, 0.9 V 1.5 A, 1.7 V 3 A |
 | 34 | 5 V rail × 0.353 |
 | 4, 21 | Lights beside line-in and line-out |
-| 18 | Power light, **inverted:** on without firmware, off when high |
-| 19, 16, 17 | Indicator lights 1 to 3 |
+| 18 | Power light: on when high like the others, so dark until the firmware fades it in |
+| 19, 17, 16, 2, 27 | Indicator lights 1 to 5, from the left. GPIO 2 must be low or open while the ESP32 is flashed: a light to ground is fine there |
 
-S3: as in `docs/wiring.md`, but 3 and 14 are touch springs and 42 is free, and so is 17: there is no RGB light. Free: 17, 40, 41, 42. ESP32, free: 27, 35 (and the strapping pins 2, 5, 12, 15).
+S3: as in `docs/wiring.md`, but 3 and 14 are touch springs and 42 is free, and so is 17: there is no RGB light. Free: 17, 40, 41, 42. ESP32, free: 35, input only (and the strapping pins 5, 12, 15).
 
 ## Against noise
 
@@ -122,14 +125,15 @@ vias in pads, the antennas' place), and the build stops if a rule is broken.
 | M3 holes | (7.2, 7.5), (63.8, 7.5), (4, 70.5), (67, 70.5). Nylon screws at the front: they are about 10 mm from the antennas. A post below the middle helps against pressing |
 | Cut-outs | y = 14.3 to 38.4, 6.5 mm deep on both sides; corners rounded by 1.5 mm; the antennas end 0.4 mm inside the edge |
 | USB-C | x = 14.6; its mouth is 1.45 mm past the back edge, level with the outside of a 1.5 mm wall |
-| Power light, lights beside the jacks | x = 6.8; 38.05 and 64.25; about 1.6 mm inside the back edge, shining upwards: a hole in the back wall just above the board, better with a piece of clear filament |
-| RESET, BOOT | x = 26.6, 33.5; 0.5 mm past the back edge, about 1 mm above the board: small holes, so that nobody presses them by accident |
-| Line-in, line-out | x = 45.0, 57.3; thread 3.6 mm past the back edge, so that the nut holds the board to a wall of 1.5 mm |
+| Power light, lights beside the jacks | x = 6.8; 35.5 and 64.2; about 1.6 mm inside the back edge, shining upwards: a hole in the back wall just above the board, better with a piece of clear filament |
+| Debug connector J8 | left edge, y = 55.4 to 65.6, up to 4.8 mm above the board, its mouth level with the edge: a slot in the left wall. Its pins stand out about 2 mm below the board |
+| RESET, BOOT | x = 23.55, 30.4; 0.5 mm past the back edge, about 1 mm above the board: small holes, so that nobody presses them by accident |
+| Line-in, line-out | x = 43.7, 56.0; thread 3.6 mm past the back edge, so that the nut holds the board to a wall of 1.5 mm |
 | Touch springs | row: x = 19, 30, 41, 52 at y = 41.5; up (35.5, 31.7), down (35.5, 51.3) |
 | Display | visible area 22.4 × 5.6 mm, centre (35.5, 10.1); module from x = 16.7 to 54.7 and y = 4.9 to 16.9, top about 5 mm above the board |
 | Light sensor | left side, y = 4.6 to 11.4, centre 8.0 and about 2 mm above the board: a slit in the side wall, away from the glow of the display and the indicator lights |
 | Microphone | hole at (69.0, 7.9), open to the underside: a 1.5 mm hole in the bottom of the case, sealed to the board with a ring of soft foam, and feet of 2 mm |
-| Indicator lights | x = 17.75, 35.5, 53.25; 1.65 mm inside the front edge, shining upwards: small holes or thin spots in the lid |
+| Indicator lights | x = 6.8, 21.15, 35.5, 49.85, 64.2; 1.65 mm inside the front edge, shining upwards: small holes or thin spots in the lid, with a thin wall towards the display; keep the front screw posts slim |
 
 - The jacks are the tallest parts, about 6 mm above the board.
 - No metal, metallic paint, metallic tint film or carbon-fibre filament around the antennas and the springs.
