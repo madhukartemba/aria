@@ -69,6 +69,9 @@ if sys.argv[1] == "export":
            (D.W - k, D.H - m), (k, D.H - m), (m, D.H - k), (m, b1 + m), (lx + m, b1 + m), (lx + m, t1 - m), (m, t1 - m), (m, k)]
     for p, q in zip(pts, pts[1:] + pts[:1]):
         s = pcbnew.PCB_SHAPE(b, pcbnew.SHAPE_T_SEGMENT); s.SetStart(mm(*p)); s.SetEnd(mm(*q)); s.SetLayer(pcbnew.Edge_Cuts); b.Add(s)
+    for p in b.FindFootprintByReference("U9").Pads():
+        if p.GetNumber() == "3":                    # ground_microphone() connects it; the router would retry for ever
+            p.SetNetCode(0)
     for z in list(b.Zones()):                       # the router needs the two inner planes only
         if not z.GetIsRuleArea() and z.GetFirstLayer() in (pcbnew.F_Cu, pcbnew.B_Cu):
             b.Delete(z)
