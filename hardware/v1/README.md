@@ -3,9 +3,6 @@
 71 × 77 mm, four layers, all parts on the top side. JLCPCB's Economic assembly places 130 small parts;
 15 are soldered by hand. **Not built yet, and not to be ordered before the breadboard tests below.**
 
-> **In progress (2026-12-23):** the KiCad files show the new layout before routing. Everything in `preview/`, including the files for JLCPCB,
-> is still from the previous layout: do not order with it.
-
 ![Top view](preview/top.png)
 
 (Parts without a 3D model show as outlines or bare pads: USB socket, buttons, jacks, lights, display, fuse.)
@@ -102,7 +99,7 @@ S3: as in `docs/wiring.md`, but 3 and 14 are touch springs and 42 is free; light
   more than half of it away. The firmware should still dim the light bar while line-in is in use.
 - At most 47 µF on 3.3 V: the converter is not stable with more.
 - 33 Ω in the audio clocks at the S3 softens their edges.
-- No copper areas within 3.5 mm of a spring, and no clock or audio line below one. Touch lines keep 2 to 4 times the usual distance from all
+- No copper areas within 3.5 mm of a spring, and no clock or audio line below one. Touch lines keep 4 times the usual distance from all
   others and run beside switching lines or each other for at most 5 mm.
 - Analog audio stays on the top layer next to the ground plane as far as possible; the wires of the dimmed lights keep 0.4 mm away from it. The
   firmware should dim those lights at 25 kHz or more, which nobody can hear.

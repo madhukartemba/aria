@@ -266,7 +266,7 @@ WIDTHS = {"+5V_D1": 0.3, "+5V_ADC": 0.3, "GND": 0.3, "+3V3": 0.4, "+5V": 0.6, "V
 
 # More distance to other nets than the usual 0.15 for touch lines and analog audio.
 QUIET = {n: 0.3 for n in ("IN_L", "IN_R", "DIV_L", "DIV_R", "OUT_L", "OUT_R")}
-QUIET.update({f"TOUCH{i + 1}": 0.4 for i in range(TOUCHES)})  # they reach across the board, past fast lines
+QUIET.update({f"TOUCH{i + 1}": 0.6 for i in range(TOUCHES)})  # they reach across the board, past fast lines
 QUIET |= {"LIGHT_IN_A": 0.4, "LIGHT_OUT_A": 0.4}     # dimmed by switching, and they pass the audio parts
 
 # ---- factory assembly: JLCPCB's Economic service, 2026-12-23 ---------------------------------------------------------

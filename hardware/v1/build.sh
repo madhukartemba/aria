@@ -21,6 +21,7 @@ kicad-cli pcb drc --severity-error --schematic-parity --exit-code-violations -o 
 rm -rf out/gerbers && mkdir -p out/gerbers
 kicad-cli pcb export gerbers -l F.Cu,In1.Cu,In2.Cu,B.Cu,F.Mask,B.Mask,F.Paste,F.SilkS,B.SilkS,Edge.Cuts -o out/gerbers/ $N.kicad_pcb > /dev/null
 kicad-cli pcb export drill --excellon-separate-th -o out/gerbers/ $N.kicad_pcb > /dev/null
+rm -f out/*-gerbers.zip                 # zip would add to an old one
 (cd out/gerbers && zip -q ../$N-gerbers.zip *)
 "$PYTHON" bom.py && "$PYTHON" jlcpcb.py
 kicad-cli sch export pdf -o out/schematic.pdf $N.kicad_sch > /dev/null

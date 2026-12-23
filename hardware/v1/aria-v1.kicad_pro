@@ -330,7 +330,7 @@
       },
       {
         "name": "TOUCH1",
-        "clearance": 0.4,
+        "clearance": 0.6,
         "track_width": 0.2,
         "via_diameter": 0.6,
         "via_drill": 0.3,
@@ -348,7 +348,7 @@
       },
       {
         "name": "TOUCH2",
-        "clearance": 0.4,
+        "clearance": 0.6,
         "track_width": 0.2,
         "via_diameter": 0.6,
         "via_drill": 0.3,
@@ -366,7 +366,7 @@
       },
       {
         "name": "TOUCH3",
-        "clearance": 0.4,
+        "clearance": 0.6,
         "track_width": 0.2,
         "via_diameter": 0.6,
         "via_drill": 0.3,
@@ -384,7 +384,7 @@
       },
       {
         "name": "TOUCH4",
-        "clearance": 0.4,
+        "clearance": 0.6,
         "track_width": 0.2,
         "via_diameter": 0.6,
         "via_drill": 0.3,
@@ -402,7 +402,7 @@
       },
       {
         "name": "TOUCH5",
-        "clearance": 0.4,
+        "clearance": 0.6,
         "track_width": 0.2,
         "via_diameter": 0.6,
         "via_drill": 0.3,
@@ -420,7 +420,7 @@
       },
       {
         "name": "TOUCH6",
-        "clearance": 0.4,
+        "clearance": 0.6,
         "track_width": 0.2,
         "via_diameter": 0.6,
         "via_drill": 0.3,

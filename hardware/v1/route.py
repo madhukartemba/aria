@@ -25,7 +25,7 @@ def straighten_charge_pump():
             t = pcbnew.PCB_TRACK(b); t.SetStart(p); t.SetEnd(q); t.SetNet(b.FindNet(net)); t.SetWidth(pcbnew.FromMM(0.2)); t.SetLayer(pcbnew.F_Cu); b.Add(t)
     P = pcbnew.VECTOR2I
     track("/CAPM", pin["4"], P(pin["4"].x, end.y - (pin["4"].x - end.x)), end)
-    ground = P(pin["3"].x, pin["3"].y - 1500000)
+    ground = P(pin["3"].x, pin["3"].y - 1400000)
     track("/GND", pin["3"], ground)
     v = pcbnew.PCB_VIA(b); v.SetPosition(ground); v.SetNet(b.FindNet("/GND")); v.SetWidth(pcbnew.FromMM(0.6)); v.SetDrill(pcbnew.FromMM(0.3)); b.Add(v)
 
@@ -34,7 +34,7 @@ def ground_microphone():
     """The router cannot handle the ring around the sound hole: connect it to the ground plane here."""
     ring = [p.GetPosition() for p in b.FindFootprintByReference("U9").Pads() if p.GetNumber() == "3"][0]
     end = pcbnew.VECTOR2I(ring.x, ring.y + pcbnew.FromMM(0.95))
-    t = pcbnew.PCB_TRACK(b); t.SetStart(ring); t.SetEnd(end); t.SetNet(b.FindNet("/GND")); t.SetWidth(pcbnew.FromMM(0.3)); t.SetLayer(pcbnew.F_Cu); b.Add(t)
+    t = pcbnew.PCB_TRACK(b); t.SetStart(pcbnew.VECTOR2I(ring.x, ring.y + pcbnew.FromMM(0.1))); t.SetEnd(end); t.SetNet(b.FindNet("/GND")); t.SetWidth(pcbnew.FromMM(0.3)); t.SetLayer(pcbnew.F_Cu); b.Add(t)
     v = pcbnew.PCB_VIA(b); v.SetPosition(end); v.SetNet(b.FindNet("/GND")); v.SetWidth(pcbnew.FromMM(0.6)); v.SetDrill(pcbnew.FromMM(0.3)); b.Add(v)
 
 
