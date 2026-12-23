@@ -18,7 +18,7 @@ def page(number, title, label):
     o = [f'<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" viewBox="0 0 210 297" font-family="DejaVu Sans, sans-serif">',
          '<rect width="210" height="297" fill="#fff"/>',
          f'<text x="12" y="16" font-size="6" font-weight="bold">Aria {D.VERSION}: {title}</text>',
-         f'<text x="12" y="23" font-size="3.4">Seen from the top, {SCALE} times life size. The red dot marks pin 1; on D21 to D23 it is the cathode.</text>',
+         f'<text x="12" y="23" font-size="3.4">Seen from the top, {SCALE} times life size. The red dot marks pin 1; on D21 to D27 it is the cathode.</text>',
          f'<g transform="translate({LEFT} {TOP}) scale({SCALE})">',
          f'<path d="{OUTLINE}" fill="#f7f7f4" stroke="#000" stroke-width=".15"/>']
     o += [f'<circle cx="{x}" cy="{y}" r="1.6" fill="#fff" stroke="#000" stroke-width=".1"/>' for x, y in D.HOLES]
@@ -26,7 +26,7 @@ def page(number, title, label):
     texts, dots = [], []
     for f in sorted(b.GetFootprints(), key=lambda f: f.GetReference()):
         ref = f.GetReference()
-        if ref not in D.PARTS:
+        if ref not in D.PARTS or D.PARTS[ref]["kind"] == "TP":
             continue
         for g in f.GraphicalItems():
             if g.GetLayer() == pcbnew.F_Fab and g.GetClass() == "PCB_SHAPE" and ref not in ("U1", "U2") and g.GetShape() == pcbnew.SHAPE_T_SEGMENT:
@@ -61,6 +61,6 @@ def page(number, title, label):
 
 
 SHORT = {"ESP32-S3-WROOM-1-N16R8": "ESP32-S3", "ESP32-WROOM-32E-N4": "ESP32", "2 A polyfuse": "2 A", "120 ohm bead": "bead", "SRV05-4": "SRV05",
-         "TLV62569DBV": "TLV62569", "SK6812SIDE-A": "RGB", "LTST-S270KGKT": "green", "2.2 uH": "2.2 uH"}
+         "TLV62569DBV": "TLV62569", "SK6812SIDE-A": "RGB", "2.2 uH": "2.2 uH"}
 page(1, "part numbers", lambda ref, p: ref)
 page(2, "values", lambda ref, p: SHORT.get(p["value"], p["value"]))

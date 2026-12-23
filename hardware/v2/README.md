@@ -1,18 +1,24 @@
 # Aria v2: one board, bare chips
 
-71 × 77 mm, four layers, all parts on the top side. JLCPCB's Economic assembly places 104 small parts;
+71 × 77 mm, four layers, all parts on the top side. JLCPCB's Economic assembly places 126 small parts;
 13 are soldered by hand. **Not built yet, and not to be ordered before the breadboard tests below.**
 
 ![Top view](preview/top.png)
 
 (Parts without a 3D model show as outlines or bare pads: USB socket, buttons, jacks, lights, display, fuse.)
 
-- **Front edge:** 13 RGB lights that shine forward, 4.5 mm apart, one exactly in the centre.
-- **Behind them:** a ready-made 0.91 inch OLED module (128 × 32), its visible area centred, and a light sensor beside it.
+- **Front edge:** 15 RGB lights that shine forward, 4.58 mm apart, one exactly in the centre; the outer two follow the round corners.
+- **Behind them:** a ready-made 0.91 inch OLED module (128 × 32), its visible area centred, with no parts below it, and four free white
+  indicator lights.
+- **Front corners:** left a light sensor that looks out sideways, right a microphone that hears through a hole in the board from below.
 - **Middle:** four touch springs in a row that press against the lid, for taps and swipes.
-- **Back edge:** USB-C, a green status light for each of the two chips, RESET, BOOT, line-in, line-out.
+- **Back edge:** USB-C, RESET, BOOT, line-in and line-out with a light beside each jack.
 - **Sides:** the two antennas, 70 mm apart, in cut-outs of the board.
+- **Underside:** labelled test pads for USB, power, audio and both chips.
 - One USB-C port: power, USB audio and flashing. No cables or connectors inside.
+
+The S3 does Wi-Fi, USB, audio, touch, display, light sensor and the light bar. The ESP32 does Bluetooth and the small jobs: the white lights,
+plug detection of both jacks, what the charger can deliver (voltage on CC1 and CC2), the 5 V rail and the microphone.
 
 | File | What |
 | --- | --- |
@@ -33,8 +39,8 @@ Each of these would mean a new board if it failed:
    is on the ESP32's UART0 (GPIO 1 and 3), not UART2 as on the 30-pin devkit.
 3. **Touch:** the S3's own touch inputs (GPIO 1, 2, 7, 8) through plastic as thick as the lid, taps and swipes. Copper foil of
    about 11 × 15 mm under the lid, one piece on each spring, makes them stronger and closes the gaps.
-4. **Plug detection:** GPIO 3 high with a plug in, low without.
-5. **Display and light sensor:** on one I2C bus (GPIO 15, 16), addresses 0x3C and 0x23.
+4. **Plug detection:** ESP32 GPIO 33 (line-in) and 32 (line-out) with their pull-ups: high with a plug in, low without.
+5. **Display and light sensor (VEML7700):** on one I2C bus (GPIO 15, 16), addresses 0x3C and 0x10.
 6. **Jacks (PJ-324M):** with a plug in, its tip beeps to pin 5, ring to 2, sleeve to 1. Without a plug, 4 and 5 are connected.
 7. **Display module:** its pins must read GND, VCC, SCL, SDA (some modules have GND and VCC swapped, which destroys them); 38 × 12 mm.
 8. **Springs:** at most 6 mm wide, with a pin that fits a 1 mm hole, and as tall as the gap to the lid.
@@ -44,10 +50,11 @@ Each of these would mean a new board if it failed:
 At JLCPCB: upload the gerbers, choose 4 layers, 1.6 mm, then **PCB Assembly, Economic, top side**, and upload `bom.csv` and `cpl.csv`.
 
 - **Check the preview.** Compare every chip's pin 1 with the red dots in `assembly.pdf` and turn what is wrong. The rotations
-  in `cpl.csv` come from public lists and are not proven for U3, U5, U6, U7, U8, D1 to D13 and D21 to D23. J1, D21 and D22 must
-  face the back edge, D1 to D13 the front edge.
+  in `cpl.csv` come from public lists and are not proven for U3, U5 to U9 and any LED or diode. J1 must
+  face the back edge, D1 to D15 the front edge, U8 the left edge; U9 has its hole towards the back.
 - Every type of part that is neither "basic" nor "preferred" costs about $3 once per order (8 types here), so several boards at once are much
-  cheaper each: estimated on 2026-12-23 at $51 for 2, $66 for 5 and $89 for 10, without the bare boards, shipping and taxes.
+  cheaper each: estimated on 2026-12-23 at $54 for 2, $73 for 5 and $100 for 10, without the bare boards, shipping and taxes.
+- Do not have the board washed: U9 is a microphone with an open hole.
 
 By hand: U1 and U2 (Economic does not take the modules), U4 (PCM5102A, from DigiKey or Mouser; PCM5102 fits as well; out of stock there), J6 and J7 (PJ-324M), four springs,
 F1, SW1 and SW2 (only to save their fees; take them out of `FACTORY_SKIP` in `design.py` otherwise), DS1 (the usual 0.91 inch SSD1306 module with 4 pins, printed "JMD0.91A", or HS91L02W2C01).
@@ -67,16 +74,19 @@ F1, SW1 and SW2 (only to save their fees; take them out of `FACTORY_SKIP` in `de
 the web update, BOOT + RESET again, or a **3.3 V** serial adapter on J8 (GND, TX, RX; leave its 3.3 V pin open). The S3 programs
 the ESP32 itself, even a blank one: it has the ESP32's UART0, EN and GPIO 0.
 
-## Spare pads
+## Pins
 
-| Pad | S3 (J9) | ESP32 (J10) |
-| --- | --- | --- |
-| 1, 2, 3 | GND, 5 V, 3.3 V | GND, 5 V, 3.3 V |
-| 4, 5 | SDA, SCL: the bus of display and sensor, with pull-ups | GPIO 32, 33: its own I2C bus, no pull-ups on the board |
-| 6 | GPIO 14 | GPIO 27 |
+| ESP32 GPIO | Job |
+| --- | --- |
+| 26, 25, 23, 22; 1, 3, 0, EN | Audio link; control link and flashing by the S3 |
+| 14, 13 | Microphone clock and data (PDM). It needs I2S0, so the audio link must use I2S1 |
+| 33, 32 | Plug in line-in, line-out (pull-up on; low = no plug) |
+| 36, 39 | CC1, CC2: the higher one tells the charger's limit: about 0.4 V 0.5 A, 0.9 V 1.5 A, 1.7 V 3 A |
+| 34 | 5 V rail × 0.353 |
+| 4, 21 | Lights beside line-in and line-out |
+| 18, 19, 16, 17 | Indicator lights 1 to 4. **1 is inverted:** on without firmware as a power light, off when high |
 
-The two chips are not connected over I2C: they have I2S for audio and a UART for everything else, and a restart of the ESP32 could block
-a shared bus and with it the display.
+S3: as in `docs/wiring.md`, without 3 and 42; light bar on 17. Free: 3, 14, 40, 41, 42. ESP32, free: 27, 35 (and the strapping pins 2, 5, 12, 15).
 
 ## Against noise
 
@@ -84,20 +94,21 @@ a shared bus and with it the display.
 - Power converter and USB are on the left, DAC and ADC on the right with their own quiet regulator behind a bead.
 - The DAC's charge-pump capacitors sit right at its pins, away from the outputs.
 - The ESP32 has its own bead and capacitors, so its transmit bursts do not reach the audio supply directly.
+- The lights draw their current in pulses at 1 kHz, an audible frequency, from the same 5 V as the ADC: 10 Ω and 54 µF in front of the ADC take
+  more than half of it away. The firmware should still dim the light bar while line-in is in use.
+- At most 47 µF on 3.3 V: the converter is not stable with more.
 - 33 Ω in the audio clocks at the S3 softens their edges.
 - No copper areas within 4 mm of a spring, and no clock or audio line below one.
-- Antennas: 3 mm of air around them and no copper or parts within 5 mm of the cut-outs. That is less than the 15 mm Espressif
+- Antennas: 3 mm of air around them and no copper or parts within 4 mm of the cut-outs. That is less than the 15 mm Espressif
   recommends; without the arms of the board around them they would reach a little further.
 
-`check.py` measures what KiCad's own check does not know (length of the critical lines, touch and audio lines beside fast ones,
+`wiring.py` compares every connection with the datasheets (pinouts, levels, pins that must not be used). `check.py` measures what KiCad's own check does not know (length of the critical lines, touch and audio lines beside fast ones,
 vias in pads, the antennas' place), and the build stops if a rule is broken.
 
 ## Lights
 
-The status lights are on S3 GPIO 42 and ESP32 GPIO 4, on when the pin is high.
-
-The first light runs on 4.3 V behind a diode (D23), so that the S3's 3.3 V count as a high level; it hands on a full level to the others.
-All 13 at full white take about 0.47 A: the firmware must limit them on a computer's USB port.
+The first light of the bar runs on 4.3 V behind a diode (D23), so that the S3's 3.3 V count as a high level; it hands on a full level to the
+others. All 15 at full white take about 0.54 A: the firmware must limit them to what the charger offers.
 
 ## For the case
 
@@ -105,16 +116,18 @@ All 13 at full white take about 0.47 A: the firmware must limit them on a comput
 
 | What | Where |
 | --- | --- |
-| M3 holes | (4, 7), (67, 7), (4, 73), (67, 73). Nylon screws at the front: they are about 10 mm from the antennas. A post below the middle helps against pressing |
+| M3 holes | (7.2, 7.5), (63.8, 7.5), (4, 71.5), (67, 71.5). Nylon screws at the front: they are about 10 mm from the antennas. A post below the middle helps against pressing |
 | Cut-outs | y = 14.3 to 38.4, 6.5 mm deep on both sides; the antennas end 0.4 mm inside the edge |
-| USB-C | x = 14.3 |
-| Status lights | x = 22.4 (S3), 25.3 (ESP32), about 0.3 mm above the board, shining out of the back edge |
-| RESET, BOOT | x = 30.1, 36.6; 0.5 mm past the back edge, about 1 mm above the board: small holes, so that nobody presses them by accident |
+| USB-C | x = 14.2 |
+| Lights beside the jacks | x = 38.25 and 65.05, 1.1 mm inside the back edge, shining upwards: a hole in the back wall just above the board, better with a piece of clear filament |
+| RESET, BOOT | x = 25.3, 32.3; 0.5 mm past the back edge, about 1 mm above the board: small holes, so that nobody presses them by accident |
 | Line-in, line-out | x = 45.6, 57.7; thread 3.5 mm past the back edge |
 | Touch springs | x = 17.5, 29.5, 41.5, 53.5; y = 42 |
 | Display | visible area 22.4 × 5.6 mm, centre (35.5, 10.1); module from x = 16.7 to 54.7 and y = 4.9 to 16.9, top about 5 mm above the board |
-| Light sensor | (57.5, 10.1): behind the display's window, with a wall towards the lights |
-| Lights | x = 8.5 to 62.5 at the front edge; frosted strip 4 to 5 mm in front of them |
+| Light sensor | left side, y = 4.6 to 11.4, centre 8.0 and about 2 mm above the board: a slit in the side wall, with a wall towards the lights |
+| Microphone | hole at (69.0, 7.9), open to the underside: a 1.5 mm hole in the bottom of the case, sealed to the board with a ring of soft foam, and feet of 2 mm |
+| Indicator lights | x = 28, 33, 38, 43; y = 21 |
+| Lights | x = 8 to 63 along the front edge plus one at each corner, turned by 30 degrees; frosted strip 4 to 5 mm in front of them |
 
 - The jacks are the tallest parts, about 6 mm above the board.
 - No metal, metallic paint, metallic tint film or carbon-fibre filament around the antennas and the springs.

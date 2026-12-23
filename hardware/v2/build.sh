@@ -15,6 +15,7 @@ fi
 python3 route.py import
 kicad-cli sch erc --severity-error --exit-code-violations -o out/erc.rpt $N.kicad_sch
 kicad-cli pcb drc --severity-error --schematic-parity --exit-code-violations -o out/drc.rpt $N.kicad_pcb
+python3 wiring.py
 python3 check.py
 rm -rf out/gerbers && mkdir -p out/gerbers
 kicad-cli pcb export gerbers -l F.Cu,In1.Cu,In2.Cu,B.Cu,F.Mask,B.Mask,F.Paste,F.SilkS,B.SilkS,Edge.Cuts -o out/gerbers/ $N.kicad_pcb > /dev/null

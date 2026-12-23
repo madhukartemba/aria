@@ -30,6 +30,14 @@ def straighten_charge_pump():
     v = pcbnew.PCB_VIA(b); v.SetPosition(ground); v.SetNet(b.FindNet("/GND")); v.SetWidth(pcbnew.FromMM(0.6)); v.SetDrill(pcbnew.FromMM(0.3)); b.Add(v)
 
 
+def ground_microphone():
+    """The router cannot handle the ring around the sound hole: connect it to the ground plane here."""
+    ring = [p.GetPosition() for p in b.FindFootprintByReference("U9").Pads() if p.GetNumber() == "3"][0]
+    end = pcbnew.VECTOR2I(ring.x, ring.y + pcbnew.FromMM(0.95))
+    t = pcbnew.PCB_TRACK(b); t.SetStart(ring); t.SetEnd(end); t.SetNet(b.FindNet("/GND")); t.SetWidth(pcbnew.FromMM(0.3)); t.SetLayer(pcbnew.F_Cu); b.Add(t)
+    v = pcbnew.PCB_VIA(b); v.SetPosition(end); v.SetNet(b.FindNet("/GND")); v.SetWidth(pcbnew.FromMM(0.6)); v.SetDrill(pcbnew.FromMM(0.3)); b.Add(v)
+
+
 def stitch():
     """Ground vias wherever all three ground layers have copper around the spot, closer along the edges."""
     filler = pcbnew.ZONE_FILLER(b)
@@ -68,6 +76,7 @@ if sys.argv[1] == "export":
 else:
     assert pcbnew.ImportSpecctraSES(b, f"out/{N}.ses")
     straighten_charge_pump()
+    ground_microphone()
     stitch()
     pcbnew.SaveBoard(N + ".kicad_pcb", b)
     import generate

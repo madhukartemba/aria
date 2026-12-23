@@ -5,6 +5,8 @@ import design as D
 
 groups = {}
 for ref, p in D.PARTS.items():
+    if p["kind"] == "TP":
+        continue
     if p["kind"] == "TOUCH":
         p["value"] = "Touch spring"
 
