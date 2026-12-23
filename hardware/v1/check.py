@@ -29,7 +29,7 @@ def distance(p, s, e):
     dx, dy = e[0] - s[0], e[1] - s[1]
     u = max(0, min(1, ((p[0] - s[0]) * dx + (p[1] - s[1]) * dy) / ((dx * dx + dy * dy) or 1)))
     return math.hypot(p[0] - s[0] - u * dx, p[1] - s[1] - u * dy)
-SWITCHING = FAST | {"SDA", "SCL", "S3_TX", "S3_RX", "BT_UART_TX", "BT_UART_RX", "LIGHT_IN", "LIGHT_OUT", "POWER_LIGHT", "KNOB_A", "KNOB_B", "KNOB_PUSH", "INDICATOR1", "INDICATOR2", "INDICATOR3", "INDICATOR4", "INDICATOR5"}
+SWITCHING = FAST | {"SDA", "SCL", "S3_TX", "S3_RX", "BT_UART_TX", "BT_UART_RX", "LIGHT_IN", "LIGHT_OUT", "POWER_LIGHT", "KNOB_A", "KNOB_B", "KNOB_PUSH", "INDICATOR1", "INDICATOR2", "INDICATOR3", "INDICATOR4", "INDICATOR5", "INDICATOR6"}
 TOUCH = {n for n in QUIET if n.startswith("TOUCH")}
 def disturbs(f, q):                                # a touch line also must not run beside another one, or a tap is felt twice
     return name(f) in SWITCHING or name(f) in TOUCH and name(f)[:6] != name(q)[:6] if name(q) in TOUCH else name(f) in FAST

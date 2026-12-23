@@ -89,7 +89,9 @@ print("  S3, free:", sorted(g for g, n in s3.items() if free(n)))
 E32 = {4: 36, 5: 39, 6: 34, 7: 35, 8: 32, 9: 33, 10: 25, 11: 26, 12: 27, 13: 14, 14: 12, 16: 13, 23: 15, 24: 2, 25: 0, 26: 4, 27: 16, 28: 17, 29: 5, 30: 18, 31: 19, 33: 21,
        34: 3, 35: 1, 36: 22, 37: 23}
 e = {g: pin["U2", str(p)] for p, g in E32.items()}
-for g in (2, 5, 12, 15): check(free(e[g]), f"ESP32 GPIO {g} is a strapping pin")
+for g in (5, 12, 15): check(free(e[g]), f"ESP32 GPIO {g} is a strapping pin")
+# GPIO 2 must not be high while the ESP32 starts for flashing: a light to ground keeps it low
+check(between(e[2], "D26_A", "1k", "R") and pin["D26", "1"] == G, "ESP32 GPIO 2 may only drive a light to ground")
 for g, n in e.items():
     if g >= 34 and not free(n): check(n in ("CC1_SENSE", "CC2_SENSE", "5V_SENSE"), f"ESP32 GPIO {g} is input only, without a pull-up")
     if n in ("CC1_SENSE", "CC2_SENSE", "5V_SENSE"): check(g >= 32, f"{n} needs ADC1: ADC2 is shared with the radio")
@@ -113,7 +115,7 @@ SIGNALS = {
     "ADC_OUT": ("U3.9", "S3 39"), "XSMT": ("S3 48", "U4.17"),
     "BT_BCK": ("BT 26", "S3 21"), "BT_WS": ("BT 25", "S3 38"), "BT_RX_DATA": ("BT 23", "S3 47"), "BT_TX_DATA": ("S3 13", "BT 22"),
     "BT_UART_TX": ("S3 9", "BT 3"), "BT_UART_RX": ("BT 1", "S3 10"), "MIC_CLK_BT": ("BT 14", "U9.4"), "MIC_DATA": ("U9.1", "BT 13"),
-    "LIGHT_IN": ("BT 4", ""), "LIGHT_OUT": ("BT 21", ""), "POWER_LIGHT": ("S3 17", ""), "KNOB_A": ("J9.2", "S3 40"), "KNOB_B": ("J9.3", "S3 41"), "KNOB_PUSH": ("J9.4", "S3 42"), "INDICATOR1": ("BT 19", ""), "INDICATOR2": ("BT 17", ""), "INDICATOR3": ("BT 16", ""), "INDICATOR4": ("BT 18", ""), "INDICATOR5": ("BT 27", ""),
+    "LIGHT_IN": ("BT 4", ""), "LIGHT_OUT": ("BT 21", ""), "POWER_LIGHT": ("S3 17", ""), "KNOB_A": ("J9.2", "S3 40"), "KNOB_B": ("J9.3", "S3 41"), "KNOB_PUSH": ("J9.4", "S3 42"), "INDICATOR1": ("BT 27", ""), "INDICATOR2": ("BT 2", ""), "INDICATOR3": ("BT 16", ""), "INDICATOR4": ("BT 17", ""), "INDICATOR5": ("BT 18", ""), "INDICATOR6": ("BT 19", ""),
     "LINE_DETECT": ("J7.4", "BT 33"), "OUT_DETECT": ("J6.4", "BT 32"), "CC1_SENSE": ("J1.A5", "BT 36"), "CC2_SENSE": ("J1.B5", "BT 39"), "5V_SENSE": ("", "BT 34")}
 RX0, TX0 = "BT 3", "BT 1"                          # the ESP32's boot loader listens on 3 and answers on 1, for flashing by the S3
 
@@ -146,8 +148,8 @@ for name, m in (("S3", s3), ("ESP32", e)):
 
 # ---- I2C, microphone, white lights, test pads
 pins("DS1", G, "+3V3", "SCL", "SDA"); pins("U8", "SCL", "+3V3", G, "SDA"); pins("U9", "MIC_DATA", G, G, "MIC_CLK", "+3V3")
-for r in ("D21", "D22", "D24", "D25", "D26", "D27", "D28", "D29"): check(pin[r, "1"] == G, f"{r}: cathode to ground")
-for r in ("D21", "D22", "D24", "D25", "D26", "D27", "D28", "D29"):
+for r in ("D21", "D22", "D24", "D25", "D26", "D27", "D28", "D29", "D30"): check(pin[r, "1"] == G, f"{r}: cathode to ground")
+for r in ("D21", "D22", "D24", "D25", "D26", "D27", "D28", "D29", "D30"):
     check(any(value(q) == "1k" for q, _ in on[pin[r, "2"]] if q[0] == "R"), f"{r} needs its own resistor")
 check(pin["J9", "1"] == G, "knob: pin 1 to ground")
 for net in ("KNOB_A", "KNOB_B", "KNOB_PUSH"):

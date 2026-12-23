@@ -1,26 +1,26 @@
 # Aria v1: one board, bare chips
 
-71 × 77 mm, four layers, all parts on the top side. JLCPCB's Economic assembly places 105 small parts;
-16 are soldered by hand, and the light sensor and microphone are left off to save money (see [Ordering](#ordering)). **Not built yet, and not to be ordered before the breadboard tests below.**
+71 × 77 mm, four layers, all parts on the top side. JLCPCB's Economic assembly places 109 small parts;
+16 are soldered by hand. **Not built yet, and not to be ordered before the breadboard tests below.**
 
 ![Top view](preview/top.png)
 
 (Parts without a 3D model show as outlines or bare pads: USB socket, buttons, jacks, display, fuse.)
 
-This describes the full board. As ordered now, the places of the light sensor and the microphone stay empty.
-
-- **Front edge:** five free white indicator lights, evenly spaced and lying along the edge, shining upwards; the outer and middle ones are in line with the lights at the back.
+- **Front edge:** six indicator lights, 4 mm apart, shining upwards, on the right for somebody in front of the device. From left to right for that person:
+  microphone (yellow), Wi-Fi, Bluetooth, USB, line-in, group (white). The firmware decides what they mean. The other half of the edge is free, so that the
+  display can also go into the case's front, on four wires.
 - **Behind them:** a ready-made 0.91 inch OLED module (128 × 32), its visible area centred, with no parts below it.
 - **Front corners:** left a light sensor that looks out sideways, right a microphone that hears through a hole in the board from below.
 - **Middle:** six touch springs in a cross that press against the lid, for taps, sliding and swipes in all four directions.
-- **Back edge:** power light, USB-C, RESET, BOOT, light, line-in, line-out, light. All white lights can be dimmed.
+- **Back edge:** power light, USB-C, RESET, BOOT, light, line-in, line-out, light. All lights can be dimmed.
 - **Sides:** the two antennas, 70 mm apart, in cut-outs of the board with rounded corners.
 - **Underside:** labelled test pads for USB, power, audio and both chips.
 - One USB-C port: power, USB audio and flashing. No cables or connectors inside, unless you add a knob.
 - **Left of the lowest spring:** four holes for wires to a knob (J9), an EC11 encoder in the case. Optional; it works beside the springs.
 - **Left edge:** a connector for a serial adapter (J8, JST PH with 2 mm pitch: GND, TX, RX, 5V from front to back).
 
-The S3 does Wi-Fi, USB, audio, touch, knob, display, light sensor and the power light. The ESP32 does Bluetooth and the small jobs: the other white lights,
+The S3 does Wi-Fi, USB, audio, touch, knob, display, light sensor and the power light. The ESP32 does Bluetooth and the small jobs: the other lights,
 plug detection of both jacks, what the charger can deliver (voltage on CC1 and CC2), the 5 V rail and the microphone.
 
 | File | What |
@@ -55,12 +55,10 @@ At JLCPCB: upload the gerbers, choose 4 layers, 1.6 mm, then **PCB Assembly, Eco
 - **Check the preview.** Compare every chip's pin 1 with the red dots in `assembly.pdf` and turn what is wrong. The rotations
   in `cpl.csv` come from public lists and are not proven for U3, U5 to U9 and any LED or diode. J1 must
   face the back edge; if fitted, U8 the left edge, and U9 with its hole towards the back.
-- Every type of part that is neither "basic" nor "preferred" costs about $3 once per order (5 types here), so several boards at once are much
-  cheaper each: estimated on 2026-12-23 at about $41 for 5, without the bare boards ($8), shipping and taxes
-  (with a light bar, light sensor, microphone and the earlier USB-C socket it was $72).
-- If U9 is fitted, do not have the board washed: it is a microphone with an open hole.
-- **Left off to save money:** U8 and U9. Their pads and small parts are still there: take them out of `FACTORY_SKIP` in `design.py`
-  to have them placed again. The firmware must do without them.
+- Every type of part that is neither "basic" nor "preferred" costs about $3 once per order (7 types here), so several boards at once are much
+  cheaper each: estimated on 2026-12-23 at about $57 for 5, without the bare boards ($8), shipping and taxes. The light sensor and the
+  microphone are about $16 of it: to leave them off, add `U8` and `U9` to `FACTORY_SKIP` in `design.py`.
+- Do not have the board washed: U9 is a microphone with an open hole.
 
 By hand: U1 and U2 (Economic does not take the modules), U4 (PCM5102A, from DigiKey or Mouser; PCM5102 fits as well; out of stock there), J6 and J7 (PJ-324M), six springs,
 F1, SW1 and SW2 (only to save their fees; take them out of `FACTORY_SKIP` in `design.py` otherwise), DS1 (the usual 0.91 inch SSD1306 module with 4 pins, printed "JMD0.91A", or HS91L02W2C01),
@@ -107,10 +105,10 @@ Until the firmware knows the board, set `ARIA_LED_WIFI_GPIO` and `ARIA_LED_PLAY_
 | 36, 39 | CC1, CC2: the higher one tells the charger's limit: about 0.4 V 0.5 A, 0.9 V 1.5 A, 1.7 V 3 A |
 | 34 | 5 V rail × 0.353 |
 | 4, 21 | Lights beside line-in and line-out |
-| 19, 17, 16, 18, 27 | Indicator lights 1 to 5, from the left |
+| 27, 2, 16, 17, 18, 19 | Indicator lights: microphone, Wi-Fi, Bluetooth, USB, line-in, group. GPIO 2 must be low while the ESP32 starts for flashing: the light to ground keeps it so |
 
 S3: as in `docs/wiring.md`, but 3 and 14 are touch springs, 40, 41 and 42 the knob (A, B, push; low when closed), and 17 is the power light instead of the RGB light: on when high
-like the others, so dark until the firmware fades it in. Free: none but the strapping pins 45 and 46. ESP32, free: 35, input only (and the strapping pins 2, 5, 12, 15).
+like the others, so dark until the firmware fades it in. Free: none but the strapping pins 45 and 46. ESP32, free: 35, input only (and the strapping pins 5, 12, 15).
 
 ## Against noise
 
@@ -134,7 +132,8 @@ vias in pads, the antennas' place), and the build stops if a rule is broken.
 
 ## For the case
 
-(0, 0) is the front left corner seen from the top, x to the right, y towards the back.
+(0, 0) is a front corner of the board, y runs towards the back. Seen from the top with the back edge towards you, x runs to the right; **for somebody in front of the
+device, x runs from right to left**, so (0, 0) is the right front corner.
 
 | What | Where |
 | --- | --- |
@@ -147,10 +146,10 @@ vias in pads, the antennas' place), and the build stops if a rule is broken.
 | Line-in, line-out | x = 43.7, 56.0; thread 3.6 mm past the back edge, so that the nut holds the board to a wall of 1.5 mm |
 | Knob holes J9 | x = 24.5, y = 49.4 to 57.0: GND, A, B, PUSH from front to back, 2.54 mm apart, 1 mm holes. The knob itself can go anywhere in the case |
 | Touch springs | row: x = 19, 30, 41, 52 at y = 41.5; up (35.5, 31.7), down (35.5, 51.3) |
-| Display | visible area 22.4 × 5.6 mm, centre (35.5, 10.1); module from x = 16.7 to 54.7 and y = 4.9 to 16.9, top about 5 mm above the board |
+| Display | visible area 22.4 × 5.6 mm, centre (35.5, 10.1); module from x = 16.7 to 54.7 and y = 4.9 to 16.9, top about 5 mm above the board. In the case's front instead: window 23.5 × 6.5 mm, the module is 38 × 12 mm; between x = 31 and 70 nothing is in its way |
 | Light sensor | left side, y = 4.6 to 11.4, centre 8.0 and about 2 mm above the board: a slit in the side wall, away from the glow of the display and the indicator lights |
 | Microphone | hole at (69.0, 7.9), open to the underside: a 1.5 mm hole in the bottom of the case, sealed to the board with a ring of soft foam, and feet of 2 mm |
-| Indicator lights | x = 6.8, 21.15, 35.5, 49.85, 64.2; 1.65 mm inside the front edge, shining upwards: small holes or thin spots in the lid, with a thin wall towards the display; keep the front screw posts slim |
+| Indicator lights | x = 26.8, 22.8, 18.8, 14.8, 10.8, 6.8 (microphone to group); 1.65 mm inside the front edge, shining upwards: small holes or thin spots in the lid, with thin walls between them and towards the display and the light sensor; keep the front screw posts slim |
 
 - The jacks are the tallest parts, about 6 mm above the board.
 - No metal, metallic paint, metallic tint film or carbon-fibre filament around the antennas and the springs.

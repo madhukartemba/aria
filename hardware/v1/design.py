@@ -107,7 +107,7 @@ ic("U2", "ESP32-WROOM-32E-N4", "RF_Module:ESP32-WROOM-32E", "RF_Module:ESP32-WRO
     "VDD": "+3V3_BT", "GND": "GND", "EN": "BT_EN", "IO0": "BT_BOOT", "RXD0/IO3": "BT_UART_TX", "TXD0/IO1": "BT_UART_RX",
     "IO26": "BT_BCK", "IO25": "BT_WS", "IO23": "BT_RX_DATA", "IO22": "BT_TX_DATA",
     "IO32": "OUT_DETECT", "IO33": "LINE_DETECT", "SENSOR_VP": "CC1_SENSE", "SENSOR_VN": "CC2_SENSE", "IO34": "5V_SENSE",
-    "IO4": "LIGHT_IN", "IO21": "LIGHT_OUT", "IO19": "INDICATOR1", "IO17": "INDICATOR2", "IO16": "INDICATOR3", "IO18": "INDICATOR4", "IO27": "INDICATOR5", "IO14": "MIC_CLK_BT", "IO13": "MIC_DATA"}, (57.75, 26.35, 270), "C701341",
+    "IO4": "LIGHT_IN", "IO21": "LIGHT_OUT", "IO27": "INDICATOR1", "IO2": "INDICATOR2", "IO16": "INDICATOR3", "IO17": "INDICATOR4", "IO18": "INDICATOR5", "IO19": "INDICATOR6", "IO14": "MIC_CLK_BT", "IO13": "MIC_DATA"}, (57.75, 26.35, 270), "C701341",
    "Antenna in the right cut-out")
 C("10u", "+3V3_BT", ("U2", "2"))
 C("100n", "+3V3_BT", ("U2", "2"))
@@ -204,11 +204,14 @@ C("100n", "+3V3", ("U8", "2"))
 # On the S3, so that it also works without the ESP32: on when the pin is high, dark until the firmware fades it in.
 two("LED", "D24", "White", WHITE, "GND", "POWER_LIGHT_A", (6.8, H - 1.65, 0), "C2290", "Power")
 R("1k", "POWER_LIGHT", "POWER_LIGHT_A", ("U1", "10"))
-# ---- five free indicator lights along the front edge, evenly spaced and lying along it, the outer two in line with the outer ones at the back; they shine upwards; on when the ESP32's pin is high. Their
-# resistors sit behind the display, near the ESP32. None is on a pin that matters while the ESP32 starts ---
-for i in range(5):
-    two("LED", f"D{25 + i}", "White", WHITE, "GND", f"D{25 + i}_A", (W / 2 + (W / 2 - 6.8) / 2 * (i - 2), 1.65, 0), "C2290")
-    R("1k", f"INDICATOR{i + 1}", f"D{25 + i}_A", (W / 2 + 3 * (i - 2), 25.0, 90))
+# ---- six indicator lights, on the right for somebody in front of the device (small x), 4 mm apart so that they can be told apart, the last one in line with
+# the power light at the back. The other half of the front edge stays free for a display in the case's front. They lie along the edge and shine upwards, each
+# with its resistor behind it; on when the ESP32's pin is high. In the order in which the wires leave the ESP32, so that they need not cross ---
+for i, use in enumerate(("Microphone", "Wi-Fi", "Bluetooth", "USB", "Line-in", "Group")):     # from left to right for that person
+    x = 6.8 + 4 * (5 - i)
+    color, code = ("Yellow", "C89811") if use == "Microphone" else ("White", "C2290")         # NCD0603Y2 is a "preferred" part: no fee either
+    two("LED", f"D{25 + i}", color, WHITE, "GND", f"D{25 + i}_A", (x, 1.65, 0), code, use)
+    R("1k", f"INDICATOR{i + 1}", f"D{25 + i}_A", (x, 3.3, 0))                                 # not further back: the screw head
 
 # ---- microphone, for tuning the equalizer to the room later: on the ESP32, at the front right corner, hears through a hole in the board from below ------------
 ic("U9", "SPH0641LM4H-1", "Sensor_Audio:SPH0641LU4H-1", "Sensor_Audio:Knowles_LGA-5_3.5x2.65mm", {
@@ -262,9 +265,6 @@ QUIET |= {"LIGHT_IN_A": 0.4, "LIGHT_OUT_A": 0.4, "POWER_LIGHT_A": 0.4}     # dim
 # as well, which saves their fees (about $3 for every type of part that is not "basic" or "preferred").
 FACTORY_SKIP = {"F1", "SW1", "SW2", "U1", "U2", "U4", "J6", "J7", "J8", "J9", "DS1", "SW3", "SW4", "SW5", "SW6", "SW7", "SW8"}
 FACTORY_SKIP |= {f"TP{i + 1}" for i in range(len(TEST))}
-# Light sensor and microphone: left off to save about $8 each for 5 boards (2026-12-23), fees included. Their pads and small parts
-# stay, so removing this line brings them back without touching the board.
-FACTORY_SKIP |= {"U8", "U9"}
 FACTORY_PART = {}                          # other part numbers than on the board, e.g. {"U4": ("PCM5100APWR", "C131154")}
 # What JLCPCB's drawings are turned by, compared with KiCad's (their preview shows whether it is right)
 FACTORY_TURN = {"SOT-23": 180, "TSSOP-": 270}

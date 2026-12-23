@@ -18,7 +18,7 @@ def page(number, title, label):
     o = [f'<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" viewBox="0 0 210 297" font-family="DejaVu Sans, sans-serif">',
          '<rect width="210" height="297" fill="#fff"/>',
          f'<text x="12" y="16" font-size="6" font-weight="bold">Aria {D.VERSION}: {title}</text>',
-         f'<text x="12" y="23" font-size="3.4">Seen from the top, {SCALE} times life size. The red dot marks pin 1; on D1 and D21 to D29 it is the cathode.</text>',
+         f'<text x="12" y="23" font-size="3.4">Seen from the top, {SCALE} times life size. The red dot marks pin 1; on D1 and D21 to D30 it is the cathode.</text>',
          f'<g transform="translate({LEFT} {TOP}) scale({SCALE})">',
          f'<path d="{OUTLINE}" fill="#f7f7f4" stroke="#000" stroke-width=".15"/>']
     o += [f'<circle cx="{x}" cy="{y}" r="1.6" fill="#fff" stroke="#000" stroke-width=".1"/>' for x, y in D.HOLES]

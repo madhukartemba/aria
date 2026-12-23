@@ -501,7 +501,7 @@ def marks(b):
         b.Add(s)
 
     def logo(name, x, y, back):
-        f = pcbnew.FootprintLoad("aria.pretty", name); f.SetFPID(pcbnew.LIB_ID("aria", name)); f.SetReference("LOGO1" if back else "LOGO2")
+        f = pcbnew.FootprintLoad("aria.pretty", name); f.SetFPID(pcbnew.LIB_ID("aria", name)); f.SetReference({"MadhukarTemba_Logo": "LOGO1", "MadhukarTemba_Logo_Small": "LOGO2"}.get(name) or ("LOGO3" if back else "LOGO4"))
         f.Reference().SetVisible(False); f.Value().SetVisible(False)
         f.SetAttributes(pcbnew.FP_EXCLUDE_FROM_BOM | pcbnew.FP_EXCLUDE_FROM_POS_FILES | pcbnew.FP_BOARD_ONLY)
         b.Add(f); f.SetPosition(mm(x, y))
@@ -529,9 +529,16 @@ def marks(b):
         line([(x2 - 1.2 * len(title) - 0.7, y), (x1, y)], 0.15, True)
 
     cx = D.W / 2
-    # top: name between the modules, logo below the touch springs
-    wordmark(cx, 19.6, 2.8, 0.4, False)
-    text("NETWORK SPEAKER", cx, 22.7, 0.9, False, 180, 0.15)
+    # top: name between the modules, logo behind the touch springs. All of it reads the right way up for somebody in front, for whom small y is "below"
+    wordmark(cx, 23.9, 3.8, 0.5, False)
+    text("HI-FI STREAMER", cx, 19.6, 1.25, False, 180, 0.17)
+    # under the display: hidden when it lies on the board, there to read when it is in the case's front
+    x, y = D.PARTS["DS1"]["at"][:2]
+    for i, t in enumerate(D.PARTS["DS1"]["symbol"]):
+        text(t, x - 15.3, y + 4.61 - 2.54 * i, 1.0, False, 180, right=True)
+    for t, dy, size in (("DISPLAY", 4.0, 1.3), ("128 x 32", 1.7, 1.0), ("I2C 0x3C", -0.1, 1.0), (f"{D.VERSION}  {D.DATE}".upper(), -3.7, 1.0)):
+        text(t, x - 4.0, y + dy, size, False, 180)
+    text("MADHUKAR TEMBA", x + 10.8, y - 3.7, 1.2, False, 180)
     logo("MadhukarTemba_Logo_Small", cx, 58.3, False)
     # top: what is used from the back or the side
     x, y = D.PARTS["J8"]["at"][:2]
@@ -549,8 +556,9 @@ def marks(b):
     wordmark(cx, 17.2, 3.2, 0.45, True)
     line([(cx - 11, 20.4), (cx + 11, 20.4)], 0.15, True)
     text(f"REV {D.VERSION.lstrip('v')}  ·  {D.DATE.upper()}", cx, 22.6, 1.3, True)
-    text("5 V  ·  2 A  ·  USB-C", cx, 25.2, 1.3, True)
-    text("github.com/madhukartemba/aria", cx, 27.8, 1.3, True)
+    text("24-BIT · MULTIROOM · WIRELESS", cx, 25.1, 1.3, True)
+    text("aria.madhukartemba.in", cx, 27.8, 1.5, True)
+    text("MADHUKAR TEMBA", 20.7, 39.2, 1.1, True)
     text("J8 DEBUG", 1.2, 54.9, 1.1, True, right=True)
     for i, t in enumerate(("GND", "TX", "RX", "5V")):          # towards the edge: the test pads are on the other side
         text(t, x - 2.7, y + 2.0 * i, 1.0, True)
@@ -562,6 +570,7 @@ def marks(b):
         text(label, x, y + 1.75, 1.0, True)
     group("ESP32", 44.2, 62.3, 30.2); group("AUDIO", 30.2, 52.3, 53.7); group("USB + POWER", 10.0, 32.1, 59.5)
     text("S3", 18.4, 66.0, 1.2, True)
+    text("5 V  2 A", D.PARTS["J1"]["at"][0], D.H - 3.5, 1.0, True)
     text("MIC", 68.8, 10.4, 1.2, True)
     for x, y, t in ((D.PARTS["J6"]["at"][0] - 0.9, 6.0, "LINE OUT"), (D.PARTS["J7"]["at"][0] - 0.9, 6.0, "LINE IN"), (D.PARTS["J1"]["at"][0], 1.7, "USB-C")):
         text(t, x, D.H - y, 1.2, True)

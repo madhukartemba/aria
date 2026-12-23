@@ -218,7 +218,7 @@ that also updates its firmware), a TTP224 touch module on the S3, a 128×32 I2C 
 
 The plan is to test that on a breadboard and then build `hardware/v1/`, one board with bare chips
 (six touch springs in a cross on the S3's own touch inputs, wire holes for an optional knob, a 128×32 SSD1306 module and a
-VEML7700 light sensor on the I2C bus; the ESP32 also runs seven of the eight white LEDs, plug detection, supply measurement and a PDM
+VEML7700 light sensor on the I2C bus; the ESP32 also runs eight of the nine LEDs, plug detection, supply measurement and a PDM
 microphone: pin table in its README).
 JLCPCB's Economic service places most parts; `design.py` says which not (`FACTORY_SKIP`). `./build.sh keep` reuses the
 last routing in `out/` as long as no part moves.
