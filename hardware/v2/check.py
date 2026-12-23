@@ -24,7 +24,7 @@ for net, limit in dict(VNEG=5, CAPP=5, CAPM=6, LDOO=5, VREF=9, SW=6, FB=8, ADC_D
 # 2. Quiet lines must not run beside fast ones (less than 0.6 mm apart on the same layer)
 QUIET = {f"TOUCH{i}{s}" for i in range(1, 5) for s in ("", "_S3")} | {f"{n}_{s}" for n in ("IN", "DIV", "VIN", "OUT", "DAC") for s in "LR"} | {"VREF"}
 FAST = {"BCK", "LRCK", "DAC_DIN", "MCLK", "ADC_OUT", "ADC_DOUT", "BCK_S3", "LRCK_S3", "DIN_S3", "MCLK_S3", "BT_BCK", "BT_WS", "BT_RX_DATA", "BT_TX_DATA",
-        "USB_P", "USB_N", "USB_DP", "USB_DM", "SW", "CAPP", "CAPM", "VNEG", "LED_S3", "LED_D1", "LED_D2", "LED_D3"}
+        "USB_P", "USB_N", "USB_DP", "USB_DM", "SW", "CAPP", "CAPM", "VNEG", "LED_S3"} | {f"LED_D{i + 1}" for i in range(D.LIGHTS)}
 def distance(p, s, e):
     dx, dy = e[0] - s[0], e[1] - s[1]
     u = max(0, min(1, ((p[0] - s[0]) * dx + (p[1] - s[1]) * dy) / ((dx * dx + dy * dy) or 1)))
@@ -51,12 +51,13 @@ for v in vias:
             if p.GetAttribute() == pcbnew.PAD_ATTRIB_SMD and p.GetBoundingBox().Contains(v.GetPosition()) and f.GetReference() not in ("U1", "U2"):
                 bad.append(f"via in pad {f.GetReference()}.{p.GetNumber()}")
 
-# 4. The antennas stick out past the board's edge
-for ref, over in (("U1", lambda bb: -bb.GetLeft() / 1e6), ("U2", lambda bb: bb.GetRight() / 1e6 - D.W)):
+# 4. The antennas (the outer 6 mm of each module) are over the cut-outs, not over the board
+for ref, (x1, y1, x2, y2) in zip(("U1", "U2"), D.NOTCHES):
     fab = [g.GetBoundingBox() for g in b.FindFootprintByReference(ref).GraphicalItems() if g.GetLayer() == pcbnew.F_Fab and g.GetClass() == "PCB_SHAPE"]
-    out = max(over(bb) for bb in fab)
-    print(f"  {ref}: module extends {out:.1f} mm past the edge")
-    if out < 5.9:
+    left, right = min(bb.GetLeft() for bb in fab) / 1e6, max(bb.GetRight() for bb in fab) / 1e6
+    over = x2 - left if ref == "U1" else right - x1
+    print(f"  {ref}: {over:.1f} mm of the module over its cut-out")
+    if over < 5.9:
         bad.append(f"{ref}: antenna over the board")
 
 # 5. Ground plane whole: only pads, vias and the springs' openings in it

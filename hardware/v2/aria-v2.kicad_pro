@@ -41,7 +41,7 @@
         "schematic_color": "rgba(0, 0, 0, 0.000)"
       },
       {
-        "name": "GND",
+        "name": "+5V_D1",
         "clearance": 0.15,
         "track_width": 0.3,
         "via_diameter": 0.6,
@@ -59,12 +59,30 @@
         "schematic_color": "rgba(0, 0, 0, 0.000)"
       },
       {
+        "name": "GND",
+        "clearance": 0.15,
+        "track_width": 0.3,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "priority": 1,
+        "bus_width": 12,
+        "wire_width": 6,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "diff_pair_gap": 0.15,
+        "diff_pair_width": 0.2,
+        "diff_pair_via_gap": 0.25,
+        "pcb_color": "rgba(0, 0, 0, 0.000)",
+        "schematic_color": "rgba(0, 0, 0, 0.000)"
+      },
+      {
         "name": "+3V3",
         "clearance": 0.15,
         "track_width": 0.4,
         "via_diameter": 0.6,
         "via_drill": 0.3,
-        "priority": 1,
+        "priority": 2,
         "bus_width": 12,
         "wire_width": 6,
         "line_style": 0,
@@ -82,7 +100,7 @@
         "track_width": 0.6,
         "via_diameter": 0.6,
         "via_drill": 0.3,
-        "priority": 2,
+        "priority": 3,
         "bus_width": 12,
         "wire_width": 6,
         "line_style": 0,
@@ -100,7 +118,7 @@
         "track_width": 0.6,
         "via_diameter": 0.6,
         "via_drill": 0.3,
-        "priority": 3,
+        "priority": 4,
         "bus_width": 12,
         "wire_width": 6,
         "line_style": 0,
@@ -118,7 +136,7 @@
         "track_width": 0.6,
         "via_diameter": 0.6,
         "via_drill": 0.3,
-        "priority": 4,
+        "priority": 5,
         "bus_width": 12,
         "wire_width": 6,
         "line_style": 0,
@@ -136,7 +154,7 @@
         "track_width": 0.5,
         "via_diameter": 0.6,
         "via_drill": 0.3,
-        "priority": 5,
+        "priority": 6,
         "bus_width": 12,
         "wire_width": 6,
         "line_style": 0,
@@ -154,7 +172,7 @@
         "track_width": 0.3,
         "via_diameter": 0.6,
         "via_drill": 0.3,
-        "priority": 6,
+        "priority": 7,
         "bus_width": 12,
         "wire_width": 6,
         "line_style": 0,
@@ -172,7 +190,7 @@
         "track_width": 0.3,
         "via_diameter": 0.6,
         "via_drill": 0.3,
-        "priority": 7,
+        "priority": 8,
         "bus_width": 12,
         "wire_width": 6,
         "line_style": 0,
@@ -204,7 +222,7 @@
       },
       {
         "name": "TOUCH2",
-        "clearance": 0.4,
+        "clearance": 0.3,
         "track_width": 0.2,
         "via_diameter": 0.6,
         "via_drill": 0.3,
@@ -222,7 +240,7 @@
       },
       {
         "name": "TOUCH3",
-        "clearance": 0.3,
+        "clearance": 0.4,
         "track_width": 0.2,
         "via_diameter": 0.6,
         "via_drill": 0.3,
@@ -240,7 +258,7 @@
       },
       {
         "name": "TOUCH4",
-        "clearance": 0.45,
+        "clearance": 0.5,
         "track_width": 0.2,
         "via_diameter": 0.6,
         "via_drill": 0.3,
@@ -369,6 +387,14 @@
       "version": 4
     },
     "netclass_patterns": [
+      {
+        "netclass": "+5V_D1",
+        "pattern": "+5V_D1"
+      },
+      {
+        "netclass": "+5V_D1",
+        "pattern": "/+5V_D1"
+      },
       {
         "netclass": "GND",
         "pattern": "GND"

@@ -6,7 +6,7 @@ import design as D
 groups = {}
 for ref, p in D.PARTS.items():
     if p["kind"] == "TOUCH":
-        p["value"] = "Touch spring or 6 x 6 mm button"
+        p["value"] = "Touch spring"
 
     groups.setdefault((p["value"], p["fp"].split(":")[1], p["lcsc"]), []).append(ref)
 with open("out/bom.csv", "w", newline="") as f:

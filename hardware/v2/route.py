@@ -9,6 +9,27 @@ mm = lambda x, y: pcbnew.VECTOR2I(pcbnew.FromMM(float(x)), pcbnew.FromMM(float(y
 b = pcbnew.LoadBoard(N + ".kicad_pcb")
 
 
+def straighten_charge_pump():
+    """The router likes to put the DAC's ground pin 3 into the only lane from pin 4 to its capacitor. Give CAPM the lane, ground a via under the chip."""
+    chip, cap = b.FindFootprintByReference("U4"), b.FindFootprintByReference("C12")
+    pin = {p.GetNumber(): p.GetPosition() for p in chip.Pads()}
+    end = [p.GetPosition() for p in cap.Pads() if p.GetNetname() == "/CAPM"][0]
+    x1, x2, y1, y2 = pin["3"].x - 100000, pin["5"].x - 150000, pin["3"].y - 1500000, end.y - 100000
+    inside = lambda p: x1 <= p.x <= x2 and y1 <= p.y <= y2
+    for t in list(b.GetTracks()):
+        if t.GetNetname() == "/CAPM" or t.GetNetname() == "/GND" and (inside(t.GetStart()) or inside(t.GetEnd())):
+            b.Delete(t)
+
+    def track(net, *points):
+        for p, q in zip(points, points[1:]):
+            t = pcbnew.PCB_TRACK(b); t.SetStart(p); t.SetEnd(q); t.SetNet(b.FindNet(net)); t.SetWidth(pcbnew.FromMM(0.2)); t.SetLayer(pcbnew.F_Cu); b.Add(t)
+    P = pcbnew.VECTOR2I
+    track("/CAPM", pin["4"], P(pin["4"].x, end.y - (pin["4"].x - end.x)), end)
+    ground = P(pin["3"].x, pin["3"].y - 1500000)
+    track("/GND", pin["3"], ground)
+    v = pcbnew.PCB_VIA(b); v.SetPosition(ground); v.SetNet(b.FindNet("/GND")); v.SetWidth(pcbnew.FromMM(0.6)); v.SetDrill(pcbnew.FromMM(0.3)); b.Add(v)
+
+
 def stitch():
     """Ground vias wherever all three ground layers have copper around the spot, closer along the edges."""
     filler = pcbnew.ZONE_FILLER(b)
@@ -35,7 +56,9 @@ if sys.argv[1] == "export":
         if d.GetLayer() == pcbnew.Edge_Cuts:
             b.Delete(d)
     m, k = 0.25, 0.25 + 0.59 * D.CORNER
-    pts = [(k, m), (D.W - k, m), (D.W - m, k), (D.W - m, D.H - k), (D.W - k, D.H - m), (k, D.H - m), (m, D.H - k), (m, k)]
+    (_, t1, lx, b1), (rx, t2, _, b2) = D.NOTCHES
+    pts = [(k, m), (D.W - k, m), (D.W - m, k), (D.W - m, t2 - m), (rx - m, t2 - m), (rx - m, b2 + m), (D.W - m, b2 + m), (D.W - m, D.H - k),
+           (D.W - k, D.H - m), (k, D.H - m), (m, D.H - k), (m, b1 + m), (lx + m, b1 + m), (lx + m, t1 - m), (m, t1 - m), (m, k)]
     for p, q in zip(pts, pts[1:] + pts[:1]):
         s = pcbnew.PCB_SHAPE(b, pcbnew.SHAPE_T_SEGMENT); s.SetStart(mm(*p)); s.SetEnd(mm(*q)); s.SetLayer(pcbnew.Edge_Cuts); b.Add(s)
     for z in list(b.Zones()):                       # the router needs the two inner planes only
@@ -44,6 +67,7 @@ if sys.argv[1] == "export":
     assert pcbnew.ExportSpecctraDSN(b, f"out/{N}.dsn")
 else:
     assert pcbnew.ImportSpecctraSES(b, f"out/{N}.ses")
+    straighten_charge_pump()
     stitch()
     pcbnew.SaveBoard(N + ".kicad_pcb", b)
     import generate

@@ -71,20 +71,68 @@ for ref, part in D.PARTS.items():
         part["pins"] = [("1", "1"), ("2", "2")]
 
 
-# ---- own footprint: spring or button --------------------------------------------------------------------
+# ---- own footprint: spring, light --------------------------------------------------------------------
 
 def write_footprints():
     font = "(effects (font (size 0.8 0.8) (thickness 0.12)))"
-    out = ['(footprint "TOUCH_OR_BUTTON" (version 20241229) (generator "aria") (layer "F.Cu") (attr through_hole)',
-           f'(property "Reference" "REF**" (at 0 -4.4 0) (layer "F.Fab") {font})', f'(property "Value" "TOUCH" (at 0 4.4 0) (layer "F.Fab") {font})',
-           '(fp_rect (start -3.1 -3.1) (end 3.1 3.1) (stroke (width 0.12) (type solid)) (fill no) (layer "F.SilkS"))',
-           '(fp_circle (center 0 0) (end 1.75 0) (stroke (width 0.1) (type solid)) (fill no) (layer "F.SilkS"))',
-           '(fp_rect (start -4.4 -4.2) (end 3.4 4.2) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))',
-           '(pad "1" thru_hole circle (at -3.25 0) (size 1.8 1.8) (drill 1.0) (layers "*.Cu" "*.Mask"))']
-    for num, x in (("1", -2.25), ("2", 2.25)):
-        for y in (-3.25, 3.25):
-            out.append(f'(pad "{num}" thru_hole circle (at {x} {y}) (size 1.7 1.7) (drill 1.0) (layers "*.Cu" "*.Mask"))')
-    open("aria.pretty/TOUCH_OR_BUTTON.kicad_mod", "w").write("\n".join(out) + "\n)\n")
+    out = ['(footprint "TOUCH_SPRING" (version 20241229) (generator "aria") (layer "F.Cu") (attr through_hole)',
+           f'(property "Reference" "REF**" (at 0 -4 0) (layer "F.Fab") {font})', f'(property "Value" "TOUCH" (at 0 4 0) (layer "F.Fab") {font})',
+           '(fp_circle (center 0 0) (end 3.1 0) (stroke (width 0.12) (type solid)) (fill no) (layer "F.SilkS"))',
+           '(fp_circle (center 0 0) (end 3.4 0) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))',
+           '(pad "1" thru_hole circle (at 0 0) (size 2.2 2.2) (drill 1.0) (layers "*.Cu" "*.Mask"))']
+    open("aria.pretty/TOUCH_SPRING.kicad_mod", "w").write("\n".join(out) + "\n)\n")
+    # Side-shining light (datasheet SK6812SIDE-A-012, page 5; outer pads a little narrower). It shines towards -y, the front edge.
+    out = ['(footprint "LED_SIDE_4020" (version 20241229) (generator "aria") (layer "F.Cu") (attr smd)',
+           f'(property "Reference" "REF**" (at 0 1.6 0) (layer "F.Fab") {font})', f'(property "Value" "LED" (at 0 2.6 0) (layer "F.Fab") {font})',
+           '(fp_rect (start -2 -1.4) (end 2 0.2) (stroke (width 0.1) (type solid)) (fill no) (layer "F.Fab"))',
+           '(fp_rect (start -2.2 -1.45) (end 2.2 0.8) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))']
+    for num, x, w in ((1, 1.7, 0.8), (2, 0.45, 0.7), (3, -0.575, 0.45), (4, -1.7, 0.8)):
+        out.append(f'(pad "{num}" smd rect (at {x} 0) (size {w} 1.2) (layers "F.Cu" "F.Paste" "F.Mask"))')
+    open("aria.pretty/LED_SIDE_4020.kicad_mod", "w").write("\n".join(out) + "\n)\n")
+    # OLED module, display up, pins on the left. Origin: centre of the visible area, 18.81 mm from the pins' edge and 0.8 mm off the middle.
+    out = ['(footprint "OLED_091_MODULE" (version 20241229) (generator "aria") (layer "F.Cu") (attr through_hole)',
+           f'(property "Reference" "REF**" (at -14 0.8 90) (layer "F.Fab") {font})', f'(property "Value" "OLED" (at 0 0 0) (layer "F.Fab") {font})',
+           '(fp_rect (start -18.81 -5.2) (end 19.19 6.8) (stroke (width 0.1) (type solid)) (fill no) (layer "F.Fab"))',
+           '(fp_rect (start -11.19 -2.79) (end 11.19 2.79) (stroke (width 0.1) (type solid)) (fill no) (layer "F.Fab"))',
+           '(fp_rect (start -18.81 -5.2) (end 19.19 6.8) (stroke (width 0.12) (type dash)) (fill no) (layer "F.SilkS"))',
+           '(fp_rect (start -18.81 -4.4) (end -15.8 6.0) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))']
+    for i in range(4):
+        out.append(f'(pad "{i + 1}" thru_hole {"rect" if i == 0 else "circle"} (at -17.31 {4.61 - 2.54 * i:.2f}) (size 1.8 1.8) (drill 1.0) (layers "*.Cu" "*.Mask"))')
+    open("aria.pretty/OLED_091_MODULE.kicad_mod", "w").write("\n".join(out) + "\n)\n")
+    # Status light (datasheet LTST-S270KGKT, pages 1 and 7; pads a little smaller). It shines towards +y.
+    out = ['(footprint "LED_SIDE_0603" (version 20241229) (generator "aria") (layer "F.Cu") (attr smd)',
+           f'(property "Reference" "REF**" (at 0 -1.6 0) (layer "F.Fab") {font})', f'(property "Value" "LED" (at 0 -2.6 0) (layer "F.Fab") {font})',
+           '(fp_rect (start -0.82 -0.34) (end 0.82 0.34) (stroke (width 0.1) (type solid)) (fill no) (layer "F.Fab"))',
+           '(fp_rect (start -0.6 0.34) (end 0.6 0.81) (stroke (width 0.1) (type solid)) (fill no) (layer "F.Fab"))',
+           '(fp_rect (start -1.4 -0.7) (end 1.4 0.85) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))']
+    out += [f'(pad "{n}" smd rect (at {x} -0.12) (size 0.9 0.95) (layers "F.Cu" "F.Paste" "F.Mask"))' for n, x in ((1, -0.9), (2, 0.9))]
+    open("aria.pretty/LED_SIDE_0603.kicad_mod", "w").write("\n".join(out) + "\n)\n")
+    # Six flat pads for wires
+    out = ['(footprint "PADS_6" (version 20241229) (generator "aria") (layer "F.Cu") (attr smd exclude_from_pos_files)',
+           f'(property "Reference" "REF**" (at 0 -2.2 0) (layer "F.Fab") {font})', f'(property "Value" "PADS" (at 0 2.2 0) (layer "F.Fab") {font})',
+           '(fp_rect (start -7.6 -1.5) (end 7.6 1.5) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))']
+    out += [f'(pad "{i + 1}" smd roundrect (at {2.54 * i - 6.35:.2f} 0) (size 1.8 2.5) (layers "F.Cu" "F.Mask") (roundrect_rratio 0.2))' for i in range(6)]
+    open("aria.pretty/PADS_6.kicad_mod", "w").write("\n".join(out) + "\n)\n")
+    # Light sensor (datasheet page 14). Its metal underside must not be soldered: no pad, and nothing else below it (see below_sensor).
+    out = ['(footprint "BH1750_WSOF6" (version 20241229) (generator "aria") (layer "F.Cu") (attr smd)',
+           f'(property "Reference" "REF**" (at 0 -2.8 0) (layer "F.Fab") {font})', f'(property "Value" "BH1750" (at 0 2.8 0) (layer "F.Fab") {font})',
+           '(fp_rect (start -0.8 -1.3) (end 0.8 1.3) (stroke (width 0.1) (type solid)) (fill no) (layer "F.Fab"))',
+           '(fp_circle (center -1.15 1.45) (end -1.05 1.45) (stroke (width 0.2) (type solid)) (fill no) (layer "F.SilkS"))',
+           '(fp_rect (start -1.4 -2.05) (end 1.4 2.05) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))']
+    for num, x, y in ((1, -0.525, 1), (2, 0, 1), (3, 0.5, 1), (4, 0.5, -1), (5, 0, -1), (6, -0.5, -1)):
+        out.append(f'(pad "{num}" smd rect (at {x} {1.45 * y}) (size 0.3 0.7) (layers "F.Cu" "F.Paste" "F.Mask"))')
+    open("aria.pretty/BH1750_WSOF6.kicad_mod", "w").write("\n".join(out) + "\n)\n")
+    # Button for the edge (datasheet YTS-A002-2, same shape as TS-A002 on esp_click). It is pressed from -y.
+    out = ['(footprint "BUTTON_SIDE" (version 20241229) (generator "aria") (layer "F.Cu") (attr smd)',
+           f'(property "Reference" "REF**" (at 0 3 0) (layer "F.Fab") {font})', f'(property "Value" "BUTTON" (at 0 4 0) (layer "F.Fab") {font})',
+           '(fp_rect (start -2.4 -1.3) (end 2.4 1.3) (stroke (width 0.1) (type solid)) (fill no) (layer "F.Fab"))',
+           '(fp_rect (start -0.95 -2.1) (end 0.95 -1.3) (stroke (width 0.1) (type solid)) (fill no) (layer "F.Fab"))',
+           '(fp_rect (start -3.2 -1.4) (end 3.2 2.15) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))']
+    for x in (-1, 1):
+        out.append(f'(pad "" np_thru_hole circle (at {0.85 * x} 0) (size 0.75 0.75) (drill 0.75) (layers "*.Cu" "*.Mask"))')
+        out.append(f'(pad "" smd rect (at {2.475 * x} -0.35) (size 0.95 1.1) (layers "F.Cu" "F.Paste" "F.Mask"))')
+        out.append(f'(pad "{1 if x < 0 else 2}" smd rect (at {1.7 * x} 1.35) (size 0.6 1.1) (layers "F.Cu" "F.Paste" "F.Mask"))')
+    open("aria.pretty/BUTTON_SIDE.kicad_mod", "w").write("\n".join(out) + "\n)\n")
     open("fp-lib-table", "w").write('(fp_lib_table\n  (version 7)\n  (lib (name "aria")(type "KiCad")(uri "${KIPRJMOD}/aria.pretty")(options "")(descr ""))\n)\n')
     open("sym-lib-table", "w").write('(sym_lib_table\n  (version 7)\n  (lib (name "aria")(type "KiCad")(uri "${KIPRJMOD}/aria.kicad_sym")(options "")(descr ""))\n)\n')
 
@@ -129,7 +177,7 @@ def device_symbol(name):
     return body.replace(f'(symbol "{name}"', "(symbol {lib}", 1), pos
 
 
-DEVICE = {"R": "R", "C": "C", "F": "Polyfuse", "L": "L", "FB": "FerriteBead", "LED": "LED"}
+DEVICE = {"R": "R", "C": "C", "F": "Polyfuse", "L": "L", "FB": "FerriteBead", "LED": "LED", "D": "D"}
 
 
 def write_schematic():
@@ -211,10 +259,10 @@ def write_project():
 # ---- board -----------------------------------------------------------------------------------------------------
 
 def netlist():
-    subprocess.run(["kicad-cli", "sch", "export", "netlist", "--format", "kicadxml", "-o", "/tmp/aria-v2-net.xml", NAME + ".kicad_sch"],
+    subprocess.run(["kicad-cli", "sch", "export", "netlist", "--format", "kicadxml", "-o", "out/net.xml", NAME + ".kicad_sch"],
                    check=True, stdout=subprocess.DEVNULL)
     import xml.etree.ElementTree as ET
-    return {(n.get("ref"), n.get("pin")): net.get("name") for net in ET.parse("/tmp/aria-v2-net.xml").getroot().iter("net") for n in net.iter("node")}
+    return {(n.get("ref"), n.get("pin")): net.get("name") for net in ET.parse("out/net.xml").getroot().iter("net") for n in net.iter("node")}
 
 
 MODULES = ("U1", "U2")
@@ -243,7 +291,7 @@ def overlap(a, b, gap=0.0):
 def place_small_parts(fps):
     """Greedy: every small part goes to the free spot with the shortest connections near its pin."""
     boxes = {r: courtyard(f, r) for r, f in fps.items() if "at" in D.PARTS[r]}
-    circles = [(x, y, D.SCREW_HEAD / 2 + 0.3) for x, y in D.HOLES]
+    circles = [(x, y, D.SCREW_HEAD / 2 + 0.6) for x, y in D.HOLES]
     for r, f in fps.items():
         if D.PARTS[r]["kind"] == "TOUCH":
             p = [p for p in f.Pads() if p.GetNumber() == "1" and abs(p.GetFPRelativePosition().y) < 10000][0].GetPosition()
@@ -286,6 +334,10 @@ def place_small_parts(fps):
                         cost += d * (1.6 if part["kind"] == "C" else 1.0)
                     if best and cost >= best[0]:
                         continue
+                    if min(b[0], D.W - b[2]) + min(b[1], D.H - b[3]) < 4.0:       # rounded corners
+                        continue
+                    if any(overlap(b, (nx1, ny1 - D.NOTCH_CLEAR, nx2, ny2 + D.NOTCH_CLEAR)) for nx1, ny1, nx2, ny2 in D.NOTCHES):
+                        continue
                     if any(overlap(b, o) for o in boxes.values()):
                         continue
                     if any(math.hypot(max(b[0] - cx, 0, cx - b[2]), max(b[1] - cy, 0, cy - b[3])) < cr for cx, cy, cr in circles):
@@ -316,6 +368,13 @@ def write_board():
     for ref, part in D.PARTS.items():
         lib, name = part["fp"].split(":")
         f = pcbnew.FootprintLoad("aria.pretty" if lib == "aria" else FP_ROOT + lib + ".pretty", name)
+        if ref in MODULES:
+            # KiCad keeps 15 mm around the antenna free, in the footprint itself: the cut-outs and antennas() take its place.
+            for z in list(f.Zones()): f.Delete(z)
+            for g in list(f.GraphicalItems()):
+                if g.GetLayer() == pcbnew.F_CrtYd: f.Delete(g)
+            r = pcbnew.PCB_SHAPE(f, pcbnew.SHAPE_T_RECT); r.SetStart(mm(-9.75, -13.0)); r.SetEnd(mm(9.75, 13.75))
+            r.SetLayer(pcbnew.F_CrtYd); r.SetWidth(pcbnew.FromMM(0.05)); f.Add(r)
         assert f, part["fp"]
         f.SetFPID(pcbnew.LIB_ID(lib, name)); f.SetReference(ref); f.SetValue(part["value"])
         f.SetPath(pcbnew.KIID_PATH("/" + uid(ref))); f.SetSheetname("/"); f.SetSheetfile(NAME + ".kicad_sch")
@@ -344,6 +403,8 @@ def write_board():
         f.Reference().SetVisible(False); f.Value().SetVisible(False)
         b.Add(f); f.SetPosition(mm(x, y))
     outline(b)
+    antennas(b)
+    below_sensor(b)
     springs(b, fps)
     planes(b)
     marks(b)
@@ -353,17 +414,17 @@ def write_board():
 
 def style(b, f, ref, part):
     f.Value().SetVisible(False)
-    small = part["kind"] in ("R", "C", "FB", "LED")
+    small = part["kind"] in ("R", "C", "FB", "LED", "D")
     r = f.Reference()
     r.SetTextSize(mm(0.7, 0.7)); r.SetTextThickness(pcbnew.FromMM(0.11))
-    if small or ref in ("D1", "D2", "D3"):
+    if small or part["fp"].endswith("LED_SIDE_4020"):
         r.SetLayer(pcbnew.F_Fab)                   # no room on the board: see the assembly drawing
         r.SetPosition(f.GetPosition())
         r.SetTextSize(mm(0.5, 0.5)); r.SetTextThickness(pcbnew.FromMM(0.08))
-    spot = {"U3": 0, "U4": 0, "U7": 0, "J6": -9, "J7": -9}     # no room beside them: on the part, shifted by so much
+    spot = {"U1": 0, "U2": 0, "U3": 0, "U4": 0, "U7": 0, "J6": -9, "J7": -9}     # no room beside them: on the part, shifted by so much
     if ref in spot or ref == "J8":
         x, y = part["at"][:2]
-        r.SetPosition(mm(x, y + spot[ref]) if ref in spot else mm(x + 3.8, y - 2.3)); r.SetTextAngleDegrees(0); r.SetKeepUpright(True)
+        r.SetPosition(mm(x, y + spot[ref]) if ref in spot else mm(x, y - 2.3)); r.SetTextAngleDegrees(0); r.SetKeepUpright(True)
     for item in f.GraphicalItems():                # KiCad's own ${REFERENCE} on the drawing layer would double it
         if item.GetClass() == "PCB_TEXT" and item.GetLayer() == pcbnew.F_Fab:
             item.SetVisible(False) if hasattr(item, "SetVisible") else None
@@ -371,12 +432,32 @@ def style(b, f, ref, part):
 
 def outline(b):
     k, w, h = D.CORNER, D.W, D.H
-    for a, e in [((k, 0), (w - k, 0)), ((w, k), (w, h - k)), ((w - k, h), (k, h)), ((0, h - k), (0, k))]:
-        s = pcbnew.PCB_SHAPE(b, pcbnew.SHAPE_T_SEGMENT); s.SetStart(mm(*a)); s.SetEnd(mm(*e))
-        s.SetLayer(pcbnew.Edge_Cuts); s.SetWidth(pcbnew.FromMM(0.1)); b.Add(s)
+    (_, t1, lx, b1), (rx, t2, _, b2) = D.NOTCHES
+    for pts in ([(k, 0), (w - k, 0)], [(w, k), (w, t2), (rx, t2), (rx, b2), (w, b2), (w, h - k)], [(w - k, h), (k, h)],
+                [(0, h - k), (0, b1), (lx, b1), (lx, t1), (0, t1), (0, k)]):
+        for a, e in zip(pts, pts[1:]):
+            s = pcbnew.PCB_SHAPE(b, pcbnew.SHAPE_T_SEGMENT); s.SetStart(mm(*a)); s.SetEnd(mm(*e))
+            s.SetLayer(pcbnew.Edge_Cuts); s.SetWidth(pcbnew.FromMM(0.1)); b.Add(s)
     for c, st in [((w - k, k), (w - k, 0)), ((w - k, h - k), (w, h - k)), ((k, h - k), (k, h)), ((k, k), (0, k))]:
         s = pcbnew.PCB_SHAPE(b, pcbnew.SHAPE_T_ARC); s.SetCenter(mm(*c)); s.SetStart(mm(*st))
         s.SetArcAngleAndEnd(pcbnew.EDA_ANGLE(90, pcbnew.DEGREES_T)); s.SetLayer(pcbnew.Edge_Cuts); s.SetWidth(pcbnew.FromMM(0.1)); b.Add(s)
+
+
+def antennas(b):
+    for x1, y1, x2, y2 in D.NOTCHES:
+        c = D.NOTCH_CLEAR
+        z = zone(b, [(x1, y1 - c), (x2, y1 - c), (x2, y2 + c), (x1, y2 + c)])
+        z.SetIsRuleArea(True); z.SetLayerSet(pcbnew.LSET.AllCuMask(4)); z.SetZoneName("antenna")
+        z.SetDoNotAllowCopperPour(True); z.SetDoNotAllowVias(True); z.SetDoNotAllowTracks(True)
+        z.SetDoNotAllowPads(False); z.SetDoNotAllowFootprints(False)
+
+
+def below_sensor(b):
+    x, y = D.PARTS["U8"]["at"][:2]
+    z = zone(b, [(x - 0.8, y - 0.95), (x + 0.8, y - 0.95), (x + 0.8, y + 0.95), (x - 0.8, y + 0.95)])
+    z.SetIsRuleArea(True); z.SetLayer(pcbnew.F_Cu); z.SetZoneName("sensor")
+    z.SetDoNotAllowCopperPour(True); z.SetDoNotAllowVias(True); z.SetDoNotAllowTracks(True)
+    z.SetDoNotAllowPads(False); z.SetDoNotAllowFootprints(False)
 
 
 def zone(b, points):
@@ -430,11 +511,23 @@ def marks(b):
     text(f"{D.DATE}   {D.W:.0f} x {D.H:.0f} mm", cx, 22.0, 1.0, True)
     text("5 V, 2 A, USB-C", cx, 24.0, 1.0, True)
     text("github.com/madhukartemba/aria", cx, 26.0, 0.9, True)
-    for ref, names in (("J8", "GND TX RX 3V3"), ("J9", "GND 3V3 SCL SDA")):
+    for ref, names in (("J8", "GND TX RX 3V3"),):
         x, y = D.PARTS[ref]["at"][:2]
         for i, t in enumerate(names.split()):
-            text(t, x + 2.54 * i, y + 1.6, 0.75, True)
-    for x, t in ((51.6, "LINE OUT"), (37.2, "LINE IN"), (14.6, "USB")):
+            text(t, x + 2.7, y + 2.54 * i, 0.75, True)
+    x, y = D.PARTS["DS1"]["at"][:2]
+    for i, t in enumerate(D.PARTS["DS1"]["symbol"]):
+        text(t, x - 14.6, y + 4.61 - 2.54 * i, 0.75, True)
+    for ref in ("SW1", "SW2"):
+        text(D.PARTS[ref]["value"], D.PARTS[ref]["at"][0], D.H - 4.4, 0.9)
+    for ref, t in (("D21", "S3"), ("D22", "BT")):
+        text(t, D.PARTS[ref]["at"][0], D.PARTS[ref]["at"][1] - 1.5, 0.9)
+    for ref in ("J9", "J10"):
+        x, y = D.PARTS[ref]["at"][:2]
+        text(D.PARTS[ref]["value"][6:], x, y - 3.7, 1.0)
+        for i, t in enumerate(D.PARTS[ref]["symbol"]):
+            text(t, x + 2.54 * i - 6.35, y - 2.1, 0.75)
+    for x, t in ((D.PARTS["J6"]["at"][0], "LINE OUT"), (D.PARTS["J7"]["at"][0], "LINE IN"), (D.PARTS["J1"]["at"][0], "USB")):
         text(t, x, D.H - (6.5 if t != "USB" else 1.6), 1.0, True)
 
 
