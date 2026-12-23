@@ -41,7 +41,7 @@
         "schematic_color": "rgba(0, 0, 0, 0.000)"
       },
       {
-        "name": "+5V_D1",
+        "name": "+5V_ADC",
         "clearance": 0.15,
         "track_width": 0.3,
         "via_diameter": 0.6,
@@ -59,7 +59,7 @@
         "schematic_color": "rgba(0, 0, 0, 0.000)"
       },
       {
-        "name": "+5V_ADC",
+        "name": "GND",
         "clearance": 0.15,
         "track_width": 0.3,
         "via_diameter": 0.6,
@@ -77,30 +77,12 @@
         "schematic_color": "rgba(0, 0, 0, 0.000)"
       },
       {
-        "name": "GND",
-        "clearance": 0.15,
-        "track_width": 0.3,
-        "via_diameter": 0.6,
-        "via_drill": 0.3,
-        "priority": 2,
-        "bus_width": 12,
-        "wire_width": 6,
-        "line_style": 0,
-        "microvia_diameter": 0.3,
-        "microvia_drill": 0.1,
-        "diff_pair_gap": 0.15,
-        "diff_pair_width": 0.2,
-        "diff_pair_via_gap": 0.25,
-        "pcb_color": "rgba(0, 0, 0, 0.000)",
-        "schematic_color": "rgba(0, 0, 0, 0.000)"
-      },
-      {
         "name": "+3V3",
         "clearance": 0.15,
         "track_width": 0.4,
         "via_diameter": 0.6,
         "via_drill": 0.3,
-        "priority": 3,
+        "priority": 2,
         "bus_width": 12,
         "wire_width": 6,
         "line_style": 0,
@@ -118,7 +100,7 @@
         "track_width": 0.6,
         "via_diameter": 0.6,
         "via_drill": 0.3,
-        "priority": 4,
+        "priority": 3,
         "bus_width": 12,
         "wire_width": 6,
         "line_style": 0,
@@ -132,6 +114,24 @@
       },
       {
         "name": "VBUS",
+        "clearance": 0.15,
+        "track_width": 0.6,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "priority": 4,
+        "bus_width": 12,
+        "wire_width": 6,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "diff_pair_gap": 0.15,
+        "diff_pair_width": 0.2,
+        "diff_pair_via_gap": 0.25,
+        "pcb_color": "rgba(0, 0, 0, 0.000)",
+        "schematic_color": "rgba(0, 0, 0, 0.000)"
+      },
+      {
+        "name": "DEBUG_5V",
         "clearance": 0.15,
         "track_width": 0.6,
         "via_diameter": 0.6,
@@ -471,20 +471,30 @@
         "diff_pair_via_gap": 0.25,
         "pcb_color": "rgba(0, 0, 0, 0.000)",
         "schematic_color": "rgba(0, 0, 0, 0.000)"
+      },
+      {
+        "name": "POWER_LIGHT_A",
+        "clearance": 0.4,
+        "track_width": 0.2,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "priority": 114,
+        "bus_width": 12,
+        "wire_width": 6,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "diff_pair_gap": 0.15,
+        "diff_pair_width": 0.2,
+        "diff_pair_via_gap": 0.25,
+        "pcb_color": "rgba(0, 0, 0, 0.000)",
+        "schematic_color": "rgba(0, 0, 0, 0.000)"
       }
     ],
     "meta": {
       "version": 4
     },
     "netclass_patterns": [
-      {
-        "netclass": "+5V_D1",
-        "pattern": "+5V_D1"
-      },
-      {
-        "netclass": "+5V_D1",
-        "pattern": "/+5V_D1"
-      },
       {
         "netclass": "+5V_ADC",
         "pattern": "+5V_ADC"
@@ -524,6 +534,14 @@
       {
         "netclass": "VBUS",
         "pattern": "/VBUS"
+      },
+      {
+        "netclass": "DEBUG_5V",
+        "pattern": "DEBUG_5V"
+      },
+      {
+        "netclass": "DEBUG_5V",
+        "pattern": "/DEBUG_5V"
       },
       {
         "netclass": "SW",
@@ -668,6 +686,14 @@
       {
         "netclass": "LIGHT_OUT_A",
         "pattern": "/LIGHT_OUT_A"
+      },
+      {
+        "netclass": "POWER_LIGHT_A",
+        "pattern": "POWER_LIGHT_A"
+      },
+      {
+        "netclass": "POWER_LIGHT_A",
+        "pattern": "/POWER_LIGHT_A"
       }
     ]
   }

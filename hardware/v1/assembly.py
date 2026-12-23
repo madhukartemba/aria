@@ -18,7 +18,7 @@ def page(number, title, label):
     o = [f'<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" viewBox="0 0 210 297" font-family="DejaVu Sans, sans-serif">',
          '<rect width="210" height="297" fill="#fff"/>',
          f'<text x="12" y="16" font-size="6" font-weight="bold">Aria {D.VERSION}: {title}</text>',
-         f'<text x="12" y="23" font-size="3.4">Seen from the top, {SCALE} times life size. The red dot marks pin 1; on D21 to D27 it is the cathode.</text>',
+         f'<text x="12" y="23" font-size="3.4">Seen from the top, {SCALE} times life size. The red dot marks pin 1; on D1 and D21 to D29 it is the cathode.</text>',
          f'<g transform="translate({LEFT} {TOP}) scale({SCALE})">',
          f'<path d="{OUTLINE}" fill="#f7f7f4" stroke="#000" stroke-width=".15"/>']
     o += [f'<circle cx="{x}" cy="{y}" r="1.6" fill="#fff" stroke="#000" stroke-width=".1"/>' for x, y in D.HOLES]
@@ -53,7 +53,8 @@ def page(number, title, label):
         up = h > w * 1.3
         size = min(1.6, 0.8 * min(w, h), 1.25 * max(w, h) / max(len(t), 2))
         turn = f' transform="rotate(-90 {c.x / 1e6} {c.y / 1e6})"' if up else ""
-        texts.append(f'<text x="{c.x / 1e6}" y="{c.y / 1e6}" font-size="{size:.2f}" font-weight="bold" fill="{'#0b4fd0' if ref in D.FACTORY_SKIP else '#000'}" text-anchor="middle" dominant-baseline="central"'
+        color = "#0b4fd0" if ref in D.FACTORY_SKIP else "#000"
+        texts.append(f'<text x="{c.x / 1e6}" y="{c.y / 1e6}" font-size="{size:.2f}" font-weight="bold" fill="{color}" text-anchor="middle" dominant-baseline="central"'
                      f' paint-order="stroke" stroke="#fff" stroke-width="{size * 0.18:.2f}"{turn}>{escape(t)}</text>')
     o += texts + dots + ["</g>"]
     o.append(f'<text x="105" y="{TOP + D.H * SCALE + 14}" font-size="3.4" text-anchor="middle">Back edge: USB-C, RESET, BOOT, line-in, line-out. JLCPCB places everything except the parts in blue.</text></svg>')

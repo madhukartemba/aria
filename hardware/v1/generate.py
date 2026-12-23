@@ -82,7 +82,7 @@ for ref, part in D.PARTS.items():
         part["pins"] = [("1", "1"), ("2", "2")]
 
 
-# ---- own footprint: spring, light --------------------------------------------------------------------
+# ---- own footprints --------------------------------------------------------------------
 
 def write_footprints():
     font = "(effects (font (size 0.8 0.8) (thickness 0.12)))"
@@ -92,14 +92,6 @@ def write_footprints():
            '(fp_circle (center 0 0) (end 3.4 0) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))',
            '(pad "1" thru_hole circle (at 0 0) (size 2.2 2.2) (drill 1.0) (layers "*.Cu" "*.Mask"))']
     open("aria.pretty/TOUCH_SPRING.kicad_mod", "w").write("\n".join(out) + "\n)\n")
-    # Side-shining light (datasheet SK6812SIDE-A-012, page 5; outer pads a little narrower). It shines towards -y, the front edge.
-    out = ['(footprint "LED_SIDE_4020" (version 20241229) (generator "aria") (layer "F.Cu") (attr smd)',
-           f'(property "Reference" "REF**" (at 0 1.6 0) (layer "F.Fab") {font})', f'(property "Value" "LED" (at 0 2.6 0) (layer "F.Fab") {font})',
-           '(fp_rect (start -2 -1.4) (end 2 0.2) (stroke (width 0.1) (type solid)) (fill no) (layer "F.Fab"))',
-           '(fp_rect (start -2.2 -1.45) (end 2.2 0.8) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))']
-    for num, x, w in ((1, 1.7, 0.8), (2, 0.45, 0.7), (3, -0.575, 0.45), (4, -1.7, 0.8)):
-        out.append(f'(pad "{num}" smd rect (at {x} 0) (size {w} 1.2) (layers "F.Cu" "F.Paste" "F.Mask"))')
-    open("aria.pretty/LED_SIDE_4020.kicad_mod", "w").write("\n".join(out) + "\n)\n")
     # OLED module, display up, pins on the left. Origin: centre of the visible area, 18.81 mm from the pins' edge and 0.8 mm off the middle.
     out = ['(footprint "OLED_091_MODULE" (version 20241229) (generator "aria") (layer "F.Cu") (attr through_hole)',
            f'(property "Reference" "REF**" (at -14 0.8 90) (layer "F.Fab") {font})', f'(property "Value" "OLED" (at 0 0 0) (layer "F.Fab") {font})',
@@ -382,6 +374,8 @@ def write_board():
                 if g.GetLayer() == pcbnew.F_CrtYd: f.Delete(g)
             r = pcbnew.PCB_SHAPE(f, pcbnew.SHAPE_T_RECT); r.SetStart(mm(-9.75, -13.0)); r.SetEnd(mm(9.75, 13.75))
             r.SetLayer(pcbnew.F_CrtYd); r.SetWidth(pcbnew.FromMM(0.05)); f.Add(r)
+            for p in f.Pads():                     # heat vias: KiCad has 0.2 mm, below JLCPCB's standard 0.3 mm
+                if 0 < p.GetDrillSize().x < pcbnew.FromMM(0.3): p.SetDrillSize(mm(0.3, 0.3)); p.SetSize(mm(0.61, 0.61) if ref == "U2" else mm(0.6, 0.6))      # U2: the ring must stay 0.15 mm
         assert f, part["fp"]
         f.SetFPID(pcbnew.LIB_ID(lib, name)); f.SetReference(ref); f.SetValue(part["value"])
         f.SetPath(pcbnew.KIID_PATH("/" + uid(ref))); f.SetSheetname("/"); f.SetSheetfile(NAME + ".kicad_sch")
@@ -420,17 +414,17 @@ def write_board():
 
 def style(b, f, ref, part):
     f.Value().SetVisible(False)
-    small = part["kind"] in ("R", "C", "FB", "LED", "D")
+    small = part["kind"] in ("R", "C", "FB", "LED", "D") or ref in ("U5", "U6", "L1", "J1", "J6", "J7", "J8")      # the last ones have a plain name instead, or none
     r = f.Reference()
     r.SetTextSize(mm(0.7, 0.7)); r.SetTextThickness(pcbnew.FromMM(0.11))
-    if small or part["fp"].endswith("LED_SIDE_4020"):
+    if small:
         r.SetLayer(pcbnew.F_Fab)                   # no room on the board: see the assembly drawing
         r.SetPosition(f.GetPosition())
         r.SetTextSize(mm(0.5, 0.5)); r.SetTextThickness(pcbnew.FromMM(0.08))
     spot = {"U1": 0, "U2": 0, "U3": 0, "U4": 0, "U7": 0, "J6": -9, "J7": -9}     # no room beside them: on the part, shifted by so much
     if ref in spot or ref == "J8":
         x, y = part["at"][:2]
-        r.SetPosition(mm(x, y + spot[ref]) if ref in spot else mm(x, y - 2.3)); r.SetTextAngleDegrees(0); r.SetKeepUpright(True)
+        r.SetPosition(mm(x, y + spot[ref]) if ref in spot else mm(x + 3.2, y)); r.SetTextAngleDegrees(0); r.SetKeepUpright(True)     # J8: behind it
     for item in f.GraphicalItems():                # KiCad's own ${REFERENCE} on the drawing layer would double it
         if item.GetClass() == "PCB_TEXT" and item.GetLayer() == pcbnew.F_Fab:
             item.SetVisible(False) if hasattr(item, "SetVisible") else None
@@ -499,9 +493,11 @@ def planes(b):
 
 
 def marks(b):
-    def text(t, x, y, size, back=False, rot=0):
+    def text(t, x, y, size, back=False, rot=0, thick=None, left=False, right=False):
         s = pcbnew.PCB_TEXT(b); s.SetText(t); s.SetPosition(mm(x, y)); s.SetLayer(pcbnew.B_SilkS if back else pcbnew.F_SilkS)
-        s.SetTextSize(mm(size, size)); s.SetTextThickness(pcbnew.FromMM(max(size * 0.15, 0.15))); s.SetMirrored(back); s.SetTextAngleDegrees(rot); b.Add(s)
+        s.SetTextSize(mm(size, size)); s.SetTextThickness(pcbnew.FromMM(thick or max(size * 0.15, 0.15))); s.SetMirrored(back); s.SetTextAngleDegrees(rot)
+        if left or right: s.SetHorizJustify(pcbnew.GR_TEXT_H_ALIGN_LEFT if left else pcbnew.GR_TEXT_H_ALIGN_RIGHT)
+        b.Add(s)
 
     def logo(name, x, y, back):
         f = pcbnew.FootprintLoad("aria.pretty", name); f.SetFPID(pcbnew.LIB_ID("aria", name)); f.SetReference("LOGO1" if back else "LOGO2")
@@ -510,29 +506,60 @@ def marks(b):
         b.Add(f); f.SetPosition(mm(x, y))
         if back: f.Flip(f.GetPosition(), pcbnew.FLIP_DIRECTION_LEFT_RIGHT)
         else: f.SetOrientationDegrees(180)            # on top it reads the right way up from the front
+    def line(points, width, back=False):
+        for p, q in zip(points, points[1:]):
+            s = pcbnew.PCB_SHAPE(b, pcbnew.SHAPE_T_SEGMENT); s.SetStart(mm(*p)); s.SetEnd(mm(*q)); s.SetWidth(pcbnew.FromMM(width))
+            s.SetLayer(pcbnew.B_SilkS if back else pcbnew.F_SilkS); b.Add(s)
+
+    def wordmark(x, y, h, width, back):
+        """ARIA in thin lines, the A without its bar. On top it reads the right way up from the front, like the logo."""
+        turn = lambda pts: [(x - u * h, y + v * h if back else y - v * h) for u, v in pts]
+        r, bowl = 0.29, [(0.66 - 0.29 + 0.29 * math.sin(k * math.pi / 12), -0.21 - 0.29 * math.cos(k * math.pi / 12)) for k in range(13)]
+        a, gap = [(-0.46, 0.5), (0, -0.5), (0.46, 0.5)], 0.62
+        for shift, letter in ((-(0.33 + gap * 1.5 + 0.46), [a]),
+                              (-(0.33 + gap / 2), [[(0, 0.5), (0, -0.5), *bowl, (0, 0.08)], [(0.36, 0.08), (0.68, 0.5)]]),
+                              (0.33 + gap / 2, [[(0, -0.5), (0, 0.5)]]),
+                              (0.33 + gap * 1.5 + 0.46, [a])):
+            for part in letter: line(turn([(u + shift, v) for u, v in part]), width, back)
+
+    def group(title, x1, x2, y):
+        """Heading of a row of test pads on the underside: the name, then a thin line to the end of the row (seen from below, x runs to the left)."""
+        text(title, x2, y, 1.2, True, left=True)
+        line([(x2 - 1.2 * len(title) - 0.7, y), (x1, y)], 0.15, True)
+
     cx = D.W / 2
+    # top: name between the modules, logo below the touch springs
+    wordmark(cx, 19.6, 2.8, 0.4, False)
+    text("NETWORK SPEAKER", cx, 22.7, 0.9, False, 180, 0.15)
+    logo("MadhukarTemba_Logo_Small", cx, 58.3, False)
+    # top: what is used from the back or the side
+    x, y = D.PARTS["J8"]["at"][:2]
+    for i, t in enumerate(("GND", "TX", "RX", "5V")):
+        text(t, x + 2.4, y + 2.0 * i, 1.0, left=True)
+    text("J8 DEBUG", x + 2.4, y - 2.4, 1.0, left=True)
+    for ref, t in (("SW1", "RESET"), ("SW2", "BOOT")): text(t, D.PARTS[ref]["at"][0], D.H - 4.4, 1.0)
+    for ref, t in (("J7", "LINE IN"), ("J6", "LINE OUT")): text(t, D.PARTS[ref]["at"][0] - 0.3, D.H - 6.0, 1.0)
+    # underside
     logo("MadhukarTemba_Logo", cx, 8.0, True)
-    logo("MadhukarTemba_Logo_Small", 23.5, 57.0, False)     # middle of the free area between coil, touch springs and fuse
-    text("ARIA", cx, 57.0, 1.7, False, 180)
-    text(f"ARIA {D.VERSION}", cx, 19.0, 2.0, True)
-    text(f"{D.DATE}   {D.W:.0f} x {D.H:.0f} mm", cx, 22.0, 1.0, True)
-    text("5 V, 2 A, USB-C", cx, 24.0, 1.0, True)
-    text("github.com/madhukartemba/aria", cx, 26.0, 1.0, True)
-    for ref, names in (("J8", "GND TX RX 3V3"),):
-        x, y = D.PARTS[ref]["at"][:2]
-        for i, t in enumerate(names.split()):
-            text(t, x + 2.7, y + 2.54 * i, 0.8, True)
+    wordmark(cx, 17.2, 3.2, 0.45, True)
+    line([(cx - 11, 20.4), (cx + 11, 20.4)], 0.15, True)
+    text(f"REV {D.VERSION.lstrip('v')}  ·  {D.DATE.upper()}", cx, 22.6, 1.3, True)
+    text("5 V  ·  2 A  ·  USB-C", cx, 25.2, 1.3, True)
+    text("github.com/madhukartemba/aria", cx, 27.8, 1.3, True)
+    text("J8 DEBUG", 1.2, 54.9, 1.1, True, right=True)
+    for i, t in enumerate(("GND", "TX", "RX", "5V")):          # towards the edge: the test pads are on the other side
+        text(t, x - 2.7, y + 2.0 * i, 1.0, True)
     x, y = D.PARTS["DS1"]["at"][:2]
     for i, t in enumerate(D.PARTS["DS1"]["symbol"]):
-        text(t, x - 14.6, y + 4.61 - 2.54 * i, 0.8, True)
+        text(t, x - 14.3, y + 4.61 - 2.54 * i, 1.0, True)
+    text("DISPLAY", x - 15.4, y - 5.3, 1.2, True)
     for label, _, x, y in D.TEST:
-        text(label, x, y + 1.5, 0.8, True)
-    for t, x, y in (("USB", 12.5, 56.9), ("S3", 12.5, 65.4), ("AUDIO", 45.5, 53.7), ("MIC", 69.0, 10.2), ("ESP32", 51.5, 29.4)):
-        text(t, x, y, 1.0, True)
-    for ref in ("SW1", "SW2"):
-        text(D.PARTS[ref]["value"], D.PARTS[ref]["at"][0], D.H - 4.4, 1.0)
-    for x, t in ((D.PARTS["J6"]["at"][0], "LINE OUT"), (D.PARTS["J7"]["at"][0], "LINE IN"), (D.PARTS["J1"]["at"][0], "USB")):
-        text(t, x, D.H - (6.5 if t != "USB" else 1.6), 1.0, True)
+        text(label, x, y + 1.75, 1.0, True)
+    group("ESP32", 44.2, 62.3, 30.2); group("AUDIO", 30.2, 52.3, 53.7); group("USB + POWER", 10.0, 32.1, 59.5)
+    text("S3", 18.4, 66.0, 1.2, True)
+    text("MIC", 68.8, 10.4, 1.2, True)
+    for x, y, t in ((D.PARTS["J6"]["at"][0] - 0.9, 6.0, "LINE OUT"), (D.PARTS["J7"]["at"][0] - 0.9, 6.0, "LINE IN"), (D.PARTS["J1"]["at"][0], 1.7, "USB-C")):
+        text(t, x, D.H - y, 1.2, True)
 
 
 if __name__ == "__main__":

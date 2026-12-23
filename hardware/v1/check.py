@@ -24,12 +24,12 @@ for net, limit in dict(VNEG=5, CAPP=5, CAPM=6, LDOO=5, VREF=9, SW=6, FB=8, ADC_D
 # 2. Quiet lines must not run beside fast ones (less than 0.6 mm apart on the same layer)
 QUIET = {f"TOUCH{i}{s}" for i in range(1, D.TOUCHES + 1) for s in ("", "_S3")} | {f"{n}_{s}" for n in ("IN", "DIV", "VIN", "OUT", "DAC") for s in "LR"} | {"VREF"}
 FAST = {"BCK", "LRCK", "DAC_DIN", "MCLK", "ADC_OUT", "ADC_DOUT", "BCK_S3", "LRCK_S3", "DIN_S3", "MCLK_S3", "BT_BCK", "BT_WS", "BT_RX_DATA", "BT_TX_DATA",
-        "USB_P", "USB_N", "USB_DP", "USB_DM", "SW", "CAPP", "CAPM", "VNEG", "LED_S3", "MIC_CLK", "MIC_CLK_BT", "MIC_DATA", "LIGHT_IN_A", "LIGHT_OUT_A", "POWER_LIGHT"} | {f"LED_D{i + 1}" for i in range(D.LIGHTS)}
+        "USB_P", "USB_N", "USB_DP", "USB_DM", "SW", "CAPP", "CAPM", "VNEG", "MIC_CLK", "MIC_CLK_BT", "MIC_DATA", "LIGHT_IN_A", "LIGHT_OUT_A", "POWER_LIGHT_A"}
 def distance(p, s, e):
     dx, dy = e[0] - s[0], e[1] - s[1]
     u = max(0, min(1, ((p[0] - s[0]) * dx + (p[1] - s[1]) * dy) / ((dx * dx + dy * dy) or 1)))
     return math.hypot(p[0] - s[0] - u * dx, p[1] - s[1] - u * dy)
-SWITCHING = FAST | {"SDA", "SCL", "S3_TX", "S3_RX", "BT_UART_TX", "BT_UART_RX", "LIGHT_IN", "LIGHT_OUT", "INDICATOR1", "INDICATOR2", "INDICATOR3"}
+SWITCHING = FAST | {"SDA", "SCL", "S3_TX", "S3_RX", "BT_UART_TX", "BT_UART_RX", "LIGHT_IN", "LIGHT_OUT", "POWER_LIGHT", "INDICATOR1", "INDICATOR2", "INDICATOR3", "INDICATOR4", "INDICATOR5"}
 TOUCH = {n for n in QUIET if n.startswith("TOUCH")}
 def disturbs(f, q):                                # a touch line also must not run beside another one, or a tap is felt twice
     return name(f) in SWITCHING or name(f) in TOUCH and name(f)[:6] != name(q)[:6] if name(q) in TOUCH else name(f) in FAST

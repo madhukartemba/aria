@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Files for JLCPCB's Economic assembly: out/jlcpcb/bom.csv and cpl.csv (positions). The rest is soldered by hand."""
 import csv
+import math
 import os
 import pcbnew
 import design as D
@@ -18,8 +19,10 @@ for ref, p in D.PARTS.items():
     assert name == str(f.GetFPID().GetLibItemName()), ref
     groups.setdefault((value, name, lcsc), []).append(ref)
     turn = next((t for start, t in D.FACTORY_TURN.items() if name.startswith(start)), 0)
-    at = f.GetPosition()
-    rows.append([ref, f"{at.x / 1e6:.3f}mm", f"{-at.y / 1e6:.3f}mm", "Top", int(f.GetOrientationDegrees() + turn) % 360])
+    dx, dy = next((s for start, s in D.FACTORY_SHIFT.items() if name.startswith(start)), (0, 0))
+    at, a = f.GetPosition(), math.radians(f.GetOrientationDegrees())
+    x, y = at.x / 1e6 + dx * math.cos(a) + dy * math.sin(a), at.y / 1e6 - dx * math.sin(a) + dy * math.cos(a)
+    rows.append([ref, f"{x:.3f}mm", f"{-y:.3f}mm", "Top", int(f.GetOrientationDegrees() + turn) % 360])
 with open("out/jlcpcb/bom.csv", "w", newline="") as f:
     w = csv.writer(f)
     w.writerow(["Comment", "Designator", "Footprint", "JLCPCB Part #"])
