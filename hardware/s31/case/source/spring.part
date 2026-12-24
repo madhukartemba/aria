@@ -1,0 +1,11 @@
+partdown 2
+part "Touch spring" {
+  bought
+  designation "Touch spring, plain soft compression spring, 5 mm wide, 8 mm long, 0.25 to 0.3 mm wire"
+  material "steel"
+  color "#c9a24a"
+  // Drawn as a plain sleeve that just reaches the washer under the lid
+  sketch ring_plan on xy { ring = circle(d: 5) - circle(d: 4.4) }
+  ring = extrude(ring_plan, 6.05)
+  frame foot = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

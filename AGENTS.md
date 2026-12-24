@@ -32,6 +32,7 @@ real network or anything else personal.
 | `docs/s31.md` | **This branch:** plan for a board with one ESP32-S31: findings, pins, risks, how to work on it |
 | `docs/pcb.md` | Draft that became `hardware/v1/`: reasons for circuits and parts |
 | `hardware/v1/` | The Aria board, bare chips: KiCad files and the scripts that generate them |
+| `hardware/s31/case/` | **This branch:** 3D-printed case for that board: files to print, how to put it together, source |
 | `hardware/s31/` | **This branch:** the smaller board with one ESP32-S31, same kind of scripts; routed on 2026-12-24; `./build.sh place` draws the placement without routing; `sim/run.sh` simulates crosstalk, supply, audio circuits, USB, heat, tolerances, static discharge and radio noise, and reads the factory files back; run it after a new routing |
 
 ## Build and flash

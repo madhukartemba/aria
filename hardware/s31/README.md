@@ -7,6 +7,8 @@ findings: [docs/s31.md](../../docs/s31.md).
 
 The front edge is at the bottom of the picture: left and right are as seen by somebody in front of the device.
 
+A printed case for it: [case/](case/README.md).
+
 ## What changed from v1
 
 - One module instead of two. The audio chips and their quiet supply sit where the second one was, as far from the antenna as the board allows.

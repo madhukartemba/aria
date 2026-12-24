@@ -1,0 +1,30 @@
+partdown 2
+part "Sockets and module" {
+  bought
+  designation ""
+  mass 8 g
+  material "steel"
+  color "#a9adb1"
+  // rough: heights of these parts; their places are from the KiCad file
+  param jack_z: length = 3 in 2.6..3.3 "Middle of the audio sockets above the board"
+
+  // Audio sockets
+  sketch jack_plan on xy(6.2) { bodies = rect(11.5, 13.7, center: [-7.55, 25.1]) + rect(11.5, 13.7, center: [-19.25, 25.1]) }
+  jacks = extrude(jack_plan, 6)
+  sketch barrel_plan on xz(-31.9) { barrels = repeat(circle(d: 5.98), at: [[-7.85, 6.2 + jack_z], [-19.55, 6.2 + jack_z]]) }
+  barrels = extrude(barrel_plan, 3.65, down: true)
+
+  // USB-C socket
+  sketch usb_plan on xz(-33.45) { shell = slot(from: [14.02, 7.9], to: [19.68, 7.9], width: 3.3) }
+  usb = extrude(usb_plan, 7.4)
+
+  // The radio module, with its antenna over the gap in the board
+  sketch module_plan on xy(6.2) { module = rect(25.5, 18, center: [18.25, -5.65]) }
+  module = extrude(module_plan, 3.1)
+
+  // Thin strips that only keep these parts together as one body
+  sketch strip_plan on xy(6.2) { strips = rect(38, 0.8, center: [3, 26.4]) + rect(1, 28, center: [21.5, 16.5]) }
+  strips = extrude(strip_plan, 0.3)
+
+  frame origin_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

@@ -1,0 +1,18 @@
+partdown 2
+part "Spring clip" {
+  material "PETG"
+  color "#242528"
+  made by print(walls: 2, infill: 100)
+  or made by print(process: "SLS"), material "PA12"
+
+  param width: length = 7.5 in 7.3..7.8 "Width of the clip (its slot is 7.6 wide)"
+  // z = 0 lies against the washer; the spring stands inside
+  let tall = 2.2
+
+  // A ring with an opening, so that it gives a little when it is pushed in
+  // why: the opening is where the line-in socket swings past the rearmost slot, yet narrower than the spring, which can't slip out
+  sketch clip_plan on xy { clip = circle(d: width) - circle(d: 5.4) - polygon([[0, 0], [5.07, 10.88], [-11.95, 11.95], [-11.95, 1.05]]) }
+  clip = extrude(clip_plan, tall, down: true)
+  frame lid_top = place(origin: [0, 0, 2.35], z: [0, 0, 1], x: [1, 0, 0])
+  frame print_bed = place(origin: [0, 0, 0 - tall], z: [0, 0, -1], x: [1, 0, 0])
+}
