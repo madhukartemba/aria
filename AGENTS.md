@@ -29,6 +29,7 @@ real network or anything else personal.
 | `docs/setup.md` | What to install on a new computer: ESP-IDF, audio tools, KiCad and Freerouting |
 | `docs/wiring.md` | Wiring, DAC jumpers, the planned "full build" pin map |
 | `docs/sync.md` | Playing in time on several Arias: how it works, protocol, measurements |
+| `docs/s31.md` | **This branch:** plan for a board with one ESP32-S31: findings, pins, risks, how to work on it |
 | `docs/pcb.md` | Draft that became `hardware/v1/`: reasons for circuits and parts |
 | `hardware/v1/` | The Aria board, bare chips: KiCad files and the scripts that generate them |
 
