@@ -304,21 +304,11 @@ class _NowPlaying extends StatelessWidget {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            IconButton(
-                              tooltip: 'Previous',
-                              iconSize: 38,
-                              onPressed: c.prev ? by.previous : null,
-                              icon: const Icon(Icons.skip_previous_rounded),
-                            ),
+                            _SkipButton('Previous', Icons.skip_previous_rounded, c.prev ? by.previous : null),
                             const SizedBox(width: 20),
                             PlayButton(by, size: 72),
                             const SizedBox(width: 20),
-                            IconButton(
-                              tooltip: 'Next',
-                              iconSize: 38,
-                              onPressed: c.next ? by.next : null,
-                              icon: const Icon(Icons.skip_next_rounded),
-                            ),
+                            _SkipButton('Next', Icons.skip_next_rounded, c.next ? by.next : null),
                           ],
                         ),
                       ],
@@ -331,6 +321,33 @@ class _NowPlaying extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Previous and next: as black as the play button, and faint only when there is nothing to skip to.
+class _SkipButton extends StatelessWidget {
+  const _SkipButton(this.name, this.icon, this.onPressed);
+
+  final String name;
+  final IconData icon;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colour = context.colours.onSurface;
+    return IconButton(
+      tooltip: name,
+      onPressed: onPressed,
+      iconSize: 32,
+      style: IconButton.styleFrom(
+        fixedSize: const Size.square(56),
+        foregroundColor: colour,
+        backgroundColor: colour.withValues(alpha: .07),
+        disabledForegroundColor: colour.withValues(alpha: .28),
+        disabledBackgroundColor: colour.withValues(alpha: .03),
+      ),
+      icon: Icon(icon),
     );
   }
 }
