@@ -462,6 +462,10 @@ class Heading extends StatelessWidget {
   );
 }
 
+/// "Kitchen, Bedroom and this phone"
+String inWords(List<String> names) =>
+    names.length < 2 ? names.join() : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
+
 String clock(Duration d) {
   final s = d.inSeconds, two = (s % 60).toString().padLeft(2, '0');
   return s >= 3600 ? '${s ~/ 3600}:${(s ~/ 60 % 60).toString().padLeft(2, '0')}:$two' : '${s ~/ 60}:$two';

@@ -44,7 +44,7 @@ class _SpeakerPageState extends State<SpeakerPage> {
         : count == 0
         ? 'Off'
         : others.length == count
-        ? 'With ${others.join(', ')}'
+        ? 'With ${inWords(others)}'
         : count == 1
         ? 'With 1 speaker'
         : 'With $count speakers';
@@ -80,6 +80,7 @@ class _SpeakerPageState extends State<SpeakerPage> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(on ? clock(left) : 'Off', style: context.dim),
+              const SizedBox(width: 6),
               const Icon(Icons.chevron_right_rounded),
             ],
           ),
@@ -216,6 +217,7 @@ class _SpeakerPageState extends State<SpeakerPage> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(_s.status?.eqOn ?? false ? 'On' : 'Off', style: context.dim),
+                    const SizedBox(width: 6),
                     const Icon(Icons.chevron_right_rounded),
                   ],
                 ),

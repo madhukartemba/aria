@@ -1,7 +1,16 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// Releases are signed with the key that android/key.properties names (git-ignored, docs/app-release.md):
+// Android installs an update only if it has the same signer as the app on the phone. Builds on a
+// computer without it have the debug key.
+val releaseKey = Properties().apply {
+    rootProject.file("key.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 
 android {
@@ -37,12 +46,19 @@ android {
         cmake { path = file("src/main/cpp/CMakeLists.txt") }
     }
 
-    buildTypes {
-        release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+    signingConfigs {
+        if (!releaseKey.isEmpty) create("release") {
+            storeFile = file(releaseKey.getProperty("storeFile"))
+            storePassword = releaseKey.getProperty("storePassword")
+            keyAlias = releaseKey.getProperty("keyAlias")
+            keyPassword = releaseKey.getProperty("keyPassword")
         }
+    }
+
+    buildTypes {
+        val key = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+        debug { signingConfig = key }     // so that it can be installed over a release
+        release { signingConfig = key }
     }
 }
 

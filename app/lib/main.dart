@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -6,19 +8,21 @@ import 'speakers.dart';
 import 'ui/intro.dart';
 import 'ui/speakers_page.dart';
 import 'ui/theme.dart';
+import 'updater.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
   final speakers = Speakers(prefs, discovery: MdnsDiscovery());
-  runApp(AriaApp(speakers, Look(prefs)));
+  runApp(AriaApp(speakers, Look(prefs), Updater(prefs)));
 }
 
 class AriaApp extends StatefulWidget {
-  const AriaApp(this.speakers, this.look, {super.key});
+  const AriaApp(this.speakers, this.look, this.updater, {super.key});
 
   final Speakers speakers;
   final Look look;
+  final Updater updater;
 
   @override
   State<AriaApp> createState() => _AriaAppState();
@@ -36,6 +40,7 @@ class _AriaAppState extends State<AriaApp> {
 
   void _show() {
     widget.speakers.show();
+    unawaited(widget.updater.look());
   }
 
   void _hide() {
@@ -57,7 +62,7 @@ class _AriaAppState extends State<AriaApp> {
       theme: ariaTheme(Brightness.light),
       darkTheme: ariaTheme(Brightness.dark),
       themeMode: mode,
-      home: Intro(child: SpeakersPage(widget.speakers, widget.look)),
+      home: Intro(child: SpeakersPage(widget.speakers, widget.look, widget.updater)),
     ),
   );
 }

@@ -12,6 +12,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         setupWifi = SetupWifi(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         PhoneSpeaker(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        Updater(this, flutterEngine.dartExecutor.binaryMessenger)
         phoneSound = PhoneSound(this, flutterEngine.dartExecutor.binaryMessenger)
     }
 

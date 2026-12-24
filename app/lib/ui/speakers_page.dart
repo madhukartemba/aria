@@ -4,18 +4,21 @@ import 'package:material_ui/material_ui.dart';
 
 import '../speaker.dart';
 import '../speakers.dart';
+import '../updater.dart';
 import 'settings_page.dart';
 import 'setup_page.dart';
 import 'speaker_page.dart';
 import 'theme.dart';
+import 'update_sheet.dart';
 import 'widgets.dart';
 
 /// Every Aria on the network.
 class SpeakersPage extends StatelessWidget {
-  const SpeakersPage(this.speakers, this.look, {super.key});
+  const SpeakersPage(this.speakers, this.look, this.updater, {super.key});
 
   final Speakers speakers;
   final Look look;
+  final Updater updater;
 
   void _open(BuildContext context, Speaker s) =>
       Navigator.push(context, MaterialPageRoute<void>(builder: (_) => SpeakerPage(speakers, s)));
@@ -55,9 +58,9 @@ class SpeakersPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: speakers,
+    listenable: Listenable.merge([speakers, updater]),
     builder: (context, _) {
-      final all = speakers.all;
+      final all = speakers.all, offered = updater.offered ? 1 : 0;
       return Scaffold(
         appBar: AppBar(
           title: const Text('Speakers'),
@@ -86,6 +89,18 @@ class SpeakersPage extends StatelessWidget {
                 PopupMenuItem(value: () => unawaited(_add(context)), child: const Text('Add by address')),
               ],
             ),
+            if (updater.version.isNotEmpty)
+              PopupMenuButton<void Function()>(
+                tooltip: 'About this app',
+                onSelected: (f) => f(),
+                itemBuilder: (_) => [
+                  PopupMenuItem(enabled: false, child: Text('Aria ${updater.version}')),
+                  PopupMenuItem(
+                    value: () => unawaited(checkForUpdate(context, updater)),
+                    child: const Text('Check for updates'),
+                  ),
+                ],
+              ),
             const SizedBox(width: 4),
           ],
         ),
@@ -94,23 +109,31 @@ class SpeakersPage extends StatelessWidget {
           child: RefreshIndicator(
             onRefresh: speakers.searchAgain,
             child: all.isEmpty
-                ? _Empty(onSetUp: () => _setUp(context), onAdd: () => _add(context))
+                ? _Empty(
+                    update: updater.offered ? UpdateCard(updater) : null,
+                    onSetUp: () => _setUp(context),
+                    onAdd: () => _add(context),
+                  )
                 : ListView.separated(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                     physics: const AlwaysScrollableScrollPhysics(),
-                    itemCount: all.length,
+                    itemCount: all.length + offered,
                     separatorBuilder: (_, _) => const SizedBox(height: 12),
-                    itemBuilder: (context, i) => Appear(
-                      key: ObjectKey(all[i]),
-                      child: _SpeakerCard(
-                        all[i],
-                        leader: speakers.leaderOf(all[i]),
-                        followers: speakers.companionsOf(all[i]),
-                        onOpen: () => _open(context, all[i]),
-                        onMore: () => _more(context, all[i]),
-                        onForget: () => speakers.forget(all[i]),
-                      ),
-                    ),
+                    itemBuilder: (context, i) {
+                      if (i < offered) return UpdateCard(updater);
+                      final s = all[i - offered];
+                      return Appear(
+                        key: ObjectKey(s),
+                        child: _SpeakerCard(
+                          s,
+                          leader: speakers.leaderOf(s),
+                          followers: speakers.companionsOf(s),
+                          onOpen: () => _open(context, s),
+                          onMore: () => _more(context, s),
+                          onForget: () => speakers.forget(s),
+                        ),
+                      );
+                    },
                   ),
           ),
         ),
@@ -147,20 +170,20 @@ class _SpeakerCard extends StatelessWidget {
     final together = leader != null && !own
         ? 'With ${leader!.name}'
         : followers.isNotEmpty
-        ? 'With ${followers.join(', ')}'
+        ? 'With ${inWords(followers)}'
         : '';
     return Card(
       child: InkWell(
         onTap: gone ? null : onOpen,
         onLongPress: s.reachable ? onMore : null,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 12, 8),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
           child: Column(
             children: [
               Row(
                 children: [
                   SpeakerBadge(s, faded: !s.reachable),
-                  const SizedBox(width: 14),
+                  const SizedBox(width: 20), // the text starts where the volume's line does
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -171,6 +194,7 @@ class _SpeakerCard extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: context.texts.titleMedium?.copyWith(fontWeight: FontWeight.w700),
                         ),
+                        const SizedBox(height: 2),
                         Swap(
                           alignment: Alignment.centerLeft,
                           child: Text(
@@ -181,21 +205,6 @@ class _SpeakerCard extends StatelessWidget {
                             style: context.dim,
                           ),
                         ),
-                        if (together.isNotEmpty)
-                          Row(
-                            children: [
-                              Icon(Icons.speaker_group_rounded, size: 15, color: context.colours.primary),
-                              const SizedBox(width: 5),
-                              Expanded(
-                                child: Text(
-                                  together,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: context.texts.bodySmall?.copyWith(color: context.colours.primary),
-                                ),
-                              ),
-                            ],
-                          ),
                       ],
                     ),
                   ),
@@ -206,7 +215,16 @@ class _SpeakerCard extends StatelessWidget {
                     PlayButton(s, size: 48),
                 ],
               ),
-              if (!gone) VolumeRow(s) else const SizedBox(height: 8),
+              Room(
+                child: together.isEmpty
+                    ? const SizedBox(width: double.infinity)
+                    : Padding(
+                        padding: const EdgeInsets.only(left: 68, top: 12, bottom: 4),
+                        child: Align(alignment: Alignment.centerLeft, child: _Together(together)),
+                      ),
+              ),
+              const SizedBox(height: 4),
+              if (!gone) VolumeRow(s) else const SizedBox(height: 4),
             ],
           ),
         ),
@@ -215,16 +233,51 @@ class _SpeakerCard extends StatelessWidget {
   }
 }
 
-class _Empty extends StatelessWidget {
-  const _Empty({required this.onSetUp, required this.onAdd});
+/// Who a speaker plays with.
+class _Together extends StatelessWidget {
+  const _Together(this.text);
 
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: context.colours.onSurface.withValues(alpha: .07),
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(8, 5, 10, 5),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.speaker_group_rounded, size: 16, color: context.colours.onSurface),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.texts.bodySmall?.copyWith(color: context.colours.onSurface),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _Empty extends StatelessWidget {
+  const _Empty({required this.onSetUp, required this.onAdd, this.update});
+
+  final Widget? update;
   final VoidCallback onSetUp, onAdd;
 
   @override
   Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.fromLTRB(32, 96, 32, 32),
+    padding: EdgeInsets.fromLTRB(32, update == null ? 96 : 8, 32, 32),
     physics: const AlwaysScrollableScrollPhysics(),
     children: [
+      if (update != null) ...[update!, const SizedBox(height: 48)],
       const Center(child: AriaBadge(size: 84, playing: true)),
       const SizedBox(height: 28),
       Text('Looking for speakers…', textAlign: TextAlign.center, style: context.texts.titleLarge),

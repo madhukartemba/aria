@@ -2,10 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:aria/api/client.dart';
-import 'package:aria/main.dart';
 import 'package:aria/speaker.dart';
 import 'package:aria/speakers.dart';
-import 'package:aria/ui/theme.dart';
 import 'package:flutter/services.dart' show MethodCall, MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -110,7 +108,7 @@ void main() {
 
     bool shown(Object what) => (what is Finder ? what : find.text(what as String)).evaluate().isNotEmpty;
 
-    await t.pumpWidget(AriaApp(speakers, Look(await SharedPreferences.getInstance())));
+    await t.pumpWidget(await ariaApp(speakers));
     await t.tap(find.text('Living Room'));
     await until(() => shown('Play together') && shown('Off'));
     await t.tap(find.text('Play together'));
@@ -199,7 +197,7 @@ void main() {
     // The page has settled: nothing is being changed.
     bool ready() => t.widget<CheckboxListTile>(phone).onChanged != null;
 
-    await t.pumpWidget(AriaApp(speakers, Look(await SharedPreferences.getInstance())));
+    await t.pumpWidget(await ariaApp(speakers));
     await t.tap(find.text('Living Room'));
     await until(() => shown('Play together') && shown('Off'));
     await t.tap(find.text('Play together'));

@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:aria/api/eq.dart';
-import 'package:aria/main.dart';
 import 'package:aria/setup_wifi.dart';
 import 'package:aria/speaker.dart';
 import 'package:aria/speakers.dart';
@@ -54,7 +53,7 @@ void main() {
         await speakers.add('127.0.0.1:$p');
       }
     });
-    await t.pumpWidget(AriaApp(speakers, Look(await SharedPreferences.getInstance())));
+    await t.pumpWidget(await ariaApp(speakers));
     expect(find.text('Living Room'), findsOneWidget);
     expect(find.text('First Light'), findsOneWidget);
     expect(find.text('Ready'), findsOneWidget);
@@ -103,7 +102,7 @@ void main() {
   testWidgets('light, dark or as the phone, and remembered', (t) async {
     addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
     final prefs = await SharedPreferences.getInstance();
-    await t.pumpWidget(AriaApp(speakers, Look(prefs)));
+    await t.pumpWidget(await ariaApp(speakers));
     Brightness now() => Theme.of(t.element(find.text('Speakers'))).brightness;
     Future<void> phone(Brightness b) async {
       t.platformDispatcher.platformBrightnessTestValue = b;
@@ -143,7 +142,7 @@ void main() {
     addTearDown(t.view.reset);
     await start(t, ['Living Room=dlna']);
     final s = (await t.runAsync(() => speakers.add('127.0.0.1:${fake.ports[0]}')))!;
-    await t.pumpWidget(AriaApp(speakers, Look(await SharedPreferences.getInstance())));
+    await t.pumpWidget(await ariaApp(speakers));
 
     /// A sheet slides in: its buttons are not where they will be.
     Future<void> sheet(String text) async {
@@ -233,7 +232,7 @@ void main() {
 
     await start(t, ['Living Room=idle']);
     final s = (await t.runAsync(() => speakers.add('127.0.0.1:${fake.ports[0]}')))!;
-    await t.pumpWidget(AriaApp(speakers, Look(await SharedPreferences.getInstance())));
+    await t.pumpWidget(await ariaApp(speakers));
     await t.tap(find.text('Living Room'));
     await until(t, () => shown(find.text("Play this phone's sound")) && !shown(find.text('Speakers')));
     await t.tap(find.text("Play this phone's sound"));

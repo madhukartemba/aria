@@ -29,6 +29,7 @@ real network or anything else personal.
 | `app/` | Phone app in Flutter, Android so far (see Phone app below) |
 | `app/tool/phone_speaker_test.py` | PC test of the phone as a speaker: a made-up phone with a wrong clock, ten seconds |
 | `app/tool/fake_speaker.py` | Fake Arias with the HTTP API, for the app and its tests. Change it together with `control.c` |
+| `tools/release_app.sh` | Publishes the phone app: tests, builds, signs, checks, GitHub release. See `docs/app-release.md` |
 | `tools/send.sh` | Streams a file, URL or tone to the TCP port with ffmpeg + nc |
 | `tools/sync.py` | Leader for synchronized playback on several speakers (plain Python + ffmpeg), also its test tool |
 | `docs/setup.md` | What to install on a new computer: ESP-IDF, audio tools, KiCad and Freerouting |
@@ -205,6 +206,8 @@ group only the leader fades: the others play on until the pause.
   `audio.c`; run `app/tool/phone_speaker_test.py` after any change to these. With an Aria on the phone's USB port it plays on the phone's own
   speaker, else the Aria would get back what it sends. It takes no audio focus, which would pause the app whose music is played.
   The leader forgets the phone only when the app tells it (`Speakers.phoneLeaves`, at the latest when the app is opened again).
+- `updater.dart` + `Updater.kt`, `ui/update_sheet.dart`: finds newer releases and installs them; `docs/app-release.md`. Only app releases may be
+  "latest" on GitHub.
 - No media session or notification for the speaker, on purpose: it took over the phone's volume keys and showed a second player.
 - `phone_sound.dart` + `PhoneSound.kt`, `PhoneSoundService.kt`: what other apps play, captured (`AudioPlaybackCapture`) and sent to
   the TCP port. Never add a virtual display: Android 15 and newer stop the capture at the lock screen if there is one. The captured

@@ -73,9 +73,14 @@ An Android app (7.0 or newer) that finds every Aria on the Wi-Fi by itself:
 - play a sound to hear which speaker is which
 - startup sound, display brightness, another Wi-Fi, signal strength, restart
 - setup of new speakers
+- updates itself
 - black and white like Aria's display: light, dark, or the same as the phone
 
-Firmware updates and factory reset are in the web app. Build and install it with
+**Install it:** open <https://aria.madhukartemba.in/app> on the phone and allow your browser to install apps
+when Android asks. After that the app tells you about new versions and installs them itself
+(it asks the website a few times a day at most; ⋮ → Check for updates does it at once).
+
+Firmware updates and factory reset are in the web app. To build it yourself, take
 [Flutter](https://flutter.dev) 3.50 and a phone with USB debugging:
 
 ```bash

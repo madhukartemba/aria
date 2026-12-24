@@ -166,6 +166,7 @@ class _GroupPageState extends State<GroupPage> {
                 child: Column(
                   children: [
                     ListTile(
+                      horizontalTitleGap: 31, // the text starts where the volume's line does
                       leading: Icon(Icons.speaker_rounded, color: context.colours.primary),
                       title: Text(_leader.name),
                       subtitle: Text(describe(_leader).title, style: context.dim),
@@ -272,6 +273,8 @@ class _Choice extends StatelessWidget {
       children: [
         CheckboxListTile(
           controlAffinity: ListTileControlAffinity.leading,
+          contentPadding: const EdgeInsets.only(left: 10, right: 18), // the box is above the volume's sign
+          horizontalTitleGap: 24,
           title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: note.isEmpty ? null : Text(note, style: context.dim),
           value: chosen,
