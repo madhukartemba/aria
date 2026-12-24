@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aria</title>
+<meta name="description" content="A small open-source music streamer for the speakers you already have. AirPlay, DLNA and USB, on your own network, without an account.">
+<meta name="theme-color" content="#f1f1ef" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0b0c" media="(prefers-color-scheme: dark)">
+<meta property="og:title" content="Aria">
+<meta property="og:description" content="A small open-source music streamer for the speakers you already have.">
+<meta property="og:image" content="https://aria.madhukartemba.in/preview.png">
+<meta property="og:url" content="https://aria.madhukartemba.in/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://aria.madhukartemba.in/">
+<link rel="preload" href="/outfit.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:Outfit;src:url(/outfit.woff2) format("woff2");font-weight:300 700;font-display:swap}
+:root{color-scheme:light dark;--bg:light-dark(#f1f1ef,#0b0b0c);--panel:light-dark(#fff,#161618);--ink:light-dark(#0c0c0d,#f4f4f2);--dim:light-dark(#5d5d60,#a3a3a6);--line:light-dark(#d9d9d5,#2c2c2f);--floor:light-dark(#e3e3df,#141416)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.55 Outfit,system-ui,sans-serif;overflow-x:clip}
+.in{max-width:1120px;margin:0 auto;padding:0 max(20px,4vw)}
+a{color:inherit;text-underline-offset:4px;text-decoration-thickness:1px}
+:focus-visible{outline:2px solid var(--ink);outline-offset:4px;border-radius:6px}
+nav{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:26px 0}
+nav svg{height:24px;display:block}
+nav div{display:flex;gap:26px}nav div a{text-decoration:none;padding:8px 0}nav div a:hover{text-decoration:underline}
+h1{font-weight:500;font-size:clamp(36px,5.6vw,64px);line-height:1.04;letter-spacing:-.02em;margin:clamp(24px,5vw,60px) 0 18px;max-width:15em;text-wrap:balance}
+.lead{font-size:clamp(18px,2vw,21px);color:var(--dim);max-width:34em;margin:0}
+
+/* the device, seen from the front; proportions of the printed case, 65.8 x 14.5 mm */
+.stage{overflow-x:clip;margin-top:clamp(36px,6vw,72px);background:linear-gradient(var(--bg) 0 58%,var(--floor) 58%)}
+.box{position:relative;overflow:hidden;aspect-ratio:576/130;margin:0 auto;border-radius:1.6% / 7%;background:linear-gradient(#3a3a3d 0,#242426 5%,#1a1a1c 50%,#101011 100%);box-shadow:inset 0 1px 0 #ffffff30,inset 0 0 0 1px light-dark(#0000,#ffffff12)}
+.box::before,.box::after{content:"";position:absolute;top:0;bottom:0;width:8.4%;background:linear-gradient(90deg,#0009,#0000);border-radius:inherit}
+.box::after{right:0;transform:scaleX(-1)}
+.win{position:absolute;left:15.6%;top:19.5%;width:36.2%;aspect-ratio:3.75;border-radius:4.5% / 17%;background:#050506;box-shadow:inset 0 0 0 1px #ffffff14,0 1px 0 #ffffff14;display:grid;place-items:center}
+canvas{width:93%;aspect-ratio:4;display:block}
+.lamp{position:absolute;top:45%;width:5%;height:10%;border-radius:99px;background:#d8d8d6;transform:translateX(-50%);opacity:.28;transition:opacity .5s,box-shadow .5s,background .5s}
+.lamp.on{opacity:1;background:#fff;box-shadow:0 0 1.4vw #ffffffb0}
+.feet{display:flex;justify-content:space-between;padding:0 18%;height:clamp(5px,1vw,11px)}.feet i{width:12%;background:#6d685c;border-radius:0 0 4px 4px}
+.shade{height:clamp(14px,3vw,34px);margin:-2px 1% 0;background:radial-gradient(50% 100% at 50% 0,light-dark(#0005,#000c),#0000)}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;padding:clamp(12px,2vw,22px) 0 clamp(36px,5vw,60px)}
+.tabs button{font:inherit;color:inherit;min-height:44px;padding:0 20px;border-radius:99px;border:1px solid var(--line);background:none;cursor:pointer}
+.tabs button:hover{border-color:var(--ink)}.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tabs p{flex:1 1 260px;margin:0;align-self:center;color:var(--dim);font-size:15px;text-align:right}
+
+section{padding:clamp(56px,8vw,104px) 0}
+h2{font-weight:500;font-size:clamp(28px,3.6vw,42px);line-height:1.1;letter-spacing:-.015em;margin:0 0 14px;text-wrap:balance}
+section .lead{margin-bottom:clamp(28px,4vw,48px)}
+.rows{border-top:1px solid var(--ink);margin:0;padding:0;list-style:none}
+.rows li{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,2fr) minmax(0,1.4fr) 8.5em;gap:6px 28px;padding:18px 0;border-bottom:1px solid var(--line);align-items:baseline}
+.rows b{font-weight:500;font-size:22px;letter-spacing:-.01em}.rows span{color:var(--dim)}
+.rows em{font-style:normal;justify-self:end;font-size:15px;padding:3px 12px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
+.rows em.y{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+
+.dark{background:#0b0b0c;color:#f4f4f2;--dim:#a3a3a6;--line:#2c2c2f;--ink:#f4f4f2;--bg:#0b0b0c;border-top:1px solid light-dark(#0b0b0c,#222225)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(32px,6vw,88px);align-items:center}
+.two ul{padding:0;margin:0;list-style:none}.two ul li{padding:14px 0;border-top:1px solid var(--line)}.two ul b{font-weight:500}
+.two ul li span{display:block;color:var(--dim)}
+.phones{display:grid;grid-template-columns:1fr 1fr;gap:clamp(12px,2vw,24px)}
+.phones figure{margin:0;border:clamp(5px,.7vw,8px) solid #29292c;border-radius:clamp(22px,3vw,36px);overflow:hidden;background:#000}
+.phones figure:last-child{margin-top:clamp(28px,5vw,64px);margin-bottom:calc(-1*clamp(28px,5vw,64px))}
+img{display:block;width:100%;height:auto}
+#app .two{padding-bottom:clamp(20px,4vw,50px)}
+
+.board img{filter:drop-shadow(0 24px 30px light-dark(#0004,#000))}
+dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin:clamp(24px,3vw,36px) 0 0;border-top:1px solid var(--ink);padding-top:18px}
+dt{font-size:clamp(24px,2.8vw,34px);font-weight:500;letter-spacing:-.02em;line-height:1.1}dd{margin:4px 0 0;color:var(--dim);font-size:15px;line-height:1.35}dl div{display:flex;flex-direction:column}
+.go{display:inline-flex;align-items:center;min-height:52px;padding:0 28px;border-radius:99px;background:var(--ink);color:var(--bg);text-decoration:none;font-weight:500}
+.go:hover{opacity:.85}.acts{display:flex;flex-wrap:wrap;gap:14px 26px;align-items:center;margin-top:32px}
+footer{border-top:1px solid var(--line);padding:34px 0 48px;color:var(--dim);font-size:15px}
+footer .in{display:flex;flex-wrap:wrap;gap:10px 28px;justify-content:space-between}
+@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}.rows li{grid-template-columns:minmax(0,1fr) auto}.rows li span{grid-column:1/-1}.rows li em{grid-row:1;grid-column:2}.board{order:-1}}
+@media(max-width:600px){nav div{gap:18px}.stage .in{padding:0 12px}.tabs{padding-inline:8px}.tabs button{padding:0 16px}.tabs p{text-align:left}.tabs{padding-top:20px}
+/* closer on a phone, so that the display can be read: the box runs out of the screen on the right */
+.near{width:158%}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.lamp{transition:none}}
+</style>
+</head>
+<body>
+<header>
+<div class="in">
+<nav aria-label="Main">
+<a href="/" aria-label="Aria"><svg viewBox="-2.28 -.6 4.56 1.2" fill="none" stroke="currentColor" stroke-width=".16" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M-2.18 .5L-1.72-.5L-1.26 .5M-.64 .5V-.5H-.27a.29 .29 0 0 1 0 .58H-.64M-.28 .08L.04 .5M.64 .5V-.5M1.26 .5L1.72-.5L2.18 .5"/></svg></a>
+<div><a href="#app">App</a><a href="#board">Board</a><a href="https://github.com/madhukartemba/aria">GitHub</a></div>
+</nav>
+<h1>Wi-Fi music for the speakers you already have</h1>
+<p class="lead">Aria is a small open-source streamer. AirPlay, DLNA and USB go in, sound comes out of a normal audio jack. It runs on your own network, without an account and without a cloud.</p>
+</div>
+<div class="stage"><div class="in">
+<div class="near">
+<div class="box" role="img" aria-label="Aria from the front: a flat black box with a small display on the left and three lights on the right">
+<div class="win"><canvas id="oled" width="896" height="224"></canvas></div>
+<i class="lamp" style="left:70%"></i><i class="lamp" style="left:79.8%"></i><i class="lamp" style="left:89.6%"></i>
+</div>
+<div class="feet"><i></i><i></i><i></i></div><div class="shade"></div>
+</div>
+<div class="tabs" id="tabs"><button data-s="start">Start</button><button data-s="playing">A song</button><button data-s="volume">Volume</button><button data-s="next">Next</button><p>The display runs the pictures of the real firmware.</p></div>
+</div></div>
+</header>
+
+<main>
+<section id="play"><div class="in">
+<h2>What you can play to it</h2>
+<p class="lead">The newest source takes over. AirPlay and USB carry on by themselves when it ends.</p>
+<ul class="rows">
+<li><b>AirPlay</b><span>iPhone, iPad, Mac: pick Aria in the AirPlay menu</span><span>CD quality, lossless</span><em class="y">Works</em></li>
+<li><b>DLNA</b><span>Android apps, Home Assistant, Windows, internet radio</span><span>MP3, AAC, OGG, FLAC up to 96 kHz, 24-bit</span><em class="y">Works</em></li>
+<li><b>USB</b><span>Computer, phone or tablet: a sound card that needs no driver</span><span>48 kHz, 24-bit</span><em class="y">Works</em></li>
+<li><b>Several in time</b><span>One Aria leads, up to four others play the same music</span><span>Within 0.2 ms in first tests</span><em>In testing</em></li>
+<li><b>Bluetooth</b><span>Phones without Wi-Fi, guests</span><span>Comes with the new board</span><em>Planned</em></li>
+<li><b>Line-in</b><span>Turntable with preamp, TV, anything with a cable</span><span>Comes with the new board</span><em>Planned</em></li>
+</ul>
+</div></section>
+
+<section id="app" class="dark"><div class="in two">
+<div>
+<h2>Control it from any browser</h2>
+<p class="lead">Aria brings its own web app. There is nothing to install and nothing leaves your home.</p>
+<ul>
+<li><b>Equalizer with ten bands</b><span>Drag the curve, or paste settings from AutoEq, REW or Equalizer APO.</span></li>
+<li><b>Set up from your phone</b><span>A new Aria opens its own Wi-Fi. Join it, pick your network, done.</span></li>
+<li><b>Fits into your smart home</b><span>Home Assistant finds it by itself, and there is a simple HTTP interface.</span></li>
+<li><b>An Android app is in testing</b><span>All speakers in one list, playing together, a sleep timer, and your phone's own sound on Aria.</span></li>
+</ul>
+</div>
+<div class="phones">
+<figure><img src="/app-home-dark.webp" width="780" height="1560" alt="Web app: now playing with cover, position, buttons and volume" loading="lazy"></figure>
+<figure><img src="/app-eq-dark.webp" width="780" height="1560" alt="Web app: equalizer with a curve and four bands" loading="lazy"></figure>
+</div>
+</div></section>
+
+<section id="board"><div class="in two">
+<div>
+<h2>Next: its own board</h2>
+<p class="lead">Today Aria runs on a development board with a separate audio converter. This board brings everything together in a box the size of a coaster. It is designed, simulated and checked, but not built yet.</p>
+<dl>
+<div><dt>62 × 56</dt><dd>millimetres, one chip for Wi-Fi and Bluetooth</dd></div>
+<div><dt>112 dB</dt><dd>dynamic range of the converter, a TI PCM5102A</dd></div>
+<div><dt>6 points</dt><dd>under the lid feel taps and swipes</dd></div>
+</dl>
+<div class="acts"><a class="go" href="https://github.com/madhukartemba/aria">See the code</a><a href="https://github.com/madhukartemba/aria/tree/s31/hardware/s31">Board files and measurements</a></div>
+</div>
+<div class="board"><img src="/board.webp" width="1000" height="903" alt="The new board from above, front edge at the bottom: audio sockets and USB at the back, six touch pads in a cross, the radio module on the right" loading="lazy"></div>
+</div></section>
+</main>
+
+<footer><div class="in"><span>Aria is a personal project by Madhukar Temba.</span><span><a href="https://github.com/madhukartemba/aria">Source on GitHub</a></span></div></footer>
+
+<script>
+{
+const W=128,H=32,FPS=30,SCENES={start:[0,150],playing:[150,330],volume:[330,426],next:[426,636]},NAMES=Object.keys(SCENES);
+const LAMPS={start:[0,0,1],playing:[0,1,1],volume:[0,1,1],next:[0,1,1]};   // microphone, source, network
+const c=document.getElementById('oled'),g=c.getContext('2d'),S=c.width/W,lamps=document.querySelectorAll('.lamp'),tabs=[...document.querySelectorAll('#tabs button')];
+const still=matchMedia('(prefers-reduced-motion:reduce)');
+let data,at=0,last=0,scene='',seen=true;
+function draw(f){
+  g.fillStyle='#050506';g.fillRect(0,0,c.width,c.height);g.fillStyle='#e9f3ff';
+  for(let x=0;x<W;x++){const v=data[f*W+x];if(v)for(let y=0;y<H;y++)if(v>>>y&1)g.fillRect(x*S+.5,y*S+.5,S-1,S-1)}
+  const n=NAMES.find(k=>f<SCENES[k][1]);
+  if(n!==scene){scene=n;tabs.forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===n));lamps.forEach((l,i)=>l.classList.toggle('on',!!LAMPS[n][i]))}
+}
+function tick(t){
+  if(!data)return;
+  if(seen&&t-last>=1000/FPS-2){last=t;draw(at);at=(at+1)%(data.length/W)}
+  if(!still.matches)requestAnimationFrame(tick);
+}
+function show(n){if(!data)return;const[a,b]=SCENES[n];at=still.matches?Math.min(a+60,b-1):a;if(still.matches)draw(at)}
+tabs.forEach(b=>b.onclick=()=>show(b.dataset.s));
+new IntersectionObserver(e=>seen=e[0].isIntersecting).observe(c);
+still.addEventListener('change',()=>{if(!still.matches)requestAnimationFrame(tick)});
+fetch('/display.bin.gz').then(r=>new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()).then(b=>{
+  data=new Uint32Array(b);
+  if(still.matches)show('playing');else requestAnimationFrame(tick);
+}).catch(()=>{document.getElementById('tabs').hidden=true});
+}
+</script>
+</body>
+</html>
