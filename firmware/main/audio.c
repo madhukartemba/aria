@@ -71,7 +71,7 @@ static SemaphoreHandle_t s_lock;    // reader vs. reset; protects state
 static SemaphoreHandle_t s_wlock;   // one writer at a time; taken before s_lock
 static QueueHandle_t s_tones;
 static TaskHandle_t s_play_task;
-static bool s_asleep;               // I2S stopped; guarded by s_i2s_lock
+static volatile bool s_asleep;               // I2S stopped; guarded by s_i2s_lock
 static uint32_t s_nominal_div;      // clock divider register at the exact rate
 static bool s_trimmed;
 
@@ -567,6 +567,11 @@ uint32_t audio_stream_position_ms(uint32_t id)
 void audio_set_mute(bool mute)
 {
     s_muted = mute;
+}
+
+bool audio_clocks_running(void)
+{
+    return !s_asleep;
 }
 
 bool audio_get_mute(void)

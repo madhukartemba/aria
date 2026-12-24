@@ -115,6 +115,25 @@ int main(int argc, char **argv)
     s_state.ip = "";
     s_state.setup_ap = "Aria-Setup-3A4F";
     run(4);
+    // Answers to touches
+    s_state.setup_ap = "";
+    s_state.ip = "192.168.1.20";
+    s_state.source = "AirPlay";
+    s_state.title = "Clair de Lune";
+    s_state.artist = "Claude Debussy";
+    s_state.playing = true;
+    run(2);
+    for (int a = SCREEN_PLAY; a <= SCREEN_UNAVAILABLE; a++) {
+        s_state.action = a;
+        s_state.actions++;
+        run(1.4);
+    }
+    uint32_t before[SCREEN_W];
+    memcpy(before, s_out.col, sizeof(before));
+    s_state.volume_shows++;
+    run(0.6);
+    CHECK(memcmp(before, s_out.col, sizeof(before)) != 0, "the volume shows without a change");
+    run(1.5);
     puts(s_failed ? "FAILED" : "all passed");
     if (s_file) fclose(s_file);
     return s_failed != 0;

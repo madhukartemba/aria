@@ -106,6 +106,13 @@ menu "Aria"
         int "I2C SCL GPIO (display)"
         default 16
 
+    config ARIA_TOUCH_MIN_CHANGE
+        int "Touch points: smallest change that counts as a touch, in 1/10000 of the resting level"
+        range 5 1000
+        default 40
+        help
+            Noise raises it by itself. Smaller for a thick lid; /touch shows the values.
+
     config ARIA_LED_WIFI_GPIO
         int "Wi-Fi status LED GPIO (-1 = none)"
         default 42

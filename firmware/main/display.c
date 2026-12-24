@@ -84,6 +84,25 @@ void display_set_brightness(int percent)
     }
 }
 
+static volatile screen_action_t s_action;
+static volatile uint32_t s_actions, s_volume_shows, s_wakes;
+
+void display_show_action(display_action_t action)
+{
+    s_action = (screen_action_t)action;   // same order
+    s_actions++;
+}
+
+void display_show_volume(void)
+{
+    s_volume_shows++;
+}
+
+void display_wake(void)
+{
+    s_wakes++;
+}
+
 // ---- what there is to show ----------------------------------------------------
 
 static const char *source_name(const char *source)
@@ -139,6 +158,10 @@ static void collect(screen_state_t *s, uint32_t now)
     s->volume = st.volume;
     s->muted = st.muted;
     s->brightness = s_brightness;
+    s->actions = s_actions;
+    s->action = s_action;
+    s->volume_shows = s_volume_shows;
+    s->wakes = s_wakes;
     s->name = name;
     s->ip = net_ip();
     s->setup_ap = net_setup_ap();

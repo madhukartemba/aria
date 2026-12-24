@@ -26,6 +26,7 @@
 #include "nvs_flash.h"
 #include "sync.h"
 #include "tcp_stream.h"
+#include "touch.h"
 #include "transport.h"
 #include "usb_audio.h"
 
@@ -34,6 +35,7 @@ static const char *TAG = "control";
 #define ASSET(sym) extern const uint8_t _binary_##sym##_start[], _binary_##sym##_end[]
 ASSET(index_html_gz);
 ASSET(manifest_json);
+ASSET(touch_html);
 ASSET(icon_svg);
 ASSET(icon_180_png);
 ASSET(icon_512_png);
@@ -46,6 +48,7 @@ typedef struct {
 
 static const asset_t A_INDEX = {_binary_index_html_gz_start, _binary_index_html_gz_end, "text/html; charset=utf-8", false, true};
 static const asset_t A_MANIFEST = {_binary_manifest_json_start, _binary_manifest_json_end, "application/manifest+json", true, false};
+static const asset_t A_TOUCH = {_binary_touch_html_start, _binary_touch_html_end, "text/html; charset=utf-8", false, false};
 static const asset_t A_SVG = {_binary_icon_svg_start, _binary_icon_svg_end, "image/svg+xml", true, false};
 static const asset_t A_180 = {_binary_icon_180_png_start, _binary_icon_180_png_end, "image/png", true, false};
 static const asset_t A_512 = {_binary_icon_512_png_start, _binary_icon_512_png_end, "image/png", true, false};
@@ -493,6 +496,30 @@ static esp_err_t wifi_post(httpd_req_t *req)
 
 // ---- system ---------------------------------------------------------------------------
 
+static esp_err_t touch_get(httpd_req_t *req)
+{
+    char out[900];
+    touch_status_json(out, sizeof(out));
+    return send_json(req, out);
+}
+
+// POST /api/touch?on=0|1: the touch points (off until they are connected); dry=1: only recognize gestures, for tests
+static esp_err_t touch_post(httpd_req_t *req)
+{
+    int on = query_int(req, "on", -1), dry = query_int(req, "dry", -1);
+    if (dry >= 0) {
+        touch_set_dry(dry != 0);
+        if (on < 0) return send_json(req, dry ? "{\"dry\":true}" : "{\"dry\":false}");
+    }
+    if (on < 0) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "on=0 or on=1");
+    }
+    if (touch_set_enabled(on != 0) != ESP_OK) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "touch sensor failed");
+    }
+    return send_json(req, on ? "{\"touch\":true}" : "{\"touch\":false}");
+}
+
 // POST /api/display?brightness=1..100
 static esp_err_t display_post(httpd_req_t *req)
 {
@@ -593,7 +620,7 @@ esp_err_t control_start(void)
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.stack_size = 8192;
     cfg.recv_wait_timeout = 15;
-    cfg.max_uri_handlers = 28;
+    cfg.max_uri_handlers = 32;
     cfg.lru_purge_enable = true;   // phones open many sockets while probing a portal
     httpd_handle_t server;
     esp_err_t err = httpd_start(&server, &cfg);
@@ -616,6 +643,9 @@ esp_err_t control_start(void)
         {.uri = "/api/wifi/scan", .method = HTTP_GET, .handler = scan_get},
         {.uri = "/api/wifi", .method = HTTP_POST, .handler = wifi_post},
         {.uri = "/api/usb", .method = HTTP_POST, .handler = usb_post},
+        {.uri = "/touch", .method = HTTP_GET, .handler = asset_get, .user_ctx = (void *)&A_TOUCH},
+        {.uri = "/api/touch", .method = HTTP_GET, .handler = touch_get},
+        {.uri = "/api/touch", .method = HTTP_POST, .handler = touch_post},
         {.uri = "/api/display", .method = HTTP_POST, .handler = display_post},
         {.uri = "/api/chime", .method = HTTP_POST, .handler = chime_post},
         {.uri = "/api/control", .method = HTTP_POST, .handler = control_post},

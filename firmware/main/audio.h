@@ -82,6 +82,7 @@ void audio_set_volume(int volume, bool persist);   // 0..100; persist: saved 2 s
 int audio_get_volume(void);
 void audio_set_mute(bool mute);
 bool audio_get_mute(void);
+bool audio_clocks_running(void);                   // I2S clocks on (they stop 2 s after the last sound)
 uint32_t audio_get_rate(void);
 void audio_play_tone(int freq_hz, int ms);
 void audio_play_chime(void);                       // the welcome chime

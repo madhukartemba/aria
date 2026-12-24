@@ -15,6 +15,7 @@
 #include "nvs_flash.h"
 #include "sync.h"
 #include "tcp_stream.h"
+#include "touch.h"
 #include "usb_audio.h"
 
 static const char *TAG = "main";
@@ -38,6 +39,10 @@ void app_main(void)
 
     if (display_start() != ESP_OK) {
         ESP_LOGI(TAG, "running without a display");
+    }
+
+    if (touch_start() != ESP_OK) {
+        ESP_LOGE(TAG, "touch controls failed to start");
     }
 
     if (usb_audio_start() != ESP_OK) {   // works without Wi-Fi too

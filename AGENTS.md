@@ -18,6 +18,7 @@ real network or anything else personal.
 | `firmware/main/web/` | Web app embedded into the image (`EMBED_FILES`): `index.html` (HTML, CSS and JS in one file), manifest and icons; `make_icons.py` regenerates the PNGs |
 | `firmware/test/eq_test.c` | PC test of the equalizer (build command at the top): response, noise, clicks, stability. Run it after any change to `eq_dsp.c` |
 | `firmware/test/screen_preview.c`, `.py` | Runs the display's screens on a PC, checks them and makes a GIF. Run it after any change in `main/screen/` |
+| `firmware/test/touch_test.c` | PC test of the touch gestures. Run it after any change to `touch_gesture.c` |
 | `firmware/test/sync_test.c` | PC simulation of two synchronized speakers. Run it after any change to `sync_core.c` |
 | `firmware/components/alac/` | Apple's ALAC decoder (Apache 2.0), vendored; bounds checks and a fast `lead()` added (marked `Aria`) |
 | `firmware/components/usb_device_uac/` | Espressif's UAC2 device driver 1.3.2 (Apache 2.0), vendored with Aria changes (marked `Aria:`; list in its README) |
@@ -56,7 +57,7 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 
 ## Architecture
 
-`main.c` starts, in order: NVS, `name_init`, `leds_init`, `audio_init`, `display_start`, `usb_audio_start`
+`main.c` starts, in order: NVS, `name_init`, `leds_init`, `audio_init`, `display_start`, `touch_start`, `usb_audio_start`
 (works without Wi-Fi), `net_init`, then `tcp_stream_start`, `control_start` (web server),
 `sync_start`, `airplay_start` and `dlna_start`.
 
@@ -155,6 +156,17 @@ since senders may keep streaming silence while paused.
 - `display.c` sends the changed rectangle only. 400 kHz I2C allows a full picture every 12 ms; it runs at 62 per second while
   something moves (about 5 ms each while playing), else at 10. Task priority 1 on core 0, stack in PSRAM.
 
+### Touch (`touch.c`, `touch_gesture.c`)
+
+- Six pads in a cross on the S3's touch inputs (order as seen from the front: GPIO 8, 7, 2, 1 from left to right, 14 behind, 3 in front). Tap = play/pause,
+  swipe left/right = previous/next, up/down = volume by 5, hold and slide = volume. Off by default (NVS `device`/`touch`): open pins pick up all sorts of things.
+- `touch_gesture.c` is plain C: `pad_*` turns raw readings into strengths (threshold = 1), `gesture_feed()` those into gestures. After any change run
+  `test/touch_test.c`: simulated fingers, with the interference measured on the board.
+- `http://aria.local/touch` shows the readings live; "Only try" (`POST /api/touch?dry=1`) recognizes gestures without acting on them.
+- Measured on the S3-PRO with bare pins: 0.01 % noise in silence. While playing, single readings are off by up to 3 %: GPIO 7 beside the I2S data (GPIO 6),
+  GPIO 8 while the display is written. GPIO 3 shifts by 0.45 % while the I2S clocks run. Hence the middle of 15 readings and learning the resting levels
+  anew when the clocks start or stop. GPIO 7 stays the worst (0.3 % after the filter, 0.01 % with the I2S lines elsewhere).
+
 ### Networking and control
 
 - `net.c`: Wi-Fi station with credentials from NVS (`wifi`/`ssid`,`pass`) or Kconfig.
@@ -166,7 +178,7 @@ since senders may keep streaming silence while paused.
   AirPlay and DLNA (SSDP byebye + alive).
 - `control.c`: HTTP server on port 80: the web app and assets, `GET /status` (JSON
   with everything the UI shows), `/volume?level=`, `/mute?on=`, `/tone`, `GET|POST
-  /name`, `GET /api/wifi/scan`, `POST /api/wifi`, `POST /api/usb?on=`, `POST /api/chime?on=`, `POST /api/display?brightness=`,
+  /name`, `GET /api/wifi/scan`, `POST /api/wifi`, `POST /api/usb?on=`, `POST /api/chime?on=`, `POST /api/display?brightness=`, `GET|POST /api/touch`,
   `GET|POST /api/eq`, `POST /api/control?cmd=`,
   `POST /api/reboot`, `POST /api/reset` (erases NVS), `POST /ota`. While the setup AP is up,
   unknown URLs redirect to the setup page.
@@ -213,7 +225,7 @@ since senders may keep streaming silence while paused.
 `docs/wiring.md` has the planned full build: PCM1808 ADC (line in), a classic ESP32 as
 Bluetooth bridge, receive or transmit (I2S link with a data line each way, UART control link
 that also updates its firmware), a TTP224 touch module on the S3, a 128×32 I2C OLED
-(SSD1306), a BH1750 light sensor (0x23) and a NeoPixel on GPIO 17. Only the display has firmware so far (below). Pins to avoid on the S3-PRO: 9–14 (microSD, left empty in the full build), 19/20 (USB),
+(SSD1306), a BH1750 light sensor (0x23) and a NeoPixel on GPIO 17. The display and the touch points have firmware so far (above). Pins to avoid on the S3-PRO: 9–14 (microSD, left empty in the full build), 19/20 (USB),
 35–37 (PSRAM), 40–42 (LEDs), strapping pins 0/3/45/46.
 
 The plan is to test that on a breadboard and then build `hardware/v1/`, one board with bare chips
