@@ -328,9 +328,9 @@ QUIET.update({f"TOUCH{i + 1}": 0.6 for i in range(TOUCHES)})  # they reach acros
 # as well, which saves their fees (about $3 for every type of part that is not "basic" or "preferred").
 FACTORY_SKIP = {"F1", "SW1", "SW2", "U1", "J6", "J7", "J8", "J9", "DS1", "SW3", "SW4", "SW5", "SW6", "SW7", "SW8"}
 FACTORY_SKIP |= {f"TP{i + 1}" for i in range(len(TEST))}
-# Other part numbers than on the board. U4: the same chip in another packing, to be pre-ordered there first (2 of C107671 and none of this one
-# in stock on 2026-12-24). In stock and fits as well, but with more noise (100 instead of 112 dB): ("PCM5100APWR", "C131154")
-FACTORY_PART = {"U4": ("PCM5102APW", "C1520792")}
+# Other part numbers than on the board, such as {"U4": ("PCM5100APWR", "C131154")}: fits as well, but with more noise (100 instead of 112 dB).
+# U4 itself: 10 in stock on 2026-12-24. If there are none, pre-order it there first, or the same chip in tubes (PCM5102APW, C1520792)
+FACTORY_PART = {}
 # What JLCPCB's drawings are turned by, compared with KiCad's (their preview shows whether it is right)
 FACTORY_TURN = {"SOT-23": 180, "TSSOP-": 270}
 # Where their middle of a part lies, seen from KiCad's, before turning (mm): for them it is the middle of the pads. USB-C: compared by the
