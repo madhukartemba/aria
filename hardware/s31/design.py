@@ -39,7 +39,7 @@ def C(value, a, near, b="GND", note=""):
     two("C", f"C{_n['C']}", value, FP_C8 if big else FP_C, a, b, near, LCSC[value], note)
 
 
-LCSC = {"0": "C21189", "10": "C22859", "22": "C23345", "33": "C23140", "330": "C23138", "470": "C23179", "1k": "C21190", "4k7": "C23162", "5k1": "C23186",
+LCSC = {"0": "C21189", "1": "C22936", "10": "C22859", "22": "C23345", "33": "C23140", "330": "C23138", "470": "C23179", "1k": "C21190", "4k7": "C23162", "5k1": "C23186",
         "10k": "C25804", "12k": "C22790", "22k": "C31850", "47k": "C25819", "100k": "C25803",
         "100p": "C14858", "2n2": "C1604", "10n": "C57112", "100n": "C14663", "1u": "C15849", "2u2": "C23630", "10u": "C15850", "22u": "C45783"}
 
@@ -104,9 +104,10 @@ C("100n", "+3V3", ("U1", "2"))
 R("10k", "+3V3", "EN", ("U1", "3"))
 C("1u", "EN", ("U1", "3"))
 R("10k", "+3V3", "BOOT", ("U1", "27"))
-SW = "aria:BUTTON_SIDE"                                         # as on esp_click; pressed through the back wall
-two("SW", "SW1", "RESET", SW, "EN", "GND", (22.8, H - 1.6, 180), "C2910651", "YTS-A002-2")
-two("SW", "SW2", "BOOT", SW, "BOOT", "GND", (29.25, H - 1.6, 180), "C2910651", "YTS-A002-2")
+# Only to rescue a board after a bad update, so inside the case, pressed from the top. A basic part: no fee. Its pads 1 are joined inside, and so are its pads 2.
+SW = "Button_Switch_SMD:SW_Push_1P1T_XKB_TS-1187A"
+two("SW", "SW1", "RESET", SW, "EN", "GND", (58.25, 27.0, 90), "C318884", "TS-1187A-B-A-B")
+two("SW", "SW2", "BOOT", SW, "BOOT", "GND", (58.25, 36.2, 90), "C318884", "TS-1187A-B-A-B")
 R("33", "BCK_MCU", "BCK", ("U1", "22"))
 R("33", "LRCK_MCU", "LRCK", ("U1", "23"))
 R("33", "DIN_MCU", "DAC_DIN", ("U1", "24"))
@@ -162,12 +163,13 @@ R("4k7", "OUT_SWITCH", "OUT_DETECT", ("J6", "4"), "Like LINE_DETECT")
 C("2u2", "OUT_DETECT", ("J6", "4"), note="Without a plug the music is on this line: keeps it from pulling the pin below 0 V")
 JACK = ["S", "R", "RSW", "TSW", "T"]
 ic("J6", "LINE OUT", JACK, "aria:PJ-324M", {"S": "GND", "R": "OUT_R", "T": "OUT_L", "TSW": "OUT_SWITCH"}, (52.65, H, 180))
-ic("J7", "LINE IN", JACK, "aria:PJ-324M", {"S": "GND", "R": "IN_R", "T": "IN_L", "TSW": "LINE_SWITCH"}, (40.45, H, 180))
+ic("J7", "LINE IN", JACK, "aria:PJ-324M", {"S": "GND", "R": "IN_R", "T": "IN_L", "TSW": "LINE_SWITCH"}, (33.4, H, 180))
 
 # ---- touch springs, white lights, display ------------------------------------------------------------------------
 # A cross: four in a row for sliding left and right, one above and one below their middle for up and down. All neighbours are about
-# 11 mm apart, close enough for a finger to reach the next one before it leaves the last.
-CROSS = [(W / 2 - 16.5, 39.8), (W / 2 - 5.5, 39.8), (W / 2 + 5.5, 39.8), (W / 2 + 16.5, 39.8), (W / 2, 29.8), (W / 2, 49.6)]   # ... up, down
+# 11 mm apart, close enough for a finger to reach the next one before it leaves the last. "Down" is 3 mm nearer to the row than "up":
+# that makes room for the line-in socket, so that USB, line-in and line-out are 19.25 mm apart from middle to middle.
+CROSS = [(W / 2 - 16.5, 39.8), (W / 2 - 5.5, 39.8), (W / 2 + 5.5, 39.8), (W / 2 + 16.5, 39.8), (W / 2, 29.8), (W / 2, 46.6)]   # ... up, down
 TOUCHES = len(CROSS)
 for i, spot in enumerate(CROSS):
     ref = f"SW{i + 3}"
@@ -231,16 +233,32 @@ for i, net in enumerate(("KNOB_A", "KNOB_B", "KNOB_PUSH")):         # in a row b
 
 # Power light, out of the back: white, or red when something is wrong, or whatever the firmware likes. Between the screw's head and the USB socket.
 rgb("D24", 4, "Power", 6.9, H - 1.5, 180)
-# White lights on the outer side of each jack, as on v1: on while something is plugged in, or whatever the firmware likes. The buttons moved a little to the side for the first.
-two("LED", "D28", "White", WHITE, "GND", "IN_LIGHT_A", (33.3, H - 2.25, 90), "C2290", "Line-in")
+# White lights on the outer side of each jack, as on v1: on while something is plugged in, or whatever the firmware likes.
+two("LED", "D28", "White", WHITE, "GND", "IN_LIGHT_A", (26.2, H - 2.25, 90), "C2290", "Line-in")
 two("LED", "D29", "White", WHITE, "GND", "OUT_LIGHT_A", (59.0, H - 2.25, 90), "C2290", "Line-out")   # as far out as the rounded corner allows
 R("1k", "IN_LIGHT", "IN_LIGHT_A", ("D28", "2"))
 R("1k", "OUT_LIGHT", "OUT_LIGHT_A", ("D29", "2"))
 
+# ---- against ringing when a cable is plugged into a live USB-A port ---------------------------------------------------------------
+# The cable's coil and C1 swing up to 7.8 V with a thick cable; the converter stands 6. These four keep it near 5.1 V (sim/power.py). All basic parts.
+# At the end of this list: a new part further up would renumber all others.
+R("1", "+5V", "DAMP1", (23.0, H - 7.9, 270))
+R("1", "+5V", "DAMP2", (24.65, H - 7.9, 270))
+C("22u", "DAMP1", (22.0, H - 5.35, 180), note="With 1 ohm in series: damps the 5 V input")
+C("22u", "DAMP2", (25.6, H - 5.35, 0), note="With 1 ohm in series: damps the 5 V input")
+
+# ---- static discharge into the audio sockets, radio noise on the USB cable (sim/esd.py, sim/emc.py) ---------------------------------------
+# One diode at each contact that a finger or a charged plug can touch: 5 V both ways, far above the 3 V of the music, and only 1.5 pF. Without them
+# a spark of 4 kV puts three times as much into the DAC and into the S31 as their factory tests do.
+TVS = ("H5VSD3B", "Diode_SMD:D_SOD-323")
+for ref, net, at in (("D30", "IN_L", (45.5, H - 17.0, 180)), ("D31", "IN_R", (26.5, H - 8.0, 270)), ("D32", "OUT_L", (60.0, H - 6.5, 90)), ("D33", "OUT_R", (48.25, H - 17.75, 90))):
+    two("TVS", ref, *TVS, net, "GND", at, "C20615806", "Static discharge. Works both ways. A preferred part at JLCPCB: no fee")
+C("100n", "VBUS", (8.75, H - 8.75, 90), note="Keeps the converter's pulses out of the USB cable")
+
 # ---- test pads on the underside: bare copper, 1.5 mm, for a probe or a thin wire ------------------------------------------------
 # label, net, position (seen from the top)
 TEST = [("VBUS", "VBUS", 11.0, 54.6), ("D-", "USB_N", 15.0, 54.6), ("D+", "USB_P", 19.0, 54.6), ("GND", "GND", 23.0, 54.6),      # USB, near its lines
-        ("5V", "+5V", 27.0, 54.6), ("3V3", "+3V3", 31.0, 54.6),                                                                # 4 mm apart: room for readable labels
+        ("5V", "+5V", 25.8, 54.6), ("3V3", "+3V3", 34.3, 54.6),                                                                # 4 mm apart: room for readable labels
         ("EN", "EN", 23.0, 58.4), ("BOOT", "BOOT", 27.0, 58.4), ("J-", "JTAG_N", 31.0, 58.4), ("J+", "JTAG_P", 35.0, 58.4),     # J: USB serial/JTAG, the second way in
         ("MCLK", "MCLK", 30.0, 14.4), ("BCK", "BCK", 34.0, 14.4), ("LRCK", "LRCK", 38.0, 14.4), ("DAC", "DAC_DIN", 42.0, 14.4),  # audio
         ("ADC", "ADC_OUT", 46.0, 14.4), ("GND", "GND", 50.0, 14.4), ("5VA", "+5VA", 54.0, 14.4), ("3V3A", "+3V3A", 58.0, 14.4)]
@@ -255,12 +273,12 @@ AGREED = {
     "R1": (10.35, 55.35, 90), "R2": (17.75, 56, 0), "R3": (12, 55.25, 90), "R4": (17.75, 53.5, 90), "R7": (11.25, 14.75, 90), "R8": (11.25, 11.5, 90),
     "C1": (13, 47.75, 180), "C2": (14, 45, 90), "C3": (26.25, 47, 270), "R9": (18.25, 49.25, 180), "R10": (18.5, 51, 0), "FB1": (54.75, 18.75, 0),
     "C4": (56.75, 17, 180), "C5": (59.75, 16.25, 90), "C6": (9.25, 41.5, 270), "C7": (8.5, 37, 180), "R11": (10, 44.25, 0), "C8": (9.5, 38.75, 180),
-    "R12": (28.5, 18.5, 180), "R13": (28.5, 24, 0), "R14": (28.5, 22.25, 0), "R15": (28.5, 20.5, 0), "R16": (31.75, 20, 0), "C18": (60, 57.5, 90),
+    "R12": (28.5, 18.5, 180), "R13": (28.5, 24, 0), "R14": (28.5, 22.25, 0), "R15": (28.5, 20.5, 0), "R16": (31.75, 20, 0), "C18": (59.5, 51, 90),
     "C19": (49, 48.75, 0), "R19": (51.5, 18.75, 90), "C21": (43.25, 27.75, 270), "R20": (55.5, 21.25, 270), "C22": (41, 27.75, 270), "C23": (42.5, 19.25, 180),
     "C27": (45.25, 20, 90), "C28": (34.75, 24.5, 0), "C29": (32, 23.75, 90), "R22": (35, 20, 0), "R23": (42.75, 48, 90), "R24": (45.25, 48.75, 180),
-    "C30": (37.75, 27.75, 90), "C31": (35.75, 27.75, 90), "R25": (37, 30.5, 180), "R26": (36.5, 48, 90), "R27": (33.25, 55, 270), "R28": (40.25, 48.5, 180),
+    "C30": (37.75, 27.75, 90), "C31": (35.75, 27.75, 90), "R25": (37, 30.5, 180), "R26": (36.5, 48, 90), "R27": (39.5, 46.6, 0), "R28": (40.25, 48.5, 180),
     "R29": (53.75, 48.75, 180), "C32": (44.5, 44.25, 0), "R31": (20.5, 42, 0), "R32": (32.9, 36, 0), "R33": (35.5, 33.9, 0), "R34": (28.5, 35, 0),
-    "R35": (29.75, 43.75, 270), "C33": (3.25, 3.5, 0), "C34": (59.75, 4.25, 180), "R47": (38.25, 19.5, 0),
+    "R35": (29.75, 41.6, 270), "C33": (3.25, 3.5, 0), "C34": (59.75, 4.25, 180), "R47": (38.25, 19.5, 0),
 }
 for _ref, _at in AGREED.items(): PARTS[_ref]["at"] = _at
 
@@ -278,7 +296,7 @@ SPRING_TRACKS = 3.2        # no tracks but its own within this radius
 SPRING_ROOM = 3.4          # no parts within this radius
 
 # ---- drawn by generate.py, not by the router ----------------------------------------------------------------------------
-# USB: 480 Mbit/s want a pair of 90 ohm. 0.25 mm wide with 0.15 mm between them make about 89 over JLCPCB's 0.21 mm of 7628 (er 4.4), with ground 0.2 mm beside them.
+# USB: 480 Mbit/s want a pair of 90 ohm. 0.25 mm wide with 0.15 mm between them make about 81 over JLCPCB's 0.21 mm of 7628 (er 4.4), with ground 0.2 mm beside them.
 # From the socket through the protection chip and the resistors on the top, then below the power converter to the module on the bottom, up again to pads 54 and 55.
 # (between the module's pads at the edge is no room on the top). N is on the left all the way, as at the module.
 PAIR_WIDTH, PAIR_GAP = 0.25, 0.15
@@ -310,14 +328,20 @@ TOUCH_LINES = [
     ("TOUCH3_MCU", (13.0, 25.05), [(12.0, 25.05), (25.2, 25.05), (26.0, 25.85), (26.0, 34.03), (27.07, 35.1), (31.0, 35.1), (31.1, 35.2)], (32.075, 36.0)),
     ("TOUCH4_MCU", (13.0, 26.65), [(11.2, 26.65), (11.2, 25.05), (12.0, 24.25), (26.0, 24.25), (26.8, 25.05), (26.8, 33.7), (27.4, 34.3), (33.3, 34.3)], (34.675, 33.9)),
     ("TOUCH5_MCU", (13.0, 27.45), [(10.4, 27.45), (10.4, 24.25), (11.2, 23.45), (26.8, 23.45), (27.6, 24.25), (27.6, 33.5)], (27.675, 35.0)),
-    ("TOUCH6_MCU", (13.0, 25.85), [(12.0, 25.85), (24.4, 25.85), (25.2, 26.65), (25.2, 34.36), (29.4, 38.56), (29.4, 41.6), (29.75, 41.95)], (29.75, 42.925))]
+    ("TOUCH6_MCU", (13.0, 25.85), [(12.0, 25.85), (24.4, 25.85), (25.2, 26.65), (25.2, 34.36), (29.75, 38.91), (29.75, 39.5)], (29.75, 40.775))]
 # Lights on pads under the module: straight out from under it to a via each, the router does the rest.
 LIGHT_LINES = [("LIGHT3_R", (14.0, 25.25), (14.0, 21.8)), ("LIGHT3_G", (14.8, 25.25), (14.8, 21.8)), ("LIGHT2_R", (15.6, 25.25), (15.6, 21.8)), ("LIGHT2_B", (16.4, 25.25), (16.4, 21.8))]
 # A ground via of its own for the USB protection chip: what it catches must not have to look for a way.
-GUARD = [("GND", (12.65, 53.3 + _y), (13.71, 53.5 + _y))]
+# The same for the diodes at the audio sockets and the capacitor at the USB socket.
+GUARD = [("GND", (12.65, 53.3 + _y), (13.71, 53.5 + _y)), ("GND", (44.45, 46.0 + _y), (44.45, 47.0 + _y)),
+         ("GND", (60.95, 56.45 + _y), (60.0, 56.45 + _y)), ("GND", (48.25, 44.2 + _y), (48.25, 45.2 + _y)), ("GND", (8.75, 53.4 + _y), (8.75, 54.45 + _y))]
+
+# The damping of the 5 V input: short and wide from the fuse, and two ground vias for each capacitor.
+DAMP_LINES = [("+5V", [(25.34, 52.4 + _y), (24.65, 53.6 + _y), (24.65, 55.28 + _y), (23.0, 55.28 + _y)]), ("DAMP1", [(23.0, 56.92 + _y), (22.95, 58.65 + _y)]), ("DAMP2", [(24.65, 56.92 + _y), (24.65, 58.65 + _y)]),
+              ("GND", [(21.05, 58.65 + _y), (21.05, 57.2 + _y)]), ("GND", [(21.05, 58.65 + _y), (19.85, 58.65 + _y)]), ("GND", [(26.55, 58.65 + _y), (26.55, 57.05 + _y), (27.5, 56.45 + _y)]), ("GND", [(26.55, 58.65 + _y), (28.3, 58.65 + _y)])]
 
 # Track widths; everything else 0.2. GND and +3V3 have a layer of their own.
-WIDTHS = {"+5V_ADC": 0.3, "GND": 0.3, "+3V3": 0.4, "+5V": 0.6, "VBUS": 0.6, "DEBUG_5V": 0.6, "SW": 0.6, "+5VA": 0.3, "+3V3A": 0.3}
+WIDTHS = {"+5V_ADC": 0.3, "GND": 0.3, "+3V3": 0.4, "+5V": 0.6, "VBUS": 0.6, "DEBUG_5V": 0.6, "SW": 0.6, "DAMP1": 0.6, "DAMP2": 0.6, "+5VA": 0.3, "+3V3A": 0.3}
 
 # More distance to other nets than the usual 0.15 for touch lines and analog audio.
 QUIET = {n: 0.3 for n in ("IN_L", "IN_R", "DIV_L", "DIV_R", "OUT_L", "OUT_R")}
@@ -325,14 +349,14 @@ QUIET.update({f"TOUCH{i + 1}": 0.6 for i in range(TOUCHES)})  # they reach acros
 
 # ---- factory assembly: JLCPCB's Economic service, 2026-12-23 ---------------------------------------------------------
 # It does not take the module; jacks, springs and display are quick by hand, the fuse as well, which saves its fee (about $3
-# for every type of part that is not "basic" or "preferred"). The buttons are worth theirs: tiny, and hard to buy elsewhere.
+# for every type of part that is not "basic" or "preferred").
 FACTORY_SKIP = {"F1", "U1", "J6", "J7", "J8", "J9", "DS1", "SW3", "SW4", "SW5", "SW6", "SW7", "SW8"}
 FACTORY_SKIP |= {f"TP{i + 1}" for i in range(len(TEST))}
 # Other part numbers than on the board, such as {"U4": ("PCM5100APWR", "C131154")}: fits as well, but with more noise (100 instead of 112 dB).
 # U4 itself: only 6 in stock on 2026-12-24 (10 an hour earlier). If there are none, pre-order it there first, or the same chip in tubes (PCM5102APW, C1520792)
-FACTORY_PART = {ref: ("Button YTS-A002-2", "C2910651") for ref in ("SW1", "SW2")}       # one line in the list, so one fee
+FACTORY_PART = {ref: ("Button TS-1187A-B-A-B", "C318884") for ref in ("SW1", "SW2")}       # one line in the list
 # What JLCPCB's drawings are turned by, compared with KiCad's (their preview shows whether it is right)
-FACTORY_TURN = {"SOT-23": 180, "TSSOP-": 270, "BUTTON_SIDE": 180}
+FACTORY_TURN = {"SOT-23": 180, "TSSOP-": 270}
 # Where their middle of a part lies, seen from KiCad's, before turning (mm): for them it is the middle of the pads. USB-C: compared by the
 # holes of its legs. Light sensor: by its body, so that its four contacts lie within our pads.
-FACTORY_SHIFT = {"USB_C_Receptacle_XKB_U262": (0, -1.386), "VEML7700_SIDE": (0, 0.5), "BUTTON_SIDE": (0, 0.5)}
+FACTORY_SHIFT = {"USB_C_Receptacle_XKB_U262": (0, -1.386), "VEML7700_SIDE": (0, 0.5)}

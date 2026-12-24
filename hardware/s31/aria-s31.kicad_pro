@@ -167,12 +167,48 @@
         "schematic_color": "rgba(0, 0, 0, 0.000)"
       },
       {
+        "name": "DAMP1",
+        "clearance": 0.15,
+        "track_width": 0.6,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "priority": 7,
+        "bus_width": 12,
+        "wire_width": 6,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "diff_pair_gap": 0.15,
+        "diff_pair_width": 0.2,
+        "diff_pair_via_gap": 0.25,
+        "pcb_color": "rgba(0, 0, 0, 0.000)",
+        "schematic_color": "rgba(0, 0, 0, 0.000)"
+      },
+      {
+        "name": "DAMP2",
+        "clearance": 0.15,
+        "track_width": 0.6,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "priority": 8,
+        "bus_width": 12,
+        "wire_width": 6,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "diff_pair_gap": 0.15,
+        "diff_pair_width": 0.2,
+        "diff_pair_via_gap": 0.25,
+        "pcb_color": "rgba(0, 0, 0, 0.000)",
+        "schematic_color": "rgba(0, 0, 0, 0.000)"
+      },
+      {
         "name": "+5VA",
         "clearance": 0.15,
         "track_width": 0.3,
         "via_diameter": 0.6,
         "via_drill": 0.3,
-        "priority": 7,
+        "priority": 9,
         "bus_width": 12,
         "wire_width": 6,
         "line_style": 0,
@@ -190,7 +226,7 @@
         "track_width": 0.3,
         "via_diameter": 0.6,
         "via_drill": 0.3,
-        "priority": 8,
+        "priority": 10,
         "bus_width": 12,
         "wire_width": 6,
         "line_style": 0,
@@ -478,6 +514,22 @@
       {
         "netclass": "SW",
         "pattern": "/SW"
+      },
+      {
+        "netclass": "DAMP1",
+        "pattern": "DAMP1"
+      },
+      {
+        "netclass": "DAMP1",
+        "pattern": "/DAMP1"
+      },
+      {
+        "netclass": "DAMP2",
+        "pattern": "DAMP2"
+      },
+      {
+        "netclass": "DAMP2",
+        "pattern": "/DAMP2"
       },
       {
         "netclass": "+5VA",

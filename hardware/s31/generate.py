@@ -124,17 +124,6 @@ def write_footprints():
            '(fp_rect (start -1.85 -1.4) (end 1.85 0.6) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))']
     out += [f'(pad "{n}" smd rect (at {x} 0) (size 0.6 0.8) (layers "F.Cu" "F.Paste" "F.Mask"))' for n, x in ((3, -1.3), (1, -0.42), (2, 0.42), (4, 1.3))]
     open("aria.pretty/RGB_SIDE.kicad_mod", "w").write("\n".join(out) + "\n)\n")
-    # Button for the edge (datasheet YTS-A002-2, same shape as TS-A002 on esp_click). It is pressed from -y.
-    out = ['(footprint "BUTTON_SIDE" (version 20241229) (generator "aria") (layer "F.Cu") (attr smd)',
-           f'(property "Reference" "REF**" (at 0 3 0) (layer "F.Fab") {font})', f'(property "Value" "BUTTON" (at 0 4 0) (layer "F.Fab") {font})',
-           '(fp_rect (start -2.4 -1.3) (end 2.4 1.3) (stroke (width 0.1) (type solid)) (fill no) (layer "F.Fab"))',
-           '(fp_rect (start -0.95 -2.1) (end 0.95 -1.3) (stroke (width 0.1) (type solid)) (fill no) (layer "F.Fab"))',
-           '(fp_rect (start -3.2 -1.4) (end 3.2 2.15) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))']
-    for x in (-1, 1):
-        out.append(f'(pad "" np_thru_hole circle (at {0.85 * x} 0) (size 0.75 0.75) (drill 0.75) (layers "*.Cu" "*.Mask"))')
-        out.append(f'(pad "" smd rect (at {2.475 * x} -0.35) (size 0.95 1.1) (layers "F.Cu" "F.Paste" "F.Mask"))')
-        out.append(f'(pad "{1 if x < 0 else 2}" smd rect (at {1.7 * x} 1.35) (size 0.6 1.1) (layers "F.Cu" "F.Paste" "F.Mask"))')
-    open("aria.pretty/BUTTON_SIDE.kicad_mod", "w").write("\n".join(out) + "\n)\n")
     # ESP32-S31-WROOM-1 (datasheet v0.5, figures 10-1 and 11-1; compared with Espressif's own KiCad footprint). Seen from the top, antenna towards -y.
     out = ['(footprint "ESP32-S31-WROOM-1" (version 20241229) (generator "aria") (layer "F.Cu") (attr smd)',
            f'(property "Reference" "REF**" (at 0 -5 0) (layer "F.Fab") {font})', f'(property "Value" "ESP32-S31-WROOM-1" (at 0 5 0) (layer "F.Fab") {font})',
@@ -194,7 +183,7 @@ def device_symbol(name):
     return body.replace(f'(symbol "{name}"', "(symbol {lib}", 1), pos
 
 
-DEVICE = {"R": "R", "C": "C", "F": "Polyfuse", "L": "L", "FB": "FerriteBead", "LED": "LED", "D": "D"}
+DEVICE = {"R": "R", "C": "C", "F": "Polyfuse", "L": "L", "FB": "FerriteBead", "LED": "LED", "D": "D", "TVS": "D_TVS"}
 
 
 def write_schematic():
@@ -434,7 +423,7 @@ def write_board():
 
 def style(b, f, ref, part):
     f.Value().SetVisible(False)
-    small = part["kind"] in ("R", "C", "FB", "LED", "D") or ref in ("D24", "D25", "D26", "D27", "U5", "U6", "L1", "J1", "J6", "J7", "J8", "J9")      # the last ones have a plain name instead, or none
+    small = part["kind"] in ("R", "C", "FB", "LED", "D", "TVS") or ref in ("D24", "D25", "D26", "D27", "U5", "U6", "L1", "J1", "J6", "J7", "J8", "J9", "SW1", "SW2")      # the last ones have a plain name instead, or none
     r = f.Reference()
     r.SetTextSize(mm(0.7, 0.7)); r.SetTextThickness(pcbnew.FromMM(0.11))
     if small:
@@ -483,6 +472,9 @@ def drawn_tracks(b, fps):
     for net, pad, way, resistor in D.TOUCH_LINES:
         track(net, "F", [pad, way[0]], 0.2); via(net, *way[0]); track(net, "B", way, 0.2); via(net, *way[-1]); track(net, "F", [way[-1], resistor], 0.2)
     for net, pad, spot in D.LIGHT_LINES: track(net, "F", [pad, spot], 0.2); via(net, *spot)
+    for net, points in D.DAMP_LINES:
+        track(net, "F", points, 0.6)
+        if net == "GND": via(net, *points[-1])
     for net, spot, pad in D.GUARD: via(net, *spot); track(net, "F", [spot, pad], 0.3)
     for p in fps["U1"].Pads():
         if p.GetNumber() == "41": p.SetLocalZoneConnection(pcbnew.ZONE_CONNECTION_FULL)       # heat does not like thin spokes
@@ -601,7 +593,7 @@ def marks(b):
     text("MADHUKAR TEMBA", x + 11.4, y - 3.7, 1.1, False, 180)
     # top: what is used from the back or the side
     x, y = D.PARTS["J8"]["at"][:2]
-    for ref, t in (("SW1", "RESET"), ("SW2", "BOOT")): text(t, D.PARTS[ref]["at"][0], D.H - 4.4, 1.0)
+    for ref, t in (("SW1", "RESET"), ("SW2", "BOOT")): text(t, D.PARTS[ref]["at"][0], D.PARTS[ref]["at"][1] - 4.6, 0.9, False, 180)      # inside: reads from the front
     for ref, t in (("J7", "LINE IN"), ("J6", "LINE OUT")): text(t, D.PARTS[ref]["at"][0] - 0.3, D.H - 6.0, 1.0)
     # underside
     text("DEBUG", 1.2, y - 2.4, 1.2, True, right=True)
@@ -616,7 +608,7 @@ def marks(b):
     text("DISPLAY", x - 16.2, y - 5.1, 1.2, True)
     for label, _, x, y in D.TEST:
         text(label, x, y + 1.75, 1.0, True)
-    group("AUDIO", 29.2, 59.3, 12.2); group("SERVICE", 10.2, 32.3, 52.7)
+    group("AUDIO", 29.2, 59.3, 12.2); group("SERVICE", 10.2, 35.2, 51.9)
     bx = 46.5                                                   # name, what it is, where to read more, which one it is; the logo below, all on one axis
     wordmark(bx, 21.6, 4.2, 0.58, True)
     text("HI-FI STREAMER", bx, 26.3, 1.5, True)
@@ -625,7 +617,7 @@ def marks(b):
     logo("MadhukarTemba_Logo_Small", bx, 46.0, True)
     text("5 V  2 A", D.PARTS["J1"]["at"][0], D.H - 3.5, 1.0, True)
     text("MIC", 59.6, 9.8, 1.0, True)
-    for x, y, t in ((D.PARTS["J6"]["at"][0] - 0.9, 6.0, "LINE OUT"), (D.PARTS["J7"]["at"][0] - 0.9, 6.0, "LINE IN"), (D.PARTS["J1"]["at"][0], 1.7, "USB-C")):
+    for x, y, t in ((D.PARTS["J6"]["at"][0] - 5.6, 1.8, "LINE OUT"), (D.PARTS["J7"]["at"][0] - 5.0, 1.8, "LINE IN"), (D.PARTS["J1"]["at"][0], 1.7, "USB-C")):
         text(t, x, D.H - y, 1.2, True)
 
 

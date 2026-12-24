@@ -11,7 +11,8 @@ The front edge is at the bottom of the picture: left and right are as seen by so
 
 - One module instead of two. The audio chips and their quiet supply sit where the second one was, as far from the antenna as the board allows.
 - The I2S lines go straight from the module to the audio chips; analog audio leaves them on the other side, towards the jacks.
-- One antenna cut-out. The cross of six touch springs has kept its shape, 11 mm apart, centred on the board.
+- One antenna cut-out. Six touch springs in a cross, centred on the board, 11 mm apart; only the one for "down" is 3 mm nearer to the row, to make room for the line-in socket.
+- USB-C, line-in and line-out are 19.25 mm apart from middle to middle. RESET and BOOT are inside, on the left seen from the front, and pressed from the top: only needed to rescue a board after a bad update. A basic part, so no fee. The lid may get a small hole above each.
 - The knob's holes are at the front edge. The hole for the fourth screw is in front of the jacks, whose nuts hold that corner.
 - Three RGB lights instead of six white ones; they shine out of the front, at its right end, 6.4 mm apart: microphone, source, network. Plain RGB, dimmed by the S31 far above hearing: addressable ones flicker at 1 kHz,
   which reaches the line-in through the 5 V supply (simulated). They are on when the pin is low. JLCPCB's fee for one "extended" part.
@@ -65,7 +66,7 @@ If the pads under the module fail, the board can still be flashed through the DE
 
 Drawn by `generate.py` from `design.py` and locked, so that the router keeps it:
 
-- **USB:** D+ and D- as a pair, 0.25 mm wide and 0.15 mm apart, which makes about 89 Ω (calculated for JLCPCB's 0.21 mm of 7628; USB wants 90 ± 10 %). 29.5 and 30.1 mm long.
+- **USB:** D+ and D- as a pair, 0.25 mm wide and 0.15 mm apart, which makes about 81 Ω (`sim/usb.py`, for JLCPCB's 0.21 mm of 7628 with solder mask and the ground beside it; 73 to 91 with their tolerances; USB wants 90 ± 10 %, but the signal keeps its limits at this length). 29.5 and 30.1 mm long.
   They run through the protection chip and the two 0 Ω resistors on the top, then below the power converter on the bottom, half way between two springs. Two vias each, with a ground via beside each.
   On the bottom the layer next to them is the 3.3 V one, not ground: Espressif prefers ground, but there is no way on the top.
 - **Heat:** twelve vias in the gaps between the module's nine ground pads (Espressif asks for nine).
@@ -73,6 +74,8 @@ Drawn by `generate.py` from `design.py` and locked, so that the router keeps it:
 - The small parts are fixed where the owner agreed to them (`AGREED` in `design.py`); five moved a few millimetres for the touch lines and the USB ground.
 - **Touch lines** from the module to their resistors: side by side, 0.6 mm between them, without a crossing. The order of the six pins was chosen for that.
 - A ground via of its own for the USB protection chip.
+- **Damping of the 5 V input** (C38 and C39, 22 µF, each in series with 1 Ω: R56, R57), right behind the fuse: a thick cable at a live USB-A port would swing up to 7.8 V, the converter stands 6. Now 5.2 V, with one of them missing 5.8. Basic parts, about ₹11 per board.
+- **Ground vias for the static discharge**: one at each of the four diodes D30 to D33 (H5VSD3B, 5 V both ways, 1.5 pF, a preferred part), which sit at the contacts of the audio sockets, and one at C40, 100 nF from VBUS to ground at the USB socket, against radio noise on the cable. About ₹20 per board together.
 - Four lines of the lights from pads under the module to a via each.
 
 ## Routing
@@ -83,9 +86,10 @@ FREEROUTING=/path/to/freerouting-cli ./build.sh            # routes anew; needed
 ORDER=7 FREEROUTING=... ./build.sh                         # with the nets in another order
 ```
 
-The router finds another way for every order in which it gets the nets, and some are better than others. `routing.ses` is the best of 130 made on 2026-12-24, ten at a
+The router finds another way for every order in which it gets the nets, and some are better than others. `routing.ses` was the best of 130 made on 2026-12-24, ten at a
 time, one minute each: 20 of them connected everything and passed every check; among those it counted how long quiet lines run beside noisy ones, the length of the tracks and the vias.
-A number does not give the same routing twice, because KiCad shuffles the board file whenever it is drawn. So copy a good `out/aria-s31.ses` to `routing.ses`.
+A number does not give the same routing twice, because KiCad shuffles the board file whenever it is drawn. After the damping of the 5 V input was added, it was routed again, after the diodes at the audio sockets and C40 once more, and a third time after the buttons had moved inside and the sockets apart: the quietest of the four that passed all checks.
+So copy a good `out/aria-s31.ses` to `routing.ses`.
 
 Things to know about Freerouting 2.6.0, all taken care of by `route.py` and `build.sh`:
 
@@ -97,21 +101,32 @@ Things to know about Freerouting 2.6.0, all taken care of by `route.py` and `bui
 ## Simulations
 
 ```bash
-PYTHON=/path/to/python-with-pcbnew ./sim/run.sh      # all of them, under half a minute; results in out/sim/
+PYTHON=/path/to/python-with-pcbnew ./sim/run.sh      # all of them, in about 20 seconds; results in out/sim/
 ```
 
 Needs a C compiler and the ngspice library that comes with KiCad (its place on a Mac is set; elsewhere give `NGSPICE=/path/to/libngspice.so`). Results for the routing of 2026-12-24, relative to full scale; the ADC's own noise is at -99 dB:
 
 | Script | Question | Result |
 | --- | --- | --- |
-| `crosstalk.py`, `i2s_leak.c` | How much of the ADC's data line gets into the line-in? | -105 dB in silence, -114 dB with music |
+| `crosstalk.py`, `i2s_leak.c` | How much of the ADC's data line gets into the line-in? | -108 dB in silence, -117 dB with music |
 | `crosstalk.py` | Left into right at the line-in, worst case (20 kHz) | -95 dB |
 | `audio.py` | Line-in and line-out: level and frequency response | flat within 0.1 dB from 20 Hz to 20 kHz; 2 Vrms fit |
-| `supply_lines.py`, `ground.py` | Resistance of the supply lines, voltage in the ground plane | 60 mΩ from the fuse to the audio supply's bead; 1.4 mV per ampere of the module at the ADC |
+| `supply_lines.py`, `ground.py` | Resistance of the supply lines, voltage in the ground plane | 65 mΩ from the fuse to the audio supply's bead; 1.4 mV per ampere of the module at the ADC |
 | `supply_noise.py` | Wi-Fi bursts on the 5 V supply | **-74 to -94 dB in the line-in: open** |
+| `gerber.py` | Do the factory's files, read without KiCad, make the circuit of the schematic? | all 417 pins and 123 nets; nothing cut, nothing joined, within JLCPCB's limits |
+| `usb.py` | USB at 480 Mbit/s: signal at both ends | at least 325 mV sending (300 needed) and receiving (150 needed) |
+| `power.py` | 5 V input when a cable is plugged in | at most 5.4 V, with a thick cable at a live USB-A port of 5.5 V; the converter allows 6 (8.2 V without C38 and C39) |
+| `power.py` | 3.3 V converter: start, Wi-Fi bursts, ripple | never below 3.16 V (3.0 needed), ripple about 3 mV, no pulses in the audible range |
+| `tolerance.py` | Every part at the edge of its tolerance: supply, USB-C current, plug detection, reset, I2C, lights | all within limits |
+| `heat.py` | Temperature in a closed case | 17 to 23 °C above the room while playing; 47 °C if Wi-Fi sent without a pause |
+| `emc.py` | Radio noise of converter and clocks against the limit for homes (CISPR 32 class B), at 3 m | clocks and data 7 dB below or better, converter 11, 5 V through a USB cable without shield 14 (3 without C40) |
+| `esd.py` | Static discharge (4 kV) into the contacts of the sockets, compared with the chips' factory test | audio sockets: a tenth at most (without D30 to D33 3.2 times as much into the DAC, 2.8 times into the module); **USB data: up to 7 times, uncertain**, as the data sheet does not say what the module's USB pins stand |
 
-The last one is an estimate: the PCM1808's datasheet does not say how well it suppresses noise on its supply, so 40 and 60 dB are assumed. Only a measurement settles it.
-Not simulated: noise of the power converter, radio interference, the antenna. `tracks.txt` is made with `tracks.c`, for JLCPCB's 0.21 mm to the next plane.
+The Wi-Fi noise of `supply_noise.py` is an estimate: the PCM1808's datasheet does not say how well it suppresses noise on its supply, so 40 and 60 dB are assumed. Only a measurement settles it.
+The converter's control, the cables and the cooling by air are assumptions too (each script names its own), so the numbers of `power.py` and `heat.py` are estimates.
+For the firmware: with nothing in the line-out, loud bass can lift the plug detection for part of a wave. Take a plug as real only after 200 ms without a break.
+`emc.py` and `esd.py` are no compliance test, which needs a lab and real boards. `emc.py` may be off by 10 dB either way: the speed of the chips' edges and the converter's ringing are assumed. It leaves out the module's own radio.
+Not simulated: the antenna, and how well the board withstands radio from outside. `tracks.txt` is made with `tracks.c`, for JLCPCB's 0.21 mm to the next plane.
 Run them again after a new routing.
 
 ## Before ordering

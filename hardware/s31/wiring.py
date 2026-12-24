@@ -129,6 +129,9 @@ check(sum("LIGHT" in n for n in m.values()) <= 16, "the S31 can dim 16 lights")
 for r in ("D28", "D29"): check(pin[r, "1"] == G, f"{r}: cathode to ground")
 for r in ("D28", "D29"):
     check(any(value(q) == "1k" for q, _ in on[pin[r, "2"]] if q[0] == "R"), f"{r} needs its own resistor")
+for net in ("IN_L", "IN_R", "OUT_L", "OUT_R"): check(between(net, G, "H5VSD3B", "D"), f"{net}: no diode against static discharge")
+check(between("VBUS", G, "100n", "C"), "no capacitor at the USB socket")
+for n in "12": check(between("+5V", f"DAMP{n}", "1", "R") and between(f"DAMP{n}", G, "22u", "C"), "damping of the 5 V input")
 check(pin["J9", "1"] == G, "knob: pin 1 to ground")
 for net in ("KNOB_A", "KNOB_B", "KNOB_PUSH"):
     check(between("+3V3", net, "10k", "R") and between(net, G, "10n", "C"), f"{net}: 10 k to 3.3 V and 10 nF to ground")
