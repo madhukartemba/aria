@@ -324,15 +324,15 @@ QUIET = {n: 0.3 for n in ("IN_L", "IN_R", "DIV_L", "DIV_R", "OUT_L", "OUT_R")}
 QUIET.update({f"TOUCH{i + 1}": 0.6 for i in range(TOUCHES)})  # they reach across the board, past fast lines
 
 # ---- factory assembly: JLCPCB's Economic service, 2026-12-23 ---------------------------------------------------------
-# It does not take the module; jacks, springs and display are quick by hand, fuse and buttons
-# as well, which saves their fees (about $3 for every type of part that is not "basic" or "preferred").
-FACTORY_SKIP = {"F1", "SW1", "SW2", "U1", "J6", "J7", "J8", "J9", "DS1", "SW3", "SW4", "SW5", "SW6", "SW7", "SW8"}
+# It does not take the module; jacks, springs and display are quick by hand, the fuse as well, which saves its fee (about $3
+# for every type of part that is not "basic" or "preferred"). The buttons are worth theirs: tiny, and hard to buy elsewhere.
+FACTORY_SKIP = {"F1", "U1", "J6", "J7", "J8", "J9", "DS1", "SW3", "SW4", "SW5", "SW6", "SW7", "SW8"}
 FACTORY_SKIP |= {f"TP{i + 1}" for i in range(len(TEST))}
 # Other part numbers than on the board, such as {"U4": ("PCM5100APWR", "C131154")}: fits as well, but with more noise (100 instead of 112 dB).
-# U4 itself: 10 in stock on 2026-12-24. If there are none, pre-order it there first, or the same chip in tubes (PCM5102APW, C1520792)
-FACTORY_PART = {}
+# U4 itself: only 6 in stock on 2026-12-24 (10 an hour earlier). If there are none, pre-order it there first, or the same chip in tubes (PCM5102APW, C1520792)
+FACTORY_PART = {ref: ("Button YTS-A002-2", "C2910651") for ref in ("SW1", "SW2")}       # one line in the list, so one fee
 # What JLCPCB's drawings are turned by, compared with KiCad's (their preview shows whether it is right)
-FACTORY_TURN = {"SOT-23": 180, "TSSOP-": 270}
+FACTORY_TURN = {"SOT-23": 180, "TSSOP-": 270, "BUTTON_SIDE": 180}
 # Where their middle of a part lies, seen from KiCad's, before turning (mm): for them it is the middle of the pads. USB-C: compared by the
 # holes of its legs. Light sensor: by its body, so that its four contacts lie within our pads.
-FACTORY_SHIFT = {"USB_C_Receptacle_XKB_U262": (0, -1.386), "VEML7700_SIDE": (0, 0.5)}
+FACTORY_SHIFT = {"USB_C_Receptacle_XKB_U262": (0, -1.386), "VEML7700_SIDE": (0, 0.5), "BUTTON_SIDE": (0, 0.5)}
