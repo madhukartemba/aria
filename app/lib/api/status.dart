@@ -22,6 +22,7 @@ class Status {
     this.controls = const Controls(),
     this.eqOn = false,
     this.chime,
+    this.sleep,
     this.brightness,
     this.ip = '',
     this.ssid = '',
@@ -55,6 +56,7 @@ class Status {
       controls: Controls.fromJson(_map(j['control'])),
       eqOn: j['eq'] == true,
       chime: j['chime'] is bool ? j['chime'] as bool : null,
+      sleep: j['sleep_s'] is int ? Duration(seconds: j['sleep_s'] as int) : null,
       brightness: display['present'] == true ? _int(display['brightness']).clamp(1, 100) : null,
       ip: _text(j['ip']),
       ssid: _text(j['ssid']),
@@ -89,6 +91,9 @@ class Status {
 
   /// Null when the firmware does not have it.
   final bool? chime;
+
+  /// Until the sleep timer pauses the music, zero when it is off; null when the firmware has none.
+  final Duration? sleep;
 
   /// Null when the speaker has no display.
   final int? brightness;

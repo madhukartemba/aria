@@ -1,6 +1,8 @@
+<!-- One letter of the name: the whole of it would be too small to read here. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp" android:height="24dp" android:viewportWidth="320" android:viewportHeight="320">
-  <group android:translateX="-93" android:translateY="-96">
-    <path android:fillColor="#FFFFFFFF" android:pathData="M120,230a22,22 0,0 1,44 0v52a22,22 0,0 1,-44 0zM194,166a22,22 0,0 1,44 0v180a22,22 0,0 1,-44 0zM268,206a22,22 0,0 1,44 0v100a22,22 0,0 1,-44 0zM342,134a22,22 0,0 1,44 0v244a22,22 0,0 1,-44 0z"/>
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <group android:translateX="12" android:translateY="12" android:scaleX="18" android:scaleY="18">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth=".15" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M-.46 .5L0-.5L.46 .5"/>
   </group>
 </vector>

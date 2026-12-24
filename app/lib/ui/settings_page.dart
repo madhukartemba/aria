@@ -1,22 +1,39 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../speaker.dart';
+import '../speakers.dart';
+import 'setup_page.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
 class SettingsPage extends StatelessWidget {
-  const SettingsPage(this.speaker, {super.key});
+  const SettingsPage(this.speakers, this.speaker, {super.key});
 
+  final Speakers speakers;
   final Speaker speaker;
 
-  Future<void> _rename(BuildContext context) => askText<void>(
-    context,
-    title: 'Name',
-    action: 'Save',
-    initial: speaker.name,
-    help: 'Shown in AirPlay and DLNA apps too.',
-    submit: speaker.rename,
-  );
+  Future<void> _restart(BuildContext context) async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Restart ${speaker.name}?'),
+        content: const Text('Music stops, and it takes about ten seconds.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Restart')),
+        ],
+      ),
+    );
+    if (sure ?? false) await speaker.restart();
+  }
+
+  static String _signal(int rssi) => rssi == 0
+      ? ''
+      : '${rssi >= -60
+            ? 'Strong'
+            : rssi >= -72
+            ? 'Medium'
+            : 'Weak'} ($rssi dBm)';
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -47,7 +64,7 @@ class SettingsPage extends StatelessWidget {
                         title: const Text('Name'),
                         subtitle: Text(s.name, style: context.dim),
                         trailing: const Icon(Icons.edit_outlined),
-                        onTap: () => _rename(context),
+                        onTap: () => rename(context, s),
                       ),
                     ),
                     if (chime != null)
@@ -88,16 +105,49 @@ class SettingsPage extends StatelessWidget {
                   ],
                 ),
               ),
-              const Heading('About'),
+              const Heading('Wi-Fi'),
               Card(
                 child: Column(
-                  children: [info('Wi-Fi', status.ssid), info('Address', s.address), info('Firmware', status.version)],
+                  children: [
+                    MergeSemantics(
+                      child: ListTile(
+                        title: const Text('Network'),
+                        subtitle: Text(status.ssid, style: context.dim),
+                        trailing: const Icon(Icons.edit_outlined),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute<Speaker>(builder: (_) => SetupPage(speakers, change: s)),
+                        ),
+                      ),
+                    ),
+                    info('Signal', _signal(status.rssi)),
+                    info('Address', s.address),
+                  ],
+                ),
+              ),
+              const Heading('Help'),
+              Card(
+                child: Column(
+                  children: [
+                    ListTile(
+                      title: const Text('Play a sound'),
+                      subtitle: Text('To hear which speaker this is', style: context.dim),
+                      trailing: const Icon(Icons.notifications_active_outlined),
+                      onTap: s.playSound,
+                    ),
+                    ListTile(
+                      title: const Text('Restart'),
+                      trailing: const Icon(Icons.restart_alt_rounded),
+                      onTap: () => _restart(context),
+                    ),
+                    info('Firmware', status.version),
+                  ],
                 ),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(6, 14, 6, 0),
                 child: Text(
-                  'To change the Wi-Fi network, update the firmware or reset the speaker, '
+                  'To update the firmware or reset the speaker, '
                   'open http://${s.address}/ in a browser.',
                   style: context.texts.bodySmall?.merge(context.dim),
                 ),

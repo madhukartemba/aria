@@ -133,6 +133,26 @@ class _GroupPageState extends State<GroupPage> {
                   ],
                 ),
               ),
+              Room(
+                child: chosen.isEmpty
+                    ? const SizedBox(width: double.infinity)
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Heading('Volume of all'),
+                          Card(
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(6, 8, 6, 8),
+                              child: GroupVolume([
+                                _leader,
+                                for (final s in others)
+                                  if (chosen.contains(s.address) && s.reachable) s,
+                              ]),
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
               const Heading('Other speakers'),
               if (group == null)
                 Padding(
@@ -207,7 +227,11 @@ class _Choice extends StatelessWidget {
           value: chosen,
           onChanged: onChanged == null ? null : (v) => onChanged!(v ?? false),
         ),
-        if (volume != null) Padding(padding: const EdgeInsets.fromLTRB(6, 0, 6, 8), child: volume),
+        Room(
+          child: volume == null
+              ? const SizedBox(width: double.infinity)
+              : Padding(padding: const EdgeInsets.fromLTRB(6, 0, 6, 8), child: volume),
+        ),
       ],
     ),
   );

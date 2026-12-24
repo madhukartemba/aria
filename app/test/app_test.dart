@@ -8,6 +8,8 @@ import 'package:aria/speakers.dart';
 import 'package:aria/ui/eq_page.dart';
 import 'package:aria/ui/setup_page.dart';
 import 'package:aria/ui/theme.dart';
+import 'package:aria/ui/widgets.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -132,6 +134,174 @@ void main() {
     await t.pumpWidget(const SizedBox());
     speakers.hide();
     await t.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('rename, sleep timer, sound, another Wi-Fi and restart', (t) async {
+    t.view
+      ..physicalSize = const Size(1080, 2400)
+      ..devicePixelRatio = 2.625;
+    addTearDown(t.view.reset);
+    await start(t, ['Living Room=dlna']);
+    final s = (await t.runAsync(() => speakers.add('127.0.0.1:${fake.ports[0]}')))!;
+    await t.pumpWidget(AriaApp(speakers, Look(await SharedPreferences.getInstance())));
+
+    /// A sheet slides in: its buttons are not where they will be.
+    Future<void> sheet(String text) async {
+      await until(t, () => shown(find.text(text)));
+      await t.pump(const Duration(seconds: 1));
+    }
+
+    // Holding a speaker in the list.
+    await t.longPress(find.text('Living Room'));
+    await sheet('Play a sound');
+    await t.tap(find.text('Rename'));
+    await until(t, () => shown(find.text('Save')));
+    await t.enterText(find.byType(TextField), 'Balcony');
+    await t.tap(find.text('Save'));
+    await until(t, () => shown(find.text('Balcony')) && !shown(find.byType(AlertDialog)));
+
+    // The name at the top of its page.
+    await t.tap(find.text('Balcony'));
+    await until(t, () => shown(find.text('Sleep timer')) && !shown(find.text('Speakers')));
+    await t.tap(find.descendant(of: find.byType(AppBar), matching: find.text('Balcony')));
+    await until(t, () => shown(find.text('Save')));
+    await t.enterText(find.byType(TextField), 'Garden');
+    await t.tap(find.text('Save'));
+    await until(t, () => s.name == 'Garden' && !shown(find.byType(AlertDialog)));
+
+    await t.tap(find.text('Sleep timer'));
+    await sheet('30 minutes');
+    await t.tap(find.text('30 minutes'));
+    await until(t, () => shown(find.textContaining('29:')) || shown(find.text('30:00')));
+    await until(t, () => !shown(find.text('45 minutes')));
+    await t.tap(find.text('Sleep timer'));
+    await sheet('Turn off');
+    await t.tap(find.text('Turn off'));
+    await until(t, () => s.status!.sleep == Duration.zero && !shown(find.text('Turn off')));
+
+    await t.tap(find.byTooltip('Settings'));
+    await until(t, () => shown(find.text('Signal')) && !shown(find.byTooltip('Settings')));
+    expect(find.text('Strong (-52 dBm)'), findsOneWidget);
+    s.setMuted(true);
+    await until(t, () => s.status!.muted);
+    await t.tap(find.text('Play a sound'));
+    await until(t, () => shown(find.text('Garden is muted')));
+
+    await t.tap(find.text('Network'));
+    await until(t, () => shown(find.text('Café Guest')) && !shown(find.text('Signal')));
+    await t.tap(find.text('Fake Wi-Fi'));
+    await until(t, () => shown(find.text('Join')));
+    await t.enterText(find.byType(TextField), 'wrong password');
+    await t.tap(find.text('Join'));
+    await until(t, () => shown(find.text('Is the password right? Garden stays on Fake Wi-Fi.')));
+    await t.tap(find.text('Try again'));
+    await until(t, () => shown(find.text('Café Guest')));
+    await t.tap(find.text('Café Guest')); // an open one
+    await until(t, () => s.status!.ssid == 'Café Guest' && !shown(find.text('Change Wi-Fi')));
+    expect(find.text('Café Guest'), findsOneWidget);
+
+    await t.tap(find.text('Restart'));
+    await until(t, () => shown(find.text('Restart Garden?')));
+    await t.tap(find.widgetWithText(FilledButton, 'Restart'));
+    await until(t, () => !s.status!.playing && !shown(find.text('Restart Garden?')));
+    await t.pumpWidget(const SizedBox());
+    speakers.hide();
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300))); // the last requests
+    await t.pump(const Duration(seconds: 12));
+  });
+
+  testWidgets("this phone's sound on a speaker", (t) async {
+    const channel = MethodChannel('aria/phone_sound');
+    final calls = <MethodCall>[];
+    var answer = false;
+    final messenger = t.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return switch (call.method) {
+        'supported' => true,
+        'start' => answer,
+        _ => null,
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    Future<void> android(String? to, String? problem) => messenger.handlePlatformMessage(
+      channel.name,
+      channel.codec.encodeMethodCall(MethodCall('changed', {'to': to, 'problem': problem})),
+      null,
+    );
+    bool on() => t.widget<SwitchListTile>(find.byType(SwitchListTile)).value;
+
+    await start(t, ['Living Room=idle']);
+    final s = (await t.runAsync(() => speakers.add('127.0.0.1:${fake.ports[0]}')))!;
+    await t.pumpWidget(AriaApp(speakers, Look(await SharedPreferences.getInstance())));
+    await t.tap(find.text('Living Room'));
+    await until(t, () => shown(find.text("Play this phone's sound")) && !shown(find.text('Speakers')));
+    await t.tap(find.text("Play this phone's sound"));
+    await until(t, () => shown(find.text('Continue')));
+    await t.pump(const Duration(seconds: 1));
+    await t.tap(find.text('Continue')); // and "Cancel" in Android's own question
+    await until(t, () => calls.last.method == 'start' && !shown(find.byType(AlertDialog)));
+    expect(calls.last.arguments, {'address': s.address, 'host': '127.0.0.1', 'name': 'Living Room'});
+    expect(on(), isFalse);
+
+    answer = true;
+    await t.tap(find.text("Play this phone's sound"));
+    await until(t, () => shown(find.text('Continue')));
+    await t.pump(const Duration(seconds: 1));
+    await t.tap(find.text('Continue'));
+    await until(t, () => calls.where((c) => c.method == 'start').length == 2 && !shown(find.byType(AlertDialog)));
+    await android(s.address, null);
+    await until(t, on);
+    expect(s.playsPhone, isTrue);
+    await t.tap(find.text("Play this phone's sound"));
+    await until(t, () => calls.last.method == 'stop');
+
+    await android(null, 'Living Room plays something else or is gone');
+    await until(t, () => shown(find.text('Living Room plays something else or is gone')) && !on());
+    // Explained once is enough.
+    await t.tap(find.text("Play this phone's sound"));
+    await until(t, () => calls.last.method == 'start');
+    expect(find.byType(AlertDialog), findsNothing);
+    await t.pumpWidget(const SizedBox());
+    speakers.hide();
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await t.pump(const Duration(seconds: 12));
+  });
+
+  testWidgets('one slider for a group keeps the differences', (t) async {
+    await start(t, ['A=dlna', 'B=idle', 'C=idle']);
+    final all = (await t.runAsync(() => Future.wait([for (final p in fake.ports) speakers.add('127.0.0.1:$p')])))!;
+    for (final (i, v) in const [50, 30, 0].indexed) {
+      all[i].setVolume(v);
+    }
+    await until(t, () => all[0].status!.volume == 50 || all[0].volume == 50);
+    await t.pumpWidget(MaterialApp(home: Material(child: GroupVolume(all))));
+    Future<List<int>> drag(double to) async {
+      final slider = t.widget<Slider>(find.byType(Slider));
+      slider.onChangeStart!(slider.value);
+      slider.onChanged!(to);
+      await t.pump(const Duration(milliseconds: 100));
+      return [for (final s in all) s.volume];
+    }
+
+    expect(await drag(60), [60, 40, 0]);
+    expect(await drag(15), [15, 1, 0]);
+    expect(await drag(0), [0, 0, 0]);
+    expect(await drag(50), [50, 30, 0], reason: 'the differences come back');
+    expect(await drag(100), [100, 80, 0]);
+    for (final (i, v) in const [100, 80, 0].indexed) {
+      final other = fake.client(i);
+      addTearDown(other.close);
+      var got = -1;
+      for (var n = 0; n < 50 && got != v; n++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+        await t.pump(const Duration(milliseconds: 50));
+        got = (await t.runAsync(other.status))!.volume;
+      }
+      expect(got, v);
+    }
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 12));
   });
 
   testWidgets('a new speaker: wrong password, then the right one', (t) async {

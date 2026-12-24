@@ -61,6 +61,9 @@ class Speaker extends ChangeNotifier {
   String service = '';
   Status? status;
 
+  /// What it plays as `tcp` is the sound of this phone (PhoneSound).
+  bool playsPhone = false;
+
   /// Null until it has answered or failed to.
   bool? online;
   int _failures = 0;
@@ -129,6 +132,27 @@ class Speaker extends ChangeNotifier {
 
   Future<void> rename(String name) async {
     _name = await client.rename(name);
+    await refreshAfterChange();
+  }
+
+  Future<void> setSleep(int minutes) => _try(() => client.setSleep(minutes));
+  Future<void> restart() => _try(client.restart);
+
+  /// Two notes, to hear which speaker this is.
+  Future<void> playSound() async {
+    if (muted || volume == 0) return _report(AriaException('$name is ${muted ? 'muted' : 'turned all the way down'}'));
+    await _try(() async {
+      await client.tone(660, 250);
+      await client.tone(880, 450);
+    });
+  }
+
+  Future<void> _try(Future<void> Function() send) async {
+    try {
+      await send();
+    } on AriaException catch (e) {
+      return _report(e);
+    }
     await refreshAfterChange();
   }
 
@@ -228,7 +252,8 @@ class Speaker extends ChangeNotifier {
     ),
     'dlna' => ('DLNA', s.title.isEmpty ? 'Playing' : s.title, by),
     'usb' => ('USB', 'Your computer', 'Playing over USB'),
-    'tcp' => ('Stream', 'Raw PCM stream', ''),
+    'tcp' when speaker.playsPhone => ('This phone', 'Your apps', 'Pick the music in any of them'),
+    'tcp' => ('Stream', 'Sound from the network', ''),
     'sync' => ('Group', 'Playing together', 'In time with ${s.syncLeader}'),
     final other => (other, 'Playing', ''),
   };

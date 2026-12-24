@@ -62,16 +62,124 @@ class _SpeakerPageState extends State<SpeakerPage> {
     );
   }
 
+  /// A speaker that plays along stops with its leader, so the timer is the leader's.
+  List<Widget> _sleep() {
+    final leader = widget.speakers.leaderOf(_s);
+    final by = _s.status?.source == 'sync' && leader != null ? leader : _s;
+    final left = by.status?.sleep;
+    if (left == null) return const [];
+    final on = left > Duration.zero;
+    return [
+      const SizedBox(height: 12),
+      Card(
+        child: ListTile(
+          enabled: by.reachable,
+          leading: const Icon(Icons.bedtime_outlined),
+          title: const Text('Sleep timer'),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(on ? clock(left) : 'Off', style: context.dim),
+              const Icon(Icons.chevron_right_rounded),
+            ],
+          ),
+          onTap: () => choose(
+            context,
+            title: 'Sleep timer',
+            text: 'The music fades out and pauses after this time.',
+            choices: [
+              if (on) Choice('Turn off', () => by.setSleep(0), icon: Icons.close_rounded),
+              for (final (minutes, text) in const [
+                (15, '15 minutes'),
+                (30, '30 minutes'),
+                (45, '45 minutes'),
+                (60, '1 hour'),
+                (90, '1½ hours'),
+                (120, '2 hours'),
+              ])
+                Choice(text, () => by.setSleep(minutes)),
+            ],
+          ),
+        ),
+      ),
+    ];
+  }
+
+  /// Of a group the leader gets it, and passes it on.
+  List<Widget> _phoneSound() {
+    final sound = widget.speakers.phoneSound;
+    if (!sound.supported) return const [];
+    final leader = widget.speakers.leaderOf(_s);
+    final by = _s.status?.source == 'sync' && leader != null ? leader : _s;
+    final on = sound.playsOn(by);
+    return [
+      Card(
+        child: SwitchListTile(
+          secondary: const Icon(Icons.smartphone_rounded),
+          title: const Text("Play this phone's sound"),
+          subtitle: Text(on ? 'The phone itself is turned down' : 'Music from your other apps', style: context.dim),
+          value: on,
+          onChanged: sound.asking || !(by.reachable || on) ? null : (v) => v ? _startSound(by) : sound.stop(),
+        ),
+      ),
+      const SizedBox(height: 12),
+    ];
+  }
+
+  Future<void> _startSound(Speaker by) async {
+    final sound = widget.speakers.phoneSound;
+    if (!sound.explained) {
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text("Play this phone's sound"),
+          content: Text(
+            'What other apps play is heard on ${by.name}, about half a second later, and the phone itself is '
+            'turned down.\n\nAndroid now asks whether Aria may record audio and share the screen. Aria takes only '
+            'the sound, and sends it only to your speaker.\n\nSome apps do not allow this and stay silent.',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Continue')),
+          ],
+        ),
+      );
+      if (go != true) return;
+    }
+    await sound.start(by);
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.speakers, // the leader's song is shown here too
     builder: (context, _) => Scaffold(
       appBar: AppBar(
-        title: Text(_s.name),
+        titleSpacing: 0,
+        title: Semantics(
+          button: true,
+          hint: 'Rename',
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: _s.reachable ? () => rename(context, _s) : null,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(child: Text(_s.name, overflow: TextOverflow.ellipsis)),
+                  if (_s.reachable) ...[
+                    const SizedBox(width: 8),
+                    Icon(Icons.edit_outlined, size: 18, color: context.colours.onSurfaceVariant),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
         actions: [
           IconButton(
             tooltip: 'Settings',
-            onPressed: _s.reachable ? () => _open(SettingsPage(_s)) : null,
+            onPressed: _s.reachable ? () => _open(SettingsPage(widget.speakers, _s)) : null,
             icon: const Icon(Icons.settings_outlined),
           ),
           const SizedBox(width: 4),
@@ -97,6 +205,7 @@ class _SpeakerPageState extends State<SpeakerPage> {
               child: Padding(padding: const EdgeInsets.fromLTRB(6, 8, 6, 8), child: VolumeRow(_s)),
             ),
             const SizedBox(height: 12),
+            ..._phoneSound(),
             if (_s.status?.group != null) ...[_together(), const SizedBox(height: 12)],
             Card(
               child: ListTile(
@@ -113,6 +222,7 @@ class _SpeakerPageState extends State<SpeakerPage> {
                 onTap: () => _open(EqPage(_s)),
               ),
             ),
+            ..._sleep(),
           ],
         ),
       ),
@@ -144,54 +254,74 @@ class _NowPlaying extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(20, 32, 20, 24),
         child: Column(
           children: [
-            AriaBadge(size: 132, playing: s.reachable && s.playing, faded: !(status?.active ?? false)),
+            AnimatedScale(
+              scale: s.reachable && s.playing ? 1 : .9,
+              duration: const Duration(milliseconds: 450),
+              curve: Curves.easeOutBack,
+              child: SpeakerBadge(s, size: 132, faded: !(status?.active ?? false)),
+            ),
             const SizedBox(height: 28),
             Text(
               d.source,
               style: TextStyle(color: context.colours.primary, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 4),
-            Text(
-              d.title,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: context.texts.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+            Room(
+              child: Swap(
+                child: Column(
+                  key: ValueKey((d.title, d.subtitle)),
+                  children: [
+                    Text(
+                      d.title,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.texts.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    if (d.subtitle.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        d.subtitle,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.dim,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ),
-            if (d.subtitle.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(
-                d.subtitle,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: context.dim,
-              ),
-            ],
-            if (c != null && c.available) ...[
-              const SizedBox(height: 16),
-              if (c.duration > Duration.zero) _SeekBar(by),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  IconButton(
-                    tooltip: 'Previous',
-                    iconSize: 38,
-                    onPressed: c.prev ? by.previous : null,
-                    icon: const Icon(Icons.skip_previous_rounded),
-                  ),
-                  const SizedBox(width: 20),
-                  PlayButton(by, size: 72),
-                  const SizedBox(width: 20),
-                  IconButton(
-                    tooltip: 'Next',
-                    iconSize: 38,
-                    onPressed: c.next ? by.next : null,
-                    icon: const Icon(Icons.skip_next_rounded),
-                  ),
-                ],
-              ),
-            ],
+            Room(
+              child: c == null || !c.available
+                  ? const SizedBox(width: double.infinity)
+                  : Column(
+                      children: [
+                        const SizedBox(height: 16),
+                        if (c.duration > Duration.zero) _SeekBar(by),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            IconButton(
+                              tooltip: 'Previous',
+                              iconSize: 38,
+                              onPressed: c.prev ? by.previous : null,
+                              icon: const Icon(Icons.skip_previous_rounded),
+                            ),
+                            const SizedBox(width: 20),
+                            PlayButton(by, size: 72),
+                            const SizedBox(width: 20),
+                            IconButton(
+                              tooltip: 'Next',
+                              iconSize: 38,
+                              onPressed: c.next ? by.next : null,
+                              icon: const Icon(Icons.skip_next_rounded),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+            ),
             if ((status?.source ?? '').isNotEmpty && details.isNotEmpty) ...[
               const SizedBox(height: 20),
               Text(details.join('  ·  '), style: context.texts.bodySmall?.merge(context.dim)),

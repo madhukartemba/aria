@@ -3,10 +3,6 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// The colours of the web app (firmware/main/web/index.html).
-const violet = Color(0xff7c5cff), pink = Color(0xffff5c9a);
-const ariaGradient = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [violet, pink]);
-
 /// Light, dark or as the phone; remembered between starts.
 class Look extends ValueNotifier<ThemeMode> {
   Look(this._prefs) : super(ThemeMode.values.asNameMap()[_prefs.getString(_key)] ?? ThemeMode.system);
@@ -20,23 +16,29 @@ class Look extends ValueNotifier<ThemeMode> {
   }
 }
 
+/// Black and white like the speaker's display, and like the web app (index.html). Only errors have a colour.
 ThemeData ariaTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
   Color c(int d, int l) => Color(dark ? d : l);
-  final scheme = ColorScheme.fromSeed(seedColor: violet, brightness: brightness).copyWith(
-    primary: c(0xff9a82ff, 0xff6a48f5),
-    onPrimary: Colors.white,
-    surface: c(0xff0d0c14, 0xfff4f3f8),
-    onSurface: c(0xfff2f1f7, 0xff17161f),
-    onSurfaceVariant: c(0xff9a98ab, 0xff6d6b7e),
-    surfaceContainerLowest: c(0xff17161f, 0xffffffff),
-    surfaceContainerLow: c(0xff17161f, 0xffffffff),
-    surfaceContainer: c(0xff17161f, 0xffffffff),
-    surfaceContainerHigh: c(0xff1f1e2a, 0xffffffff),
-    surfaceContainerHighest: c(0xff2a2937, 0xffe4e2ec),
-    outlineVariant: c(0xff2a2937, 0xffe4e2ec),
-    error: c(0xffff7c89, 0xffc7283a),
-  );
+  final scheme =
+      ColorScheme.fromSeed(
+        seedColor: Colors.black,
+        brightness: brightness,
+        dynamicSchemeVariant: DynamicSchemeVariant.monochrome,
+      ).copyWith(
+        primary: c(0xffffffff, 0xff000000),
+        onPrimary: c(0xff000000, 0xffffffff),
+        surface: c(0xff000000, 0xfff4f4f4),
+        onSurface: c(0xfff5f5f5, 0xff111111),
+        onSurfaceVariant: c(0xff9b9b9b, 0xff666666),
+        surfaceContainerLowest: c(0xff000000, 0xffffffff),
+        surfaceContainerLow: c(0xff101010, 0xffffffff),
+        surfaceContainer: c(0xff101010, 0xffffffff),
+        surfaceContainerHigh: c(0xff1a1a1a, 0xffffffff),
+        surfaceContainerHighest: c(0xff2e2e2e, 0xffe0e0e0),
+        outlineVariant: c(0xff262626, 0xffe0e0e0),
+        error: c(0xffff7c89, 0xffc7283a),
+      );
   return ThemeData(
     colorScheme: scheme,
     scaffoldBackgroundColor: scheme.surface,

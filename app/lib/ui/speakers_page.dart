@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../speaker.dart';
 import '../speakers.dart';
+import 'settings_page.dart';
 import 'setup_page.dart';
 import 'speaker_page.dart';
 import 'theme.dart';
@@ -18,6 +19,21 @@ class SpeakersPage extends StatelessWidget {
 
   void _open(BuildContext context, Speaker s) =>
       Navigator.push(context, MaterialPageRoute<void>(builder: (_) => SpeakerPage(speakers, s)));
+
+  /// What holding a speaker offers.
+  Future<void> _more(BuildContext context, Speaker s) => choose(
+    context,
+    title: s.name,
+    choices: [
+      Choice('Rename', () => unawaited(rename(context, s)), icon: Icons.edit_outlined),
+      Choice('Play a sound', () => unawaited(s.playSound()), icon: Icons.notifications_active_outlined),
+      Choice(
+        'Settings',
+        () => unawaited(Navigator.push(context, MaterialPageRoute<void>(builder: (_) => SettingsPage(speakers, s)))),
+        icon: Icons.settings_outlined,
+      ),
+    ],
+  );
 
   Future<void> _setUp(BuildContext context) async {
     final s = await Navigator.push(context, MaterialPageRoute<Speaker>(builder: (_) => SetupPage(speakers)));
@@ -84,13 +100,16 @@ class SpeakersPage extends StatelessWidget {
                     physics: const AlwaysScrollableScrollPhysics(),
                     itemCount: all.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 12),
-                    itemBuilder: (context, i) => _SpeakerCard(
-                      all[i],
-                      leader: speakers.leaderOf(all[i]),
-                      followers: speakers.followersOf(all[i]),
+                    itemBuilder: (context, i) => Appear(
                       key: ObjectKey(all[i]),
-                      onOpen: () => _open(context, all[i]),
-                      onForget: () => speakers.forget(all[i]),
+                      child: _SpeakerCard(
+                        all[i],
+                        leader: speakers.leaderOf(all[i]),
+                        followers: speakers.followersOf(all[i]),
+                        onOpen: () => _open(context, all[i]),
+                        onMore: () => _more(context, all[i]),
+                        onForget: () => speakers.forget(all[i]),
+                      ),
                     ),
                   ),
           ),
@@ -106,14 +125,14 @@ class _SpeakerCard extends StatelessWidget {
     required this.leader,
     required this.followers,
     required this.onOpen,
+    required this.onMore,
     required this.onForget,
-    super.key,
   });
 
   final Speaker speaker;
   final Speaker? leader;
   final List<Speaker> followers;
-  final VoidCallback onOpen, onForget;
+  final VoidCallback onOpen, onMore, onForget;
 
   @override
   Widget build(BuildContext context) {
@@ -133,13 +152,14 @@ class _SpeakerCard extends StatelessWidget {
     return Card(
       child: InkWell(
         onTap: gone ? null : onOpen,
+        onLongPress: s.reachable ? onMore : null,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 12, 8),
           child: Column(
             children: [
               Row(
                 children: [
-                  AriaBadge(playing: s.reachable && s.playing, faded: !s.reachable),
+                  SpeakerBadge(s, faded: !s.reachable),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
@@ -151,7 +171,16 @@ class _SpeakerCard extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: context.texts.titleMedium?.copyWith(fontWeight: FontWeight.w700),
                         ),
-                        Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.dim),
+                        Swap(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            line,
+                            key: ValueKey(line),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.dim,
+                          ),
+                        ),
                         if (together.isNotEmpty)
                           Row(
                             children: [

@@ -81,6 +81,13 @@ class AriaClient {
   Future<void> setBrightness(int percent) =>
       _send('POST', '/api/display', query: {'brightness': '${percent.clamp(1, 100)}'});
 
+  /// The music fades out and pauses after this time; 0 turns the timer off.
+  Future<void> setSleep(int minutes) => _send('POST', '/api/sleep', query: {'minutes': '$minutes'});
+
+  Future<void> tone(int hertz, int ms) => _send('GET', '/tone', query: {'freq': '$hertz', 'ms': '$ms'});
+
+  Future<void> restart() => _send('POST', '/api/reboot');
+
   /// Networks the speaker sees, strongest first. It looks for some seconds.
   Future<List<WifiNetwork>> scanWifi() async {
     final list = _decode(await _send('GET', '/api/wifi/scan', timeout: const Duration(seconds: 15)));

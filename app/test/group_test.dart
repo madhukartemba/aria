@@ -116,7 +116,7 @@ void main() {
     expect(find.byType(Slider), findsOneWidget); // only the leader's volume
     await t.tap(find.text('Kitchen'));
     await until(() => shown('Plays along'));
-    expect(find.byType(Slider), findsNWidgets(2));
+    expect(find.byType(Slider), findsNWidgets(3)); // and one for all
 
     await t.pageBack();
     await until(() => shown('With Kitchen') && !shown('Other speakers'));

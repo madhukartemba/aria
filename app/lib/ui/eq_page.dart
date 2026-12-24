@@ -492,25 +492,13 @@ class _GraphPainter extends CustomPainter {
       ..save()
       ..clipRect(area);
     final sum = _curve(eq.db), alpha = eq.on ? 1.0 : .35;
-    final shader = LinearGradient(
-      colors: [
-        violet.withValues(alpha: alpha),
-        pink.withValues(alpha: alpha),
-      ],
-    ).createShader(area);
-    final fill = LinearGradient(
-      colors: [
-        violet.withValues(alpha: .18 * alpha),
-        pink.withValues(alpha: .18 * alpha),
-      ],
-    ).createShader(area);
     final zero = scale.y(0);
     canvas.drawPath(
       Path.from(sum)
         ..lineTo(area.right, zero)
         ..lineTo(area.left, zero)
         ..close(),
-      Paint()..shader = fill,
+      Paint()..color = colours.primary.withValues(alpha: .14 * alpha),
     );
     if (selected < eq.bands.length && eq.bands.length > 1) {
       canvas.drawPath(
@@ -528,23 +516,23 @@ class _GraphPainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2.6
           ..strokeJoin = StrokeJoin.round
-          ..shader = shader,
+          ..color = colours.primary.withValues(alpha: alpha),
       )
       ..restore();
 
     for (final (i, b) in eq.bands.indexed) {
       final at = scale.dot(b), on = i == selected, a = b.on ? 1.0 : .4;
       canvas
-        ..drawCircle(at, 11, Paint()..color = (on ? violet : colours.surfaceContainer).withValues(alpha: a))
+        ..drawCircle(at, 11, Paint()..color = (on ? colours.primary : colours.surfaceContainer).withValues(alpha: a))
         ..drawCircle(
           at,
           11,
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 2
-            ..color = (on ? Colors.white : violet).withValues(alpha: a),
+            ..color = (on ? colours.onPrimary : colours.primary).withValues(alpha: a),
         );
-      _label(canvas, '${i + 1}', at, size: 11, bold: true, color: on ? Colors.white : colours.onSurface);
+      _label(canvas, '${i + 1}', at, size: 11, bold: true, color: on ? colours.onPrimary : colours.onSurface);
     }
   }
 

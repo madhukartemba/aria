@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api/client.dart';
 import 'api/status.dart';
 import 'discovery.dart';
+import 'phone_sound.dart';
 import 'speaker.dart';
 
 typedef ClientFactory = AriaClient Function(String host, int port);
@@ -20,6 +21,12 @@ typedef ClientFactory = AriaClient Function(String host, int port);
 class Speakers extends ChangeNotifier {
   Speakers(this._prefs, {this._discovery, ClientFactory? connect})
     : _connect = connect ?? ((host, port) => AriaClient(host, port: port)) {
+    phoneSound.addListener(() {
+      for (final s in _all) {
+        s.playsPhone = phoneSound.playsOn(s);
+      }
+      notifyListeners();
+    });
     for (final text in _prefs.getStringList(_key) ?? const <String>[]) {
       final j = jsonDecode(text) as Map<String, dynamic>;
       _insert(
@@ -45,6 +52,8 @@ class Speakers extends ChangeNotifier {
   int _ticks = 0;
   bool _visible = false;
 
+  late final phoneSound = PhoneSound(_prefs);
+
   /// While the app is not visible only this one is asked: it has the notification.
   Speaker? background;
 
@@ -56,6 +65,7 @@ class Speakers extends ChangeNotifier {
     _run();
     _tick();
     unawaited(_discovery?.start(found));
+    unawaited(phoneSound.look());
   }
 
   void hide() {

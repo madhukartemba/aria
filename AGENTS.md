@@ -15,7 +15,7 @@ real network or anything else personal.
 | `firmware/` | ESP-IDF v6.1 project (`project(aria)`, image `build/aria.bin`) |
 | `firmware/main/` | All application code (one component) |
 | `firmware/main/sounds/` | `chime.raw`, the welcome chime (embedded); regenerate it with `make_chime.py` (plain Python, `make_chime.py preview.wav` also writes a WAV to listen to) |
-| `firmware/main/web/` | Web app embedded into the image (`EMBED_FILES`): `index.html` (HTML, CSS and JS in one file), manifest and icons; `make_icons.py` regenerates the PNGs |
+| `firmware/main/web/` | Web app embedded into the image (`EMBED_FILES`): `index.html` (HTML, CSS and JS in one file), manifest and icons; `make_icons.py` regenerates the PNGs, the app's too |
 | `firmware/test/eq_test.c` | PC test of the equalizer (build command at the top): response, noise, clicks, stability. Run it after any change to `eq_dsp.c` |
 | `firmware/test/screen_preview.c`, `.py` | Runs the display's screens on a PC, checks them and makes a GIF. Run it after any change in `main/screen/` |
 | `firmware/test/sync_test.c` | PC simulation of two synchronized speakers. Run it after any change to `sync_core.c` |
@@ -152,6 +152,12 @@ presses HID consumer keys (a third interface in the vendored driver; bump `bcdDe
 changing interfaces). "Playing" for AirPlay and USB means sound within the last 1.5 s,
 since senders may keep streaming silence while paused.
 
+### Sleep timer (`sleep.c`)
+
+`sleep_set(minutes)`; `sleep_s` in `/status` is the time left. The last 30 s fade with `audio_set_fade` (not the volume
+setting, which stays), then it pauses through `transport.c`; a source that cannot be paused is muted until it ends. In a
+group only the leader fades: the others play on until the pause.
+
 ### Display (`display.c`, `screen/`)
 
 - 0.91" OLED (SSD1306, 128x32, I2C 0x3C, GPIO 15/16, found either way round); without one nothing of this runs.
@@ -176,7 +182,7 @@ since senders may keep streaming silence while paused.
 - `control.c`: HTTP server on port 80: the web app and assets, `GET /status` (JSON
   with everything the UI shows), `/volume?level=`, `/mute?on=`, `/tone`, `GET|POST
   /name`, `GET /api/wifi/scan`, `POST /api/wifi`, `POST /api/usb?on=`, `POST /api/chime?on=`, `POST /api/display?brightness=`,
-  `GET|POST /api/eq`, `GET|POST /api/group`, `POST /api/control?cmd=`,
+  `GET|POST /api/eq`, `GET|POST /api/group`, `POST /api/control?cmd=`, `POST /api/sleep?minutes=`,
   `POST /api/reboot`, `POST /api/reset` (erases NVS), `POST /ota`. While the setup AP is up,
   unknown URLs redirect to the setup page.
 - NVS namespaces: `audio` (volume, chime, eq), `device` (name, usb_audio, brightness), `wifi` (ssid, pass),
@@ -195,7 +201,16 @@ since senders may keep streaming silence while paused.
 - `speaker.dart`: one speaker; `Dragged` sends the newest value of a slider and hides older answers.
 - `media_controls.dart`: notification, lock screen and volume keys (`audio_service`, as remote playback). It can only start
   while the app is visible.
+- `phone_sound.dart` + `PhoneSound.kt`, `PhoneSoundService.kt`: what other apps play, captured (`AudioPlaybackCapture`) and sent to
+  the TCP port. Never add a virtual display: Android 15 and newer stop the capture at the lock screen if there is one. The captured
+  level does not depend on the phone's volume, which is 0 meanwhile. `fake_speaker.py --stream FILE` keeps what arrives.
 - `setup_wifi.dart` + `SetupWifi.kt`: joins `Aria-Setup-XXXX` for the app only and binds its sockets to it.
+- Black and white like the display, light and dark (`ui/theme.dart`); keep it in step with the web app's variables. Only errors have a colour.
+- Aria's sign is the lettering of the display's start screen (`draw_boot()`): `ui/lettering.dart`, the same path in `index.html`,
+  `icon.svg` and the app's drawables, and `make_icons.py`. Change them together. Inside the apps the picture is the level bars
+  (`_Bars` in `ui/widgets.dart`, `.art` in `index.html`).
+- Animations: `ui/intro.dart` (the start; Android's own start screen is left empty for it) and
+  `Swap`, `Room`, `Appear`, `SpeakerBadge` in `ui/widgets.dart`. Respect `MediaQuery.disableAnimationsOf`.
 - Checks: `cd app && flutter analyze && flutter test` (needs `python3`, runs the fake speaker).
 - By hand: `app/tool/fake_speaker.py`, then `flutter run`. The emulator sees the home network's mDNS, so **real speakers
   show up next to the fakes: do not touch them**. Setup screens: `fake_speaker.py --local --port 8084 Aria=setup` and

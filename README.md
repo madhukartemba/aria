@@ -65,12 +65,18 @@ An Android app (7.0 or newer) that finds every Aria on the Wi-Fi by itself:
 - controls in the notification and on the lock screen; the phone's volume keys set the
   speaker's volume while it plays
 - equalizer with presets and a curve you can drag
-- playing together: tick the speakers that play along with one (up to four), each with its own volume
-- name, startup sound and display brightness
+- playing together: tick the speakers that play along with one (up to four), each with its own volume,
+  and one slider for all of them
+- sleep timer: the music fades out and pauses
+- playing this phone's sound: what YouTube Music and other apps play is heard on Aria, half a second later
+  (Android 10 or newer; some apps do not allow it)
+- rename a speaker: tap its name, or hold it in the list
+- play a sound to hear which speaker is which
+- startup sound, display brightness, another Wi-Fi, signal strength, restart
 - setup of new speakers
-- light, dark, or the same as the phone
+- black and white like Aria's display: light, dark, or the same as the phone
 
-Changing Wi-Fi, firmware updates and factory reset are in the web app. Build and install it with
+Firmware updates and factory reset are in the web app. Build and install it with
 [Flutter](https://flutter.dev) 3.50 and a phone with USB debugging:
 
 ```bash
@@ -82,7 +88,7 @@ flutter install
 ## Use
 
 - **AirPlay**: pick "Aria" in the AirPlay menu.
-- **DLNA**: pick "Aria" as the renderer / output in a DLNA app. Home Assistant finds it on its own (DLNA Digital Media Renderer integration).
+- **DLNA**: pick "Aria" as the renderer / output in a DLNA app. Home Assistant finds it on its own (DLNA Digital Media Renderer integration). It keeps the name the speaker had when it was added: after renaming an Aria, rename it in Home Assistant too.
 - **TCP**:
   ```bash
   tools/send.sh song.mp3 <speaker-ip>
@@ -115,6 +121,7 @@ flutter install
   name as the body), `POST /api/usb?on=0` (USB audio, applies after restart),
   `POST /api/chime?on=0` (startup sound), `POST /api/display?brightness=60` (1 to 100), `GET|POST /api/eq` (equalizer),
   `POST /api/control?cmd=playpause` (or `next`, `prev`, `seek&ms=90000`),
+  `POST /api/sleep?minutes=30` (sleep timer, up to 600; 0 turns it off),
   `POST /ota` (firmware), `POST /api/reboot`, `POST /api/reset`.
 - **Display** (optional, 0.91" OLED, `docs/wiring.md`): title and artist, level bars and progress while playing, the volume when it
   changes, name and IP address when idle. It turns off after a minute without sound. Its brightness is in the web app's Settings.

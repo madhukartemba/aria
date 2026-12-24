@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api/client.dart';
 import '../api/status.dart';
 import '../setup_wifi.dart';
+import '../speaker.dart';
 import '../speakers.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -13,13 +14,15 @@ import 'widgets.dart';
 enum _Step { find, name, network, joining, failed, waiting, lost }
 
 /// Sets up a speaker that has no Wi-Fi yet, over the open network it makes itself
-/// (net.c): connect to it, name it, give it the home network, and find it there again.
+/// (net.c): connect to it, name it, give it the home network, and find it there again. With
+/// [change], a speaker that has one gets another: only the network is asked for.
 class SetupPage extends StatefulWidget {
-  const SetupPage(this.speakers, {this.wifi = const SetupWifi(), this.connect, super.key});
+  const SetupPage(this.speakers, {this.wifi = const SetupWifi(), this.connect, this.change, super.key});
 
   final Speakers speakers;
   final SetupWifi wifi;
   final AriaClient Function()? connect;
+  final Speaker? change;
 
   @override
   State<SetupPage> createState() => _SetupPageState();
@@ -37,11 +40,24 @@ class _SetupPageState extends State<SetupPage> {
   List<WifiNetwork>? _networks;
   String _target = '', _address = '';
 
+  Speaker? get _change => widget.change;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_change case final s?) {
+      _client = AriaClient(s.host, port: s.port);
+      _name.text = s.name;
+      _step = _Step.network;
+      unawaited(_scan());
+    }
+  }
+
   @override
   void dispose() {
     _client?.close();
     _name.dispose();
-    if (_fake.isEmpty) unawaited(widget.wifi.leave());
+    if (_fake.isEmpty && _change == null) unawaited(widget.wifi.leave());
     super.dispose();
   }
 
@@ -190,20 +206,28 @@ class _SetupPageState extends State<SetupPage> {
         if (s.join == 'failed') {
           setState(() {
             _step = _Step.failed;
-            _error = _reason(s.joinReason);
+            _error = '${_reason(s.joinReason)}$_kept';
           });
           return;
         }
         if (s.join == 'ok' && s.ip.isNotEmpty) {
-          _address = _fake.isEmpty ? s.ip : _fake;
+          _address = _change != null
+              ? _change!.address
+              : _fake.isEmpty
+              ? s.ip
+              : _fake;
           return await _wait();
         }
       } on AriaException {
-        if (now.difference(heard) > const Duration(seconds: 20)) return await _wait();
+        if (now.difference(heard) > Duration(seconds: _change == null ? 20 : 45)) return await _wait();
       }
       if (now.difference(start) > const Duration(seconds: 75)) return await _wait();
     }
   }
+
+  /// A speaker that had a network goes back to it.
+  String get _kept =>
+      _change == null ? '' : ' ${_change!.name} stays on ${_change!.status?.ssid ?? 'its old network'}.';
 
   static String _reason(int code) => switch (code) {
     201 => 'The speaker does not find this network. It uses 2.4 GHz Wi-Fi only.',
@@ -215,6 +239,7 @@ class _SetupPageState extends State<SetupPage> {
   Future<void> _wait() async {
     if (!mounted) return;
     _go(_Step.waiting);
+    if (_change != null) return _waitForChange(_change!);
     if (_fake.isEmpty) await widget.wifi.leave();
     final wanted = _name.text.trim(), before = {...widget.speakers.all.where((s) => s.reachable)};
     final end = DateTime.now().add(const Duration(seconds: 45));
@@ -240,9 +265,36 @@ class _SetupPageState extends State<SetupPage> {
     if (mounted) _go(_Step.lost);
   }
 
+  /// It has another address now, at which it is found by its announcement.
+  Future<void> _waitForChange(Speaker speaker) async {
+    final end = DateTime.now().add(const Duration(seconds: 45));
+    while (mounted && DateTime.now().isBefore(end)) {
+      try {
+        final s = await speaker.client.status();
+        if (!mounted) return;
+        if (s.ssid == _target) {
+          await speaker.refreshAfterChange();
+          if (mounted) Navigator.pop(context, speaker);
+          return;
+        }
+        if (s.join == 'failed') {
+          setState(() {
+            _step = _Step.failed;
+            _error = '${_reason(s.joinReason)}$_kept';
+          });
+          return;
+        }
+      } on AriaException {
+        // Not there yet.
+      }
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
+    if (mounted) _go(_Step.lost);
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('New speaker')),
+    appBar: AppBar(title: Text(_change == null ? 'New speaker' : 'Change Wi-Fi')),
     body: ListView(
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
       children: [
@@ -312,7 +364,10 @@ class _SetupPageState extends State<SetupPage> {
     ],
     _Step.network => [
       _title('Choose your Wi-Fi'),
-      _text('${_name.text.trim()} will join this network.'),
+      _text(
+        '${_name.text.trim()} will join this network.'
+        '${_change == null ? '' : ' Music stops for a moment. If it does not work, it goes back to the old one.'}',
+      ),
       _problem(),
       if (_networks == null)
         const Padding(
@@ -363,7 +418,7 @@ class _SetupPageState extends State<SetupPage> {
       _title('Not found yet'),
       _text(
         'Connect your phone to $_target. ${_name.text.trim()} then appears in the list by itself. '
-        'If its Aria-Setup network is still there, the password was probably wrong: start again.',
+        '${_change == null ? 'If its Aria-Setup network is still there, the password was probably wrong: start again.' : 'If it does not, it is still on the old network.'}',
       ),
       _button('Back to the list', () => Navigator.pop(context)),
     ],

@@ -98,6 +98,19 @@ void main() {
       expect((s.name, s.chime, s.brightness), ('Küche & Büro', false, 5));
     });
 
+    test('sleep timer, tone and restart', () async {
+      expect((await airplay.status()).sleep, Duration.zero);
+      await airplay.setSleep(30);
+      expect((await airplay.status()).sleep!.inMinutes, inInclusiveRange(29, 30));
+      await airplay.setSleep(0);
+      expect((await airplay.status()).sleep, Duration.zero);
+      expect(Status.fromJson({}).sleep, isNull, reason: 'older firmware has none');
+      await airplay.tone(660, 250);
+      expect(airplay.tone(5, 250), ariaError(startsWith('freq')));
+      await airplay.restart();
+      expect((await airplay.status()).playing, isFalse);
+    });
+
     test('every equalizer preset and type survives the round trip', () async {
       final all = [
         ...Eq.presets.values,

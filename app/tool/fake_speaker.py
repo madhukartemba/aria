@@ -19,6 +19,7 @@ import math
 import re
 import shutil
 import signal
+import socket
 import subprocess
 import threading
 import time
@@ -130,6 +131,7 @@ class Speaker:
     join_seconds = 3.0
     kind = "fake"                           # added to the announced name
     running = {}                            # by port
+    address = ""                            # "" = whatever the computer has
 
     def __init__(self, name, source, port):
         self.name, self.port = name, port
@@ -146,6 +148,7 @@ class Speaker:
         self.eq = {"on": False, "auto": True, "preamp": 0.0, "bands": []}
         self.playing, self.track, self.pos, self.since = self.source != "idle", 0, 30.0, time.time()
         self.started = time.time()
+        self.sleep_at = 0                   # 0 = no sleep timer
         self.announced, self.announcing = [], False
 
     # -- playback ---------------------------------------------------------------------
@@ -153,6 +156,8 @@ class Speaker:
     def tick(self):
         """Moves the song along."""
         now = time.time()
+        if self.sleep_at and now >= self.sleep_at:
+            self.sleep_at, self.playing = 0, False
         if self.playing:
             self.pos += now - self.since
             while self.pos >= TRACKS[self.track][3]:
@@ -163,7 +168,7 @@ class Speaker:
     def control(self, cmd, ms):
         if cmd not in ("playpause", "next", "prev", "seek") or (cmd == "seek" and ms < 0):
             raise Bad("cmd=playpause, next, prev or seek")
-        if self.source == "idle" or (cmd == "seek" and self.source != "dlna"):
+        if self.source in ("idle", "tcp") or (cmd == "seek" and self.source != "dlna"):
             raise Bad("Not available for this source", 409)
         self.tick()
         if cmd == "playpause":
@@ -174,6 +179,23 @@ class Speaker:
             self.track = (self.track + (1 if cmd == "next" else -1)) % len(TRACKS)
             self.pos = 0.0
         return {"ok": True}
+
+    def listen(self, port, path):
+        """The TCP port for raw sound (tcp_stream.c): keeps what comes in a file and plays in real time."""
+        server = socket.create_server(("127.0.0.1", port))
+        while True:
+            client, _ = server.accept()
+            before, self.source, self.playing = self.source, "tcp", True
+            print(f"{self.name}: sound comes in", flush=True)
+            got, start = 0, 0.0
+            with client, open(path, "wb") as out:
+                while self.source == "tcp" and (data := client.recv(4096)):
+                    out.write(data)
+                    got += len(data)
+                    start = start or time.time()
+                    time.sleep(max(0, got / 176400 - .5 - (time.time() - start)))    # its buffer is full
+            self.source = before if self.source == "tcp" else self.source
+            print(f"{self.name}: sound ended after {got / 176400:.1f} s", flush=True)
 
     # -- Wi-Fi ------------------------------------------------------------------------
 
@@ -210,7 +232,7 @@ class Speaker:
         follows = self.follows()
         src = "sync" if follows else "" if self.source == "idle" else self.source
         title, artist, album, seconds = TRACKS[self.track] if src in ("dlna", "airplay") else ("", "", "", 0)
-        dlna = src == "dlna"
+        dlna, controls = src == "dlna", src not in ("", "sync", "tcp")
         return {
             "name": self.name, "id": self.id, "state": "playing" if src else "idle",
             "source": src, "volume": self.volume, "buffered_ms": 1000 if src else 0,
@@ -230,10 +252,11 @@ class Speaker:
             "setup_ap": "Aria-Setup-FA4E" if self.new else "", "join": self.join,
             "join_reason": self.join_reason, "rssi": -52 if self.ssid else 0, "uptime_s": int(time.time() - self.started),
             "usb": {"enabled": True, "state": "streaming" if src == "usb" else "idle", "host": ""},
+            "sleep_s": math.ceil(max(self.sleep_at - time.time(), 0)) if self.sleep_at else 0,
             "chime": self.chime, "eq": self.eq["on"],
             "display": {"present": True, "brightness": self.brightness},
-            "control": {"source": "" if follows else src, "playing": self.playing and bool(src) and not follows,
-                        "next": bool(src) and not follows, "prev": bool(src) and not follows,
+            "control": {"source": src if controls else "", "playing": self.playing and controls,
+                        "next": controls, "prev": controls,
                         "seek": dlna, "pos_ms": int(self.pos * 1000) if dlna else 0,
                         "dur_ms": seconds * 1000 if dlna else 0},
             "free_internal": 90000, "free_psram": 4000000, "version": "fake",
@@ -312,7 +335,9 @@ class Speaker:
         aria = [("format", "s16le"), ("channels", "2"), ("rate", "44100"), ("id", self.id)]
         for kind, port, txt in (("_aria._tcp", 7777, aria), ("_http._tcp", self.port, [])):
             txt = [f"{k}={v}" for k, v in txt]
-            if shutil.which("dns-sd"):
+            if shutil.which("dns-sd") and self.address:   # one of several of this computer
+                cmd = ["dns-sd", "-P", name, kind, "local", str(port), f"aria-{self.id}.local", self.address, *txt]
+            elif shutil.which("dns-sd"):
                 cmd = ["dns-sd", "-R", name, kind, "local", str(port), *txt]
             elif shutil.which("avahi-publish"):
                 cmd = ["avahi-publish", "-s", name, kind, str(port), *txt]
@@ -370,6 +395,21 @@ class Handler(BaseHTTPRequestHandler):
             s.brightness = integer("brightness")
             return {"brightness": s.brightness}
 
+        def sleep():
+            if not 0 <= integer("minutes") <= 600:
+                raise Bad("minutes=0 to 600")
+            s.sleep_at = time.time() + 60 * integer("minutes") if integer("minutes") else 0
+            return {"sleep_s": 60 * integer("minutes")}
+
+        def tone():
+            if not (20 <= integer("freq", 440) <= 20000 and 1 <= integer("ms", 1000) <= 10000):
+                raise Bad("freq 20-20000, ms 1-10000")
+            return "ok"
+
+        def reboot():
+            s.started, s.sleep_at, s.playing, s.muted = time.time(), 0, False, False
+            return "restarting"
+
         def set_eq():
             if not 1 <= len(body) <= 4095:
                 raise Bad("settings must be 1-4095 bytes of text")
@@ -381,6 +421,7 @@ class Handler(BaseHTTPRequestHandler):
             ("GET", "/name"): lambda: {"name": s.name}, ("POST", "/name"): lambda: s.rename(body),
             ("GET", "/api/eq"): s.eq_json, ("POST", "/api/eq"): set_eq,
             ("GET", "/api/group"): s.group_json, ("POST", "/api/group"): lambda: s.set_group(body, self.headers["Host"]),
+            ("POST", "/api/sleep"): sleep, ("GET", "/tone"): tone, ("POST", "/api/reboot"): reboot,
             ("POST", "/api/chime"): chime, ("POST", "/api/display"): display,
             ("POST", "/api/wifi"): lambda: s.wifi(body),
             ("GET", "/api/wifi/scan"): lambda: [{"ssid": n, "rssi": r, "secure": x} for n, r, x in NETWORKS],
@@ -410,6 +451,7 @@ def main():
     ap.add_argument("--port", type=int, default=8081, help="port of the first speaker (0 = any free)")
     ap.add_argument("--local", action="store_true", help="only reachable from this computer, no mDNS")
     ap.add_argument("--join-seconds", type=float, default=3, help="how long joining a Wi-Fi network takes")
+    ap.add_argument("--stream", metavar="FILE", help="the first speaker takes raw sound on TCP 7777 and writes it to this file")
     args = ap.parse_args()
     Speaker.join_seconds = args.join_seconds
     signal.signal(signal.SIGTERM, signal.default_int_handler)   # so that the announcements end too
@@ -428,6 +470,8 @@ def main():
         if not args.local:
             handler.speaker.announce()
         running.append(handler.speaker)
+        if args.stream and i == 0:
+            threading.Thread(target=handler.speaker.listen, args=(7777, args.stream), daemon=True).start()
         print(f"{name} ({source}) on port {port}", flush=True)
     try:
         threading.Event().wait()
