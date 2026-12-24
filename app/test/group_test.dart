@@ -1,0 +1,139 @@
+import 'dart:io';
+
+import 'package:aria/api/client.dart';
+import 'package:aria/main.dart';
+import 'package:aria/speaker.dart';
+import 'package:aria/speakers.dart';
+import 'package:aria/ui/theme.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'fake.dart';
+
+/// Playing together, against the fake speakers.
+void main() {
+  late FakeSpeakers fake;
+  late Speakers speakers;
+  late List<Speaker> s;
+
+  Future<void> start(List<String> which) async {
+    HttpOverrides.global = null;
+    SharedPreferences.setMockInitialValues({});
+    speakers = Speakers(await SharedPreferences.getInstance());
+    fake = await FakeSpeakers.start(which);
+    s = [for (final p in fake.ports) await speakers.add('127.0.0.1:$p')];
+  }
+
+  Future<void> ask() => Future.wait([for (final x in s) x.refresh()]);
+  Future<List<String>> members(Speaker x) async => [for (final m in (await x.client.group()).members) m.address];
+
+  group('regrouping', () {
+    setUp(() => start(['Living Room=dlna', 'Kitchen=idle', 'Bath=airplay', 'Garden=idle']));
+    tearDown(() {
+      fake.stop();
+      speakers.dispose();
+    });
+
+    test('makes speakers play along, and ends it', () async {
+      final [living, kitchen, _, garden] = s;
+      expect((living.status!.group, speakers.leaderOf(kitchen)), (0, null));
+      final g = await speakers.regroup(living, {kitchen.address, garden.address});
+      expect(
+        [for (final m in g.members) (m.address, m.id, m.state)],
+        [(kitchen.address, kitchen.id, 'playing'), (garden.address, garden.id, 'playing')],
+      );
+      expect(g.max, 4);
+      await ask();
+      expect(living.status!.group, 2);
+      expect((speakers.leaderOf(kitchen), speakers.leaderOf(living)), (living, null));
+      expect(speakers.followersOf(living), [garden, kitchen]);
+      expect(describe(kitchen, speakers.leaderOf(kitchen)), (
+        source: 'With Living Room',
+        title: 'First Light',
+        subtitle: 'The Paper Boats — Harbour Songs',
+      ));
+
+      expect((await speakers.regroup(living, {})).members, isEmpty);
+      await ask();
+      expect((speakers.leaderOf(kitchen), kitchen.status!.source), (null, ''));
+    });
+
+    test('a speaker is in one group only', () async {
+      final [living, kitchen, bath, garden] = s;
+      await speakers.regroup(living, {kitchen.address, garden.address});
+      await ask();
+      // Another leader takes one of them.
+      await speakers.regroup(bath, {kitchen.address});
+      await ask();
+      expect(await members(living), [garden.address]);
+      expect((speakers.leaderOf(kitchen), speakers.leaderOf(garden)), (bath, living));
+      // A leader joins: its group ends, and it leads no more.
+      await speakers.regroup(living, {garden.address, bath.address});
+      await ask();
+      expect(await members(bath), isEmpty);
+      expect(speakers.leaderOf(kitchen), isNull);
+      expect(speakers.leaderOf(bath), living);
+      // A member leads: it leaves the group that it was in.
+      await speakers.regroup(garden, {kitchen.address});
+      await ask();
+      expect(await members(living), [bath.address]);
+      expect((speakers.leaderOf(garden), speakers.leaderOf(kitchen)), (null, garden));
+    });
+
+    test('what the speaker refuses', () async {
+      await expectLater(
+        s[0].client.setGroup([for (var i = 1; i < 6; i++) '10.0.0.$i']),
+        throwsA(isA<AriaException>().having((e) => e.message, 'message', contains('4 speakers'))),
+      );
+      await expectLater(s[0].client.setGroup([s[0].address]), throwsA(isA<AriaException>()));
+      expect(await members(s[0]), isEmpty);
+    });
+  });
+
+  testWidgets('ticking a speaker, and its leader\'s controls on its page', (t) async {
+    t.view
+      ..physicalSize = const Size(1080, 2400)
+      ..devicePixelRatio = 2.625;
+    addTearDown(t.view.reset);
+    await t.runAsync(() => start(['Living Room=dlna', 'Kitchen=idle', 'Bath=idle']));
+    addTearDown(() => fake.stop());
+    Future<void> until(bool Function() ok) async {
+      for (var i = 0; i < 120 && !ok(); i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+        await t.pump(const Duration(milliseconds: 100));
+      }
+      expect(ok(), isTrue);
+    }
+
+    bool shown(Object what) => (what is Finder ? what : find.text(what as String)).evaluate().isNotEmpty;
+
+    await t.pumpWidget(AriaApp(speakers, Look(await SharedPreferences.getInstance())));
+    await t.tap(find.text('Living Room'));
+    await until(() => shown('Play together') && shown('Off'));
+    await t.tap(find.text('Play together'));
+    await until(() => find.byType(CheckboxListTile).evaluate().length == 2 && !shown('Equalizer'));
+    expect(find.byType(Slider), findsOneWidget); // only the leader's volume
+    await t.tap(find.text('Kitchen'));
+    await until(() => shown('Plays along'));
+    expect(find.byType(Slider), findsNWidgets(2));
+
+    await t.pageBack();
+    await until(() => shown('With Kitchen') && !shown('Other speakers'));
+    await t.pageBack();
+    await until(() => shown('With Living Room') && shown('Speakers') && !shown('Play together'));
+    await t.tap(find.text('Kitchen'));
+    await until(() => shown('The Paper Boats — Harbour Songs') && shown(find.byTooltip('Next')));
+    await t.tap(find.byTooltip('Next')); // the leader's
+    await until(() => shown('Überall Regen'));
+
+    await t.pumpWidget(const SizedBox());
+    speakers.hide();
+    // Requests still under way finish, then the unused connections close.
+    for (var i = 0; i < 10; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    await t.pump(const Duration(seconds: 12));
+  });
+}

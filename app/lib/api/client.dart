@@ -1,0 +1,167 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
+
+import 'eq.dart';
+import 'status.dart';
+
+/// Something went wrong; [message] is written for people.
+class AriaException implements Exception {
+  const AriaException(this.message, {this.unreachable = false});
+
+  final String message;
+
+  /// The speaker did not answer at all.
+  final bool unreachable;
+
+  @override
+  String toString() => message;
+}
+
+/// The HTTP API of one speaker (firmware/main/control.c).
+class AriaClient {
+  AriaClient(this.host, {this.port = 80, http.Client? client, this.patience = const Duration(seconds: 5)})
+    : _http = client ?? _defaultClient();
+
+  final String host;
+  final int port;
+  final http.Client _http;
+
+  /// How long to wait for an ordinary answer.
+  final Duration patience;
+
+  /// The speaker serves one request at a time and has few sockets: use only one, and give
+  /// it back before the server closes it.
+  static http.Client _defaultClient() => IOClient(
+    HttpClient()
+      ..connectionTimeout = const Duration(seconds: 3)
+      ..maxConnectionsPerHost = 1
+      ..idleTimeout = const Duration(seconds: 4),
+  );
+
+  void close() => _http.close();
+
+  Future<Status> status() async => Status.fromJson(_object(await _send('GET', '/status')));
+
+  /// Sets the volume, 0 to 100.
+  Future<void> setVolume(int level) => _send('GET', '/volume', query: {'level': '${level.clamp(0, 100)}'});
+
+  Future<void> setMute(bool on) => _send('GET', '/mute', query: {'on': on ? '1' : '0'});
+
+  Future<void> playPause() => _control({'cmd': 'playpause'});
+  Future<void> next() => _control({'cmd': 'next'});
+  Future<void> previous() => _control({'cmd': 'prev'});
+  Future<void> seek(Duration to) => _control({'cmd': 'seek', 'ms': '${to.inMilliseconds}'});
+
+  /// An AirPlay sender may take some seconds to answer the speaker.
+  Future<void> _control(Map<String, String> query) =>
+      _send('POST', '/api/control', query: query, timeout: const Duration(seconds: 10));
+
+  Future<Eq> eq() async => _eq(await _send('GET', '/api/eq'));
+  Future<Eq> setEq(Eq eq) async => _eq(await _send('POST', '/api/eq', body: eq.toText()));
+
+  Future<Group> group() async => Group.fromJson(_object(await _send('GET', '/api/group')));
+
+  /// Makes the speakers at these addresses play along, and only them.
+  Future<Group> setGroup(Iterable<String> addresses) async =>
+      Group.fromJson(_object(await _send('POST', '/api/group', body: addresses.join(' '))));
+
+  /// Renames the speaker and returns the name it has now.
+  Future<String> rename(String name) async {
+    final problem = nameProblem(name);
+    if (problem != null) throw AriaException(problem);
+    return _object(await _send('POST', '/name', body: name.trim()))['name'] as String? ?? name;
+  }
+
+  Future<void> setChime(bool on) => _send('POST', '/api/chime', query: {'on': on ? '1' : '0'});
+
+  Future<void> setBrightness(int percent) =>
+      _send('POST', '/api/display', query: {'brightness': '${percent.clamp(1, 100)}'});
+
+  /// Networks the speaker sees, strongest first. It looks for some seconds.
+  Future<List<WifiNetwork>> scanWifi() async {
+    final list = _decode(await _send('GET', '/api/wifi/scan', timeout: const Duration(seconds: 15)));
+    if (list is! List) throw _strange;
+    return [for (final n in list) WifiNetwork.fromJson(n as Map<String, dynamic>)];
+  }
+
+  /// Makes the speaker try a network; [Status.join] tells how it went.
+  Future<void> joinWifi(String ssid, String password) => _send(
+    'POST',
+    '/api/wifi',
+    body:
+        'ssid=${Uri.encodeQueryComponent(ssid)}'
+        '&password=${Uri.encodeQueryComponent(password)}',
+  );
+
+  static const _strange = AriaException('This does not answer like an Aria');
+
+  Future<String> _send(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    String? body,
+    Duration? timeout,
+  }) async {
+    // A request that is given up must be aborted: it would keep the only connection busy.
+    final giveUp = Completer<void>();
+    final timer = Timer(timeout ?? patience, giveUp.complete);
+    final url = Uri(scheme: 'http', host: host, port: port, path: path, queryParameters: query);
+    final request = http.AbortableRequest(method, url, abortTrigger: giveUp.future)..followRedirects = false;
+    if (body != null) request.bodyBytes = utf8.encode(body);
+    final http.Response response;
+    try {
+      response = await _http.send(request).then(http.Response.fromStream);
+    } on Exception {
+      throw const AriaException('Could not reach the speaker', unreachable: true);
+    } finally {
+      timer.cancel();
+    }
+    // Track names are cut at a fixed number of bytes, maybe inside a character.
+    final text = utf8.decode(response.bodyBytes, allowMalformed: true);
+    if (response.statusCode == 200) return text;
+    final message = text.trim();
+    final readable = message.isNotEmpty && message.length < 200 && !message.contains('<');
+    throw AriaException(readable ? message : 'The speaker answered with error ${response.statusCode}');
+  }
+
+  static Object? _decode(String text) {
+    try {
+      return jsonDecode(text);
+    } on FormatException {
+      throw _strange;
+    }
+  }
+
+  static Map<String, dynamic> _object(String text) {
+    final j = _decode(text);
+    if (j is! Map<String, dynamic>) throw _strange;
+    return j;
+  }
+
+  static Eq _eq(String text) {
+    try {
+      return Eq.fromJson(_object(text));
+    } on TypeError {
+      throw _strange;
+    }
+  }
+}
+
+/// Why the speaker would refuse this name, or null.
+String? nameProblem(String name) {
+  final n = name.trim();
+  if (n.isEmpty) return 'Enter a name';
+  if (utf8.encode(n).length > 48) return 'This name is too long';
+  if (n.codeUnits.any((c) => c < 0x20 || c == 0x7f)) return 'This name has characters that do not work';
+  return null;
+}
+
+/// Why this cannot be a Wi-Fi password, or null.
+String? passwordProblem(String password) {
+  final n = utf8.encode(password).length;
+  return n < 8 || n > 63 ? 'Wi-Fi passwords have 8 to 63 characters' : null;
+}

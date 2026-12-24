@@ -19,11 +19,14 @@ real network or anything else personal.
 | `firmware/test/eq_test.c` | PC test of the equalizer (build command at the top): response, noise, clicks, stability. Run it after any change to `eq_dsp.c` |
 | `firmware/test/screen_preview.c`, `.py` | Runs the display's screens on a PC, checks them and makes a GIF. Run it after any change in `main/screen/` |
 | `firmware/test/sync_test.c` | PC simulation of two synchronized speakers. Run it after any change to `sync_core.c` |
+| `firmware/test/group_test.py`, `group_sim.*` | Runs the real `audio.c`, `sync.c` and `group.c` as several speakers on a PC and compares what they play when (a minute; not on a busy computer). Run it after any change to these files |
 | `firmware/components/alac/` | Apple's ALAC decoder (Apache 2.0), vendored; bounds checks and a fast `lead()` added (marked `Aria`) |
 | `firmware/components/usb_device_uac/` | Espressif's UAC2 device driver 1.3.2 (Apache 2.0), vendored with Aria changes (marked `Aria:`; list in its README) |
 | `firmware/sdkconfig.defaults` | Checked-in config; `sdkconfig` itself is generated and git-ignored |
 | `firmware/sdkconfig.secrets` | Git-ignored, optional: `CONFIG_ARIA_WIFI_SSID` / `CONFIG_ARIA_WIFI_PASSWORD` |
 | `firmware/partitions.csv` | nvs, otadata, two 3 MB OTA app slots |
+| `app/` | Phone app in Flutter, Android so far (see Phone app below) |
+| `app/tool/fake_speaker.py` | Fake Arias with the HTTP API, for the app and its tests. Change it together with `control.c` |
 | `tools/send.sh` | Streams a file, URL or tone to the TCP port with ffmpeg + nc |
 | `tools/sync.py` | Leader for synchronized playback on several speakers (plain Python + ffmpeg), also its test tool |
 | `docs/setup.md` | What to install on a new computer: ESP-IDF, audio tools, KiCad and Freerouting |
@@ -58,7 +61,7 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 
 `main.c` starts, in order: NVS, `name_init`, `leds_init`, `audio_init`, `display_start`, `usb_audio_start`
 (works without Wi-Fi), `net_init`, then `tcp_stream_start`, `control_start` (web server),
-`sync_start`, `airplay_start` and `dlna_start`.
+`sync_start`, `group_start`, `airplay_start` and `dlna_start`.
 
 ### Audio core (`audio.c`)
 
@@ -75,6 +78,10 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
   the DAC clock by some ppm without a glitch (not with `i2s_channel_tune_rate`, which
   briefly runs the clock far too fast).
 - The stream buffer is our own ring: a reset of FreeRTOS's clears all 3 MB with interrupts off.
+- **Group:** with `audio_tap_enable()` playback goes through `read_line()`: it starts at a set time, 200 ms
+  later than otherwise, and follows the source's clock with `audio_trim_rate` instead of
+  `drift_correct`. A "line" is a stretch without a break; `audio_tap_get/read` give `group.c` the frames
+  ahead of the output and their times. A source's real target level is `target_ms`, not its `prebuffer_ms`.
 - Two seconds after the last audio the DAC is muted, then the I2S clocks stop and the
   task sleeps; whatever gives it work calls `wake_output()`.
 - **Sessions:** a source calls `audio_stream_begin(&cfg)` and gets an id. The newest
@@ -117,6 +124,7 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 | `airplay.c`, `airplay_rtp.c` | AirPlay 1 (RAOP), RTSP 5000 | ALAC 44.1 kHz, RSA key exchange with `airport_express.der`, resend requests, fixed latency. An AirPlay 2 receiver (GPL-3.0) is on the experimental branch `airplay2`: it adds track info from Macs and multi-room. |
 | `dlna.c`, `dlna_player.c`, `dlna_xml.h` | UPnP MediaRenderer on 49152 | SSDP, SOAP for AVTransport / RenderingControl / ConnectionManager, GENA events; the player streams HTTP(S) and decodes with `esp_audio_codec`; seek via HTTP Range |
 | `sync.c`, `sync_core.c` | Follower of a leader that plays in time on several speakers, UDP 7778 | `docs/sync.md`; `/status` has `sync.error_us` |
+| `group.c` | Not a source: the leader. Sends what this speaker plays to the others of its group | `docs/sync.md`, `sync_proto.h` |
 | `usb_audio.c` | USB Audio Class 2 speaker (`components/usb_device_uac`) | 44.1/48 kHz, 24-bit; see below |
 
 USB specifics: the component's `output_cb` gets what arrived since the last call
@@ -162,15 +170,36 @@ since senders may keep streaming silence while paused.
   (`captive.c`) and the web app's setup wizard; it closes 60 s after connecting.
   `net_set_wifi` tries a new network and reverts to the previous one on failure, saving
   only on success. mDNS: `<hostname>.local`, `_aria._tcp` (TCP port) and `_http._tcp`.
-- `name.c`: speaker name in NVS (`device`/`name`); `name_set` pushes it live to mDNS,
+- `name.c`: the fixed ID (`name_id`, the MAC; in `/status`, mDNS TXT) and the speaker name in NVS (`device`/`name`); `name_set` pushes it live to mDNS,
   AirPlay and DLNA (SSDP byebye + alive).
 - `control.c`: HTTP server on port 80: the web app and assets, `GET /status` (JSON
   with everything the UI shows), `/volume?level=`, `/mute?on=`, `/tone`, `GET|POST
   /name`, `GET /api/wifi/scan`, `POST /api/wifi`, `POST /api/usb?on=`, `POST /api/chime?on=`, `POST /api/display?brightness=`,
-  `GET|POST /api/eq`, `POST /api/control?cmd=`,
+  `GET|POST /api/eq`, `GET|POST /api/group`, `POST /api/control?cmd=`,
   `POST /api/reboot`, `POST /api/reset` (erases NVS), `POST /ota`. While the setup AP is up,
   unknown URLs redirect to the setup page.
-- NVS namespaces: `audio` (volume, chime, eq), `device` (name, usb_audio, brightness), `wifi` (ssid, pass).
+- NVS namespaces: `audio` (volume, chime, eq), `device` (name, usb_audio, brightness), `wifi` (ssid, pass),
+  `group` (members).
+
+## Phone app (`app/`)
+
+- `lib/api/`: the HTTP API without any UI (`client.dart`, `status.dart`, `eq.dart`; `Band.db` is the web app's `bandDb`).
+  One connection per speaker, since the firmware answers one request at a time.
+- `discovery.dart`: `_aria._tcp` tells what is an Aria, `_http._tcp` under the same name the port. `speakers.dart`: the
+  list and polling (1 s for the speaker on screen, 3 s for the others, nothing in the background except the speaker with
+  the notification). A speaker is recognized by its `id` from `/status`; with older firmware by address, then by name.
+- Groups: `Speakers.regroup()` first makes other leaders give up the speakers it wants, since one speaker cannot follow two.
+  `leaderOf()` matches `sync.leader` with the addresses in the list. A follower shows its leader's song and buttons.
+  The fakes really group; as they share one address, theirs has the port as well (`10.0.2.2:8081`).
+- `speaker.dart`: one speaker; `Dragged` sends the newest value of a slider and hides older answers.
+- `media_controls.dart`: notification, lock screen and volume keys (`audio_service`, as remote playback). It can only start
+  while the app is visible.
+- `setup_wifi.dart` + `SetupWifi.kt`: joins `Aria-Setup-XXXX` for the app only and binds its sockets to it.
+- Checks: `cd app && flutter analyze && flutter test` (needs `python3`, runs the fake speaker).
+- By hand: `app/tool/fake_speaker.py`, then `flutter run`. The emulator sees the home network's mDNS, so **real speakers
+  show up next to the fakes: do not touch them**. Setup screens: `fake_speaker.py --local --port 8084 Aria=setup` and
+  `flutter run --dart-define=ARIA_SETUP=10.0.2.2:8084`.
+- Never announce another device under a real speaker's name: the speaker then calls itself `Aria-2` in mDNS until it restarts.
 
 ## Conventions
 

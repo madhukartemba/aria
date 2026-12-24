@@ -10,11 +10,13 @@ Ways to play to it (the newest source takes over the speaker):
 | **DLNA / UPnP renderer** (port 49152) | Android apps (BubbleUPnP, Hi-Fi Cast, ...), Home Assistant, Music Assistant, Windows "Cast to device" | MP3, AAC / HE-AAC, M4A, FLAC (up to 96 kHz / 24-bit), WAV, OGG Vorbis, L16; HTTP and HTTPS, internet radio |
 | **Raw PCM over TCP** (port 7777) | `tools/send.sh` | s16le, 44.1 kHz, stereo |
 | **USB audio** (the port marked "PROG") | Mac, Windows, Linux, iPad, Android: no driver needed | 44.1 or 48 kHz, 24-bit, stereo |
-| **Synchronized playback** (UDP port 7778, experimental) | `tools/sync.py` on a computer, for several Arias playing in time | s16 or s24, 32 to 96 kHz |
+| **Synchronized playback** (UDP port 7778, experimental) | Another Aria that leads a group, or `tools/sync.py` on a computer: several Arias playing in time | s16 or s24, 8 to 96 kHz |
 
 - `firmware/`: ESP-IDF v6.1 firmware. I2S out on GPIO 4/5/6 in 32-bit, with the DAC clock following each stream's sample rate. Web app on port 80 (`http://aria.local/`).
 - `tools/send.sh`: streams any file, URL or test tone with ffmpeg and nc.
-- `tools/sync.py`: plays a file or URL on several Arias at once, in time (`docs/sync.md`).
+- `tools/sync.py`: plays a file or URL on several Arias at once, in time (`docs/sync.md`, which also says how
+  to make one Aria play on up to four others).
+- `app/`: Android app (Flutter).
 - `docs/setup.md`: what to install on a new computer (firmware, tools, circuit board).
 - `docs/wiring.md`: wiring and DAC jumper settings.
 - `hardware/v1/`: the Aria board, with bare chips and everything on it (design, not built yet).
@@ -51,6 +53,31 @@ minute later. Then open `http://aria.local/` on your own Wi-Fi.
 
 A network Aria can't join is never saved: it goes back to the one that worked.
 Settings → Reset to factory settings forgets the network, name and volume.
+
+The Android app does the same: **+ → Set up a new speaker**.
+
+## Phone app
+
+An Android app (7.0 or newer) that finds every Aria on the Wi-Fi by itself:
+
+- all speakers in one list, with volume and play/pause for each
+- now playing, previous/next, seek (DLNA) and mute
+- controls in the notification and on the lock screen; the phone's volume keys set the
+  speaker's volume while it plays
+- equalizer with presets and a curve you can drag
+- playing together: tick the speakers that play along with one (up to four), each with its own volume
+- name, startup sound and display brightness
+- setup of new speakers
+- light, dark, or the same as the phone
+
+Changing Wi-Fi, firmware updates and factory reset are in the web app. Build and install it with
+[Flutter](https://flutter.dev) 3.50 and a phone with USB debugging:
+
+```bash
+cd app
+flutter build apk --release
+flutter install
+```
 
 ## Use
 

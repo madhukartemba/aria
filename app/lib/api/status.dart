@@ -1,0 +1,187 @@
+/// What `GET /status` says about a speaker (status_get() in firmware/main/control.c).
+///
+/// Fields that an older firmware does not send get a harmless default.
+class Status {
+  Status({
+    this.name = '',
+    this.id = '',
+    this.state = '',
+    this.source = '',
+    this.volume = 0,
+    this.muted = false,
+    this.paused = false,
+    this.title = '',
+    this.artist = '',
+    this.album = '',
+    this.airplayName = '',
+    this.syncLeader = '',
+    this.group,
+    this.format = '',
+    this.sampleRate = 0,
+    this.bits = 0,
+    this.controls = const Controls(),
+    this.eqOn = false,
+    this.chime,
+    this.brightness,
+    this.ip = '',
+    this.ssid = '',
+    this.setupAp = '',
+    this.join = '',
+    this.joinReason = 0,
+    this.rssi = 0,
+    this.version = '',
+  });
+
+  factory Status.fromJson(Map<String, dynamic> j) {
+    final track = _map(j['track']), display = _map(j['display']);
+    final airplay = _text(j['airplay_name']);
+    return Status(
+      name: _text(j['name']),
+      id: _text(j['id']),
+      state: _text(j['state']),
+      source: _text(j['source']),
+      volume: _int(j['volume']).clamp(0, 100),
+      muted: j['muted'] == true,
+      paused: j['paused'] == true,
+      title: _text(track['title']),
+      artist: _text(track['artist']),
+      album: _text(track['album']),
+      airplayName: airplay.isEmpty ? _text(j['airplay_client']) : airplay,
+      syncLeader: _text(_map(j['sync'])['leader']),
+      group: j['group'] is int ? j['group'] as int : null,
+      format: _text(_map(j['dlna'])['format']),
+      sampleRate: _int(j['sample_rate']),
+      bits: _int(j['bits']),
+      controls: Controls.fromJson(_map(j['control'])),
+      eqOn: j['eq'] == true,
+      chime: j['chime'] is bool ? j['chime'] as bool : null,
+      brightness: display['present'] == true ? _int(display['brightness']).clamp(1, 100) : null,
+      ip: _text(j['ip']),
+      ssid: _text(j['ssid']),
+      setupAp: _text(j['setup_ap']),
+      join: _text(j['join']),
+      joinReason: _int(j['join_reason']),
+      rssi: _int(j['rssi']),
+      version: _text(j['version']),
+    );
+  }
+
+  final String name;
+
+  /// Never changes, unlike name and address. Empty with older firmware.
+  final String id;
+
+  /// `idle`, `buffering` or `playing`.
+  final String state;
+
+  /// `airplay`, `dlna`, `tcp`, `usb`, `sync`, or empty when nothing has the speaker.
+  final String source;
+  final int volume;
+  final bool muted, paused;
+  final String title, artist, album;
+  final String airplayName, syncLeader, format;
+
+  /// How many other speakers play along with this one; null when the firmware cannot do that.
+  final int? group;
+  final int sampleRate, bits;
+  final Controls controls;
+  final bool eqOn;
+
+  /// Null when the firmware does not have it.
+  final bool? chime;
+
+  /// Null when the speaker has no display.
+  final int? brightness;
+  final String ip, ssid, setupAp, version;
+
+  /// `idle`, `trying`, `ok` or `failed`: the network change asked for last.
+  final String join;
+  final int joinReason, rssi;
+
+  /// Sound is coming out.
+  bool get playing => controls.available ? controls.playing : state == 'playing' && !paused;
+
+  /// Something is playing or can be resumed.
+  bool get active => source.isNotEmpty || controls.available;
+
+  String get activeSource => source.isNotEmpty ? source : controls.source;
+}
+
+/// What play/pause, next, previous and seek act on.
+class Controls {
+  const Controls({
+    this.source = '',
+    this.playing = false,
+    this.next = false,
+    this.prev = false,
+    this.seek = false,
+    this.position = Duration.zero,
+    this.duration = Duration.zero,
+  });
+
+  factory Controls.fromJson(Map<String, dynamic> j) => Controls(
+    source: _text(j['source']),
+    playing: j['playing'] == true,
+    next: j['next'] == true,
+    prev: j['prev'] == true,
+    seek: j['seek'] == true,
+    position: Duration(milliseconds: _int(j['pos_ms'])),
+    duration: Duration(milliseconds: _int(j['dur_ms'])),
+  );
+
+  final String source;
+  final bool playing, next, prev, seek;
+  final Duration position;
+
+  /// Zero when unknown.
+  final Duration duration;
+
+  bool get available => source.isNotEmpty;
+}
+
+/// The speakers that play along with one, its leader (group_json() in firmware/main/group.c).
+class Group {
+  const Group({this.max = 0, this.members = const []});
+
+  factory Group.fromJson(Map<String, dynamic> j) => Group(
+    max: _int(j['max']),
+    members: [
+      if (j['members'] case final List<dynamic> list)
+        for (final m in list) GroupMember.fromJson(_map(m)),
+    ],
+  );
+
+  /// How many there can be.
+  final int max;
+  final List<GroupMember> members;
+}
+
+class GroupMember {
+  const GroupMember({this.address = '', this.id = '', this.state = ''});
+
+  factory GroupMember.fromJson(Map<String, dynamic> j) =>
+      GroupMember(address: _text(j['address']), id: _text(j['id']), state: _text(j['state']));
+
+  /// Empty while the leader is looking for its new one.
+  final String address;
+  final String id;
+
+  /// `playing`, `ready` (nothing plays, or it plays something of its own) or `away`.
+  final String state;
+}
+
+/// A network the speaker can see.
+class WifiNetwork {
+  WifiNetwork(this.ssid, this.rssi, this.secure);
+
+  factory WifiNetwork.fromJson(Map<String, dynamic> j) =>
+      WifiNetwork(_text(j['ssid']), _int(j['rssi']), j['secure'] != false);
+
+  final String ssid;
+  final int rssi;
+  final bool secure;
+}
+
+String _text(Object? v) => v is String ? v : '';
+int _int(Object? v) => v is num && v.isFinite ? v.toInt() : 0;
+Map<String, dynamic> _map(Object? v) => v is Map<String, dynamic> ? v : const {};
