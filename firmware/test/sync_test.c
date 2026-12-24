@@ -100,8 +100,8 @@ int main(void)
           (long long)(sync_clock_to_leader(&c, t) - t));
 
     // The DAC clock can be set finely enough at every sample rate.
-    static const int RATES[] = {32000, 44100, 48000, 88200, 96000};
-    for (int r = 0; r < 5; r++) {
+    static const int RATES[] = {8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000, 64000, 88200, 96000};
+    for (int r = 0; r < (int)(sizeof(RATES) / sizeof(RATES[0])); r++) {
         double d = 160e6 / (256.0 * RATES[r]), worst = 0;
         int whole = (int)d;
         bool ok = true;

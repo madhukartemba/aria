@@ -4,9 +4,28 @@ One device, the **leader**, sends audio with the time at which each packet is to
 heard. The **followers** know the leader's clock and play every packet at its time. All of
 it goes through the home router.
 
-State: the follower is part of the firmware. The only leader so far is a computer running
-`tools/sync.py`. An Aria that leads (with Bluetooth, line-in or AirPlay as its source) and
-a way to group speakers in the web app are still to come.
+Every Aria can lead and follow. `POST /api/group` on one of them, with the IP addresses of up
+to four others as the body, makes these play whatever the first one plays: AirPlay, DLNA, USB
+or TCP. An empty body ends the group. `GET /api/group` shows who is there. The phone app
+does this with **Play together** on a speaker's page; the web app cannot yet.
+
+```bash
+curl --data-binary '192.168.0.51 192.168.0.52' http://192.168.0.50/api/group
+curl http://192.168.0.50/api/group
+curl -X POST http://192.168.0.50/api/group                # each on its own again
+```
+
+- Volume, mute and equalizer stay separate for each speaker.
+- USB is heard about 0.25 s later than without a group, too late for the picture of a film.
+  The other sources have that much buffered anyway.
+- The group is kept over a restart. A member that has got another IP address is found again
+  by its ID (mDNS, `id` in the TXT record of `_aria._tcp`).
+- `state` of a member is `playing`, `ready` (nothing plays, or it plays something of its own)
+  or `away`.
+- Every member gets its own copy over Wi-Fi: 1.5 Mbit/s each for CD quality, 4.9 for
+  96 kHz/24-bit, and each packet goes through the air twice, to the router and from it.
+
+A computer can lead too:
 
 ```bash
 tools/sync.py song.flac 192.168.0.50 192.168.0.51     # the speakers' addresses
@@ -34,7 +53,38 @@ is trimmed, and packets recovered and lost.
 
 If another source starts on a follower, that one plays; the follower rejoins after it.
 
-## Measured (one speaker, computer as leader)
+If the leader's next song starts while a follower plays something of its own, that is not
+interrupted either; the follower joins once it is free.
+
+## How a leader does it (`group.c`)
+
+1. **Reading ahead.** The leader plays its buffer as always, but starts 200 ms later. Meanwhile
+   `group.c` reads the same frames ahead of the output (`audio_tap_*`) and sends them, before
+   equalizer and volume, with the time at which they will be heard here.
+2. **That time** follows from when the output has played every buffer so far, smoothed over
+   some 0.2 s (`sync_line_t`). At the start the first frame is played at the announced time, to the frame.
+3. **A source with its own clock** (AirPlay, USB) no longer has single frames dropped or
+   repeated. The leader trims its DAC clock instead and tells the followers by how much in
+   TIME_RESP, so they change speed at the same moment.
+4. **A break** (pause, seek, another source) starts a new session, which stops the old one at once.
+   Between songs a session without audio stays open, so the followers already know the clock.
+
+## Measured with an Aria as leader
+
+One Aria over home Wi-Fi, with a computer as the follower (`group_sim` with 0 as its port), which
+checked every sample. "Error" is the follower's own average, read every 4 s; two real speakers
+side by side have not been measured yet.
+
+| Test | Error | Packets lost for good |
+| --- | --- | --- |
+| 30 s of TCP, 44.1 kHz/16-bit | at most 66 us | 0 (32 recovered) |
+| 28 s of DLNA, 96 kHz/24-bit, with a pause and a seek | at most 165 us | 0 (71 recovered) |
+
+`firmware/test/group_test.py` runs the real `audio.c`, `sync.c` and `group.c` as up to five
+speakers on a PC, with clocks up to 60 ppm apart, 1 to 2 % of the packets lost and a source that is 70 ppm
+fast, and compares when their simulated DACs play each sample: within 0.2 ms, mostly within 0.1 ms.
+
+## Measured with a computer as leader (one speaker)
 
 With `CONFIG_ARIA_SYNC_PROBE` the S3 times when test clicks appear on its I2S data pin, and
 `tools/sync.py --probe` compares that with the schedule.
@@ -71,13 +121,13 @@ each stream).
 | 2 AUDIO | to follower | seq u32 (from 0), rate u32, frames u16, format u8 (1 = s16, 2 = s24), flags u8 (bit 0: sent again), play_at i64, samples (stereo) |
 | 3 END | to follower | seq u32: one past the last packet; 0 = stop now |
 | 4 TIME_REQ | to leader | t1 i64 |
-| 5 TIME_RESP | to follower | t1, t2 (request received), t3 (answer sent), i64 each |
+| 5 TIME_RESP | to follower | t1, t2 (request received), t3 (answer sent), i64 each; speed f32: how many ppm faster than `rate` the leader plays right now (may be left out: 0) |
 | 6 RESEND | to leader | seq u32, mask u64: bit n asks for seq + n |
-| 7 REPORT | to leader | state and statistics once a second, see `report_t` in `sync.c` |
+| 7 REPORT | to leader | state and statistics once a second and the speaker's ID, see `report_t` in `sync_proto.h` |
 | 8 PROBE | to leader | at i64: when a click left the chip (development builds) |
 
 - Times are microseconds on the leader's clock, which may start anywhere but must not jump.
 - `frames` is the same for the whole session (at least 64) and the samples are at most
-  1440 bytes: 352 frames for s16, 240 for s24. Rates from 32 to 96 kHz.
+  1440 bytes: 352 frames for s16, 240 for s24. Rates from 8 to 96 kHz.
 - Send 200 ms ahead. A follower holds 512 packets, 1.3 s at 96 kHz/24-bit.
 - A new session replaces the old one. A follower gives up 3 s after the last packet.

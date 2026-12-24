@@ -47,6 +47,28 @@ typedef struct {
 void sync_pll_reset(sync_pll_t *p);
 double sync_pll_update(sync_pll_t *p, double err_us, double skew_ppm, double dt_s);
 
+// ---- leading ----------------------------------------------------------------------------
+//
+// When each frame of what the leader itself plays is heard. The output tells the time of
+// every buffer, some microseconds off each time; this line through them is smooth, so the
+// times sent ahead to the followers fit what the leader does when they come round.
+
+typedef struct {
+    double frame, at;       // frame `frame` is heard at `at`, us
+    double us_per_frame;
+} sync_line_t;
+
+void sync_line_start(sync_line_t *l, int64_t frame, int64_t at, uint32_t rate);
+// Frame `frame` is really heard at `at`, the DAC clock running `ppm` fast from here on.
+// Returns how far off the line was, us (> 0: heard later than it said).
+double sync_line_add(sync_line_t *l, int64_t frame, int64_t at, uint32_t rate, double ppm);
+int64_t sync_line_time(const sync_line_t *l, int64_t frame);
+
+// How much faster the DAC must run (ppm) to bring the buffer back to its level, for a source
+// with a clock of its own. Slow: the followers have to do the same.
+#define SYNC_LEVEL_MAX_PPM 300.0
+double sync_level_ppm(double excess_ms);
+
 // ---- the DAC clock -----------------------------------------------------------------------
 
 // The fraction b/a (0 < b < a <= 511) closest to f, for a clock divider N + b/a.

@@ -11,6 +11,7 @@
 #include "dlna.h"
 #include "dlna_player.h"
 #include "eq.h"
+#include "group.h"
 #include "audio.h"
 #include "esp_app_desc.h"
 #include "esp_heap_caps.h"
@@ -202,6 +203,10 @@ static esp_err_t status_get(httpd_req_t *req)
     sync_get_stats(&sy);
     if (!strcmp(st.source, "sync")) st.buffered_ms = st.target_ms = sy.buffered_ms;
 #endif
+    int group = 0;   // other speakers that play along with this one
+#if CONFIG_ARIA_SYNC
+    group = group_count();
+#endif
     char name[NAME_MAX_LEN + 1];
     name_get(name, sizeof(name));
     json_esc(name_js, 2 * NAME_MAX_LEN + 8, name);
@@ -209,7 +214,7 @@ static esp_err_t status_get(httpd_req_t *req)
     net_join_t join = net_join_state(&join_reason);
 
     snprintf(json, 3072,
-             "{\"name\":\"%s\",\"state\":\"%s\",\"source\":\"%s\",\"volume\":%d,"
+             "{\"name\":\"%s\",\"id\":\"%s\",\"state\":\"%s\",\"source\":\"%s\",\"volume\":%d,"
              "\"buffered_ms\":%lu,\"target_ms\":%lu,\"underruns\":%lu,"
              "\"drift_drops\":%lu,\"drift_repeats\":%lu,\"bytes_played\":%llu,"
              "\"tcp_client\":\"%s\",\"airplay_client\":\"%s\",\"airplay_name\":\"%s\","
@@ -218,6 +223,7 @@ static esp_err_t status_get(httpd_req_t *req)
              "\"dlna\":{\"state\":\"%s\",\"format\":\"%s\"},"
              "\"sync\":{\"leader\":\"%s\",\"error_us\":%ld,\"ppm\":%.2f,\"clock_error_us\":%lu,"
              "\"received\":%lu,\"recovered\":%lu,\"lost\":%lu,\"resyncs\":%lu},"
+             "\"group\":%d,"
              "\"track\":{\"title\":\"%s\",\"artist\":\"%s\",\"album\":\"%s\"},"
              "\"sample_rate\":%lu,\"bits\":%u,\"paused\":%s,\"muted\":%s,"
              "\"ip\":\"%s\",\"ssid\":\"%s\",\"hostname\":\"%s\",\"setup_ap\":\"%s\","
@@ -227,7 +233,7 @@ static esp_err_t status_get(httpd_req_t *req)
              "\"control\":{\"source\":\"%s\",\"playing\":%s,\"next\":%s,\"prev\":%s,\"seek\":%s,"
              "\"pos_ms\":%lu,\"dur_ms\":%lu},"
              "\"free_internal\":%u,\"free_psram\":%u,\"version\":\"%s\"}",
-             name_js, audio_state_name(st.state), st.source, st.volume,
+             name_js, name_id(), audio_state_name(st.state), st.source, st.volume,
              (unsigned long)st.buffered_ms, (unsigned long)st.target_ms,
              (unsigned long)st.underruns, (unsigned long)st.drift_drops,
              (unsigned long)st.drift_repeats, (unsigned long long)st.bytes_played,
@@ -238,7 +244,7 @@ static esp_err_t status_get(httpd_req_t *req)
              dlna, dlna_fmt,
              sy.leader, (long)sy.error_us, sy.ppm, (unsigned long)sy.clock_error_us,
              (unsigned long)sy.received, (unsigned long)sy.recovered, (unsigned long)sy.lost,
-             (unsigned long)sy.resyncs,
+             (unsigned long)sy.resyncs, group,
              title_js, artist_js, album_js,
              (unsigned long)st.sample_rate, (unsigned)st.bits,
              st.paused ? "true" : "false", st.muted ? "true" : "false",
@@ -372,6 +378,28 @@ static esp_err_t eq_post(httpd_req_t *req)
     free(body);
     return ok ? eq_get(req) : httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, err);
 }
+
+#if CONFIG_ARIA_SYNC
+// GET /api/group: the speakers that play along with this one. POST /api/group with their IP
+// addresses as the body; an empty body ends the group:
+//   curl --data-binary '192.168.0.51 192.168.0.52' http://aria.local/api/group
+static esp_err_t group_get(httpd_req_t *req)
+{
+    char json[768];
+    group_json(json, sizeof(json));
+    return send_json(req, json);
+}
+
+static esp_err_t group_post(httpd_req_t *req)
+{
+    char body[128] = "", err[96] = "at most 127 bytes of IP addresses";
+    if ((req->content_len > 0 && read_body(req, body, sizeof(body)) < 0) ||
+        group_set(body, err, sizeof(err)) != ESP_OK) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, err);
+    }
+    return group_get(req);
+}
+#endif
 
 // Diagnostics: /i2s?bck=4&ws=5&dout=6
 static esp_err_t i2s_get(httpd_req_t *req)
@@ -593,7 +621,7 @@ esp_err_t control_start(void)
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.stack_size = 8192;
     cfg.recv_wait_timeout = 15;
-    cfg.max_uri_handlers = 28;
+    cfg.max_uri_handlers = 30;
     cfg.lru_purge_enable = true;   // phones open many sockets while probing a portal
     httpd_handle_t server;
     esp_err_t err = httpd_start(&server, &cfg);
@@ -621,6 +649,10 @@ esp_err_t control_start(void)
         {.uri = "/api/control", .method = HTTP_POST, .handler = control_post},
         {.uri = "/api/eq", .method = HTTP_GET, .handler = eq_get},
         {.uri = "/api/eq", .method = HTTP_POST, .handler = eq_post},
+#if CONFIG_ARIA_SYNC
+        {.uri = "/api/group", .method = HTTP_GET, .handler = group_get},
+        {.uri = "/api/group", .method = HTTP_POST, .handler = group_post},
+#endif
 #if CONFIG_FREERTOS_USE_TRACE_FACILITY && CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS
         {.uri = "/api/tasks", .method = HTTP_GET, .handler = tasks_get},
 #endif

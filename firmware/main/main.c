@@ -9,6 +9,7 @@
 #include "esp_ota_ops.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "group.h"
 #include "leds.h"
 #include "name.h"
 #include "net.h"
@@ -50,6 +51,9 @@ void app_main(void)
 #if CONFIG_ARIA_SYNC
         if (sync_start() != ESP_OK) {
             ESP_LOGE(TAG, "multi-speaker sync failed to start");
+        }
+        if (group_start() != ESP_OK) {
+            ESP_LOGE(TAG, "leading a group failed to start");
         }
 #endif
 #if CONFIG_ARIA_AIRPLAY
