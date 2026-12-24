@@ -16,7 +16,7 @@ The front edge is at the bottom of the picture: left and right are as seen by so
 - The knob's holes are at the front edge. The hole for the fourth screw is in front of the jacks, whose nuts hold that corner.
 - Three RGB lights instead of six white ones; they shine out of the front, at its right end, 6.4 mm apart: microphone, source, network. Plain RGB, dimmed by the S31 far above hearing: addressable ones flicker at 1 kHz,
   which reaches the line-in through the 5 V supply (simulated). They are on when the pin is low. JLCPCB's fee for one "extended" part.
-- The power light is a fourth RGB light of the same kind, out of the back: it can turn red when something is wrong. The lights beside the jacks shine upwards and are on their outer sides as on v1, level with each other.
+- The power light is a fourth RGB light of the same kind, out of the back: it can turn red when something is wrong. The white lights beside the jacks shine upwards. Every light on the back sits 7.25 mm to the left of its socket, seen from behind, so sockets and lights make one even row.
 - The display can lie on the board as on v1, or stand upright just in front of the edge, on the left, with four wires to the same holes. It covers the first 38 mm from the left side then; the lights begin after that.
 - USB protection is the same chip (SRV05-4, no fee at JLCPCB), but with one channel on each line instead of two: 3.5 pF, because the S31's USB is High-Speed.
 - Line-in is divided by 10 k and 10 k instead of 10 k and 12 k: 0.7 dB less level, but 2 Vrms still just fit with a weak USB supply (4.75 V at the plug, 0.6 A; calculated: 4.4 V at the ADC are enough even with
@@ -88,7 +88,7 @@ ORDER=7 FREEROUTING=... ./build.sh                         # with the nets in an
 
 The router finds another way for every order in which it gets the nets, and some are better than others. `routing.ses` was the best of 130 made on 2026-12-24, ten at a
 time, one minute each: 20 of them connected everything and passed every check; among those it counted how long quiet lines run beside noisy ones, the length of the tracks and the vias.
-A number does not give the same routing twice, because KiCad shuffles the board file whenever it is drawn. After the damping of the 5 V input was added, it was routed again, after the diodes at the audio sockets and C40 once more, and a third time after the buttons had moved inside and the sockets apart: the quietest of the four that passed all checks.
+A number does not give the same routing twice, because KiCad shuffles the board file whenever it is drawn. After the damping of the 5 V input was added, it was routed again, after the diodes at the audio sockets and C40 once more, a third time after the buttons had moved inside and the sockets apart, and a fourth time after the line-out light had moved to the left of its socket: the quietest of 14 attempts, 11 of which passed all checks.
 So copy a good `out/aria-s31.ses` to `routing.ses`.
 
 Things to know about Freerouting 2.6.0, all taken care of by `route.py` and `build.sh`:

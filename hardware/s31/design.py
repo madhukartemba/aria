@@ -233,9 +233,10 @@ for i, net in enumerate(("KNOB_A", "KNOB_B", "KNOB_PUSH")):         # in a row b
 
 # Power light, out of the back: white, or red when something is wrong, or whatever the firmware likes. Between the screw's head and the USB socket.
 rgb("D24", 4, "Power", 6.9, H - 1.5, 180)
-# White lights on the outer side of each jack, as on v1: on while something is plugged in, or whatever the firmware likes.
-two("LED", "D28", "White", WHITE, "GND", "IN_LIGHT_A", (26.2, H - 2.25, 90), "C2290", "Line-in")
-two("LED", "D29", "White", WHITE, "GND", "OUT_LIGHT_A", (59.0, H - 2.25, 90), "C2290", "Line-out")   # as far out as the rounded corner allows
+# White lights beside the jacks: on while something is plugged in, or whatever the firmware likes.
+# Every light on the back sits 7.25 to the left of its socket, seen from behind, and the sockets are 19.25 apart: one even row.
+two("LED", "D28", "White", WHITE, "GND", "IN_LIGHT_A", (26.15, H - 2.25, 90), "C2290", "Line-in")
+two("LED", "D29", "White", WHITE, "GND", "OUT_LIGHT_A", (45.4, H - 2.25, 90), "C2290", "Line-out")
 R("1k", "IN_LIGHT", "IN_LIGHT_A", ("D28", "2"))
 R("1k", "OUT_LIGHT", "OUT_LIGHT_A", ("D29", "2"))
 
