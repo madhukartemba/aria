@@ -94,6 +94,27 @@ Things to know about Freerouting 2.6.0, all taken care of by `route.py` and `bui
 - It reports usage data to its makers unless told not to.
 - Everything is connected after half a minute; what follows only shortens tracks.
 
+## Simulations
+
+```bash
+PYTHON=/path/to/python-with-pcbnew ./sim/run.sh      # all of them, under half a minute; results in out/sim/
+```
+
+Needs a C compiler and the ngspice library that comes with KiCad (its place on a Mac is set; elsewhere give `NGSPICE=/path/to/libngspice.so`). Results for the routing of 2026-12-24, relative to full scale; the ADC's own noise is at -99 dB:
+
+| Script | Question | Result |
+| --- | --- | --- |
+| `crosstalk.py`, `i2s_leak.c` | How much of the ADC's data line gets into the line-in? | -105 dB in silence, -114 dB with music |
+| `crosstalk.py` | Left into right at the line-in, worst case (20 kHz) | -95 dB |
+| `audio.py` | Line-in and line-out: level and frequency response | flat within 0.1 dB from 20 Hz to 20 kHz; 2 Vrms fit |
+| `supply_lines.py`, `ground.py` | Resistance of the supply lines, voltage in the ground plane | 60 mΩ from the fuse to the audio supply's bead; 1.4 mV per ampere of the module at the ADC |
+| `supply_noise.py` | Wi-Fi bursts on the 5 V supply | **-74 to -94 dB in the line-in: open** |
+
+The last one is an estimate: the PCM1808's datasheet does not say how well it suppresses noise on its supply, so 40 and 60 dB are assumed. Only a measurement settles it.
+Not simulated: noise of the power converter, radio interference, the antenna. `tracks.txt` is made with `tracks.c`, for JLCPCB's 0.21 mm to the next plane.
+Run them again after a new routing.
+
 ## Before ordering
 
 Everything in [v1's list](../v1/README.md#before-ordering) about jacks, display, springs and light sensor holds here too. Also: look for a newer datasheet and errata of the S31, and try Wi-Fi with Bluetooth on a dev board.
+Measure what Wi-Fi leaves in the line-in: a PCM1808 module on an S3 board, recording silence while Wi-Fi is busy.
