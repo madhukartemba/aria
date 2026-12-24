@@ -44,6 +44,10 @@ curl --data-binary @build/aria.bin http://aria.local/ota     # OTA, the usual wa
 idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" port
 ```
 
+- **This branch, for the ESP32-S31** (same source, own folder, so that the S3 build stays as it is):
+  `idf.py --preview -B build-s31 -D SDKCONFIG=sdkconfig.s31 -D IDF_TARGET=esp32s31 build`.
+  Its settings are in `sdkconfig.defaults.esp32s31` and in the `IDF_TARGET_ESP32S31` defaults of `Kconfig.projbuild`.
+  Build for both chips after a change. State: [docs/s31.md](docs/s31.md#firmware).
 - After editing `sdkconfig.defaults` or `sdkconfig.secrets`, delete `sdkconfig` (and
   `build/` if options were renamed) so the new values are picked up.
 - Managed components (`managed_components/`, git-ignored) are pinned by

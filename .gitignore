@@ -1,6 +1,8 @@
 firmware/build/
+firmware/build-s31/
 firmware/managed_components/
 firmware/sdkconfig
+firmware/sdkconfig.s31
 firmware/sdkconfig.old
 firmware/sdkconfig.secrets
 *.pcm

@@ -33,7 +33,12 @@
 #include "leds.h"
 #include "esp_timer.h"
 #include "nvs.h"
+#if CONFIG_IDF_TARGET_ESP32S31
+#include "hal/clk_tree_ll.h"
+#include "soc/lp_clkrst_struct.h"
+#else
 #include "soc/i2s_struct.h"
+#endif
 #include "sync_core.h"
 
 static const char *TAG = "audio";
@@ -72,7 +77,7 @@ static SemaphoreHandle_t s_wlock;   // one writer at a time; taken before s_lock
 static QueueHandle_t s_tones;
 static TaskHandle_t s_play_task;
 static bool s_asleep;               // I2S stopped; guarded by s_i2s_lock
-static uint32_t s_nominal_div;      // clock divider register at the exact rate
+static uint32_t s_nominal_clock;    // clock setting (register) at the exact rate
 static bool s_trimmed;
 
 // A DMA buffer that has just been played and can be filled again.
@@ -379,23 +384,62 @@ static void i2s_start(void)
     i2s_channel_enable(s_tx);
 }
 
-static void remember_divider(void)
+#if CONFIG_IDF_TARGET_ESP32S31
+// The audio PLL runs at exactly 2 x MCLK, so MCLK has no jitter from a fractional divider:
+// APLL = 40 MHz * (4 + sdm / 65536) / (2 * (o_div + 2)), one step of sdm is about 1.6 ppm.
+// All of sdm sits in one register. (i2s_channel_tune_rate() stops and recalibrates the
+// PLL instead.) Not tried on a chip yet.
+#define I2S_PORT I2S_NUM_1   // only I2S0 can receive the PDM microphone
+
+static uint32_t clock_get(void)
 {
-    s_nominal_div = I2S0.tx_clkm_div_conf.val;
-    s_trimmed = false;
+    uint32_t o_div, sdm0, sdm1, sdm2;
+    clk_ll_apll_get_config(&o_div, &sdm0, &sdm1, &sdm2);
+    return sdm2 << 16 | sdm1 << 8 | sdm0;
 }
 
+static void clock_set(uint32_t sdm)
+{
+    HAL_FORCE_MODIFY_U32_REG_FIELD(LP_CLKRST.apll_sdm, apll_sdm, sdm);
+}
+
+// The setting for a rate that is off by ppm; false if there is none.
+static bool clock_trimmed(double ppm, uint32_t *setting)
+{
+    static double carry;   // rounding error of the last setting, made up for by the next
+    double want = (4 * 65536.0 + s_nominal_clock) * (1 + ppm * 1e-6) - 4 * 65536.0 + carry;
+    if (want < 0 || want >= (1 << 22) - 1) {
+        return false;
+    }
+    *setting = (uint32_t)(want + 0.5);
+    carry = want - *setting;
+    return true;
+}
+#else
 // MCLK = 160 MHz / (N + b/a). All of b/a sits in one register, so writing it changes the
 // speed between two clock edges. (i2s_channel_tune_rate() goes through N = 2 instead,
 // which makes the clock run away for a moment.)
-void audio_trim_rate(uint32_t id, double ppm)
+#define I2S_PORT I2S_NUM_0
+
+static uint32_t clock_get(void)
+{
+    return I2S0.tx_clkm_div_conf.val;
+}
+
+static void clock_set(uint32_t div_conf)
+{
+    I2S0.tx_clkm_div_conf.val = div_conf;
+}
+
+// The setting for a rate that is off by ppm; false if there is none.
+static bool clock_trimmed(double ppm, uint32_t *setting)
 {
     static double carry;   // rounding error of the last setting, made up for by the next
     double div = 160e6 / (256.0 * s_rate) / (1 + ppm * 1e-6), want = div + carry;
     int whole = (int)(160e6 / (256.0 * s_rate));
     uint32_t a, b;
     if (want <= whole || want >= whole + 1) {
-        return;
+        return false;
     }
     sync_best_fraction(want - whole, &b, &a);
     carry = want - (whole + (double)b / a);
@@ -406,9 +450,26 @@ void audio_trim_rate(uint32_t id, double ppm)
     reg.tx_clkm_div_z = z;
     reg.tx_clkm_div_y = a % z;
     reg.tx_clkm_div_x = a / z - 1;
+    *setting = reg.val;
+    return true;
+}
+#endif
+
+static void remember_clock(void)
+{
+    s_nominal_clock = clock_get();
+    s_trimmed = false;
+}
+
+void audio_trim_rate(uint32_t id, double ppm)
+{
+    uint32_t setting;
+    if (!clock_trimmed(ppm, &setting)) {
+        return;
+    }
     xSemaphoreTake(s_i2s_lock, portMAX_DELAY);
     if (id == s_session && !s_asleep) {
-        I2S0.tx_clkm_div_conf.val = reg.val;
+        clock_set(setting);
         s_trimmed = true;
     }
     xSemaphoreGive(s_i2s_lock);
@@ -419,10 +480,19 @@ static void untrim(void)
 {
     xSemaphoreTake(s_i2s_lock, portMAX_DELAY);
     if (s_trimmed) {
-        I2S0.tx_clkm_div_conf.val = s_nominal_div;
+        clock_set(s_nominal_clock);
         s_trimmed = false;
     }
     xSemaphoreGive(s_i2s_lock);
+}
+
+static i2s_std_clk_config_t clock_config(uint32_t rate)
+{
+    i2s_std_clk_config_t clk = I2S_STD_CLK_DEFAULT_CONFIG(rate);
+#if CONFIG_IDF_TARGET_ESP32S31
+    clk.clk_src = I2S_CLK_SRC_APLL;   // the default is the 40 MHz crystal, too slow for 96 kHz
+#endif
+    return clk;
 }
 
 // Switch the I2S clock; caller holds s_lock so nothing is mid-read.
@@ -437,9 +507,9 @@ static void set_rate(uint32_t rate)
     }
     xSemaphoreTake(s_i2s_lock, portMAX_DELAY);
     if (!s_asleep) i2s_stop();
-    i2s_std_clk_config_t clk = I2S_STD_CLK_DEFAULT_CONFIG(rate);
+    i2s_std_clk_config_t clk = clock_config(rate);
     esp_err_t err = i2s_channel_reconfig_std_clock(s_tx, &clk);
-    remember_divider();
+    remember_clock();
     if (!s_asleep) i2s_start();
     xSemaphoreGive(s_i2s_lock);
     if (err == ESP_OK) {
@@ -964,7 +1034,7 @@ static void playback_task(void *arg)
 
 static esp_err_t i2s_init(void)
 {
-    i2s_chan_config_t chan_cfg = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
+    i2s_chan_config_t chan_cfg = I2S_CHANNEL_DEFAULT_CONFIG(I2S_PORT, I2S_ROLE_MASTER);
     chan_cfg.dma_desc_num = DMA_BUFFERS;
     chan_cfg.dma_frame_num = CHUNK_FRAMES;
     chan_cfg.auto_clear_before_cb = true;   // silence if we ever fall behind (not after the
@@ -972,7 +1042,7 @@ static esp_err_t i2s_init(void)
     ESP_RETURN_ON_ERROR(i2s_new_channel(&chan_cfg, &s_tx, NULL), TAG, "new channel");
 
     i2s_std_config_t std_cfg = {
-        .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(s_rate),
+        .clk_cfg = clock_config(s_rate),
         .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_32BIT, I2S_SLOT_MODE_STEREO),
         .gpio_cfg = {
             .mclk = I2S_GPIO_UNUSED,   // PCM5102 makes its own clock from BCK (SCK tied to GND)
@@ -985,7 +1055,7 @@ static esp_err_t i2s_init(void)
     // 32-bit samples in 32-bit slots (BCK = 64 x fs).
 
     ESP_RETURN_ON_ERROR(i2s_channel_init_std_mode(s_tx, &std_cfg), TAG, "std mode");
-    remember_divider();
+    remember_clock();
     s_dma_q = xQueueCreate(DMA_BUFFERS - 1, sizeof(dma_slot_t));
     const i2s_event_callbacks_t cbs = {.on_sent = on_dma_sent};
     ESP_RETURN_ON_ERROR(i2s_channel_register_event_callback(s_tx, &cbs, NULL), TAG, "callback");
