@@ -9,6 +9,7 @@ import 'api/client.dart';
 import 'api/status.dart';
 import 'discovery.dart';
 import 'phone_sound.dart';
+import 'phone_speaker.dart';
 import 'speaker.dart';
 
 typedef ClientFactory = AriaClient Function(String host, int port);
@@ -27,6 +28,12 @@ class Speakers extends ChangeNotifier {
       }
       notifyListeners();
     });
+    phoneSpeaker
+      ..onProblem = ((why) => _phonesLeader?.problem.value = why)
+      ..addListener(() {
+        notifyListeners();
+        unawaited(phoneLeaves());
+      });
     for (final text in _prefs.getStringList(_key) ?? const <String>[]) {
       final j = jsonDecode(text) as Map<String, dynamic>;
       _insert(
@@ -53,9 +60,8 @@ class Speakers extends ChangeNotifier {
   bool _visible = false;
 
   late final phoneSound = PhoneSound(_prefs);
-
-  /// While the app is not visible only this one is asked: it has the notification.
-  Speaker? background;
+  late final phoneSpeaker = PhoneSpeaker(_prefs);
+  Future<void>? _leaving;
 
   List<Speaker> get all => List.unmodifiable(_all);
 
@@ -66,6 +72,7 @@ class Speakers extends ChangeNotifier {
     _tick();
     unawaited(_discovery?.start(found));
     unawaited(phoneSound.look());
+    unawaited(phoneSpeaker.look());
   }
 
   void hide() {
@@ -85,14 +92,13 @@ class Speakers extends ChangeNotifier {
 
   void _tick() {
     final t = _ticks++;
-    if (!_visible && background == null) {
+    if (!_visible) {
       _timer?.cancel();
       _timer = null;
       return;
     }
     for (final s in [..._all]) {
-      final often = s == focus && _visible;
-      if (often || (_visible && t % 3 == 0) || (s == background && t.isEven)) unawaited(s.refresh());
+      if (s == focus || t % 3 == 0) unawaited(s.refresh());
     }
   }
 
@@ -164,7 +170,6 @@ class Speakers extends ChangeNotifier {
   void forget(Speaker s) {
     _all.remove(s);
     if (focus == s) focus = null;
-    if (background == s) background = null;
     _changed();
     s.dispose();
   }
@@ -196,6 +201,37 @@ class Speakers extends ChangeNotifier {
       for (final x in _all)
         if (leaderOf(x) == s) x,
   ];
+
+  /// Who plays along with [s], as far as it is known.
+  List<String> companionsOf(Speaker s) => [
+    for (final f in followersOf(s)) f.name,
+    if (phoneSpeaker.playsWith(s)) 'this phone',
+  ];
+
+  Speaker? get _phonesLeader => _all.where((s) => s.address == phoneSpeaker.leader).firstOrNull;
+
+  /// Takes this phone out of its group once it has stopped playing, maybe while the app was closed.
+  Future<void> phoneLeaves() => _leaving ??= _phoneLeaves().whenComplete(() => _leaving = null);
+
+  Future<void> _phoneLeaves() async {
+    if (phoneSpeaker.running || phoneSpeaker.starting || phoneSpeaker.leader.isEmpty) return;
+    try {
+      final leader = _phonesLeader;
+      if (leader != null) {
+        final members = (await leader.client.group()).members;
+        if (members.any(phoneSpeaker.isMember)) {
+          await leader.client.setGroup([
+            for (final m in members)
+              if (!phoneSpeaker.isMember(m)) member(m)?.address ?? m.address,
+          ]);
+          unawaited(leader.refreshAfterChange());
+        }
+      }
+      if (!phoneSpeaker.running && !phoneSpeaker.starting) await phoneSpeaker.left();
+    } on AriaException {
+      // The next time the app is opened.
+    }
+  }
 
   /// The speaker a member of a group is, if it is in the list.
   Speaker? member(GroupMember m) => _withId(m.id) ?? _all.where((s) => s.address == m.address).firstOrNull;

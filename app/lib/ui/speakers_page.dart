@@ -105,7 +105,7 @@ class SpeakersPage extends StatelessWidget {
                       child: _SpeakerCard(
                         all[i],
                         leader: speakers.leaderOf(all[i]),
-                        followers: speakers.followersOf(all[i]),
+                        followers: speakers.companionsOf(all[i]),
                         onOpen: () => _open(context, all[i]),
                         onMore: () => _more(context, all[i]),
                         onForget: () => speakers.forget(all[i]),
@@ -131,7 +131,7 @@ class _SpeakerCard extends StatelessWidget {
 
   final Speaker speaker;
   final Speaker? leader;
-  final List<Speaker> followers;
+  final List<String> followers;
   final VoidCallback onOpen, onMore, onForget;
 
   @override
@@ -147,7 +147,7 @@ class _SpeakerCard extends StatelessWidget {
     final together = leader != null && !own
         ? 'With ${leader!.name}'
         : followers.isNotEmpty
-        ? 'With ${followers.map((f) => f.name).join(', ')}'
+        ? 'With ${followers.join(', ')}'
         : '';
     return Card(
       child: InkWell(

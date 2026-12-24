@@ -251,7 +251,7 @@ class Speaker:
             "ip": "192.0.2.1" if self.ssid else "", "ssid": self.ssid, "hostname": "aria",
             "setup_ap": "Aria-Setup-FA4E" if self.new else "", "join": self.join,
             "join_reason": self.join_reason, "rssi": -52 if self.ssid else 0, "uptime_s": int(time.time() - self.started),
-            "usb": {"enabled": True, "state": "streaming" if src == "usb" else "idle", "host": ""},
+            "usb": {"enabled": True, "state": "streaming" if src == "usb" else "idle", "host": "macos" if src == "usb" else ""},
             "sleep_s": math.ceil(max(self.sleep_at - time.time(), 0)) if self.sleep_at else 0,
             "chime": self.chime, "eq": self.eq["on"],
             "display": {"present": True, "brightness": self.brightness},

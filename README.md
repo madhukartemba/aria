@@ -62,11 +62,10 @@ An Android app (7.0 or newer) that finds every Aria on the Wi-Fi by itself:
 
 - all speakers in one list, with volume and play/pause for each
 - now playing, previous/next, seek (DLNA) and mute
-- controls in the notification and on the lock screen; the phone's volume keys set the
-  speaker's volume while it plays
 - equalizer with presets and a curve you can drag
 - playing together: tick the speakers that play along with one (up to four), each with its own volume,
   and one slider for all of them
+- this phone in the group too: it plays along in time, at its own volume, also with the screen off (Android 8 or newer)
 - sleep timer: the music fades out and pauses
 - playing this phone's sound: what YouTube Music and other apps play is heard on Aria, half a second later
   (Android 10 or newer; some apps do not allow it)

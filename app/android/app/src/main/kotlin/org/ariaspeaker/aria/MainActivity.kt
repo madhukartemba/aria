@@ -1,16 +1,17 @@
 package org.ariaspeaker.aria
 
 import android.content.Intent
-import com.ryanheise.audioservice.AudioServiceActivity
+import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 
-class MainActivity : AudioServiceActivity() {
+class MainActivity : FlutterActivity() {
     private var setupWifi: SetupWifi? = null
     private var phoneSound: PhoneSound? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         setupWifi = SetupWifi(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        PhoneSpeaker(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         phoneSound = PhoneSound(this, flutterEngine.dartExecutor.binaryMessenger)
     }
 

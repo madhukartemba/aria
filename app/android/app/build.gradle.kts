@@ -26,6 +26,15 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        externalNativeBuild {
+            // AAudio came with Android 8 (26); PhoneSpeaker.kt loads the library only from there on.
+            cmake { arguments += "-DANDROID_PLATFORM=android-26" }
+        }
+    }
+
+    // This phone as a speaker, with the firmware's own code.
+    externalNativeBuild {
+        cmake { path = file("src/main/cpp/CMakeLists.txt") }
     }
 
     buildTypes {

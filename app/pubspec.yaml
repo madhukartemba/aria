@@ -7,7 +7,6 @@ environment:
   sdk: ^3.14.0
 
 dependencies:
-  audio_service: ^0.18.19
   flutter:
     sdk: flutter
   http: ^1.7.0

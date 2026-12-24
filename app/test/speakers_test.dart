@@ -179,6 +179,11 @@ void main() {
       'control': {'source': 'usb', 'playing': false},
     });
     expect(describe(usb).source, 'USB · paused');
+    final phone = playing({
+      'source': 'usb',
+      'usb': {'host': 'other'},
+    });
+    expect(describe(phone).title, 'Playing over USB');
     expect(describe(playing({'state': 'idle', 'source': ''})).title, 'Nothing playing');
   });
 

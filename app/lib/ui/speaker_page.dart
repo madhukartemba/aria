@@ -37,14 +37,14 @@ class _SpeakerPageState extends State<SpeakerPage> {
   void _open(Widget page) => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
 
   Widget _together() {
-    final leader = widget.speakers.leaderOf(_s), followers = widget.speakers.followersOf(_s);
+    final leader = widget.speakers.leaderOf(_s), others = widget.speakers.companionsOf(_s);
     final count = _s.status!.group!;
     final with_ = leader != null
         ? 'With ${leader.name}'
         : count == 0
         ? 'Off'
-        : followers.length == count
-        ? 'With ${followers.map((s) => s.name).join(', ')}'
+        : others.length == count
+        ? 'With ${others.join(', ')}'
         : count == 1
         ? 'With 1 speaker'
         : 'With $count speakers';

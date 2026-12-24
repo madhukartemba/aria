@@ -15,6 +15,7 @@ class Status {
     this.album = '',
     this.airplayName = '',
     this.syncLeader = '',
+    this.usbHost = '',
     this.group,
     this.format = '',
     this.sampleRate = 0,
@@ -49,6 +50,7 @@ class Status {
       album: _text(track['album']),
       airplayName: airplay.isEmpty ? _text(j['airplay_client']) : airplay,
       syncLeader: _text(_map(j['sync'])['leader']),
+      usbHost: _text(_map(j['usb'])['host']),
       group: j['group'] is int ? j['group'] as int : null,
       format: _text(_map(j['dlna'])['format']),
       sampleRate: _int(j['sample_rate']),
@@ -82,6 +84,9 @@ class Status {
   final bool muted, paused;
   final String title, artist, album;
   final String airplayName, syncLeader, format;
+
+  /// What is on the USB port: `macos`, or `other` for Android, Windows and Linux.
+  final String usbHost;
 
   /// How many other speakers play along with this one; null when the firmware cannot do that.
   final int? group;

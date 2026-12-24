@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api/client.dart';
 import '../api/status.dart';
+import '../phone_speaker.dart';
 import '../speaker.dart';
 import '../speakers.dart';
 import 'theme.dart';
@@ -30,6 +31,11 @@ class _GroupPageState extends State<GroupPage> {
 
   Speakers get _speakers => widget.speakers;
   Speaker get _leader => widget.leader;
+  PhoneSpeaker get _phone => _speakers.phoneSpeaker;
+
+  /// This phone is getting ready to play.
+  bool _starting = false;
+  bool get _busy => _starting || _wanted != null;
 
   @override
   void initState() {
@@ -59,23 +65,57 @@ class _GroupPageState extends State<GroupPage> {
     }
   }
 
-  String _address(GroupMember m) => _speakers.member(m)?.address ?? m.address;
+  bool _isPhone(GroupMember m) => _phone.running && _phone.isMember(m);
+
+  String _address(GroupMember m) => _isPhone(m) ? _phone.address : _speakers.member(m)?.address ?? m.address;
 
   Set<String> get _addresses => _wanted ?? {for (final m in _group?.members ?? const <GroupMember>[]) _address(m)}
     ..remove('');
 
-  Future<void> _set(String address, bool on) async {
-    if (_wanted != null) return;
+  /// Whether it went well.
+  Future<bool> _set(String address, bool on) async {
+    if (_wanted != null) return false;
+    var well = false;
     final wanted = {..._addresses};
     on ? wanted.add(address) : wanted.remove(address);
     setState(() => _wanted = wanted);
     try {
       _group = await _speakers.regroup(_leader, wanted);
+      well = true;
     } on AriaException catch (e) {
       if (mounted) say(context, e.message);
     }
     if (mounted) setState(() => _wanted = null);
+    return well;
   }
+
+  Future<void> _setPhone(bool on) async {
+    if (_busy) return;
+    setState(() => _starting = true);
+    try {
+      if (on) {
+        final address = await _phone.start(_leader);
+        if (!await _set(address, true)) await _phone.stop();
+      } else {
+        await _phone.stop(); // which takes it out of the group
+        await _speakers.phoneLeaves();
+      }
+    } on AriaException catch (e) {
+      if (mounted) say(context, e.message);
+    }
+    if (mounted) setState(() => _starting = false);
+    await _load();
+  }
+
+  String _phoneNote(GroupMember? m) => switch (m?.state) {
+    null when _starting => 'Connecting…',
+    null when _phone.running && _phone.leader.isNotEmpty && !_phone.playsWith(_leader) =>
+      'Plays along with another speaker',
+    null => "At the phone's own volume",
+    'playing' => "Plays along, at the phone's own volume",
+    'ready' => 'Ready to play along',
+    _ => 'Connecting…',
+  };
 
   /// What the user should know before or after ticking it.
   String _note(Speaker s, GroupMember? m) {
@@ -104,7 +144,8 @@ class _GroupPageState extends State<GroupPage> {
       ];
       final chosen = _addresses, group = _group;
       final members = {for (final m in group?.members ?? const <GroupMember>[]) _address(m): m};
-      final strangers = chosen.where((a) => !others.any((s) => s.address == a));
+      final phone = _phone.running && _phone.address.isNotEmpty && chosen.contains(_phone.address);
+      final strangers = chosen.where((a) => !others.any((s) => s.address == a) && !(phone && a == _phone.address));
       final full = group != null && chosen.length >= group.max;
       return Scaffold(
         appBar: AppBar(title: const Text('Play together')),
@@ -134,7 +175,7 @@ class _GroupPageState extends State<GroupPage> {
                 ),
               ),
               Room(
-                child: chosen.isEmpty
+                child: chosen.every((a) => phone && a == _phone.address)
                     ? const SizedBox(width: double.infinity)
                     : Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -153,6 +194,15 @@ class _GroupPageState extends State<GroupPage> {
                         ],
                       ),
               ),
+              if (_phone.supported && group != null) ...[
+                const Heading('This phone'),
+                _Choice(
+                  name: 'This phone',
+                  note: _phoneNote(phone ? members[_phone.address] ?? const GroupMember() : null),
+                  chosen: phone || (_starting && !_phone.running),
+                  onChanged: !_busy && (phone || !full) ? _setPhone : null,
+                ),
+              ],
               const Heading('Other speakers'),
               if (group == null)
                 Padding(
@@ -178,7 +228,7 @@ class _GroupPageState extends State<GroupPage> {
                       name: s.name,
                       note: _note(s, chosen.contains(s.address) ? members[s.address] ?? const GroupMember() : null),
                       chosen: chosen.contains(s.address),
-                      onChanged: _wanted == null && (chosen.contains(s.address) || (s.reachable && !full))
+                      onChanged: !_busy && (chosen.contains(s.address) || (s.reachable && !full))
                           ? (on) => _set(s.address, on)
                           : null,
                       volume: chosen.contains(s.address) && s.reachable ? VolumeRow(s) : null,
@@ -191,7 +241,7 @@ class _GroupPageState extends State<GroupPage> {
                       name: 'Speaker at $a',
                       note: 'Not in your list',
                       chosen: true,
-                      onChanged: _wanted == null ? (on) => _set(a, on) : null,
+                      onChanged: _busy ? null : (on) => _set(a, on),
                     ),
                   ),
                 if (full)

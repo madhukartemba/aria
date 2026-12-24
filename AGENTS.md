@@ -27,6 +27,7 @@ real network or anything else personal.
 | `firmware/sdkconfig.secrets` | Git-ignored, optional: `CONFIG_ARIA_WIFI_SSID` / `CONFIG_ARIA_WIFI_PASSWORD` |
 | `firmware/partitions.csv` | nvs, otadata, two 3 MB OTA app slots |
 | `app/` | Phone app in Flutter, Android so far (see Phone app below) |
+| `app/tool/phone_speaker_test.py` | PC test of the phone as a speaker: a made-up phone with a wrong clock, ten seconds |
 | `app/tool/fake_speaker.py` | Fake Arias with the HTTP API, for the app and its tests. Change it together with `control.c` |
 | `tools/send.sh` | Streams a file, URL or tone to the TCP port with ffmpeg + nc |
 | `tools/sync.py` | Leader for synchronized playback on several speakers (plain Python + ffmpeg), also its test tool |
@@ -193,14 +194,18 @@ group only the leader fades: the others play on until the pause.
 - `lib/api/`: the HTTP API without any UI (`client.dart`, `status.dart`, `eq.dart`; `Band.db` is the web app's `bandDb`).
   One connection per speaker, since the firmware answers one request at a time.
 - `discovery.dart`: `_aria._tcp` tells what is an Aria, `_http._tcp` under the same name the port. `speakers.dart`: the
-  list and polling (1 s for the speaker on screen, 3 s for the others, nothing in the background except the speaker with
-  the notification). A speaker is recognized by its `id` from `/status`; with older firmware by address, then by name.
+  list and polling (1 s for the speaker on screen, 3 s for the others, nothing in the
+  background). A speaker is recognized by its `id` from `/status`; with older firmware by address, then by name.
 - Groups: `Speakers.regroup()` first makes other leaders give up the speakers it wants, since one speaker cannot follow two.
   `leaderOf()` matches `sync.leader` with the addresses in the list. A follower shows its leader's song and buttons.
   The fakes really group; as they share one address, theirs has the port as well (`10.0.2.2:8081`).
 - `speaker.dart`: one speaker; `Dragged` sends the newest value of a slider and hides older answers.
-- `media_controls.dart`: notification, lock screen and volume keys (`audio_service`, as remote playback). It can only start
-  while the app is visible.
+- `phone_speaker.dart` + `PhoneSpeaker.kt`, `PhoneSpeakerService.kt`, `cpp/`: this phone as a member of a group. It is the firmware's
+  own `sync.c` and `sync_core.c` with `cpp/phone_speaker.c` (AAudio, resampling instead of a trimmed DAC clock) in the place of
+  `audio.c`; run `app/tool/phone_speaker_test.py` after any change to these. With an Aria on the phone's USB port it plays on the phone's own
+  speaker, else the Aria would get back what it sends. It takes no audio focus, which would pause the app whose music is played.
+  The leader forgets the phone only when the app tells it (`Speakers.phoneLeaves`, at the latest when the app is opened again).
+- No media session or notification for the speaker, on purpose: it took over the phone's volume keys and showed a second player.
 - `phone_sound.dart` + `PhoneSound.kt`, `PhoneSoundService.kt`: what other apps play, captured (`AudioPlaybackCapture`) and sent to
   the TCP port. Never add a virtual display: Android 15 and newer stop the capture at the lock screen if there is one. The captured
   level does not depend on the phone's volume, which is 0 meanwhile. `fake_speaker.py --stream FILE` keeps what arrives.

@@ -20,6 +20,8 @@ curl -X POST http://192.168.0.50/api/group                # each on its own agai
   **Mac** in the phone app. It is meant for trying things out. With several addresses on the Mac
   (`sudo ifconfig en0 alias 192.168.0.61 255.255.255.255`) it is as many speakers:
   `mac_speaker.py 192.168.0.60 192.168.0.61`.
+- The Android app can make the phone a member as well (**This phone**): it runs the same `sync.c`. A Bluetooth
+  headphone on it is later than the 200 ms sent ahead allow; it then plays that much after the others.
 - USB is heard about 0.25 s later than without a group, too late for the picture of a film.
   The other sources have that much buffered anyway.
 - The group is kept over a restart. A member that has got another IP address is found again

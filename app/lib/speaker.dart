@@ -251,6 +251,7 @@ class Speaker extends ChangeNotifier {
       by.isEmpty && s.airplayName.isNotEmpty ? 'from ${s.airplayName}' : by,
     ),
     'dlna' => ('DLNA', s.title.isEmpty ? 'Playing' : s.title, by),
+    'usb' when s.usbHost != 'macos' => ('USB', 'Playing over USB', ''),
     'usb' => ('USB', 'Your computer', 'Playing over USB'),
     'tcp' when speaker.playsPhone => ('This phone', 'Your apps', 'Pick the music in any of them'),
     'tcp' => ('Stream', 'Sound from the network', ''),
