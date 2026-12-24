@@ -24,7 +24,7 @@ for net, limit in dict(VNEG=5, CAPP=5, CAPM=6, LDOO=5, VREF=9, SW=6, FB=8, ADC_D
 # 2. Quiet lines must not run beside fast ones (less than 0.6 mm apart on the same layer)
 QUIET = {f"TOUCH{i}{s}" for i in range(1, D.TOUCHES + 1) for s in ("", "_MCU")} | {f"{n}_{s}" for n in ("IN", "DIV", "VIN", "OUT", "DAC") for s in "LR"} | {"VREF"}
 FAST = {"BCK", "LRCK", "DAC_DIN", "MCLK", "ADC_OUT", "ADC_DOUT", "BCK_MCU", "LRCK_MCU", "DIN_MCU", "MCLK_MCU",
-        "USB_P", "USB_N", "USB_DP", "USB_DM", "SW", "CAPP", "CAPM", "VNEG", "MIC_CLK", "MIC_CLK_MCU", "MIC_DATA", "IN_LIGHT", "OUT_LIGHT", "IN_LIGHT_A", "OUT_LIGHT_A"} | {f"LIGHT4_{c}{k}" for c in "RGB" for k in ("", "K")}
+        "USB_P", "USB_N", "USB_DP", "USB_DM", "SW", "CAPP", "CAPM", "VNEG", "MIC_CLK", "MIC_CLK_MCU", "MIC_DATA", "IN_LIGHT", "OUT_LIGHT", *(f"{n}_LIGHT_{c}K" for n in ("IN", "OUT") for c in "RGB")} | {f"LIGHT4_{c}{k}" for c in "RGB" for k in ("", "K")}
 def distance(p, s, e):
     dx, dy = e[0] - s[0], e[1] - s[1]
     u = max(0, min(1, ((p[0] - s[0]) * dx + (p[1] - s[1]) * dy) / ((dx * dx + dy * dy) or 1)))

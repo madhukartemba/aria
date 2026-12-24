@@ -162,13 +162,14 @@ R("1k", "LINE_SWITCH", "LINE_DETECT", ("J7", "4"), "Low without a plug, high wit
 R("4k7", "OUT_SWITCH", "OUT_DETECT", ("J6", "4"), "Like LINE_DETECT")
 C("2u2", "OUT_DETECT", ("J6", "4"), note="Without a plug the music is on this line: keeps it from pulling the pin below 0 V")
 JACK = ["S", "R", "RSW", "TSW", "T"]
-ic("J6", "LINE OUT", JACK, "aria:PJ-324M", {"S": "GND", "R": "OUT_R", "T": "OUT_L", "TSW": "OUT_SWITCH"}, (52.65, H, 180))
-ic("J7", "LINE IN", JACK, "aria:PJ-324M", {"S": "GND", "R": "IN_R", "T": "IN_L", "TSW": "LINE_SWITCH"}, (33.4, H, 180))
+# Side by side, 11.7 mm from middle to middle, so that the three lights on the back can mirror each other: plugs up to 11 mm thick fit beside each other.
+ic("J6", "LINE OUT", JACK, "aria:PJ-324M", {"S": "GND", "R": "OUT_R", "T": "OUT_L", "TSW": "OUT_SWITCH"}, (50.55, H, 180))
+ic("J7", "LINE IN", JACK, "aria:PJ-324M", {"S": "GND", "R": "IN_R", "T": "IN_L", "TSW": "LINE_SWITCH"}, (38.85, H, 180))
 
 # ---- touch springs, white lights, display ------------------------------------------------------------------------
 # A cross: four in a row for sliding left and right, one above and one below their middle for up and down. All neighbours are about
 # 11 mm apart, close enough for a finger to reach the next one before it leaves the last. "Down" is 3 mm nearer to the row than "up":
-# that makes room for the line-in socket, so that USB, line-in and line-out are 19.25 mm apart from middle to middle.
+# that makes room for the sockets.
 CROSS = [(W / 2 - 16.5, 39.8), (W / 2 - 5.5, 39.8), (W / 2 + 5.5, 39.8), (W / 2 + 16.5, 39.8), (W / 2, 29.8), (W / 2, 46.6)]   # ... up, down
 TOUCHES = len(CROSS)
 for i, spot in enumerate(CROSS):
@@ -178,7 +179,6 @@ for i, spot in enumerate(CROSS):
 for i, pin in enumerate(("46", "47", "42", "44", "45", "43")):     # GPIO 12, 13, 8, 10, 11, 9: in this order the lines need not cross (TOUCH_LINES)
     R("470", f"TOUCH{i + 1}_MCU", f"TOUCH{i + 1}", ("U1", pin) if i else (18.75, 38.2, 270))      # the first one by hand: away from the converter
 
-WHITE = "LED_SMD:LED_0603_1608Metric"                          # KT-0603W, a basic part: no fee; shines upwards
 HDR = "Connector_JST:JST_PH_S4B-PH-K_1x04_P2.00mm_Horizontal"      # 4.8 mm high; its mouth is level with the left edge
 ic("J8", "UART", ["GND", "TX", "RX", "5V"], HDR, {"GND": "GND", "TX": "TX", "RX": "RX", "5V": "DEBUG_5V"}, (6.3, 45.1, 270),
    note="Logs and flashing with a USB-serial adapter: 5 V supply, 3.3 V signals; JST PH, soldered by hand")
@@ -204,18 +204,20 @@ C("100n", "+3V3", ("U8", "2"))
 # Plain RGB, not addressable: those flicker at 1 kHz, which reaches the line-in through the 5 V supply. The S31 dims these far above hearing (all lights: 14 of its 16 LEDC channels).
 # On when the pin is LOW: the common pin is at 3.3 V. Lens towards the edge; three small resistors behind each, as an 0603 would reach under the display.
 FP_R4 = "Resistor_SMD:R_0402_1005Metric"
-def rgb(ref, n, use, x, y, turn):
-    """turn 0: shines out of the front, 180: out of the back."""
+def rgb(ref, nets, use, x, y, turn, behind=None, pins=None):
+    """nets: start of their names. turn 0: shines out of the front, 180: out of the back. behind: x of the resistors, if not behind the light.
+    pins: one pin for all three colours, which then make white."""
     s = -1 if turn else 1
     ic(ref, "P4-1204RGBWS2", ["G", "B", "R", "+"], "aria:RGB_SIDE", {
-        "G": f"LIGHT{n}_GK", "B": f"LIGHT{n}_BK", "R": f"LIGHT{n}_RK", "+": "+3V3"}, (x, y, turn), "C2827295", f"{use}. TUOZHAN P4-1204RGBWS2-1.5T-A")
+        "G": f"{nets}_GK", "B": f"{nets}_BK", "R": f"{nets}_RK", "+": "+3V3"}, (x, y, turn), "C2827295", f"{use}. TUOZHAN P4-1204RGBWS2-1.5T-A")
     for k, colour in enumerate("RGB"):                               # in the order of the pads
         _n["R"] += 1
-        two("R", f"R{_n['R']}", "470", FP_R4, f"LIGHT{n}_{colour}K", f"LIGHT{n}_{colour}", (x + s * (-1.35 + 0.95 * k), y + s * 1.56, 270 - turn), "C25117", "0402")
+        ohm, lcsc = ("2k2", "C25879") if pins and colour == "B" else ("470", "C25117")
+        two("R", f"R{_n['R']}", ohm, FP_R4, f"{nets}_{colour}K", pins or f"{nets}_{colour}", ((behind or x) + s * (-1.35 + 0.95 * k), y + s * 1.56, 270 - turn), lcsc, "0402")
 
 
 for i, use in enumerate(("Microphone", "Source", "Network")):       # from left to right for that person
-    rgb(f"D{25 + i}", i + 1, use, 6.75 + 6.4 * (2 - i), 1.5, 0)
+    rgb(f"D{25 + i}", f"LIGHT{i + 1}", use, 6.75 + 6.4 * (2 - i), 1.5, 0)
 
 # ---- microphone, for tuning the equalizer to the room later: at the front corner on the other side than the light sensor, hears through a hole in the board from below ------------
 ic("U9", "SPH0641LM4H-1", "Sensor_Audio:SPH0641LU4H-1", "Sensor_Audio:Knowles_LGA-5_3.5x2.65mm", {
@@ -231,14 +233,14 @@ for i, net in enumerate(("KNOB_A", "KNOB_B", "KNOB_PUSH")):         # in a row b
     R("10k", "+3V3", net, (44.4 + 3.2 * i, 1.5, 0))
     C("10n", net, (44.4 + 3.2 * i, 3.2, 180))
 
-# Power light, out of the back: white, or red when something is wrong, or whatever the firmware likes. Between the screw's head and the USB socket.
-rgb("D24", 4, "Power", 6.9, H - 1.5, 180)
-# White lights beside the jacks: on while something is plugged in, or whatever the firmware likes.
-# Every light on the back sits 7.25 to the left of its socket, seen from behind, and the sockets are 19.25 apart: one even row.
-two("LED", "D28", "White", WHITE, "GND", "IN_LIGHT_A", (26.15, H - 2.25, 90), "C2290", "Line-in")
-two("LED", "D29", "White", WHITE, "GND", "OUT_LIGHT_A", (45.4, H - 2.25, 90), "C2290", "Line-out")
-R("1k", "IN_LIGHT", "IN_LIGHT_A", ("D28", "2"))
-R("1k", "OUT_LIGHT", "OUT_LIGHT_A", ("D29", "2"))
+# Lights on the back, the same kind as in the front: one in the middle, the outer two as far out as the rounded corners allow, mirroring each other.
+# From left to right, seen from behind: power, USB-C, line-in's light, line-in, line-out, line-out's light.
+# Power: white, or red when something is wrong, or whatever the firmware likes. Its resistors are beside it: behind it is a screw.
+rgb("D24", "LIGHT4", "Power", 4.1, H - 1.5, 180, behind=6.9)
+# White beside the audio sockets, on while something is plugged in. One pin for all three colours, on when it is LOW: the S31 can dim 16 lights, not 18.
+# White needs little blue: 2.2 k there. Calculated from the datasheet (R 150, G 600, B 185 mcd at 20 mA), about 3, 1.3 and 0.3 mA. Too blue or yellow: change that resistor.
+rgb("D28", "IN_LIGHT", "Line-in", W / 2, H - 1.5, 180, behind=30.5, pins="IN_LIGHT")
+rgb("D29", "OUT_LIGHT", "Line-out", W - 4.1, H - 1.5, 180, pins="OUT_LIGHT")
 
 # ---- against ringing when a cable is plugged into a live USB-A port ---------------------------------------------------------------
 # The cable's coil and C1 swing up to 7.8 V with a thick cable; the converter stands 6. These four keep it near 5.1 V (sim/power.py). All basic parts.
@@ -252,14 +254,14 @@ C("22u", "DAMP2", (25.6, H - 5.35, 0), note="With 1 ohm in series: damps the 5 V
 # One diode at each contact that a finger or a charged plug can touch: 5 V both ways, far above the 3 V of the music, and only 1.5 pF. Without them
 # a spark of 4 kV puts three times as much into the DAC and into the S31 as their factory tests do.
 TVS = ("H5VSD3B", "Diode_SMD:D_SOD-323")
-for ref, net, at in (("D30", "IN_L", (45.5, H - 17.0, 180)), ("D31", "IN_R", (26.5, H - 8.0, 270)), ("D32", "OUT_L", (60.0, H - 6.5, 90)), ("D33", "OUT_R", (48.25, H - 17.75, 90))):
+for ref, net, at in (("D30", "IN_L", (45.5, H - 17.0, 180)), ("D31", "IN_R", (31.95, H - 8.0, 270)), ("D32", "OUT_L", (60.0, H - 6.5, 90)), ("D33", "OUT_R", (48.25, H - 17.75, 90))):
     two("TVS", ref, *TVS, net, "GND", at, "C20615806", "Static discharge. Works both ways. A preferred part at JLCPCB: no fee")
 C("100n", "VBUS", (8.75, H - 8.75, 90), note="Keeps the converter's pulses out of the USB cable")
 
 # ---- test pads on the underside: bare copper, 1.5 mm, for a probe or a thin wire ------------------------------------------------
 # label, net, position (seen from the top)
 TEST = [("VBUS", "VBUS", 11.0, 54.6), ("D-", "USB_N", 15.0, 54.6), ("D+", "USB_P", 19.0, 54.6), ("GND", "GND", 23.0, 54.6),      # USB, near its lines
-        ("5V", "+5V", 25.8, 54.6), ("3V3", "+3V3", 34.3, 54.6),                                                                # 4 mm apart: room for readable labels
+        ("5V", "+5V", 25.8, 54.6), ("3V3", "+3V3", 29.8, 54.6),                                                                # 4 mm apart: room for readable labels
         ("EN", "EN", 23.0, 58.4), ("BOOT", "BOOT", 27.0, 58.4), ("J-", "JTAG_N", 31.0, 58.4), ("J+", "JTAG_P", 35.0, 58.4),     # J: USB serial/JTAG, the second way in
         ("MCLK", "MCLK", 30.0, 14.4), ("BCK", "BCK", 34.0, 14.4), ("LRCK", "LRCK", 38.0, 14.4), ("DAC", "DAC_DIN", 42.0, 14.4),  # audio
         ("ADC", "ADC_OUT", 46.0, 14.4), ("GND", "GND", 50.0, 14.4), ("5VA", "+5VA", 54.0, 14.4), ("3V3A", "+3V3A", 58.0, 14.4)]
@@ -335,7 +337,7 @@ LIGHT_LINES = [("LIGHT3_R", (14.0, 25.25), (14.0, 21.8)), ("LIGHT3_G", (14.8, 25
 # A ground via of its own for the USB protection chip: what it catches must not have to look for a way.
 # The same for the diodes at the audio sockets and the capacitor at the USB socket.
 GUARD = [("GND", (12.65, 53.3 + _y), (13.71, 53.5 + _y)), ("GND", (44.45, 46.0 + _y), (44.45, 47.0 + _y)),
-         ("GND", (60.95, 56.45 + _y), (60.0, 56.45 + _y)), ("GND", (48.25, 44.2 + _y), (48.25, 45.2 + _y)), ("GND", (8.75, 53.4 + _y), (8.75, 54.45 + _y))]
+         ("GND", (60.95, 56.45 + _y), (60.0, 56.45 + _y)), ("GND", (48.25, 44.2 + _y), (48.25, 45.2 + _y)), ("GND", (32.95, 56.45 + _y), (31.95, 57.05 + _y)), ("GND", (8.75, 53.4 + _y), (8.75, 54.45 + _y))]
 
 # The damping of the 5 V input: short and wide from the fuse, and two ground vias for each capacitor.
 DAMP_LINES = [("+5V", [(25.34, 52.4 + _y), (24.65, 53.6 + _y), (24.65, 55.28 + _y), (23.0, 55.28 + _y)]), ("DAMP1", [(23.0, 56.92 + _y), (22.95, 58.65 + _y)]), ("DAMP2", [(24.65, 56.92 + _y), (24.65, 58.65 + _y)]),

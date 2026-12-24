@@ -423,7 +423,7 @@ def write_board():
 
 def style(b, f, ref, part):
     f.Value().SetVisible(False)
-    small = part["kind"] in ("R", "C", "FB", "LED", "D", "TVS") or ref in ("D24", "D25", "D26", "D27", "U5", "U6", "L1", "J1", "J6", "J7", "J8", "J9", "SW1", "SW2")      # the last ones have a plain name instead, or none
+    small = part["kind"] in ("R", "C", "FB", "LED", "D", "TVS") or ref in ("D24", "D25", "D26", "D27", "D28", "D29", "U5", "U6", "L1", "J1", "J6", "J7", "J8", "J9", "SW1", "SW2")      # the last ones have a plain name instead, or none
     r = f.Reference()
     r.SetTextSize(mm(0.7, 0.7)); r.SetTextThickness(pcbnew.FromMM(0.11))
     if small:

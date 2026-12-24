@@ -12,11 +12,12 @@ The front edge is at the bottom of the picture: left and right are as seen by so
 - One module instead of two. The audio chips and their quiet supply sit where the second one was, as far from the antenna as the board allows.
 - The I2S lines go straight from the module to the audio chips; analog audio leaves them on the other side, towards the jacks.
 - One antenna cut-out. Six touch springs in a cross, centred on the board, 11 mm apart; only the one for "down" is 3 mm nearer to the row, to make room for the line-in socket.
-- USB-C, line-in and line-out are 19.25 mm apart from middle to middle. RESET and BOOT are inside, on the left seen from the front, and pressed from the top: only needed to rescue a board after a bad update. A basic part, so no fee. The lid may get a small hole above each.
+- Line-in and line-out sit side by side, 11.7 mm from middle to middle and 0.2 mm between their bodies: room for plugs up to 11 mm thick. That lets the lights on the back mirror each other. RESET and BOOT are inside, on the left seen from the front, and pressed from the top: only needed to rescue a board after a bad update. A basic part, so no fee. The lid may get a small hole above each.
 - The knob's holes are at the front edge. The hole for the fourth screw is in front of the jacks, whose nuts hold that corner.
 - Three RGB lights instead of six white ones; they shine out of the front, at its right end, 6.4 mm apart: microphone, source, network. Plain RGB, dimmed by the S31 far above hearing: addressable ones flicker at 1 kHz,
   which reaches the line-in through the 5 V supply (simulated). They are on when the pin is low. JLCPCB's fee for one "extended" part.
-- The power light is a fourth RGB light of the same kind, out of the back: it can turn red when something is wrong. The white lights beside the jacks shine upwards. Every light on the back sits 7.25 mm to the left of its socket, seen from behind, so sockets and lights make one even row.
+- Three more lights of the same kind shine out of the back: power on the left, line-in's exactly in the middle, line-out's on the right, seen from behind; the outer two mirror each other. The power light can turn red when something is wrong.
+  The other two only make white: all three colours hang on one pin, since the S31 can dim 16 lights and not 18. Red and green get 470 Ω, blue 2.2 kΩ, calculated from the datasheet; if the white is too blue or too yellow, change the resistor of blue (R56, R59).
 - The display can lie on the board as on v1, or stand upright just in front of the edge, on the left, with four wires to the same holes. It covers the first 38 mm from the left side then; the lights begin after that.
 - USB protection is the same chip (SRV05-4, no fee at JLCPCB), but with one channel on each line instead of two: 3.5 pF, because the S31's USB is High-Speed.
 - Line-in is divided by 10 k and 10 k instead of 10 k and 12 k: 0.7 dB less level, but 2 Vrms still just fit with a weak USB supply (4.75 V at the plug, 0.6 A; calculated: 4.4 V at the ADC are enough even with
@@ -51,7 +52,7 @@ curl -L --create-dirs -o out/ESP32-S31-WROOM-1.step https://raw.githubuserconten
 | CC1, CC2, 5 V × 0.313 (ADC1, reads up to about 2 V) | 43, 45, 47 |
 | Plug in line-in, line-out | 35, 6 |
 | RGB lights, on when low (red, green, blue): microphone; source; network; power | 46, 44, 42; 51, 54, 50; 53, 52, 55; 4, 3, 2 |
-| White lights beside line-in, line-out | 5, 0 |
+| White lights beside line-in, line-out, on when low | 5, 0 |
 | Touch: the row (four), up, down | 12, 13, 8, 10; 11, 9 |
 | UART: TX, RX (connector DEBUG) | 58, 59 |
 | USB-C | module pads 54 (D-), 55 (D+) |
@@ -74,7 +75,7 @@ Drawn by `generate.py` from `design.py` and locked, so that the router keeps it:
 - The small parts are fixed where the owner agreed to them (`AGREED` in `design.py`); five moved a few millimetres for the touch lines and the USB ground.
 - **Touch lines** from the module to their resistors: side by side, 0.6 mm between them, without a crossing. The order of the six pins was chosen for that.
 - A ground via of its own for the USB protection chip.
-- **Damping of the 5 V input** (C38 and C39, 22 µF, each in series with 1 Ω: R56, R57), right behind the fuse: a thick cable at a live USB-A port would swing up to 7.8 V, the converter stands 6. Now 5.2 V, with one of them missing 5.8. Basic parts, about ₹11 per board.
+- **Damping of the 5 V input** (C38 and C39, 22 µF, each in series with 1 Ω: R60, R61), right behind the fuse: a thick cable at a live USB-A port would swing up to 7.8 V, the converter stands 6. Now 5.2 V, with one of them missing 5.8. Basic parts, about ₹11 per board.
 - **Ground vias for the static discharge**: one at each of the four diodes D30 to D33 (H5VSD3B, 5 V both ways, 1.5 pF, a preferred part), which sit at the contacts of the audio sockets, and one at C40, 100 nF from VBUS to ground at the USB socket, against radio noise on the cable. About ₹20 per board together.
 - Four lines of the lights from pads under the module to a via each.
 
@@ -88,7 +89,7 @@ ORDER=7 FREEROUTING=... ./build.sh                         # with the nets in an
 
 The router finds another way for every order in which it gets the nets, and some are better than others. `routing.ses` was the best of 130 made on 2026-12-24, ten at a
 time, one minute each: 20 of them connected everything and passed every check; among those it counted how long quiet lines run beside noisy ones, the length of the tracks and the vias.
-A number does not give the same routing twice, because KiCad shuffles the board file whenever it is drawn. After the damping of the 5 V input was added, it was routed again, after the diodes at the audio sockets and C40 once more, a third time after the buttons had moved inside and the sockets apart, and a fourth time after the line-out light had moved to the left of its socket: the quietest of 14 attempts, 11 of which passed all checks.
+A number does not give the same routing twice, because KiCad shuffles the board file whenever it is drawn. After the damping of the 5 V input was added, it was routed again, after the diodes at the audio sockets and C40 once more, a third time after the buttons had moved inside and the sockets apart, and a fourth time for the mirrored lights on the back: the quietest of 14 attempts, 12 of which passed all checks.
 So copy a good `out/aria-s31.ses` to `routing.ses`.
 
 Things to know about Freerouting 2.6.0, all taken care of by `route.py` and `build.sh`:

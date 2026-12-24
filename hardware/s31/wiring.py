@@ -101,7 +101,7 @@ check(between("OUT_SWITCH", "OUT_DETECT", "4k7", "R") and between("OUT_DETECT", 
 # ---- directions: every signal has exactly one sender. net: (sender, receivers); a number is a GPIO of the S31, others are part.pin
 SIGNALS = {
     "BCK_MCU": ("37", "U4.13 U3.8"), "LRCK_MCU": ("38", "U4.15 U3.7"), "DIN_MCU": ("39", "U4.14"), "MCLK_MCU": ("40", "U3.6"), "ADC_OUT": ("U3.9", "25"), "XSMT": ("7", "U4.17"),
-    "MIC_CLK_MCU": ("24", "U9.4"), "MIC_DATA": ("U9.1", "23"), "LIGHT4_R": ("4", "D24.3"), "LIGHT4_G": ("3", "D24.1"), "LIGHT4_B": ("2", "D24.2"), "IN_LIGHT": ("5", "D28.2"), "OUT_LIGHT": ("0", "D29.2"), "KNOB_A": ("J9.2", "22"), "KNOB_B": ("J9.3", "21"), "KNOB_PUSH": ("J9.4", "20"),
+    "MIC_CLK_MCU": ("24", "U9.4"), "MIC_DATA": ("U9.1", "23"), "LIGHT4_R": ("4", "D24.3"), "LIGHT4_G": ("3", "D24.1"), "LIGHT4_B": ("2", "D24.2"), "IN_LIGHT": ("5", "D28.1 D28.2 D28.3"), "OUT_LIGHT": ("0", "D29.1 D29.2 D29.3"), "KNOB_A": ("J9.2", "22"), "KNOB_B": ("J9.3", "21"), "KNOB_PUSH": ("J9.4", "20"),
     "LIGHT1_R": ("46", "D25.3"), "LIGHT1_G": ("44", "D25.1"), "LIGHT1_B": ("42", "D25.2"), "LIGHT2_R": ("51", "D26.3"), "LIGHT2_G": ("54", "D26.1"), "LIGHT2_B": ("50", "D26.2"),
     "LIGHT3_R": ("53", "D27.3"), "LIGHT3_G": ("52", "D27.1"), "LIGHT3_B": ("55", "D27.2"),
     "LINE_DETECT": ("J7.4", "35"), "OUT_DETECT": ("J6.4", "6"), "CC1_SENSE": ("J1.A5", "43"), "CC2_SENSE": ("J1.B5", "45"), "5V_SENSE": ("", "47")}
@@ -120,15 +120,15 @@ for net, (sender, receivers) in SIGNALS.items():
 other = {"BOOT", "SDA", "SCL", "TX", "RX", "JTAG_N", "JTAG_P"} | {f"TOUCH{i + 1}_MCU" for i in range(D.TOUCHES)}
 for g, n in m.items(): check(free(n) or n in SIGNALS or n in other, f"GPIO {g}: {n} has no direction")
 
-# ---- I2C, microphone, white lights, test pads
+# ---- I2C, microphone, lights, test pads
 pins("DS1", G, "+3V3", "SCL", "SDA"); pins("U8", "SCL", "+3V3", G, "SDA"); pins("U9", "MIC_DATA", G, G, "MIC_CLK", "+3V3")
 for n, r in enumerate(("D25", "D26", "D27", "D24"), 1):              # datasheet, page 2: 1 green, 2 blue, 3 red are cathodes, 4 is the common anode
     pins(r, f"LIGHT{n}_GK", f"LIGHT{n}_BK", f"LIGHT{n}_RK", "+3V3")
     for c in "RGB": check(between(f"LIGHT{n}_{c}K", f"LIGHT{n}_{c}", "470", "R"), f"{r}: {c} needs its own resistor")
 check(sum("LIGHT" in n for n in m.values()) <= 16, "the S31 can dim 16 lights")
-for r in ("D28", "D29"): check(pin[r, "1"] == G, f"{r}: cathode to ground")
-for r in ("D28", "D29"):
-    check(any(value(q) == "1k" for q, _ in on[pin[r, "2"]] if q[0] == "R"), f"{r} needs its own resistor")
+for r, n in (("D28", "IN_LIGHT"), ("D29", "OUT_LIGHT")):             # one pin for all three colours: white
+    pins(r, f"{n}_GK", f"{n}_BK", f"{n}_RK", "+3V3")
+    for c, ohm in ("R", "470"), ("G", "470"), ("B", "2k2"): check(between(f"{n}_{c}K", n, ohm, "R"), f"{r}: {c} needs its own resistor")
 for net in ("IN_L", "IN_R", "OUT_L", "OUT_R"): check(between(net, G, "H5VSD3B", "D"), f"{net}: no diode against static discharge")
 check(between("VBUS", G, "100n", "C"), "no capacitor at the USB socket")
 for n in "12": check(between("+5V", f"DAMP{n}", "1", "R") and between(f"DAMP{n}", G, "22u", "C"), "damping of the 5 V input")

@@ -36,5 +36,5 @@ def light(v20, i20, ohm, n=1.9):                                                
     return i * 1e3
 say("current of a red light", lambda: light((1.8, 2.4), .02, 470), lo=.5, hi=20, unit="mA")
 say("current of a green or blue light", lambda: light((2.8, 3.4), .02, 470), lo=.2, hi=20, unit="mA")
-say("current of a white light", lambda: light((2.6, 3.1), .005, 1000), lo=.1, hi=20, unit="mA")
+say("blue in the white lights, 2.2 k", lambda: light((2.8, 3.4), .02, 2200), lo=.05, hi=20, unit="mA")
 print("\n".join("BAD: " + b for b in bad) or "tolerances: ok"); sys.exit(bool(bad))

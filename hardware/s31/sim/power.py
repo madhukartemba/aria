@@ -26,7 +26,7 @@ def plug(volt=5.0, metres=1, bounce=False, c1=10e-6, v0=7.6, tvs=False, extra=No
 def plug_job(k): return plug(**k)
 def show_plug():
     print("PLUGGING IN (highest voltage at the converter, which must stay under 6 V; current; charge: USB allows what 10 uF take, 50 uC)")
-    damp = (22e-6, .5)                                                             # C38, C39 (11 uF each at 5 V) with R56, R57
+    damp = (22e-6, .5)                                                             # C38, C39 (11 uF each at 5 V) with R60, R61
     cases = [(n + (", as built" if d else ", without C38, C39"), dict(k, extra=d)) for d in (damp, None) for n, k in (("1 m cable, 5.0 V", {}), ("0.3 m cable, 5.25 V", dict(metres=.3, volt=5.25)), ("1 m cable, 5.25 V", dict(volt=5.25)),
              ("the plug bounces, 5.25 V", dict(volt=5.25, bounce=True, thick=True)), ("thick 1 m cable, 5.25 V", dict(thick=True, volt=5.25)), ("thick 2 m cable, 5.25 V", dict(thick=True, volt=5.25, metres=2)), ("thick 2 m cable, 5.5 V", dict(thick=True, volt=5.5, metres=2)))]
     cases += [("thick 2 m, 5.25 V, one capacitor missing", dict(thick=True, volt=5.25, metres=2, extra=(11e-6, 1.0)))]

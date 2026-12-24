@@ -31,7 +31,7 @@ def label(text, spot, side, y):
 for text, ref, y in (("Line-out light", "D29", 63), ("Line-out", "J6", 58), ("Line-in", "J7", 52), ("Touch, 6 springs", "SW6", 40), ("RESET", "SW1", 34), ("BOOT", "SW2", 37), ("DAC", "U4", 29), ("ADC", "U3", 23.5), ("Quiet 3.3 V\nfor audio", "U7", 17), ("Microphone", "U9", 8), ("Knob (wires)", "J9", 2)):
     x0, y0 = part(ref)[:2]
     label(text, (x0, y0 - 4) if ref in ("J6", "J7") else (x0, y0), "left", y)
-for text, spot, y in (("Power light (RGB)", (6.9, 62.5), 65), ("USB-C", (14.15, 60), 61), ("Line-in light", (26.15, 61.75), 55), ("Serial (debug)", (3, 48), 49), ("Power converter", (22.8, 46.2), 43), ("ESP32-S31", (12, 26), 30), ("Antenna\nin its cut-out", (3, 24), 22),
+for text, spot, y in (("Power light (RGB)", (4.1, 62.5), 65), ("USB-C", (14.15, 60), 61), ("Line-in light", (31, 62.5), 55), ("Serial (debug)", (3, 48), 49), ("Power converter", (22.8, 46.2), 43), ("ESP32-S31", (12, 26), 30), ("Antenna\nin its cut-out", (3, 24), 22),
                       ("Display\n(lies on top)", (30, 9), 14), ("Light sensor", (1.9, 8), 8), ("3 RGB lights", (6.75, 1.5), 2)):
     label(text, spot, "right", y)
 d.text((out.width / 2, img.height + 30), f"FRONT      {D.W:g} x {D.H:g} mm", font=font(27), fill="#111", anchor="mm")
