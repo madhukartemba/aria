@@ -2,7 +2,8 @@
 // several, tells them what to do on stdin and compares what their DACs play when.
 //   group_sim <number> <first UDP port> <clock error, ppm> <packets lost, %> <jitter, us> <output file>
 // With 0 as the first port it uses the real network, together with real Arias, and with "-" as
-// the file it is heard on this Mac (mac_out.c; mac_speaker.py uses both).
+// the file it is heard on this Mac (mac_out.c; mac_speaker.py uses both). ARIA_SIM_ADDRESS is then
+// the one of the computer's addresses that is this speaker's.
 
 #include "group_sim.h"
 #undef bind
@@ -12,6 +13,7 @@
 #include <math.h>
 #include <stdarg.h>
 #include <time.h>
+#include <sys/ioctl.h>
 #include <unistd.h>
 #include "audio.h"
 #include "group.h"
@@ -200,7 +202,7 @@ esp_err_t esp_timer_start_once(esp_timer_handle_t t, uint64_t us)
 
 esp_err_t esp_timer_stop(esp_timer_handle_t t) { t->gen++; return ESP_OK; }
 
-static char s_nvs[256];
+static char s_nvs[32 * GROUP_MAX + 1];
 esp_err_t nvs_get_str(nvs_handle_t h, const char *key, char *out, size_t *len)
 {
     if (!s_nvs[0]) return ESP_FAIL;
@@ -340,7 +342,12 @@ static volatile bool s_cut;   // off the network
 
 int sim_bind(int fd, const struct sockaddr *a, socklen_t len)
 {
-    if (!s_base) return bind(fd, a, len);
+    const char *own = getenv("ARIA_SIM_ADDRESS");
+    if (!s_base) {
+        struct sockaddr_in r = *(const struct sockaddr_in *)a;
+        if (own) r.sin_addr.s_addr = inet_addr(own);
+        return bind(fd, (struct sockaddr *)&r, len);
+    }
     struct sockaddr_in r = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
     r.sin_port = htons(s_base + 4 * s_no + (((struct sockaddr_in *)a)->sin_port ? 0 : 1));
     int size = 1 << 20;
@@ -404,7 +411,10 @@ bool net_is_connected(void) { return true; }
 bool net_is_neighbour(uint32_t ip)
 {
     uint32_t a = ntohl(ip);
-    if (!s_base) return a >> 24 != 127;
+    if (!s_base) {
+        const char *own = getenv("ARIA_SIM_ADDRESS");
+        return a >> 24 != 127 && !(own && inet_addr(own) == ip);
+    }
     return a >> 8 == 0x0a4d00 && (a & 0xff) != (uint32_t)s_no;
 }
 
@@ -500,7 +510,7 @@ int main(int argc, char **argv)
     audio_set_volume(100, false);
     if (sync_start() != ESP_OK) return 2;
 
-    char line[256], what[16];
+    char line[512], what[16];
     while (fgets(line, sizeof(line), stdin)) {
         char *rest = strchr(line, ' ');
         sscanf(line, "%15s", what);
@@ -514,9 +524,20 @@ int main(int argc, char **argv)
             esp_err_t e = group_set(rest, err, sizeof(err));
             printf("%s\n", e ? err : "ok");
         } else if (!strcmp(what, "json")) {
-            char json[768];
+            char json[GROUP_JSON_SIZE];
             group_json(json, sizeof(json));
             printf("%s\n", json);
+        } else if (!strcmp(what, "unread")) {   // every UDP socket: its port, and the bytes that wait in it
+            for (int fd = 3; fd < 64; fd++) {
+                int type = 0, n = 0;
+                struct sockaddr_in a = {0};
+                socklen_t tl = sizeof(type), al = sizeof(a);
+                if (getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &tl) || type != SOCK_DGRAM) continue;
+                getsockname(fd, (struct sockaddr *)&a, &al);
+                ioctl(fd, FIONREAD, &n);
+                printf("%d:%d ", ntohs(a.sin_port), n);
+            }
+            printf("\n");
         } else if (!strcmp(what, "stats")) {
             audio_stats_t a;
             sync_stats_t s;

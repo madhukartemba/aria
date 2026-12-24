@@ -1,34 +1,37 @@
 #!/usr/bin/env python3
-"""Draws icon-180.png and icon-512.png (the same design as icon.svg) without any
-imaging library: a violet-to-pink diagonal gradient with four white rounded bars."""
-import struct, sys, zlib, os
+"""Draws icon-180.png and icon-512.png (the same design as icon.svg) and the phone app's icons for
+Android 7 without any imaging library: ARIA in white on black as on the display (draw_boot() in
+screen.c): thin lines, the A without its bar."""
+import math, struct, sys, zlib, os
 
-A, B = (0x7c, 0x5c, 0xff), (0xff, 0x5c, 0x9a)
-BARS = [(120, 208, 44, 96), (194, 144, 44, 224), (268, 184, 44, 144), (342, 112, 44, 288)]  # in 512 units
+H, HALF = 90, 7.2       # height of the letters and half the width of a line, in 512 units
+a = [(-.46, .5), (0, -.5), (.46, .5)]
+r = [(0, .5), (0, -.5)] + [(.37 + .29 * math.sin(k * math.pi / 12), -.21 - .29 * math.cos(k * math.pi / 12)) for k in range(13)] + [(0, .08)]
+LINES = [[(256 + (x + at) * H, 256 + y * H) for x, y in line]
+         for at, line in ((-1.72, a), (-.64, r), (-.64, [(.36, .08), (.68, .5)]), (.64, [(0, .5), (0, -.5)]), (1.72, a))]
+PARTS = [(*p, *q) for line in LINES for p, q in zip(line, line[1:])]
 
-def inside_bar(x, y):
-    for bx, by, bw, bh in BARS:
-        r = bw / 2
-        if bx <= x <= bx + bw and by <= y <= by + bh:
-            cy = min(max(y, by + r), by + bh - r)
-            if (x - (bx + r)) ** 2 + (y - cy) ** 2 <= r * r:
-                return True
+def inside(x, y):
+    if abs(y - 256) > H / 2 + HALF or abs(x - 256) > 2.18 * H + HALF:
+        return False
+    for x1, y1, x2, y2 in PARTS:
+        dx, dy = x2 - x1, y2 - y1
+        t = min(max(((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy), 0), 1)
+        if (x - x1 - t * dx) ** 2 + (y - y1 - t * dy) ** 2 <= HALF * HALF:
+            return True
     return False
 
-def png(size, path, ss=3):
+def png(size, path, ss=4):
     rows = []
     k = 512 / size
     for py in range(size):
         row = bytearray([0])
         for px in range(size):
-            t = (px + py) / (2 * size)
-            base = [A[i] + (B[i] - A[i]) * t for i in range(3)]
             cov = 0
             for sy in range(ss):
                 for sx in range(ss):
-                    cov += inside_bar((px + (sx + .5) / ss) * k, (py + (sy + .5) / ss) * k)
-            c = cov / (ss * ss)
-            row += bytes(round(base[i] + (255 - base[i]) * c) for i in range(3))
+                    cov += inside((px + (sx + .5) / ss) * k, (py + (sy + .5) / ss) * k)
+            row += bytes([round(255 * cov / (ss * ss))] * 3)
         rows.append(bytes(row))
     raw = b"".join(rows)
     def chunk(t, d):
@@ -41,3 +44,6 @@ def png(size, path, ss=3):
 here = os.path.dirname(os.path.abspath(__file__))
 for s in (180, 512):
     png(s, os.path.join(here, f"icon-{s}.png"))
+res = os.path.join(here, "../../../app/android/app/src/main/res")
+for name, s in (("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxhdpi", 192)):
+    png(s, os.path.join(res, f"mipmap-{name}", "ic_launcher.png"))

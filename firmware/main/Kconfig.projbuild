@@ -72,6 +72,14 @@ menu "Aria"
         depends on ARIA_SYNC
         default 7778
 
+    config ARIA_GROUP_MAX
+        int "Other speakers that can play along with this one"
+        depends on ARIA_SYNC
+        range 1 16
+        default 4
+        help
+            Each gets a copy of the audio of its own over Wi-Fi.
+
     config ARIA_SYNC_PROBE
         bool "Development: time test clicks on the I2S data pin and report them to the leader"
         depends on ARIA_SYNC

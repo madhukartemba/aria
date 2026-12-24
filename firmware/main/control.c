@@ -24,6 +24,7 @@
 #include "freertos/task.h"
 #include "name.h"
 #include "net.h"
+#include "sleep.h"
 #include "nvs_flash.h"
 #include "sync.h"
 #include "tcp_stream.h"
@@ -229,7 +230,7 @@ static esp_err_t status_get(httpd_req_t *req)
              "\"ip\":\"%s\",\"ssid\":\"%s\",\"hostname\":\"%s\",\"setup_ap\":\"%s\","
              "\"join\":\"%s\",\"join_reason\":%d,\"rssi\":%d,\"uptime_s\":%lld,"
              "\"usb\":{\"enabled\":%s,\"state\":\"%s\",\"host\":\"%s\"},"
-             "\"chime\":%s,\"eq\":%s,\"display\":{\"present\":%s,\"brightness\":%d},"
+             "\"sleep_s\":%d,\"chime\":%s,\"eq\":%s,\"display\":{\"present\":%s,\"brightness\":%d},"
              "\"control\":{\"source\":\"%s\",\"playing\":%s,\"next\":%s,\"prev\":%s,\"seek\":%s,"
              "\"pos_ms\":%lu,\"dur_ms\":%lu},"
              "\"free_internal\":%u,\"free_psram\":%u,\"version\":\"%s\"}",
@@ -251,7 +252,7 @@ static esp_err_t status_get(httpd_req_t *req)
              net_ip(), ssid_js, net_hostname(), net_setup_ap(),
              JOIN_NAMES[join], join_reason, net_rssi(), esp_timer_get_time() / 1000000,
              usb_audio_enabled() ? "true" : "false", usb_audio_state(), usb_audio_host(),
-             audio_chime_enabled() ? "true" : "false", eq_enabled() ? "true" : "false",
+             sleep_left_s(), audio_chime_enabled() ? "true" : "false", eq_enabled() ? "true" : "false",
              display_present() ? "true" : "false", display_get_brightness(),
              tr.source, tr.playing ? "true" : "false", tr.next ? "true" : "false",
              tr.prev ? "true" : "false", tr.seek ? "true" : "false",
@@ -385,14 +386,17 @@ static esp_err_t eq_post(httpd_req_t *req)
 //   curl --data-binary '192.168.0.51 192.168.0.52' http://aria.local/api/group
 static esp_err_t group_get(httpd_req_t *req)
 {
-    char json[768];
-    group_json(json, sizeof(json));
-    return send_json(req, json);
+    char *json = heap_caps_malloc(GROUP_JSON_SIZE, MALLOC_CAP_SPIRAM);
+    if (!json) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no memory");
+    group_json(json, GROUP_JSON_SIZE);
+    esp_err_t err = send_json(req, json);
+    free(json);
+    return err;
 }
 
 static esp_err_t group_post(httpd_req_t *req)
 {
-    char body[128] = "", err[96] = "at most 127 bytes of IP addresses";
+    char body[32 + 18 * GROUP_MAX] = "", err[96] = "This is too long for a list of IP addresses";
     if ((req->content_len > 0 && read_body(req, body, sizeof(body)) < 0) ||
         group_set(body, err, sizeof(err)) != ESP_OK) {
         return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, err);
@@ -535,6 +539,19 @@ static esp_err_t display_post(httpd_req_t *req)
 }
 
 // POST /api/chime?on=0|1: the welcome chime at startup; turning it on plays it
+// POST /api/sleep?minutes=30: fade out and pause then; 0 = off
+static esp_err_t sleep_post(httpd_req_t *req)
+{
+    int minutes = query_int(req, "minutes", -1);
+    if (minutes < 0 || minutes > SLEEP_MAX_MIN) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "minutes=0 to 600");
+    }
+    sleep_set(minutes);
+    char json[32];
+    snprintf(json, sizeof(json), "{\"sleep_s\":%d}", sleep_left_s());
+    return send_json(req, json);
+}
+
 static esp_err_t chime_post(httpd_req_t *req)
 {
     int on = query_int(req, "on", -1);
@@ -646,6 +663,7 @@ esp_err_t control_start(void)
         {.uri = "/api/usb", .method = HTTP_POST, .handler = usb_post},
         {.uri = "/api/display", .method = HTTP_POST, .handler = display_post},
         {.uri = "/api/chime", .method = HTTP_POST, .handler = chime_post},
+        {.uri = "/api/sleep", .method = HTTP_POST, .handler = sleep_post},
         {.uri = "/api/control", .method = HTTP_POST, .handler = control_post},
         {.uri = "/api/eq", .method = HTTP_GET, .handler = eq_get},
         {.uri = "/api/eq", .method = HTTP_POST, .handler = eq_post},

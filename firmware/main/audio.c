@@ -178,6 +178,7 @@ static volatile bool s_paused, s_muted;
 static volatile uint64_t s_session_frames;   // frames of the current session played
 static volatile int s_volume = 60;
 static volatile int32_t s_gain;   // Q30
+static volatile int32_t s_fade = 1 << 30;   // Q30, for the sleep timer
 static volatile uint32_t s_underruns, s_drops, s_repeats;
 static volatile uint64_t s_bytes_played;
 static volatile uint32_t s_last_loud;   // ms, when sound was last played
@@ -674,6 +675,11 @@ void audio_set_mute(bool mute)
     s_muted = mute;
 }
 
+void audio_set_fade(float factor)
+{
+    s_fade = factor >= 1 ? 1 << 30 : factor <= 0 ? 0 : (int32_t)(factor * (1 << 30));
+}
+
 bool audio_get_mute(void)
 {
     return s_muted;
@@ -981,7 +987,7 @@ static size_t read_stream(int32_t *buf, int64_t heard_us, uint32_t run)
 static void apply_volume(int32_t *buf, size_t frames, int shift)
 {
     static int32_t gain;
-    int32_t target = s_muted ? 0 : s_gain;
+    int32_t target = s_muted ? 0 : (int32_t)((int64_t)s_gain * s_fade >> 30);
     if (gain == target && target == 1 << 30 && shift == 0) {
         return;   // full volume, no EQ: samples pass unchanged
     }

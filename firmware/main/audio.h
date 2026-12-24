@@ -101,6 +101,7 @@ void audio_set_volume(int volume, bool persist);   // 0..100; persist: saved 2 s
 int audio_get_volume(void);
 void audio_set_mute(bool mute);
 bool audio_get_mute(void);
+void audio_set_fade(float factor);                 // 0..1 on top of the volume, not shown or saved (sleep.c)
 uint32_t audio_get_rate(void);
 void audio_play_tone(int freq_hz, int ms);
 void audio_play_chime(void);                       // the welcome chime

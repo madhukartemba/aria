@@ -6,7 +6,7 @@ packets, and compares when their DACs play each sample. Run it after any change 
     firmware/test/group_test.py            # about a minute; needs a C compiler
     firmware/test/group_test.py seek usb   # only these; --keep shows where the logs are
 """
-import bisect, json, os, random, shutil, subprocess, sys, tempfile, threading, time
+import bisect, json, os, random, shutil, socket, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MAIN = os.path.join(HERE, "..", "main")
@@ -286,7 +286,33 @@ def resume(t):
     t.compare(a, b, 1000, 1 << 30, 300, "before and after", holes=1)
 
 
-TESTS = [airplay, hires, seek, usb, join, restart, resume]
+def unread(t):
+    """Packets that still come after the end of a group are read: on an Aria each one that waits
+    keeps a Wi-Fi receive buffer, and without any left it is off the network."""
+    a, b = t.group([6, -9])
+    a.tell("play 44100 16 push 0 2000 20 1000")
+    time.sleep(4)
+    def waiting():
+        return [tuple(map(int, x.split(":"))) for x in a.ask("unread").split()]
+    out = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    for what in ("in a group", "after its end"):
+        ports = [port for port, _ in waiting()]
+        for i in range(100):
+            for port in ports: out.sendto(b"late" * 8, ("127.0.0.1", port))
+            time.sleep(0.002)
+        time.sleep(0.3)
+        left = waiting()
+        t.check(len(ports) == 2 and not any(n for _, n in left), f"nothing waits {what}: {left}")
+        if what == "in a group":
+            a.ask("group")
+            time.sleep(1)
+    t.check(a.ask("group 10.77.0.2") == "ok", "a new group")
+    time.sleep(3)
+    t.check(b.stats()["source"] == "sync", "it plays")
+    for x in t.speakers: x.quit()
+
+
+TESTS = [airplay, hires, seek, usb, join, restart, resume, unread]
 
 
 def main():

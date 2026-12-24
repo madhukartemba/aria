@@ -17,6 +17,9 @@
 // ---- configuration ------------------------------------------------------------------------
 #define CONFIG_ARIA_SYNC 1
 #define CONFIG_ARIA_SYNC_PORT 7778
+#ifndef CONFIG_ARIA_GROUP_MAX
+#define CONFIG_ARIA_GROUP_MAX 4
+#endif
 #define CONFIG_ARIA_SAMPLE_RATE 44100
 #define CONFIG_ARIA_BUFFER_CAPACITY_MS 4000
 #define CONFIG_ARIA_BOOT_CHIME 0

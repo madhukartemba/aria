@@ -33,6 +33,10 @@
 
 static const char *TAG = "group";
 
+#if defined(ARP_TABLE_SIZE) && ARP_TABLE_SIZE < GROUP_MAX + 10
+#error "lwIP needs room for the addresses of the whole group: see firmware/CMakeLists.txt"
+#endif
+
 #define LEAD_MS        200
 #define LEAD_US        (LEAD_MS * 1000LL)
 #define LATE_US        40000      // less time than this is not enough for a new packet...
@@ -40,6 +44,7 @@ static const char *TAG = "group";
 #define SENT           256        // packets kept for sending again (0.6 s at 96 kHz)
 #define BURST          4          // new packets at once: the Wi-Fi driver's queue is short
 #define TICK_MS        4
+#define IDLE_MS        50         // without a group
 #define HELLO_US       500000     // after the first three
 #define END_US         50000
 #define ALIVE_US       3000000    // heard from a member since then
@@ -206,7 +211,6 @@ esp_err_t group_set(const char *list, char *err, size_t err_size)
     ESP_LOGI(TAG, "%d other speakers", n);
     audio_tap_enable(n ? LEAD_MS : 0);
     save_soon();
-    xTaskNotifyGive(s_task);
     return ESP_OK;
 }
 
@@ -491,18 +495,30 @@ static void on_packet(const uint8_t *buf, int n, const struct sockaddr_in *from,
     }
 }
 
+static void set_wait(int ms)
+{
+    struct timeval tv = {.tv_usec = ms * 1000};
+    setsockopt(s_fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+}
+
 static void group_task(void *arg)
 {
     static uint8_t buf[256];
+    bool idle = false;
     for (;;) {
-        if (!send_goodbyes()) {
-            L.id = 0;
-            ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-            continue;
-        }
+        // Also without a group everything that arrives has to be read: speakers that missed the
+        // goodbye go on asking for seconds, and each packet left in the socket keeps one of the
+        // Wi-Fi driver's receive buffers. When it has none left, this speaker is off the network.
+        bool none = !send_goodbyes();
+        if (none != idle) set_wait(none ? IDLE_MS : TICK_MS);
+        idle = none;
         struct sockaddr_in from;
         socklen_t flen = sizeof(from);
-        int n = recvfrom(s_fd, buf, sizeof(buf), 0, (struct sockaddr *)&from, &flen);   // waits TICK_MS
+        int n = recvfrom(s_fd, buf, sizeof(buf), 0, (struct sockaddr *)&from, &flen);
+        if (idle) {
+            L.id = 0;
+            continue;
+        }
         int64_t now = esp_timer_get_time();
         if (n > 0) on_packet(buf, n, &from, now);
 
@@ -536,8 +552,7 @@ esp_err_t group_start(void)
     }
     int tos = 0xB8;   // expedited: Wi-Fi sends it ahead of other traffic
     setsockopt(s_fd, IPPROTO_IP, IP_TOS, &tos, sizeof(tos));
-    struct timeval tv = {.tv_usec = TICK_MS * 1000};
-    setsockopt(s_fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    set_wait(TICK_MS);
     const esp_timer_create_args_t ta = {.callback = save, .name = "group_save"};
     esp_err_t err = esp_timer_create(&ta, &s_save_timer);
     if (err != ESP_OK) return err;

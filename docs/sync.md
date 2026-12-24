@@ -17,7 +17,9 @@ curl -X POST http://192.168.0.50/api/group                # each on its own agai
 
 - Volume, mute and equalizer stay separate for each speaker.
 - With only one Aria, a Mac can be the second speaker: `firmware/test/mac_speaker.py`, then tick
-  **Mac** in the phone app. It is meant for trying things out.
+  **Mac** in the phone app. It is meant for trying things out. With several addresses on the Mac
+  (`sudo ifconfig en0 alias 192.168.0.61 255.255.255.255`) it is as many speakers:
+  `mac_speaker.py 192.168.0.60 192.168.0.61`.
 - USB is heard about 0.25 s later than without a group, too late for the picture of a film.
   The other sources have that much buffered anyway.
 - The group is kept over a restart. A member that has got another IP address is found again
@@ -70,6 +72,9 @@ interrupted either; the follower joins once it is free.
    TIME_RESP, so they change speed at the same moment.
 4. **A break** (pause, seek, another source) starts a new session, which stops the old one at once.
    Between songs a session without audio stays open, so the followers already know the clock.
+5. **After the end of a group** the leader goes on reading its socket. Followers that missed the
+   goodbye ask for 3 s more, and packets that nobody reads keep the Wi-Fi driver's receive
+   buffers: once 64 waited, the leader was off the network until it was restarted.
 
 ## Measured with an Aria as leader
 
@@ -85,6 +90,11 @@ side by side have not been measured yet.
 `firmware/test/group_test.py` runs the real `audio.c`, `sync.c` and `group.c` as up to five
 speakers on a PC, with clocks up to 60 ppm apart, 1 to 2 % of the packets lost and a source that is 70 ppm
 fast, and compares when their simulated DACs play each sample: within 0.2 ms, mostly within 0.1 ms.
+
+How many followers (`ARIA_GROUP_MAX`, 4 unless changed): simulated ones on one Mac with fast
+5 GHz Wi-Fi, the leader on 2.4 GHz with 20 MHz, CD quality over TCP, 8 to 14 s each. With 8
+nothing was lost, with 9 and 10 up to 2 %, and from 11 on none of them played and the leader's own
+music broke off. Followers on 2.4 GHz share the air with the leader, so expect fewer.
 
 ## Measured with a computer as leader (one speaker)
 
