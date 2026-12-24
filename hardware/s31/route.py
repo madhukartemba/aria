@@ -153,7 +153,7 @@ if sys.argv[1] == "export":
     for z in list(b.Zones()):                       # the router needs the two inner planes only
         if not z.GetIsRuleArea() and z.GetFirstLayer() in (pcbnew.F_Cu, pcbnew.B_Cu):
             b.Delete(z)
-    reserve(pump_ground(), pcbnew.B_Cu)
+    reserve(pump_ground(), pcbnew.F_Cu, pcbnew.B_Cu)
     reserve(microphone_ground(), pcbnew.F_Cu, pcbnew.B_Cu)
     no_vias_beside_hidden_pads()
     assert pcbnew.ExportSpecctraDSN(b, f"out/{N}.dsn")

@@ -9,9 +9,9 @@ b = pcbnew.LoadBoard("aria-s31.kicad_pcb")
 LEFT, TOP = 105 - D.W / 2 * SCALE, 40
 
 (_, T1, LX, B1), = D.NOTCHES
-K, W, H = D.CORNER, D.W, D.H
-OUTLINE = (f"M{K} 0H{W - K}A{K} {K} 0 0 1 {W} {K}V{H - K}A{K} {K} 0 0 1 {W - K} {H}"
-           f"H{K}A{K} {K} 0 0 1 0 {H - K}V{B1}H{LX}V{T1}H0V{K}A{K} {K} 0 0 1 {K} 0Z")
+K, W, H, KA = D.CORNER, D.W, D.H, D.CORNER_ARM
+OUTLINE = (f"M{KA} 0H{W - K}A{K} {K} 0 0 1 {W} {K}V{H - K}A{K} {K} 0 0 1 {W - K} {H}"
+           f"H{K}A{K} {K} 0 0 1 0 {H - K}V{B1}H{LX}V{T1}H0V{KA}A{KA} {KA} 0 0 1 {KA} 0Z")
 
 
 def page(number, title, label):
@@ -22,7 +22,7 @@ def page(number, title, label):
          f'<g transform="translate({LEFT} {TOP}) scale({SCALE})">',
          f'<path d="{OUTLINE}" fill="#f7f7f4" stroke="#000" stroke-width=".15"/>']
     o += [f'<circle cx="{x}" cy="{y}" r="1.6" fill="#fff" stroke="#000" stroke-width=".1"/>' for x, y in D.HOLES]
-    o += [f'<rect x="{x}" y="17.35" width="25.5" height="18" fill="#ecebe4" stroke="#555" stroke-width=".08"/>' for x in (0.4,)]
+    o += [f'<rect x="{x}" y="9.35" width="25.5" height="18" fill="#ecebe4" stroke="#555" stroke-width=".08"/>' for x in (0.4,)]
     texts, dots = [], []
     for f in sorted(b.GetFootprints(), key=lambda f: f.GetReference()):
         ref = f.GetReference()
@@ -57,7 +57,7 @@ def page(number, title, label):
         texts.append(f'<text x="{c.x / 1e6}" y="{c.y / 1e6}" font-size="{size:.2f}" font-weight="bold" fill="{color}" text-anchor="middle" dominant-baseline="central"'
                      f' paint-order="stroke" stroke="#fff" stroke-width="{size * 0.18:.2f}"{turn}>{escape(t)}</text>')
     o += texts + dots + ["</g>"]
-    o.append(f'<text x="105" y="{TOP + D.H * SCALE + 14}" font-size="3.4" text-anchor="middle">Back edge: USB-C, RESET, BOOT, line-in, line-out. JLCPCB places everything except the parts in blue.</text></svg>')
+    o.append(f'<text x="105" y="{TOP + D.H * SCALE + 14}" font-size="3.4" text-anchor="middle">Back edge: USB-C, line-in, line-out. JLCPCB places everything except the parts in blue.</text></svg>')
     open(f"out/assembly-{number}.svg", "w").write("\n".join(o))
 
 

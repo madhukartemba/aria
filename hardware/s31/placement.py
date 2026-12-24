@@ -28,11 +28,11 @@ def label(text, spot, side, y):
 
 
 # left and right as seen by somebody in front: small x is on the right
-for text, ref, y in (("Line-out light", "D29", 63), ("Line-out", "J6", 58), ("Line-in", "J7", 52), ("Touch, 6 springs", "SW6", 40), ("RESET", "SW1", 34), ("BOOT", "SW2", 37), ("DAC", "U4", 29), ("ADC", "U3", 23.5), ("Quiet 3.3 V\nfor audio", "U7", 17), ("Microphone", "U9", 8), ("Knob (wires)", "J9", 2)):
+for text, ref, y in (("Line-out light", "D29", 55), ("Line-out", "J6", 50), ("Line-in", "J7", 44), ("Touch, 6 springs", "SW6", 32), ("BOOT", "SW2", 27.5), ("DAC", "U4", 22.5), ("RESET", "SW1", 18.5), ("ADC", "U3", 14.5), ("Quiet 3.3 V\nfor audio", "U7", 10.5), ("Light sensor", "U8", 6.5), ("Microphone", "U9", 3.7), ("Display (wires)", "DS1", 1)):
     x0, y0 = part(ref)[:2]
     label(text, (x0, y0 - 4) if ref in ("J6", "J7") else (x0, y0), "left", y)
-for text, spot, y in (("Power light (RGB)", (4.1, 62.5), 65), ("USB-C", (14.15, 60), 61), ("Line-in light", (31, 62.5), 55), ("Serial (debug)", (3, 48), 49), ("Power converter", (22.8, 46.2), 43), ("ESP32-S31", (12, 26), 30), ("Antenna\nin its cut-out", (3, 24), 22),
-                      ("Display\n(lies on top)", (30, 9), 14), ("Light sensor", (1.9, 8), 8), ("3 RGB lights", (6.75, 1.5), 2)):
+for text, spot, y in (("Power light (RGB)", (4.1, 54.5), 57), ("USB-C", (14.15, 52), 53), ("Line-in light", (31, 54.5), 47), ("Serial (debug)", (3, 40), 41), ("Power converter", (22.8, 38.2), 35), ("ESP32-S31", (12, 18), 22), ("Antenna\nin its cut-out", (3, 16), 14.5),
+                      ("Knob (wires)", D.PARTS["J9"]["at"][:2], 6.5), ("3 RGB lights", (4.75, 1.5), 1.5)):
     label(text, spot, "right", y)
 d.text((out.width / 2, img.height + 30), f"FRONT      {D.W:g} x {D.H:g} mm", font=font(27), fill="#111", anchor="mm")
 os.makedirs("preview", exist_ok=True)

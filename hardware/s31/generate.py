@@ -88,9 +88,11 @@ def write_footprints():
     font = "(effects (font (size 0.8 0.8) (thickness 0.12)))"
     out = ['(footprint "TOUCH_SPRING" (version 20241229) (generator "aria") (layer "F.Cu") (attr through_hole)',
            f'(property "Reference" "REF**" (at 0 -4 0) (layer "F.Fab") {font})', f'(property "Value" "TOUCH" (at 0 4 0) (layer "F.Fab") {font})',
-           '(fp_circle (center 0 0) (end 3.1 0) (stroke (width 0.12) (type solid)) (fill no) (layer "F.SilkS"))',
+           '(fp_circle (center 0 0) (end 3.25 0) (stroke (width 0.12) (type solid)) (fill no) (layer "F.SilkS"))',
            '(fp_circle (center 0 0) (end 3.4 0) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))',
-           '(pad "1" thru_hole circle (at 0 0) (size 2.2 2.2) (drill 1.0) (layers "*.Cu" "*.Mask"))']
+           # A plain spring presses on the bare pad; the hole is for soldering one with a pin instead. No solder paste: the pad must stay flat
+           '(pad "1" thru_hole circle (at 0 0) (size 2.2 2.2) (drill 1.0) (layers "*.Cu" "*.Mask"))',
+           f'(pad "1" smd circle (at 0 0) (size {D.SPRING_PAD} {D.SPRING_PAD}) (layers "F.Cu" "F.Mask"))']
     open("aria.pretty/TOUCH_SPRING.kicad_mod", "w").write("\n".join(out) + "\n)\n")
     # OLED module, display up, pins on the left. Origin: centre of the visible area, 18.81 mm from the pins' edge and 0.8 mm off the middle.
     out = ['(footprint "OLED_091_MODULE" (version 20241229) (generator "aria") (layer "F.Cu") (attr through_hole)',
@@ -347,7 +349,7 @@ def place_small_parts(fps):
                         continue
                     if min(b[0], D.W - b[2]) + min(b[1], D.H - b[3]) < 4.0:       # rounded corners
                         continue
-                    if any(overlap(b, (nx1, ny1 - D.NOTCH_CLEAR, nx2, ny2 + D.NOTCH_CLEAR)) for nx1, ny1, nx2, ny2 in D.NOTCHES):
+                    if any(overlap(b, (nx1, ny1 - D.NOTCH_CLEAR_FRONT, nx2, ny2 + D.NOTCH_CLEAR)) for nx1, ny1, nx2, ny2 in D.NOTCHES):
                         continue
                     if any(overlap(b, o) for o in boxes.values()):
                         continue
@@ -384,7 +386,7 @@ def write_board():
                 if p.GetAttribute() == pcbnew.PAD_ATTRIB_NPTH:
                     p.SetDrillSize(mm(0.6, 0.6)); p.SetSize(mm(0.6, 0.6))
         assert f, part["fp"]
-        if ref == "J9": f.Models().clear()         # bare holes, no pin header
+        if ref in ("J9", "DS1"): f.Models().clear()         # bare holes, no pin header
         f.SetFPID(pcbnew.LIB_ID(lib, name)); f.SetReference(ref); f.SetValue(part["value"])
         f.SetPath(pcbnew.KIID_PATH("/" + uid(ref))); f.SetSheetname("/"); f.SetSheetfile(NAME + ".kicad_sch")
         b.Add(f); fps[ref] = f
@@ -423,7 +425,7 @@ def write_board():
 
 def style(b, f, ref, part):
     f.Value().SetVisible(False)
-    small = part["kind"] in ("R", "C", "FB", "LED", "D", "TVS") or ref in ("D24", "D25", "D26", "D27", "D28", "D29", "U5", "U6", "L1", "J1", "J6", "J7", "J8", "J9", "SW1", "SW2")      # the last ones have a plain name instead, or none
+    small = part["kind"] in ("R", "C", "FB", "LED", "D", "TVS") or ref in ("D24", "D25", "D26", "D27", "D28", "D29", "U5", "U6", "L1", "J1", "J6", "J7", "J8", "J9", "DS1", "U9", "SW1", "SW2")      # the last ones have a plain name instead, or none
     r = f.Reference()
     r.SetTextSize(mm(0.7, 0.7)); r.SetTextThickness(pcbnew.FromMM(0.11))
     if small:
@@ -467,6 +469,8 @@ def drawn_tracks(b, fps):
     at = {net: [(x, y) for n, x, y in D.PAIR_VIAS if n == net] for net in ("USB_DM", "USB_DP")}
     for net, by in (("USB_DM", -half), ("USB_DP", half)): track(net, "B", [at[net][0], *beside(D.PAIR_MIDDLE, by), at[net][1]], D.PAIR_WIDTH)
     for net, where, points in D.PAIR_TEST: track(net, where, points, 0.2)
+    for net, where, points in D.DRAWN: track(net, where, points, 0.15 if net == "FB" else 0.2)      # FB passes a ground via
+    for net, x, y in D.DRAWN_VIAS: via(net, x, y)
     for spot in D.PAIR_VIAS: via(*spot)
     for x, y in D.HEAT: via("GND", x, y)
     for net, pad, way, resistor in D.TOUCH_LINES:
@@ -484,7 +488,7 @@ def outline(b):
     """Every corner is an arc: a cutter cannot make sharp inside corners, and sharp outside ones break."""
     k, r, w, h = D.CORNER, D.NOTCH_RADIUS, D.W, D.H
     (_, t, x, b1), = D.NOTCHES                     # one, on the left
-    corners = [(0, 0, k), (w, 0, k), (w, h, k), (0, h, k), (0, b1, r), (x, b1, r), (x, t, r), (0, t, r)]
+    corners = [(0, 0, D.CORNER_ARM), (w, 0, k), (w, h, k), (0, h, k), (0, b1, r), (x, b1, r), (x, t, r), (0, t, r)]
     ends = []                                      # of each corner's arc: start, middle, end
     for i, (x, y, r) in enumerate(corners):
         (px, py, _), (nx, ny, _) = corners[i - 1], corners[(i + 1) % len(corners)]
@@ -505,8 +509,11 @@ def no_pour(z):
 
 def antennas(b):
     for x1, y1, x2, y2 in D.NOTCHES:
-        c = D.NOTCH_CLEAR
-        z = zone(b, [(x1, y1 - c), (x2, y1 - c), (x2, y2 + c), (x1, y2 + c)])
+        c, f = D.NOTCH_CLEAR, D.NOTCH_CLEAR_FRONT
+        z = zone(b, [(x1, 0), (x2, 0), (x2, y1), (x1, y1)])       # the front arm: lines yes, ground and vias no
+        z.SetIsRuleArea(True); z.SetLayerSet(pcbnew.LSET.AllCuMask(4)); z.SetZoneName("arm")
+        no_pour(z); z.SetDoNotAllowVias(True); z.SetDoNotAllowTracks(False); z.SetDoNotAllowPads(False); z.SetDoNotAllowFootprints(False)
+        z = zone(b, [(x1, y1 - f), (x2, y1 - f), (x2, y2 + c), (x1, y2 + c)])
         z.SetIsRuleArea(True); z.SetLayerSet(pcbnew.LSET.AllCuMask(4)); z.SetZoneName("antenna")
         no_pour(z); z.SetDoNotAllowVias(True); z.SetDoNotAllowTracks(True)
         z.SetDoNotAllowPads(False); z.SetDoNotAllowFootprints(False)
@@ -553,10 +560,13 @@ def marks(b):
         if left or right: s.SetHorizJustify(pcbnew.GR_TEXT_H_ALIGN_LEFT if left else pcbnew.GR_TEXT_H_ALIGN_RIGHT)
         b.Add(s)
 
-    def logo(name, x, y, back):
-        f = pcbnew.FootprintLoad("aria.pretty", name); f.SetFPID(pcbnew.LIB_ID("aria", name)); f.SetReference({"MadhukarTemba_Logo": "LOGO1", "MadhukarTemba_Logo_Small": "LOGO2"}.get(name) or ("LOGO3" if back else "LOGO4"))
+    def logo(name, x, y, back, scale=None):
+        f = pcbnew.FootprintLoad("aria.pretty", name); f.SetFPID(pcbnew.LIB_ID("aria", name)); f.SetReference({"MadhukarTemba_Logo": "LOGO1", "MadhukarTemba_Logo_Small": "LOGO2" if back else "LOGO5"}.get(name) or ("LOGO3" if back else "LOGO4"))
         f.Reference().SetVisible(False); f.Value().SetVisible(False)
         f.SetAttributes(pcbnew.FP_EXCLUDE_FROM_BOM | pcbnew.FP_EXCLUDE_FROM_POS_FILES | pcbnew.FP_BOARD_ONLY)
+        if scale:
+            for g in f.GraphicalItems():
+                if g.GetClass() == "PCB_SHAPE": g.Scale(scale)
         b.Add(f); f.SetPosition(mm(x, y))
         if back: f.Flip(f.GetPosition(), pcbnew.FLIP_DIRECTION_LEFT_RIGHT)
         else: f.SetOrientationDegrees(180)            # on top it reads the right way up from the front
@@ -582,41 +592,33 @@ def marks(b):
         line([(x2 - 1.2 * len(title) - 0.7, y), (x1, y)], 0.15, True)
 
     cx = D.W / 2
-    # top: there is no free area for the name but the one under the display: hidden when it lies on the board, there to read when it is in the case's front.
-    # All of it reads the right way up for somebody in front, for whom small y is "below"
-    x, y = D.PARTS["DS1"]["at"][:2]
-    for i, t in enumerate(D.PARTS["DS1"]["symbol"]):
-        text(t, x - 15.3, y + 4.61 - 2.54 * i, 1.0, False, 180, right=True)
-    wordmark(x - 3.9, y + 2.8, 3.0, 0.42, False)           # half way between the signature and the pin names
-    for t, dy, size in (("HI-FI STREAMER", -0.9, 1.0), (f"{D.VERSION}  {D.DATE}".upper(), -3.7, 1.0)):
-        text(t, x - 3.9, y + dy, size, False, 180)
-    text("MADHUKAR TEMBA", x + 11.4, y - 3.7, 1.1, False, 180)
+    # top: names of the wire holes, then the name between them and the parts, all the right way up for somebody in front, for whom small y is "below"
+    for ref, names in (("J9", ("GND", "A", "B", "SW")), ("DS1", D.PARTS["DS1"]["symbol"])):
+        x, y = D.PARTS[ref]["at"][:2]
+        for i, t in enumerate(names):
+            for back in (False, True): text(t, x + 2.54 * i, y + (1.75 if back else 1.98), 0.8, back, 0 if back else 180)
+        text({"J9": "KNOB", "DS1": "DISPLAY"}[ref], x + 3.81, y + 3.6, 1.2, True)
+    wordmark(cx, 8.2, 2.1, 0.35, False)
+    logo("MadhukarTemba_Logo_Small", 41.2, 25.6, False, 0.7)  # between the converters and the springs
     # top: what is used from the back or the side
     x, y = D.PARTS["J8"]["at"][:2]
-    for ref, t in (("SW1", "RESET"), ("SW2", "BOOT")): text(t, D.PARTS[ref]["at"][0], D.PARTS[ref]["at"][1] - 4.6, 0.9, False, 180)      # inside: reads from the front
+    for ref, t in (("SW1", "RESET"), ("SW2", "BOOT")): text(t, D.PARTS[ref]["at"][0], D.PARTS[ref]["at"][1] + 4.6, 0.9, False, 180)      # inside: reads from the front
     for ref, t in (("J7", "LINE IN"), ("J6", "LINE OUT")): text(t, D.PARTS[ref]["at"][0] - 0.3, D.H - 6.0, 1.0)
     # underside
     text("DEBUG", 1.2, y - 2.4, 1.2, True, right=True)
     for i, t in enumerate(("GND", "TX", "RX", "5V")):          # towards the edge
         text(t, x - 2.7, y + 2.0 * i, 1.0, True)
-    kx, ky = D.PARTS["J9"]["at"][:2]                           # wires to the knob
-    for i, t in enumerate(("GND", "A", "B", "SW")): text(t, kx + 2.54 * i, ky + 2.0, 1.0, True)
-    text("KNOB", kx + 11.9, ky, 1.2, True)
-    x, y = D.PARTS["DS1"]["at"][:2]
-    for i, t in enumerate(D.PARTS["DS1"]["symbol"]):
-        text(t, x - 14.3, y + 4.61 - 2.54 * i, 1.0, True)
-    text("DISPLAY", x - 16.2, y - 5.1, 1.2, True)
     for label, _, x, y in D.TEST:
         text(label, x, y + 1.75, 1.0, True)
-    group("AUDIO", 29.2, 59.3, 12.2); group("SERVICE", 10.2, 35.2, 51.9)
+    group("AUDIO", 29.2, 46.5, 7.3); group("SERVICE", 10.2, 35.2, 43.9)
     bx = 46.5                                                   # name, what it is, where to read more, which one it is; the logo below, all on one axis
-    wordmark(bx, 21.6, 4.2, 0.58, True)
-    text("HI-FI STREAMER", bx, 26.3, 1.5, True)
-    text("aria.madhukartemba.in", bx, 29.9, 1.2, True)
-    text(f"{D.VERSION.upper()}  ·  {D.DATE.upper()}", bx, 32.3, 1.0, True)
-    logo("MadhukarTemba_Logo_Small", bx, 46.0, True)
+    wordmark(bx, 15.0, 4.2, 0.58, True)
+    text("HI-FI STREAMER", bx, 19.2, 1.5, True)
+    text("aria.madhukartemba.in", bx, 22.5, 1.2, True)
+    text(f"{D.VERSION.upper()}  ·  {D.DATE.upper()}", bx, 24.8, 1.0, True)
+    logo("MadhukarTemba_Logo_Small", bx, 38.0, True)
     text("5 V  2 A", D.PARTS["J1"]["at"][0], D.H - 3.5, 1.0, True)
-    text("MIC", 59.6, 9.8, 1.0, True)
+    text("MIC", 51.6, 8.0, 1.0, True)
     for x, y, t in ((D.PARTS["J6"]["at"][0] - 5.6, 1.8, "LINE OUT"), (D.PARTS["J7"]["at"][0] - 5.0, 1.8, "LINE IN"), (D.PARTS["J1"]["at"][0], 1.7, "USB-C")):
         text(t, x, D.H - y, 1.2, True)
 

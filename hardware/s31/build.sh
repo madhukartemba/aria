@@ -15,7 +15,7 @@ if [ "${1:-}" = place ]; then      # "./build.sh place": placement only, no rout
   kicad-cli sch erc --severity-error --exit-code-violations -o out/erc.rpt $N.kicad_sch
   kicad-cli pcb drc --severity-error --schematic-parity -o out/drc.rpt $N.kicad_pcb > /dev/null
   if grep '^\[' out/drc.rpt | grep -v unconnected_items; then echo "see out/drc.rpt"; exit 1; fi
-  kicad-cli pcb render --side top --background opaque --rotate 0,0,180 --zoom 0.95 -w 1400 --height 1450 -o out/top.png $N.kicad_pcb > /dev/null
+  kicad-cli pcb render --side top --background opaque --rotate 0,0,180 --zoom 0.85 -w 1400 --height 1450 -o out/top.png $N.kicad_pcb > /dev/null
   "$PYTHON" check.py                # the USB pair and the heat vias are drawn already
   "$PYTHON" placement.py
   echo "done: preview/placement.png"; exit
@@ -41,10 +41,10 @@ rm -f out/*-gerbers.zip                 # zip would add to an old one
 kicad-cli sch export pdf -o out/schematic.pdf $N.kicad_sch > /dev/null
 "$PYTHON" assembly.py
 if command -v rsvg-convert > /dev/null; then rsvg-convert -f pdf -o out/assembly.pdf out/assembly-1.svg out/assembly-2.svg; else echo "no rsvg-convert: assembly.pdf not made"; fi
-kicad-cli pcb render --side top --background opaque --rotate 0,0,180 --zoom 0.95 -w 1400 --height 1450 -o out/top.png $N.kicad_pcb > /dev/null
+kicad-cli pcb render --side top --background opaque --rotate 0,0,180 --zoom 0.85 -w 1400 --height 1450 -o out/top.png $N.kicad_pcb > /dev/null
 "$PYTHON" placement.py                  # preview/placement.png, with labels
 for side in top bottom; do
-  kicad-cli pcb render --side $side --background opaque --zoom 0.95 -w 1400 --height 1550 -o out/$side.png $N.kicad_pcb > /dev/null
+  kicad-cli pcb render --side $side --background opaque --zoom 0.85 -w 1400 --height 1550 -o out/$side.png $N.kicad_pcb > /dev/null
 done
 kicad-cli pcb export step --force --subst-models -o out/board.step $N.kicad_pcb > /dev/null
 mkdir -p preview && cp out/top.png out/bottom.png out/schematic.pdf out/board.step out/bom.csv preview/

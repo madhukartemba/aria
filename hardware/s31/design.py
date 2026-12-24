@@ -6,7 +6,7 @@ KiCad's symbol libraries, from which generate.py takes the pin numbers.
 """
 
 VERSION, DATE = "s31", "Dec 2026"
-W, H = 62.0, 64.0
+W, H = 62.0, 56.0
 CORNER = 5.0
 
 FP_R = "Resistor_SMD:R_0603_1608Metric"
@@ -64,8 +64,8 @@ two("F", "F1", "2 A polyfuse", "Fuse:Fuse_1812_4532Metric", "VBUS", "+5V", (23.2
 
 # ---- 3.3 V for everything digital ----------------------------------------------------------------------
 ic("U5", "TLV62569DBV", "Regulator_Switching:TLV62569DBV", "Package_TO_SOT_SMD:SOT-23-5", {
-    "VIN": "+5V", "EN": "+5V", "GND": "GND", "SW": "SW", "FB": "FB"}, (17.0, 46.6, 180), "C141836")
-two("L", "L1", "2.2 uH", "Inductor_SMD:L_Sunlord_SWPA4030S", "SW", "+3V3", (22.8, 46.2, 0), "C36409")
+    "VIN": "+5V", "EN": "+5V", "GND": "GND", "SW": "SW", "FB": "FB"}, (17.0, 38.6, 180), "C141836")
+two("L", "L1", "2.2 uH", "Inductor_SMD:L_Sunlord_SWPA4030S", "SW", "+3V3", (22.8, 38.2, 0), "C36409")
 C("10u", "+5V", ("U5", "4"))
 C("100n", "+5V", ("U5", "4"))
 C("22u", "+3V3", ("L1", "2"))
@@ -76,7 +76,7 @@ R("22k", "FB", "GND", ("U5", "5"), "3.33 V")
 BEAD = ("Inductor_SMD:L_0603_1608Metric", "C14709")
 two("FB", "FB1", "120 ohm bead", BEAD[0], "+5V", "+5VA", ("U7", "1"), BEAD[1])
 ic("U7", "TPS7A2033", "Regulator_Linear:LP5907MFX-3.3", "Package_TO_SOT_SMD:SOT-23-5", {
-    "IN": "+5VA", "EN": "+5VA", "GND": "GND", "OUT": "+3V3A"}, (58.6, 19.6, 0), "C2862740", "LP5907MFX-3.3 fits as well")
+    "IN": "+5VA", "EN": "+5VA", "GND": "GND", "OUT": "+3V3A"}, (58.6, 13.5, 0), "C2862740", "LP5907MFX-3.3 fits as well")
 C("1u", "+5VA", ("U7", "1"))
 C("1u", "+3V3A", ("U7", "5"), note="No more than 10 uF in total on +3V3A")
 
@@ -98,7 +98,7 @@ ic("U1", "ESP32-S31-WROOM-1-N16R16V", S31, "aria:ESP32-S31-WROOM-1", {
     "IO46": "LIGHT1_R", "IO44": "LIGHT1_G", "IO42": "LIGHT1_B", "IO51": "LIGHT2_R", "IO54": "LIGHT2_G", "IO50": "LIGHT2_B",   # any pin can dim a light
     "IO53": "LIGHT3_R", "IO52": "LIGHT3_G", "IO55": "LIGHT3_B", "IO5": "IN_LIGHT", "IO0": "OUT_LIGHT",
     "IO12": "TOUCH1_MCU", "IO13": "TOUCH2_MCU", "IO8": "TOUCH3_MCU", "IO10": "TOUCH4_MCU", "IO11": "TOUCH5_MCU", "IO9": "TOUCH6_MCU"},
-   (15.65, 26.35, 90), note="Antenna in the left cut-out. Not at JLCPCB on 2026-12-24, DigiKey has it")
+   (15.65, 18.35, 90), note="Antenna in the left cut-out. Not at JLCPCB on 2026-12-24, DigiKey has it")
 C("22u", "+3V3", ("U1", "2"), note="TLV62569 allows 47 uF in total on 3.3 V")
 C("100n", "+3V3", ("U1", "2"))
 R("10k", "+3V3", "EN", ("U1", "3"))
@@ -106,8 +106,8 @@ C("1u", "EN", ("U1", "3"))
 R("10k", "+3V3", "BOOT", ("U1", "27"))
 # Only to rescue a board after a bad update, so inside the case, pressed from the top. A basic part: no fee. Its pads 1 are joined inside, and so are its pads 2.
 SW = "Button_Switch_SMD:SW_Push_1P1T_XKB_TS-1187A"
-two("SW", "SW1", "RESET", SW, "EN", "GND", (58.25, 27.0, 90), "C318884", "TS-1187A-B-A-B")
-two("SW", "SW2", "BOOT", SW, "BOOT", "GND", (58.25, 36.2, 90), "C318884", "TS-1187A-B-A-B")
+two("SW", "SW1", "RESET", SW, "EN", "GND", (58.25, 19.0, 90), "C318884", "TS-1187A-B-A-B")
+two("SW", "SW2", "BOOT", SW, "BOOT", "GND", (58.25, 28.2, 90), "C318884", "TS-1187A-B-A-B")
 R("33", "BCK_MCU", "BCK", ("U1", "22"))
 R("33", "LRCK_MCU", "LRCK", ("U1", "23"))
 R("33", "DIN_MCU", "DAC_DIN", ("U1", "24"))
@@ -118,20 +118,20 @@ ic("U4", "PCM5102A", "Audio:PCM5102A", "Package_SO:TSSOP-20_4.4x6.5mm_P0.65mm", 
     "CPVDD": "+3V3A", "AVDD": "+3V3A", "DVDD": "+3V3A", "CPGND": "GND", "AGND": "GND", "DGND": "GND",
     "DEMP": "GND", "FLT": "GND", "SCK": "GND", "FMT": "GND", "CAPP": "CAPP", "CAPM": "CAPM", "VNEG": "VNEG", "LDOO": "LDOO",
     "OUTL": "DAC_L", "OUTR": "DAC_R", "BCK": "BCK", "DIN": "DAC_DIN", "LRCK": "LRCK", "XSMT": "XSMT"},
-   (51.05, 24.4, 90), "C107671", "PCM5102, PCM5101A and PCM5100A fit as well")
+   (51.05, 16.4, 90), "C107671", "PCM5102, PCM5101A and PCM5100A fit as well")
 # Placed by hand in the order of the pins, live pad towards the chip: the charge pump (CAPP, CAPM, VNEG)
 # must not run along the outputs, which leave between C10 and C12.
-C("2u2", "CAPP", (49.15, 29.85, 270), b="CAPM")
-C("2u2", "VNEG", (50.85, 29.85, 270))
-C("100n", "+3V3A", (47.45, 29.85, 270))
-C("100n", "+3V3A", (53.25, 29.85, 270))
-C("100n", "+3V3A", (48.35, 18.95, 90))
-C("1u", "LDOO", (49.9, 18.95, 90))
-C("2u2", "+3V3A", (54.3, 33.1, 270))
-C("2u2", "+3V3A", (45.85, 31.6, 270), note="For CPVDD: the charge pump takes its current in pulses")
-C("2u2", "+3V3A", (46.8, 18.95, 90), note="For DVDD")
-R("470", "DAC_L", "OUT_L", (51.1, 33.1, 270))
-R("470", "DAC_R", "OUT_R", (52.7, 33.1, 270))
+C("2u2", "CAPP", (49.15, 21.85, 270), b="CAPM")
+C("2u2", "VNEG", (50.85, 21.85, 270))
+C("100n", "+3V3A", (47.45, 21.85, 270))
+C("100n", "+3V3A", (53.25, 21.85, 270))
+C("100n", "+3V3A", (48.35, 10.95, 90))
+C("1u", "LDOO", (49.9, 10.95, 90))
+C("2u2", "+3V3A", (54.3, 25.1, 270))
+C("2u2", "+3V3A", (45.85, 23.6, 270), note="For CPVDD: the charge pump takes its current in pulses")
+C("2u2", "+3V3A", (46.8, 10.95, 90), note="For DVDD")
+R("470", "DAC_L", "OUT_L", (51.1, 25.1, 270))
+R("470", "DAC_R", "OUT_R", (52.7, 25.1, 270))
 C("2n2", "OUT_L", ("J6", "5"))
 C("2n2", "OUT_R", ("J6", "2"))
 R("47k", "XSMT", "GND", ("U4", "17"), "Muted while the S31 starts")
@@ -139,18 +139,18 @@ R("47k", "XSMT", "GND", ("U4", "17"), "Muted while the S31 starts")
 # ---- ADC, line-in ------------------------------------------------------------------------------------------------
 ic("U3", "PCM1808", "VREF AGND VCC VDD DGND SCKI LRCK BCK DOUT MD0 MD1 FMT VINL VINR".split(), "Package_SO:TSSOP-14_4.4x5mm_P0.65mm", {
     "VCC": "+5V_ADC", "VDD": "+3V3", "AGND": "GND", "DGND": "GND", "MD0": "GND", "MD1": "GND", "FMT": "GND", "VREF": "VREF",
-    "SCKI": "MCLK", "LRCK": "LRCK", "BCK": "BCK", "DOUT": "ADC_DOUT", "VINL": "VIN_L", "VINR": "VIN_R"}, (40.5, 23.1, 180), "C55513")
-C("100n", "+5V_ADC", (45.95, 24.05, 0))
+    "SCKI": "MCLK", "LRCK": "LRCK", "BCK": "BCK", "DOUT": "ADC_DOUT", "VINL": "VIN_L", "VINR": "VIN_R"}, (40.5, 15.1, 180), "C55513")
+C("100n", "+5V_ADC", (45.95, 16.05, 0))
 C("10u", "+5V_ADC", ("U3", "3"))
 # Against ripple on the 5 V below what a bead can stop: 10 ohm and 54 uF in front of the ADC (0.1 V drop).
 R("10", "+5VA", "+5V_ADC", ("U3", "3"))
 C("22u", "+5V_ADC", ("U3", "3"))
 C("22u", "+5V_ADC", ("U3", "3"))
-C("100n", "VREF", (45.95, 25.6, 0))
-C("10u", "VREF", (45.5, 28.25, 270))
-C("100n", "+3V3", (45.95, 22.5, 0))
+C("100n", "VREF", (45.95, 17.6, 0))
+C("10u", "VREF", (45.5, 20.25, 270))
+C("100n", "+3V3", (45.95, 14.5, 0))
 C("2u2", "+3V3", ("U3", "4"), note="TI recommends 10 uF, but the TLV62569 allows only 47 uF in total on 3.3 V")
-R("33", "ADC_DOUT", "ADC_OUT", (34.6, 21.65, 180))
+R("33", "ADC_DOUT", "ADC_OUT", (34.6, 13.65, 180))
 for side, pin, jack in (("L", "13", "5"), ("R", "14", "2")):     # 2 Vrms becomes 2.6 Vp-p, below the ADC's 3 Vp-p
     C("10u", f"DIV_{side}", ("U3", pin), b=f"VIN_{side}")
     C("100p", f"DIV_{side}", ("U3", pin))
@@ -170,40 +170,41 @@ ic("J7", "LINE IN", JACK, "aria:PJ-324M", {"S": "GND", "R": "IN_R", "T": "IN_L",
 # A cross: four in a row for sliding left and right, one above and one below their middle for up and down. All neighbours are about
 # 11 mm apart, close enough for a finger to reach the next one before it leaves the last. "Down" is 3 mm nearer to the row than "up":
 # that makes room for the sockets.
-CROSS = [(W / 2 - 16.5, 39.8), (W / 2 - 5.5, 39.8), (W / 2 + 5.5, 39.8), (W / 2 + 16.5, 39.8), (W / 2, 29.8), (W / 2, 46.6)]   # ... up, down
+CROSS = [(W / 2 - 16.5, 31.8), (W / 2 - 5.5, 31.8), (W / 2 + 5.5, 31.8), (W / 2 + 16.5, 31.8), (W / 2, 21.8), (W / 2, 38.6)]   # ... up, down
 TOUCHES = len(CROSS)
 for i, spot in enumerate(CROSS):
     ref = f"SW{i + 3}"
     PARTS[ref] = dict(kind="TOUCH", value=f"TOUCH {i + 1}", fp="aria:TOUCH_SPRING", nets={"1": f"TOUCH{i + 1}"},
-                      at=(*spot, 0), lcsc="", note="Spring that presses against the lid")
+                      at=(*spot, 0), lcsc="", note="Plain spring, 5 mm wide, between this pad and the lid; not soldered")
 for i, pin in enumerate(("46", "47", "42", "44", "45", "43")):     # GPIO 12, 13, 8, 10, 11, 9: in this order the lines need not cross (TOUCH_LINES)
-    R("470", f"TOUCH{i + 1}_MCU", f"TOUCH{i + 1}", ("U1", pin) if i else (18.75, 38.2, 270))      # the first one by hand: away from the converter
+    R("470", f"TOUCH{i + 1}_MCU", f"TOUCH{i + 1}", ("U1", pin) if i else (18.75, 30.2, 270))      # the first one by hand: away from the converter
 
 HDR = "Connector_JST:JST_PH_S4B-PH-K_1x04_P2.00mm_Horizontal"      # 4.8 mm high; its mouth is level with the left edge
-ic("J8", "UART", ["GND", "TX", "RX", "5V"], HDR, {"GND": "GND", "TX": "TX", "RX": "RX", "5V": "DEBUG_5V"}, (6.3, 45.1, 270),
+ic("J8", "UART", ["GND", "TX", "RX", "5V"], HDR, {"GND": "GND", "TX": "TX", "RX": "RX", "5V": "DEBUG_5V"}, (6.3, 37.1, 270),
    note="Logs and flashing with a USB-serial adapter: 5 V supply, 3.3 V signals; JST PH, soldered by hand")
 # The adapter can power the board, through the fuse; with USB-C plugged in as well, nothing flows back into the adapter.
-two("D", "D1", "B5819W", "Diode_SMD:D_SOD-123", "VBUS", "DEBUG_5V", (11.0, 51.3, 90), "C8598", "Cathode to VBUS")
+two("D", "D1", "B5819W", "Diode_SMD:D_SOD-123", "VBUS", "DEBUG_5V", (11.0, 43.3, 90), "C8598", "Cathode to VBUS")
 # ---- display: 0.91 inch OLED module, 128 x 32, SSD1306 (38 x 12 x 2.6 mm) -----------------------------------------------
-# Drawing of HS91L02W2C01. Its visible area is centred on the board; the module lies above the small parts. Pin 1 is GND, at the back.
-ic("DS1", "OLED 0.91 module", ["GND", "VCC", "SCL", "SDA"], "aria:OLED_091_MODULE", {
-    "GND": "GND", "VCC": "+3V3", "SCL": "SCL", "SDA": "SDA"}, (W / 2, 10.1, 0), note="Check the order of its pins: GND VCC SCL SDA")
+# It stands upright in the front of the case, before the board's edge, and hangs on four short wires: here are only their holes, near the end of the display with its pins.
+ic("DS1", "OLED 0.91 module", ["GND", "VCC", "SCL", "SDA"], "Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical", {
+    "GND": "GND", "VCC": "+3V3", "SCL": "SCL", "SDA": "SDA"}, (41.9, 1.9, 90), note="Holes for wires. Check the order of the display's pins: GND VCC SCL SDA")
 
-R("4k7", "+3V3", "SDA", (8.9, 12.5, 0))
-R("4k7", "+3V3", "SCL", (8.9, 14.2, 0))
+FP_R4 = "Resistor_SMD:R_0402_1005Metric"
+for net, x in (("SDA", 36.2), ("SCL", 35.25)):
+    _n["R"] += 1
+    two("R", f"R{_n['R']}", "4k7", FP_R4, "+3V3", net, (x, 5.75, 270), "C25900", "0402")
 
-# ---- ambient light, for the brightness of display and lights: at the front left corner, looks out of the side through a slit in the case -----------
+# ---- ambient light, for the brightness of display and lights: at the front, looks out of the left side through a hole in the case -----------
 ic("U8", "VEML7700-TR", ["SCL", "VDD", "GND", "SDA"], "aria:VEML7700_SIDE", {
-    "SCL": "SCL", "VDD": "+3V3", "GND": "GND", "SDA": "SDA"}, (1.85, 8.0, 90), "C504893", "I2C address 0x10")
+    "SCL": "SCL", "VDD": "+3V3", "GND": "GND", "SDA": "SDA"}, (W - 1.85, 6.25, 270), "C504893", "I2C address 0x10")
 C("100n", "+3V3", ("U8", "2"))
 
 # ---- white power light and a red one beside the USB port ------------------------------------------------------------------------
 # On when the pin is high, dark until the firmware fades them in. Turned, to lie side by side between the screw and the socket: close enough to share a window.
 # ---- three RGB lights that shine out of the front, on the right for somebody in front of the device (small x) ---------------------------
-# The display can stand upright before the front edge instead of lying on the board: 38 mm wide, level with the left side (x = 24 to 62), it leaves all three free.
+# The display stands before the front edge, 38 mm wide and level with the left side (x = 22.5 to 60.5); all three are beside it, and clear of the antenna's cut-out.
 # Plain RGB, not addressable: those flicker at 1 kHz, which reaches the line-in through the 5 V supply. The S31 dims these far above hearing (all lights: 14 of its 16 LEDC channels).
-# On when the pin is LOW: the common pin is at 3.3 V. Lens towards the edge; three small resistors behind each, as an 0603 would reach under the display.
-FP_R4 = "Resistor_SMD:R_0402_1005Metric"
+# On when the pin is LOW: the common pin is at 3.3 V. Lens towards the edge; three small resistors behind each.
 def rgb(ref, nets, use, x, y, turn, behind=None, pins=None):
     """nets: start of their names. turn 0: shines out of the front, 180: out of the back. behind: x of the resistors, if not behind the light.
     pins: one pin for all three colours, which then make white."""
@@ -217,21 +218,22 @@ def rgb(ref, nets, use, x, y, turn, behind=None, pins=None):
 
 
 for i, use in enumerate(("Microphone", "Source", "Network")):       # from left to right for that person
-    rgb(f"D{25 + i}", f"LIGHT{i + 1}", use, 6.75 + 6.4 * (2 - i), 1.5, 0)
+    rgb(f"D{25 + i}", f"LIGHT{i + 1}", use, 4.75 + 6.55 * (2 - i), 1.5, 0)
 
-# ---- microphone, for tuning the equalizer to the room later: at the front corner on the other side than the light sensor, hears through a hole in the board from below ------------
+# ---- microphone, for tuning the equalizer to the room later: behind the display's wires, hears through a hole in the board from below ------------
 ic("U9", "SPH0641LM4H-1", "Sensor_Audio:SPH0641LU4H-1", "Sensor_Audio:Knowles_LGA-5_3.5x2.65mm", {
-    "DATA": "MIC_DATA", "CLOCK": "MIC_CLK", "SEL": "GND", "GND": "GND", "VDD": "+3V3"}, (60.0, 7.1, 0), "C497724", "Do not wash the board or blow into the hole")
+    "DATA": "MIC_DATA", "CLOCK": "MIC_CLK", "SEL": "GND", "GND": "GND", "VDD": "+3V3"}, (48.7, 6.6, 0), "C497724", "Do not wash the board or blow into the hole")
 C("100n", "+3V3", ("U9", "5"))
 R("33", "MIC_CLK_MCU", "MIC_CLK", ("U1", "19"))
 
 # ---- knob: four holes for wires to an EC11 encoder with push switch, held by its nut in the case; optional ---------------------------------
 # The contacts close to ground; 10 k and 10 nF take the worst of their bounce, the pulse counter filters the rest.
 ic("J9", "KNOB", ["GND", "A", "B", "PUSH"], "Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical", {
-    "GND": "GND", "A": "KNOB_A", "B": "KNOB_B", "PUSH": "KNOB_PUSH"}, (33.0, 1.9, 90), note="Holes for wires, 3.3 V signals. The encoder's middle pin and the switch's other pin go to GND")
-for i, net in enumerate(("KNOB_A", "KNOB_B", "KNOB_PUSH")):         # in a row beside the holes, along the front edge
-    R("10k", "+3V3", net, (44.4 + 3.2 * i, 1.5, 0))
-    C("10n", net, (44.4 + 3.2 * i, 3.2, 180))
+    "GND": "GND", "A": "KNOB_A", "B": "KNOB_B", "PUSH": "KNOB_PUSH"}, (30.6, 1.9, 90), note="Holes for wires, 3.3 V signals. The encoder's middle pin and the switch's other pin go to GND")
+for i, net in enumerate(("KNOB_A", "KNOB_B", "KNOB_PUSH")):
+    two("R", f"R{48 + i}", "10k", FP_R4, "+3V3", net, (29.55 + 1.9 * i, 5.75, 270), "C25744", "0402")
+    two("C", f"C{35 + i}", "10n", "Capacitor_SMD:C_0402_1005Metric", net, "GND", (30.5 + 1.9 * i, 5.75, 90), "C15195", "0402")
+_n["R"] += 3; _n["C"] += 3
 
 # Lights on the back, the same kind as in the front: one in the middle, the outer two as far out as the rounded corners allow, mirroring each other.
 # From left to right, seen from behind: power, USB-C, line-in's light, line-in, line-out, line-out's light.
@@ -260,11 +262,11 @@ C("100n", "VBUS", (8.75, H - 8.75, 90), note="Keeps the converter's pulses out o
 
 # ---- test pads on the underside: bare copper, 1.5 mm, for a probe or a thin wire ------------------------------------------------
 # label, net, position (seen from the top)
-TEST = [("VBUS", "VBUS", 11.0, 54.6), ("D-", "USB_N", 15.0, 54.6), ("D+", "USB_P", 19.0, 54.6), ("GND", "GND", 23.0, 54.6),      # USB, near its lines
-        ("5V", "+5V", 25.8, 54.6), ("3V3", "+3V3", 29.8, 54.6),                                                                # 4 mm apart: room for readable labels
-        ("EN", "EN", 23.0, 58.4), ("BOOT", "BOOT", 27.0, 58.4), ("J-", "JTAG_N", 31.0, 58.4), ("J+", "JTAG_P", 35.0, 58.4),     # J: USB serial/JTAG, the second way in
-        ("MCLK", "MCLK", 30.0, 14.4), ("BCK", "BCK", 34.0, 14.4), ("LRCK", "LRCK", 38.0, 14.4), ("DAC", "DAC_DIN", 42.0, 14.4),  # audio
-        ("ADC", "ADC_OUT", 46.0, 14.4), ("GND", "GND", 50.0, 14.4), ("5VA", "+5VA", 54.0, 14.4), ("3V3A", "+3V3A", 58.0, 14.4)]
+TEST = [("VBUS", "VBUS", 11.0, 46.6), ("D-", "USB_N", 15.0, 46.6), ("D+", "USB_P", 19.0, 46.6), ("GND", "GND", 23.0, 46.6),      # USB, near its lines
+        ("5V", "+5V", 25.8, 46.6), ("3V3", "+3V3", 29.8, 46.6),                                                                # 4 mm apart: room for readable labels
+        ("EN", "EN", 23.0, 50.4), ("BOOT", "BOOT", 27.0, 50.4), ("J-", "JTAG_N", 31.0, 50.4), ("J+", "JTAG_P", 35.0, 50.4),     # J: USB serial/JTAG, the second way in
+        ("MCLK", "MCLK", 30.0, 9.5), ("BCK", "BCK", 34.0, 9.5), ("LRCK", "LRCK", 38.0, 9.5), ("DAC", "DAC_DIN", 42.0, 9.5),  # audio
+        ("ADC", "ADC_OUT", 46.0, 9.5), ("GND", "GND", 50.0, 9.5), ("5VA", "+5VA", 54.0, 9.5), ("3V3A", "+3V3A", 58.0, 9.5)]
 for i, (label, net, x, y) in enumerate(TEST):
     PARTS[f"TP{i + 1}"] = dict(kind="TP", value=label, fp="aria:TEST_PAD", nets={"1": net}, at=(x, y, 0), lcsc="", note="Bare pad")
 
@@ -273,27 +275,30 @@ for i, (label, net, x, y) in enumerate(TEST):
 # Moved for the touch lines and for a ground via at the USB protection: R1, R30 and R32 to R34.
 # Take a part out of this list to let the placer look for a new spot.
 AGREED = {
-    "R1": (10.35, 55.35, 90), "R2": (17.75, 56, 0), "R3": (12, 55.25, 90), "R4": (17.75, 53.5, 90), "R7": (11.25, 14.75, 90), "R8": (11.25, 11.5, 90),
-    "C1": (13, 47.75, 180), "C2": (14, 45, 90), "C3": (26.25, 47, 270), "R9": (18.25, 49.25, 180), "R10": (18.5, 51, 0), "FB1": (54.75, 18.75, 0),
-    "C4": (56.75, 17, 180), "C5": (59.75, 16.25, 90), "C6": (9.25, 41.5, 270), "C7": (8.5, 37, 180), "R11": (10, 44.25, 0), "C8": (9.5, 38.75, 180),
-    "R12": (28.5, 18.5, 180), "R13": (28.5, 24, 0), "R14": (28.5, 22.25, 0), "R15": (28.5, 20.5, 0), "R16": (31.75, 20, 0), "C18": (59.5, 51, 90),
-    "C19": (49, 48.75, 0), "R19": (51.5, 18.75, 90), "C21": (43.25, 27.75, 270), "R20": (55.5, 21.25, 270), "C22": (41, 27.75, 270), "C23": (42.5, 19.25, 180),
-    "C27": (45.25, 20, 90), "C28": (34.75, 24.5, 0), "C29": (32, 23.75, 90), "R22": (35, 20, 0), "R23": (42.75, 48, 90), "R24": (45.25, 48.75, 180),
-    "C30": (37.75, 27.75, 90), "C31": (35.75, 27.75, 90), "R25": (37, 30.5, 180), "R26": (36.5, 48, 90), "R27": (39.5, 46.6, 0), "R28": (40.25, 48.5, 180),
-    "R29": (53.75, 48.75, 180), "C32": (44.5, 44.25, 0), "R31": (20.5, 42, 0), "R32": (32.9, 36, 0), "R33": (35.5, 33.9, 0), "R34": (28.5, 35, 0),
-    "R35": (29.75, 41.6, 270), "C33": (3.25, 3.5, 0), "C34": (59.75, 4.25, 180), "R47": (38.25, 19.5, 0),
+    "R1": (10.35, 47.35, 90), "R2": (17.75, 48, 0), "R3": (12, 47.25, 90), "R4": (17.75, 45.5, 90), "R7": (11.25, 6.75, 90), 
+    "C1": (13, 39.75, 180), "C2": (14, 37, 90), "C3": (26.25, 39, 270), "R9": (18.25, 41.25, 180), "R10": (18.5, 43, 0), "FB1": (53.85, 10.75, 0),
+    "C6": (9.25, 33.5, 270), "C7": (8.5, 29, 180), "R11": (10, 36.25, 0), "C8": (9.5, 30.75, 180),
+    "R12": (28.5, 10.5, 180), "R13": (28.5, 16, 0), "R14": (28.5, 14.25, 0), "R15": (28.5, 12.5, 0), "R16": (31.75, 12, 0), "C18": (59.5, 43, 90),
+    "C19": (49, 40.75, 0), "R19": (51.5, 10.75, 90), "C21": (43.25, 19.75, 270), "R20": (55.5, 13.25, 270), "C22": (41, 19.75, 270), "C23": (42.5, 11.25, 180),
+    "C27": (45.25, 12, 90), "C28": (34.75, 16.5, 0), "C29": (32, 15.75, 90), "R22": (35, 12, 0), "R23": (42.75, 40, 90), "R24": (45.25, 40.75, 180),
+    "C30": (37.75, 19.75, 90), "C31": (35.75, 19.75, 90), "R25": (37, 22.5, 180), "R26": (36.5, 40, 90), "R27": (39.5, 38.6, 0), "R28": (40.25, 40.5, 180),
+    "R29": (53.75, 40.75, 180), "C32": (44.5, 36.25, 0), "R31": (20.5, 34, 0), "R32": (32.9, 28, 0), "R33": (35.5, 25.9, 0), "R34": (28.5, 27, 0),
+    "R35": (29.75, 33.6, 270), "R47": (38.25, 11.5, 0), "C33": (56.2, 8.6, 180), "C34": (46.1, 6.5, 90), "C4": (56.9, 10.85, 180), "C5": (59.9, 10.85, 0),
 }
 for _ref, _at in AGREED.items(): PARTS[_ref]["at"] = _at
 
 # ---- board ------------------------------------------------------------------------------------------------------------
-HOLES = [(7.2, 7.5), (W - 7.2, 7.5), (4.0, H - 6.9), (W - 4.0, H - 18.5)]     # M3; the last one in front of the jacks, whose nuts hold the corner
+HOLES = [(25.25, 3.7), (W - 7.2, 3.7), (4.0, H - 6.9), (W - 4.0, H - 18.5)]     # M3; the last one in front of the jacks, whose nuts hold the corner
 SCREW_HEAD = 6.0
 # Cut-out for the antenna, as on esp_click but with 3 mm of air on both sides; x, y, x, y
 NOTCH_RADIUS = 1.5                         # of all corners of the cut-outs
-NOTCHES = [(0, 14.3, 6.5, 38.4)]
-KEEP_FLAT = (W / 2 - 18.81, 4.9, W / 2 + 19.19, 16.9)       # no parts below the display module
-NOTCH_CLEAR = 4.0                          # neither copper nor parts on the arms within this distance of a cut-out
+NOTCHES = [(0, 6.3, 6.5, 30.4)]               # the arm in front of it carries the outermost light
+CORNER_ARM = 2.5                           # radius of that arm's corner, so that the light has a straight edge
+KEEP_FLAT = (28.8, 4.6, 46.0, 9.0)       # no parts here: the name
+NOTCH_CLEAR = 4.0                          # neither copper nor parts on the rear arm within this distance of the cut-out
+NOTCH_CLEAR_FRONT = 1.7                    # the same on the front arm: only the outermost light, its resistors and their short lines, no ground
 
+SPRING_PAD = 5.5           # bare pad under a spring; larger ones come nearer than 0.6 mm to other lines
 SPRING_CLEAR = 3.5         # no copper areas within this radius of a spring
 SPRING_TRACKS = 3.2        # no tracks but its own within this radius
 SPRING_ROOM = 3.4          # no parts within this radius
@@ -313,27 +318,33 @@ PAIR = [                                    # net, layer, points
                     (15.05, 52.0 + _y), (15.5, 51.55 + _y), (15.7, 51.105 + _y)]),
     ("USB_DM", "F", [(14.0, 49.455 + _y), (14.95, 48.505 + _y), (14.95, 48.35 + _y)]),
     ("USB_DP", "F", [(15.7, 49.455 + _y), (15.75, 49.0 + _y), (15.75, 48.35 + _y)]),
-    ("USB_DM", "F", [(17.2, 32.2), (17.2, 30.45)]), ("USB_DP", "F", [(18.0, 32.2), (18.0, 30.45)])]
-PAIR_MIDDLE = [(15.35, 48.05), (15.35, 47.9), (20.0, 43.25), (20.0, 36.6), (17.6, 34.2), (17.6, 32.5)]      # on the bottom: both lines beside this one, half way between two springs
-PAIR_VIAS = [("USB_DM", 14.95, 48.35), ("USB_DP", 15.75, 48.35), ("USB_DM", 17.2, 32.2), ("USB_DP", 18.0, 32.2),
-             ("GND", 13.0, 49.1), ("GND", 16.52, 48.5), ("GND", 16.4, 32.2), ("GND", 18.8, 32.2),               # the way back changes the layer beside each of them
-             ("USB_N", 14.5, 55.2), ("USB_P", 16.05, 55.2)]                                                   # to the test pads
-PAIR_TEST = [("USB_N", "B", [(14.5, 55.2), (15.0, 54.6)]), ("USB_P", "B", [(16.05, 55.2), (18.4, 54.75), (19.0, 54.6)])]
+    ("USB_DM", "F", [(17.2, 24.2), (17.2, 22.45)]), ("USB_DP", "F", [(18.0, 24.2), (18.0, 22.45)])]
+PAIR_MIDDLE = [(15.35, 40.05), (15.35, 39.9), (20.0, 35.25), (20.0, 28.6), (17.6, 26.2), (17.6, 24.5)]      # on the bottom: both lines beside this one, half way between two springs
+PAIR_VIAS = [("USB_DM", 14.95, 40.35), ("USB_DP", 15.75, 40.35), ("USB_DM", 17.2, 24.2), ("USB_DP", 18.0, 24.2),
+             ("GND", 13.0, 41.1), ("GND", 16.52, 40.5), ("GND", 16.4, 24.2), ("GND", 18.8, 24.2),               # the way back changes the layer beside each of them
+             ("USB_N", 14.5, 47.2), ("USB_P", 16.05, 47.2)]                                                   # to the test pads
+PAIR_TEST = [("USB_N", "B", [(14.5, 47.2), (15.0, 46.6)]), ("USB_P", "B", [(16.05, 47.2), (18.4, 46.75), (19.0, 46.6)])]
+# Two lines that the router leads in wide detours: the converter's feedback, and the left input (layer F: top, B: bottom) with its vias
+DRAWN = [
+    ("FB", "F", [(15.86, 39.55), (16.33, 39.55), (16.86, 40.08), (16.96, 40.08), (17.43, 40.55), (17.43, 42.75), (17.68, 43.0)]),
+    ("DIV_L", "F", [(42.75, 39.17), (42.75, 32.33), (38.23, 27.81), (38.23, 23.6)]), ("DIV_L", "B", [(38.23, 23.6), (38.23, 22.95), (33.8, 18.52)]), ("DIV_L", "F", [(33.8, 18.52), (33.8, 16.5)]),
+]
+DRAWN_VIAS = [("DIV_L", 38.23, 23.6), ("DIV_L", 33.8, 18.52)]
 # Heat: twelve vias in the gaps between the nine ground pads under the module, never in a pad.
-HEAT = [(x, y) for x in (14.21, 15.61, 17.01) for y in (27.15, 28.55)] + [(x, y) for x in (14.91, 16.31) for y in (26.45, 27.85, 29.25)]
+HEAT = [(x, y) for x in (14.21, 15.61, 17.01) for y in (19.15, 20.55)] + [(x, y) for x in (14.91, 16.31) for y in (18.45, 19.85, 21.25)]
 
 # Touch: the lines from the module to their resistors. All six leave it side by side; the router either crowds them or finds no way.
 # 0.8 mm from line to line, so 0.6 between them. T1 and T2 go down on the left of the USB pair, the others above the heat vias to the right.
 # Net, pad, on the top to a via, on the bottom to the next via, on the top to the resistor.
 TOUCH_LINES = [
-    ("TOUCH1_MCU", (13.0, 28.25), [(11.2, 28.25), (11.2, 33.9), (12.9, 35.6), (16.45, 35.6), (17.7, 36.85)], (18.75, 37.375)),
-    ("TOUCH2_MCU", (13.0, 29.05), [(12.0, 29.05), (12.0, 33.6), (13.2, 34.8), (16.73, 34.8), (18.9, 36.97), (18.9, 42.4)], (19.675, 42.0)),
-    ("TOUCH3_MCU", (13.0, 25.05), [(12.0, 25.05), (25.2, 25.05), (26.0, 25.85), (26.0, 34.03), (27.07, 35.1), (31.0, 35.1), (31.1, 35.2)], (32.075, 36.0)),
-    ("TOUCH4_MCU", (13.0, 26.65), [(11.2, 26.65), (11.2, 25.05), (12.0, 24.25), (26.0, 24.25), (26.8, 25.05), (26.8, 33.7), (27.4, 34.3), (33.3, 34.3)], (34.675, 33.9)),
-    ("TOUCH5_MCU", (13.0, 27.45), [(10.4, 27.45), (10.4, 24.25), (11.2, 23.45), (26.8, 23.45), (27.6, 24.25), (27.6, 33.5)], (27.675, 35.0)),
-    ("TOUCH6_MCU", (13.0, 25.85), [(12.0, 25.85), (24.4, 25.85), (25.2, 26.65), (25.2, 34.36), (29.75, 38.91), (29.75, 39.5)], (29.75, 40.775))]
+    ("TOUCH1_MCU", (13.0, 20.25), [(11.2, 20.25), (11.2, 25.9), (12.9, 27.6), (16.45, 27.6), (17.7, 28.85)], (18.75, 29.375)),
+    ("TOUCH2_MCU", (13.0, 21.05), [(12.0, 21.05), (12.0, 25.6), (13.2, 26.8), (16.73, 26.8), (18.9, 28.97), (18.9, 34.4)], (19.675, 34.0)),
+    ("TOUCH3_MCU", (13.0, 17.05), [(12.0, 17.05), (25.2, 17.05), (26.0, 17.85), (26.0, 26.03), (27.07, 27.1), (31.0, 27.1), (31.1, 27.2)], (32.075, 28.0)),
+    ("TOUCH4_MCU", (13.0, 18.65), [(11.2, 18.65), (11.2, 17.05), (12.0, 16.25), (26.0, 16.25), (26.8, 17.05), (26.8, 25.7), (27.4, 26.3), (33.3, 26.3)], (34.675, 25.9)),
+    ("TOUCH5_MCU", (13.0, 19.45), [(10.4, 19.45), (10.4, 16.25), (11.2, 15.45), (26.8, 15.45), (27.6, 16.25), (27.6, 25.5)], (27.675, 27.0)),
+    ("TOUCH6_MCU", (13.0, 17.85), [(12.0, 17.85), (24.4, 17.85), (25.2, 18.65), (25.2, 26.36), (29.75, 30.91), (29.75, 31.5)], (29.75, 32.775))]
 # Lights on pads under the module: straight out from under it to a via each, the router does the rest.
-LIGHT_LINES = [("LIGHT3_R", (14.0, 25.25), (14.0, 21.8)), ("LIGHT3_G", (14.8, 25.25), (14.8, 21.8)), ("LIGHT2_R", (15.6, 25.25), (15.6, 21.8)), ("LIGHT2_B", (16.4, 25.25), (16.4, 21.8))]
+LIGHT_LINES = [("LIGHT3_R", (14.0, 17.25), (14.0, 13.8)), ("LIGHT3_G", (14.8, 17.25), (14.8, 13.8)), ("LIGHT2_R", (15.6, 17.25), (15.6, 13.8)), ("LIGHT2_B", (16.4, 17.25), (16.4, 13.8))]
 # A ground via of its own for the USB protection chip: what it catches must not have to look for a way.
 # The same for the diodes at the audio sockets and the capacitor at the USB socket.
 GUARD = [("GND", (12.65, 53.3 + _y), (13.71, 53.5 + _y)), ("GND", (44.45, 46.0 + _y), (44.45, 47.0 + _y)),

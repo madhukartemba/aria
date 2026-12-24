@@ -1,6 +1,6 @@
 # Aria on one ESP32-S31
 
-62 × 64 mm (v1: 71 × 77 mm, 27 % less area), four layers, all parts on the top side. **Routed, all checks pass; not built.** Background, risks and
+62 × 56 mm (v1: 71 × 77 mm, 36 % less area), four layers, all parts on the top side. **Routed, all checks pass; not built.** Background, risks and
 findings: [docs/s31.md](../../docs/s31.md).
 
 ![Placement](preview/placement.png)
@@ -12,19 +12,23 @@ The front edge is at the bottom of the picture: left and right are as seen by so
 - One module instead of two. The audio chips and their quiet supply sit where the second one was, as far from the antenna as the board allows.
 - The I2S lines go straight from the module to the audio chips; analog audio leaves them on the other side, towards the jacks.
 - One antenna cut-out. Six touch springs in a cross, centred on the board, 11 mm apart; only the one for "down" is 3 mm nearer to the row, to make room for the line-in socket.
+  The springs are not soldered: plain ones, 5 mm wide, 8 mm long and soft (about 0.4 N when pressed 1.5 mm), stand in slots in the lid and press on bare 5.5 mm pads. Between each spring and the lid lies a flat M3 washer (7 mm wide, 0.5 mm thick), which doubles the touch signal. Each pad keeps a 1 mm hole, for soldering a spring with a pin instead.
+  Tin-plated pads do, gold (ENIG) stays clean for longer. Not tried on a real board yet.
 - Line-in and line-out sit side by side, 11.7 mm from middle to middle and 0.2 mm between their bodies: room for plugs up to 11 mm thick. That lets the lights on the back mirror each other. RESET and BOOT are inside, on the left seen from the front, and pressed from the top: only needed to rescue a board after a bad update. A basic part, so no fee. The lid may get a small hole above each.
-- The knob's holes are at the front edge. The hole for the fourth screw is in front of the jacks, whose nuts hold that corner.
-- Three RGB lights instead of six white ones; they shine out of the front, at its right end, 6.4 mm apart: microphone, source, network. Plain RGB, dimmed by the S31 far above hearing: addressable ones flicker at 1 kHz,
+- The wire holes for the knob and for the display are side by side at the front edge; one of the two front screws sits between them and the lights. The hole for the fourth screw is in front of the jacks, whose nuts hold that corner.
+- Three RGB lights instead of six white ones; they shine out of the front, at its right end, 6.55 mm apart: microphone, source, network. Plain RGB, dimmed by the S31 far above hearing: addressable ones flicker at 1 kHz,
   which reaches the line-in through the 5 V supply (simulated). They are on when the pin is low. JLCPCB's fee for one "extended" part.
 - Three more lights of the same kind shine out of the back: power on the left, line-in's exactly in the middle, line-out's on the right, seen from behind; the outer two mirror each other. The power light can turn red when something is wrong.
   The other two only make white: all three colours hang on one pin, since the S31 can dim 16 lights and not 18. Red and green get 470 Ω, blue 2.2 kΩ, calculated from the datasheet; if the white is too blue or too yellow, change the resistor of blue (R56, R59).
-- The display can lie on the board as on v1, or stand upright just in front of the edge, on the left, with four wires to the same holes. It covers the first 38 mm from the left side then; the lights begin after that.
+- The display does not lie on the board as on v1: it stands upright just in front of the edge, on the left, and hangs on four short wires. It covers 38 mm, the lights begin after that. The board got 8 mm shorter without the strip kept free for it.
+- The outermost light and its resistors sit on a small arm in front of the antenna's cut-out: no ground there, and nothing nearer to the antenna than about 4.5 mm.
+- The light sensor looks out of the left side, because on the right it would be beside the antenna. The microphone is behind the display's wire holes.
 - USB protection is the same chip (SRV05-4, no fee at JLCPCB), but with one channel on each line instead of two: 3.5 pF, because the S31's USB is High-Speed.
 - Line-in is divided by 10 k and 10 k instead of 10 k and 12 k: 0.7 dB less level, but 2 Vrms still just fit with a weak USB supply (4.75 V at the plug, 0.6 A; calculated: 4.4 V at the ADC are enough even with
   the worst tolerances, before it was 4.75).
 - The ADC's 3.3 V pin has 2.2 uF beside its 100 nF; v1 has only the 100 nF. TI recommends 10 uF, but the converter allows 47 uF in total and this makes 46.6.
 - The DAC has 2.2 uF more beside each of CPVDD and DVDD, which on v1 have only 100 nF nearby. That makes 7.9 uF on the quiet 3.3 V; the LP5907, the substitute for its regulator, allows 10.
-- The name moved under the display; there is no free area for it elsewhere on the top.
+- The name is on the top behind the wire holes, a small logo between the converters and the springs; the signature is on the underside, the only place where it fits in full size.
 
 ## Working on it
 
@@ -78,6 +82,7 @@ Drawn by `generate.py` from `design.py` and locked, so that the router keeps it:
 - **Damping of the 5 V input** (C38 and C39, 22 µF, each in series with 1 Ω: R60, R61), right behind the fuse: a thick cable at a live USB-A port would swing up to 7.8 V, the converter stands 6. Now 5.2 V, with one of them missing 5.8. Basic parts, about ₹11 per board.
 - **Ground vias for the static discharge**: one at each of the four diodes D30 to D33 (H5VSD3B, 5 V both ways, 1.5 pF, a preferred part), which sit at the contacts of the audio sockets, and one at C40, 100 nF from VBUS to ground at the USB socket, against radio noise on the cable. About ₹20 per board together.
 - Four lines of the lights from pads under the module to a via each.
+- The power converter's feedback and most of the left input (`DRAWN` in `design.py`), because the router led both in wide detours.
 
 ## Routing
 
@@ -89,7 +94,7 @@ ORDER=7 FREEROUTING=... ./build.sh                         # with the nets in an
 
 The router finds another way for every order in which it gets the nets, and some are better than others. `routing.ses` was the best of 130 made on 2026-12-24, ten at a
 time, one minute each: 20 of them connected everything and passed every check; among those it counted how long quiet lines run beside noisy ones, the length of the tracks and the vias.
-A number does not give the same routing twice, because KiCad shuffles the board file whenever it is drawn. After the damping of the 5 V input was added, it was routed again, after the diodes at the audio sockets and C40 once more, a third time after the buttons had moved inside and the sockets apart, and a fourth time for the mirrored lights on the back: the quietest of 14 attempts, 12 of which passed all checks.
+A number does not give the same routing twice, because KiCad shuffles the board file whenever it is drawn. After the damping of the 5 V input was added, it was routed again, after the diodes at the audio sockets and C40 once more, a third time after the buttons had moved inside and the sockets apart, and a fourth time for the mirrored lights on the back: the quietest of 14 attempts, 12 of which passed all checks. A fifth time for the shorter board: one of 14 attempts, 7 of which passed all checks and came out almost equal.
 So copy a good `out/aria-s31.ses` to `routing.ses`.
 
 Things to know about Freerouting 2.6.0, all taken care of by `route.py` and `build.sh`:
@@ -109,28 +114,30 @@ Needs a C compiler and the ngspice library that comes with KiCad (its place on a
 
 | Script | Question | Result |
 | --- | --- | --- |
-| `crosstalk.py`, `i2s_leak.c` | How much of the ADC's data line gets into the line-in? | -108 dB in silence, -117 dB with music |
+| `crosstalk.py`, `i2s_leak.c` | How much of the ADC's data line gets into the line-in? | -112 dB in silence, -121 dB with music |
 | `crosstalk.py` | Left into right at the line-in, worst case (20 kHz) | -95 dB |
 | `audio.py` | Line-in and line-out: level and frequency response | flat within 0.1 dB from 20 Hz to 20 kHz; 2 Vrms fit |
-| `supply_lines.py`, `ground.py` | Resistance of the supply lines, voltage in the ground plane | 65 mΩ from the fuse to the audio supply's bead; 1.4 mV per ampere of the module at the ADC |
+| `supply_lines.py`, `ground.py` | Resistance of the supply lines, voltage in the ground plane | 57 mΩ from the fuse to the audio supply's bead; 1.4 mV per ampere of the module at the ADC |
 | `supply_noise.py` | Wi-Fi bursts on the 5 V supply | **-74 to -94 dB in the line-in: open** |
-| `gerber.py` | Do the factory's files, read without KiCad, make the circuit of the schematic? | all 417 pins and 123 nets; nothing cut, nothing joined, within JLCPCB's limits |
+| `gerber.py` | Do the factory's files, read without KiCad, make the circuit of the schematic? | all 429 pins and 127 nets; nothing cut, nothing joined, within JLCPCB's limits |
 | `usb.py` | USB at 480 Mbit/s: signal at both ends | at least 325 mV sending (300 needed) and receiving (150 needed) |
 | `power.py` | 5 V input when a cable is plugged in | at most 5.4 V, with a thick cable at a live USB-A port of 5.5 V; the converter allows 6 (8.2 V without C38 and C39) |
 | `power.py` | 3.3 V converter: start, Wi-Fi bursts, ripple | never below 3.16 V (3.0 needed), ripple about 3 mV, no pulses in the audible range |
 | `tolerance.py` | Every part at the edge of its tolerance: supply, USB-C current, plug detection, reset, I2C, lights | all within limits |
-| `heat.py` | Temperature in a closed case | 17 to 23 °C above the room while playing; 47 °C if Wi-Fi sent without a pause |
-| `emc.py` | Radio noise of converter and clocks against the limit for homes (CISPR 32 class B), at 3 m | clocks and data 7 dB below or better, converter 11, 5 V through a USB cable without shield 14 (3 without C40) |
+| `heat.py` | Temperature in a closed case | 20 to 25 °C above the room while playing; 54 °C if Wi-Fi sent without a pause |
+| `emc.py` | Radio noise of converter and clocks against the limit for homes (CISPR 32 class B), at 3 m | clocks and data 6 dB below or better, converter 11, 5 V through a USB cable without shield 14 (3 without C40) |
 | `esd.py` | Static discharge (4 kV) into the contacts of the sockets, compared with the chips' factory test | audio sockets: a tenth at most (without D30 to D33 3.2 times as much into the DAC, 2.8 times into the module); **USB data: up to 7 times, uncertain**, as the data sheet does not say what the module's USB pins stand |
+| `touch.py`, `touch.c` | A finger on the 1.8 mm lid, and the wires beside the touch lines | a finger adds 0.27 pF, 2.2 to 2.9 % (ESP-IDF's example needs 1.5, Espressif's guide asks for 3): **works, with little to spare**; a 7 mm washer on the spring doubles it. All other wires beside a line together: at most 12 % of a finger |
 
 The Wi-Fi noise of `supply_noise.py` is an estimate: the PCM1808's datasheet does not say how well it suppresses noise on its supply, so 40 and 60 dB are assumed. Only a measurement settles it.
 The converter's control, the cables and the cooling by air are assumptions too (each script names its own), so the numbers of `power.py` and `heat.py` are estimates.
 For the firmware: with nothing in the line-out, loud bass can lift the plug detection for part of a wave. Take a plug as real only after 200 ms without a break.
 `emc.py` and `esd.py` are no compliance test, which needs a lab and real boards. `emc.py` may be off by 10 dB either way: the speed of the chips' edges and the converter's ringing are assumed. It leaves out the module's own radio.
+`touch.py` assumes 5 pF in the module and the chip, a grounded finger and a spring that touches both ends: 0.05 mm of air at the pad leaves a third of the signal.
 Not simulated: the antenna, and how well the board withstands radio from outside. `tracks.txt` is made with `tracks.c`, for JLCPCB's 0.21 mm to the next plane.
 Run them again after a new routing.
 
 ## Before ordering
 
-Everything in [v1's list](../v1/README.md#before-ordering) about jacks, display, springs and light sensor holds here too. Also: look for a newer datasheet and errata of the S31, and try Wi-Fi with Bluetooth on a dev board.
+Everything in [v1's list](../v1/README.md#before-ordering) about jacks, display and light sensor holds here too (the springs are different, see above). Also: look for a newer datasheet and errata of the S31, and try Wi-Fi with Bluetooth on a dev board.
 Measure what Wi-Fi leaves in the line-in: a PCM1808 module on an S3 board, recording silence while Wi-Fi is busy.

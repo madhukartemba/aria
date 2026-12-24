@@ -7,7 +7,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); OUT = HERE + "/../out/sim"; N
 src = sys.argv[1] if len(sys.argv) > 1 else HERE + f"/../preview/jlcpcb/{N}-gerbers.zip"
 tmp = tempfile.TemporaryDirectory()
 if src.endswith(".zip"): zipfile.ZipFile(src).extractall(tmp.name); src = tmp.name
-S, W, H = 50, 66, 68                       # pixels per mm; size of the picture in mm, the board begins at 2, 2
+S, W, H = 50, 66, 60                       # pixels per mm; size of the picture in mm, the board begins at 2, 2
 OX, OY = 2, 2
 bad = []
 px = lambda x, y: ((x + OX) * S, (-y + OY) * S)

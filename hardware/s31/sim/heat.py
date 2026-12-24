@@ -2,8 +2,10 @@
 Assumed: 10 W/m2K on each side lying open, 5 in a closed plastic case (the air inside is warmer than the room); copper covers 85 % of each layer."""
 import math, os, sys
 import pcbnew
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)) + "/..")
+import design as D
 b = pcbnew.LoadBoard(sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.abspath(__file__)) + "/../aria-s31.kicad_pcb")
-W, H = 62, 64; KT = 390 * 105e-6 * .85 + .3 * 1.5e-3                                # W/K along the board: 2 x 35 and 2 x 17.5 um of copper
+W, H = int(D.W), int(D.H); KT = 390 * 105e-6 * .85 + .3 * 1.5e-3                                # W/K along the board: 2 x 35 and 2 x 17.5 um of copper
 at = lambda ref: (lambda p: (p.x / 1e6, p.y / 1e6))(b.FindFootprintByReference(ref).GetPosition())
 def losses(ma33, ma5):
     """watts per part, for a current (mA) of the module and one of the audio chips"""
@@ -11,7 +13,7 @@ def losses(ma33, ma5):
     total = 3.33 * i + conv + 5 * ma5 / 1e3
     return {"U1": 3.33 * ma33 / 1e3, "U5": conv - i * i * .06, "L1": i * i * .06, "U7": 1.67 * .024, "U4": 3.3 * .024, "U3": .062, "DS1": .06, "F1": .05 * (total / 5) ** 2}, total
 def field(P, h, steps=4000):
-    cell = (1e-3) ** 2; q = [[0.0] * W for _ in range(H)]; size = {"U1": (18, 18), "DS1": (30, 10)}
+    cell = (1e-3) ** 2; q = [[0.0] * W for _ in range(H)]; size = {"U1": (18, 18), "DS1": (10, 4)}
     for ref, p in P.items():
         x, y = at(ref); w, l = size.get(ref, (4, 4)); spots = [(i, j) for j in range(H) for i in range(W) if abs(i + .5 - x) <= w / 2 and abs(j + .5 - y) <= l / 2]
         for i, j in spots: q[j][i] += p / len(spots)
