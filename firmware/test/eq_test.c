@@ -42,6 +42,43 @@ static double deviation(const eq_band_t *b, const eq_coef_t *c, double fs, doubl
     return worst;
 }
 
+// How fast the slowest root of c0 + c1 x + c2 x^2 dies away: analog in s, digital in z.
+static double slowest(double c0, double c1, double c2, bool digital)
+{
+    double q = c1 * c1 - 4 * c0 * c2, re = -c1 / (2 * c2), d = sqrt(fabs(q)) / (2 * c2);
+    if (!digital) return q > 0 ? 2 * c0 / (c1 + sqrt(q)) : -re;
+    return -log(q > 0 ? fabs(re) + d : hypot(re, d));
+}
+
+// A filter must not ring much longer than the analog one, even if its curve is right.
+static void test_decay(void)
+{
+    puts("-- how fast filters fall silent, compared with the analog ones");
+    static const int rates[] = {44100, 48000, 88200, 96000};
+    int tried = 0, slow = 0;
+    double worst = 0;
+    eq_band_t wb = {0};
+    int wr = 0;
+    for (int r = 0; r < 4; r++) for (int t = 0; t < EQ_TYPES; t++)
+        for (double f = 20; f <= 20000; f *= f < 4000 ? 1.25 : 1.035) for (double q = 0.1; q <= 20; q *= 1.12)
+            for (double g = -15; g <= 15; g += 5) {
+                if ((t > EQ_HIGH_SHELF) != (g == 0)) continue;
+                if ((t == EQ_LOW_SHELF || t == EQ_HIGH_SHELF) && q > EQ_MAX_SHELF_Q) continue;
+                eq_band_t b = {t, 1, f, g, q};
+                eq_coef_t c;
+                if (!eq_design(&b, rates[r], &c)) { slow++; continue; }
+                double A = pow(10, g / 40), k = sqrt(A) / q, w0 = 2 * PI * f / rates[r];
+                double analog = w0 * (t == EQ_LOW_SHELF ? slowest(1, k, A, false) : t == EQ_HIGH_SHELF ? slowest(A, k, 1, false) :
+                                      t == EQ_PEAK ? slowest(1, 1 / (A * q), 1, false) : slowest(1, 1 / q, 1, false));
+                double samples = 1 / slowest(c.a2, c.a1, 1, true);
+                tried++;
+                if (samples > 10 && samples * analog > 2.5) slow++;
+                if (samples > 10 && samples * analog > worst) { worst = samples * analog; wb = b; wr = rates[r]; }
+            }
+    CHECK(slow == 0, "%d filters, %d of them slow; longest %.2f x analog (%s %.0f Hz %+.0f dB Q %.2f at %d Hz)", tried, slow, worst,
+          NAMES[wb.type], wb.freq, wb.gain, wb.q, wr);
+}
+
 static void test_response(void)
 {
     puts("-- frequency response vs the analog curve, 20 Hz - 20 kHz (with the final 32-bit coefficients)");
@@ -272,6 +309,7 @@ static void test_fuzz(void)
 int main(void)
 {
     test_response();
+    test_decay();
     test_noise();
     test_bypass();
     test_clicks();
