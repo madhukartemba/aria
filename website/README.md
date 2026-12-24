@@ -19,4 +19,5 @@ marked as such. Change the marks when that changes.
 | `public/app-*.webp` | The speaker's web app with made-up music |
 | `public/board.webp` | KiCad's picture of the board on the branch `s31` |
 | `public/outfit.woff2` | The font Outfit (SIL Open Font License 1.1) |
+| `public/_redirects` | `/app` and `/app.json`: the newest phone app and its manifest on GitHub. Released apps look for updates there, so keep both |
 | `public/preview.png` | The picture that chats show for a link, 1200 x 630 |
