@@ -20,7 +20,7 @@ sdk_tool() {
     command -v "$1" && return
     local d
     for d in "${ANDROID_HOME:-}" "$HOME/Library/Android/sdk" "$HOME/Android/Sdk" /opt/homebrew/share/android-commandlinetools; do
-        [[ -n "$d" && -d "$d/build-tools" ]] && find "$d/build-tools" -name "$1" -type f
+        if [[ -n "$d" && -d "$d/build-tools" ]]; then find "$d/build-tools" -name "$1" -type f; fi
     done | sort -V | tail -1
 }
 
