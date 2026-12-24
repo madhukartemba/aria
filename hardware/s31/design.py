@@ -1,0 +1,338 @@
+"""Aria on one ESP32-S31 as data: parts, connections and placement. generate.py draws it.
+
+One ESP32-S31-WROOM-1 does what the ESP32-S3 and the ESP32 of hardware/v1 did together. The audio chips take the place of the second module.
+All sizes in mm; x to the right, y towards the back, seen from the top. Pins are named as in
+KiCad's symbol libraries, from which generate.py takes the pin numbers.
+"""
+
+VERSION, DATE = "s31", "Dec 2026"
+W, H = 62.0, 64.0
+CORNER = 5.0
+
+FP_R = "Resistor_SMD:R_0603_1608Metric"
+FP_C = "Capacitor_SMD:C_0603_1608Metric"
+FP_C8 = "Capacitor_SMD:C_0805_2012Metric"
+PARTS = {}
+
+
+def ic(ref, value, symbol, fp, nets, at, lcsc="", note=""):
+    """symbol: library:name in KiCad's libraries, or a list of pin names for pins 1, 2, 3..."""
+    PARTS[ref] = dict(kind="IC", value=value, symbol=symbol, fp=fp, by_name=nets, at=at, lcsc=lcsc, note=note)
+
+
+def two(kind, ref, value, fp, a, b, near, lcsc="", note=""):
+    """A two-pin part. near: (part, pin number) it serves, or a fixed (x, y, rotation)."""
+    PARTS[ref] = dict(kind=kind, value=value, fp=fp, nets={"1": a, "2": b}, near=near, lcsc=lcsc, note=note)
+
+
+_n = dict(R=0, C=0)
+
+
+def R(value, a, b, near, note=""):
+    _n["R"] += 1
+    two("R", f"R{_n['R']}", value, FP_R, a, b, near, LCSC[value], note)
+
+
+def C(value, a, near, b="GND", note=""):
+    _n["C"] += 1
+    big = value in ("10u", "22u")
+    two("C", f"C{_n['C']}", value, FP_C8 if big else FP_C, a, b, near, LCSC[value], note)
+
+
+LCSC = {"0": "C21189", "10": "C22859", "22": "C23345", "33": "C23140", "330": "C23138", "470": "C23179", "1k": "C21190", "4k7": "C23162", "5k1": "C23186",
+        "10k": "C25804", "12k": "C22790", "22k": "C31850", "47k": "C25819", "100k": "C25803",
+        "100p": "C14858", "2n2": "C1604", "10n": "C57112", "100n": "C14663", "1u": "C15849", "2u2": "C23630", "10u": "C15850", "22u": "C45783"}
+
+# ---- USB-C: power, USB audio, flashing -------------------------------------------------------------
+ic("J1", "USB-C", "Connector:USB_C_Receptacle_USB2.0_16P", "Connector_USB:USB_C_Receptacle_XKB_U262-16XN-4BVC11", {
+    "VBUS": "VBUS", "GND": "GND", "SHIELD": "GND", "CC1": "CC1", "CC2": "CC2", "D+": "USB_P", "D-": "USB_N"},
+   (14.15, H - 2.28, 0), "C319148", "U262-161N-4BVC11. Mouth 1.45 mm past the edge: level with the outside of a 1.5 mm wall")
+R("5k1", "CC1", "GND", ("J1", "A5"))
+R("5k1", "CC2", "GND", ("J1", "B5"))
+R("10k", "CC1", "CC1_SENSE", ("J1", "A5"), "0.4 V: 0.5 A, 0.9 V: 1.5 A, 1.7 V: 3 A")
+R("10k", "CC2", "CC2_SENSE", ("J1", "B5"))
+# The S31's USB is High-Speed (480 Mbit/s), v1's was Full-Speed. Same protection chip, but only one of its channels on each line: 3.5 pF instead of 7.
+# The other two stay open. Not for CC1 and CC2: their diodes to VBUS would pull CC down before the charger turns VBUS on.
+ic("U6", "SRV05-4", "Power_Protection:SRV05-4", "Package_TO_SOT_SMD:SOT-23-6", {
+    "IO2": "USB_N", "IO3": "USB_P", "VN": "GND", "VP": "VBUS"}, (14.85, H - 10.5, 0), "C85364", "A preferred part at JLCPCB: no fee. USBLC6-2SC6 fits as well")
+# Espressif asks for places for series resistors: 0 ohm for now. Behind the protection chip rather than at the module: there they would cost two more changes of layer.
+R("0", "USB_N", "USB_DM", (14.0, H - 13.72, 90))
+R("0", "USB_P", "USB_DP", (15.7, H - 13.72, 90))
+R("22k", "+5V", "5V_SENSE", ("U1", "33"))
+R("10k", "5V_SENSE", "GND", ("U1", "33"), "5 V reads as 1.56 V, 5.5 V as 1.72 V: the S31's ADC ends at about 2 V")
+two("F", "F1", "2 A polyfuse", "Fuse:Fuse_1812_4532Metric", "VBUS", "+5V", (23.2, H - 11.6, 0), "C21010")
+
+# ---- 3.3 V for everything digital ----------------------------------------------------------------------
+ic("U5", "TLV62569DBV", "Regulator_Switching:TLV62569DBV", "Package_TO_SOT_SMD:SOT-23-5", {
+    "VIN": "+5V", "EN": "+5V", "GND": "GND", "SW": "SW", "FB": "FB"}, (17.0, 46.6, 180), "C141836")
+two("L", "L1", "2.2 uH", "Inductor_SMD:L_Sunlord_SWPA4030S", "SW", "+3V3", (22.8, 46.2, 0), "C36409")
+C("10u", "+5V", ("U5", "4"))
+C("100n", "+5V", ("U5", "4"))
+C("22u", "+3V3", ("L1", "2"))
+R("100k", "+3V3", "FB", ("U5", "5"))
+R("22k", "FB", "GND", ("U5", "5"), "3.33 V")
+
+# ---- quiet supply for the audio chips -------------------------------------------------------------------
+BEAD = ("Inductor_SMD:L_0603_1608Metric", "C14709")
+two("FB", "FB1", "120 ohm bead", BEAD[0], "+5V", "+5VA", ("U7", "1"), BEAD[1])
+ic("U7", "TPS7A2033", "Regulator_Linear:LP5907MFX-3.3", "Package_TO_SOT_SMD:SOT-23-5", {
+    "IN": "+5VA", "EN": "+5VA", "GND": "GND", "OUT": "+3V3A"}, (58.6, 19.6, 0), "C2862740", "LP5907MFX-3.3 fits as well")
+C("1u", "+5VA", ("U7", "1"))
+C("1u", "+3V3A", ("U7", "5"), note="No more than 10 uF in total on +3V3A")
+
+# ---- ESP32-S31: Wi-Fi, Bluetooth, USB, audio, everything ------------------------------------------------------------
+# Pin names of the module, 1 to 61 (datasheet v0.5, table 3-1). 42 to 61 are underneath. DM and DP are the High-Speed USB.
+S31 = ("GND 3V3 EN IO2 IO3 IO4 IO5 IO0 IO1 IO6 IO7 IO35 IO33 IO34 IO20 IO21 IO22 IO23 IO24 IO25 IO36 IO37 IO38 IO39 IO40 IO60 "
+       "IO61 IO42 IO43 IO44 IO45 IO46 IO47 IO54 IO55 RX0 TX0 IO56 IO57 GND GND "
+       "IO8 IO9 IO10 IO11 IO12 IO13 IO14 IO15 IO16 IO17 IO18 IO19 DM DP IO48 IO49 IO50 IO51 IO52 IO53").split()
+# Turned so that the antenna looks out of the left side, the pins 1 to 14 face the back, 15 to 26 the audio chips and 27 to 40 the front.
+# Every signal but USB, touch, ADC, UART and BOOT can be on any pin: chosen so that the wires need not cross.
+ic("U1", "ESP32-S31-WROOM-1-N16R16V", S31, "aria:ESP32-S31-WROOM-1", {
+    "3V3": "+3V3", "GND": "GND", "EN": "EN", "IO61": "BOOT", "DM": "USB_DM", "DP": "USB_DP", "TX0": "TX", "RX0": "RX",
+    "IO33": "JTAG_N", "IO34": "JTAG_P",                                                                              # USB serial/JTAG: second way in, on test pads
+    "IO37": "BCK_MCU", "IO38": "LRCK_MCU", "IO39": "DIN_MCU", "IO40": "MCLK_MCU", "IO25": "ADC_OUT", "IO7": "XSMT",  # I2S1, clock from the APLL
+    "IO24": "MIC_CLK_MCU", "IO23": "MIC_DATA",                                                                       # I2S0: only that one can receive PDM
+    "IO22": "KNOB_A", "IO21": "KNOB_B", "IO20": "KNOB_PUSH",
+    "IO56": "SCL", "IO57": "SDA", "IO43": "CC1_SENSE", "IO45": "CC2_SENSE", "IO47": "5V_SENSE",                      # ADC1
+    "IO35": "LINE_DETECT", "IO6": "OUT_DETECT", "IO4": "LIGHT4_R", "IO3": "LIGHT4_G", "IO2": "LIGHT4_B",
+    "IO46": "LIGHT1_R", "IO44": "LIGHT1_G", "IO42": "LIGHT1_B", "IO51": "LIGHT2_R", "IO54": "LIGHT2_G", "IO50": "LIGHT2_B",   # any pin can dim a light
+    "IO53": "LIGHT3_R", "IO52": "LIGHT3_G", "IO55": "LIGHT3_B", "IO5": "IN_LIGHT", "IO0": "OUT_LIGHT",
+    "IO12": "TOUCH1_MCU", "IO13": "TOUCH2_MCU", "IO8": "TOUCH3_MCU", "IO10": "TOUCH4_MCU", "IO11": "TOUCH5_MCU", "IO9": "TOUCH6_MCU"},
+   (15.65, 26.35, 90), note="Antenna in the left cut-out. Not at JLCPCB on 2026-12-24, DigiKey has it")
+C("22u", "+3V3", ("U1", "2"), note="TLV62569 allows 47 uF in total on 3.3 V")
+C("100n", "+3V3", ("U1", "2"))
+R("10k", "+3V3", "EN", ("U1", "3"))
+C("1u", "EN", ("U1", "3"))
+R("10k", "+3V3", "BOOT", ("U1", "27"))
+SW = "aria:BUTTON_SIDE"                                         # as on esp_click; pressed through the back wall
+two("SW", "SW1", "RESET", SW, "EN", "GND", (22.8, H - 1.6, 180), "C2910651", "YTS-A002-2")
+two("SW", "SW2", "BOOT", SW, "BOOT", "GND", (29.25, H - 1.6, 180), "C2910651", "YTS-A002-2")
+R("33", "BCK_MCU", "BCK", ("U1", "22"))
+R("33", "LRCK_MCU", "LRCK", ("U1", "23"))
+R("33", "DIN_MCU", "DAC_DIN", ("U1", "24"))
+R("33", "MCLK_MCU", "MCLK", ("U1", "25"))
+
+# ---- DAC, line-out --------------------------------------------------------------------------------------------
+ic("U4", "PCM5102A", "Audio:PCM5102A", "Package_SO:TSSOP-20_4.4x6.5mm_P0.65mm", {
+    "CPVDD": "+3V3A", "AVDD": "+3V3A", "DVDD": "+3V3A", "CPGND": "GND", "AGND": "GND", "DGND": "GND",
+    "DEMP": "GND", "FLT": "GND", "SCK": "GND", "FMT": "GND", "CAPP": "CAPP", "CAPM": "CAPM", "VNEG": "VNEG", "LDOO": "LDOO",
+    "OUTL": "DAC_L", "OUTR": "DAC_R", "BCK": "BCK", "DIN": "DAC_DIN", "LRCK": "LRCK", "XSMT": "XSMT"},
+   (51.05, 24.4, 90), "C107671", "PCM5102, PCM5101A and PCM5100A fit as well")
+# Placed by hand in the order of the pins, live pad towards the chip: the charge pump (CAPP, CAPM, VNEG)
+# must not run along the outputs, which leave between C10 and C12.
+C("2u2", "CAPP", (49.15, 29.85, 270), b="CAPM")
+C("2u2", "VNEG", (50.85, 29.85, 270))
+C("100n", "+3V3A", (47.45, 29.85, 270))
+C("100n", "+3V3A", (53.25, 29.85, 270))
+C("100n", "+3V3A", (48.35, 18.95, 90))
+C("1u", "LDOO", (49.9, 18.95, 90))
+C("2u2", "+3V3A", (54.3, 33.1, 270))
+C("2u2", "+3V3A", (45.85, 31.6, 270), note="For CPVDD: the charge pump takes its current in pulses")
+C("2u2", "+3V3A", (46.8, 18.95, 90), note="For DVDD")
+R("470", "DAC_L", "OUT_L", (51.1, 33.1, 270))
+R("470", "DAC_R", "OUT_R", (52.7, 33.1, 270))
+C("2n2", "OUT_L", ("J6", "5"))
+C("2n2", "OUT_R", ("J6", "2"))
+R("47k", "XSMT", "GND", ("U4", "17"), "Muted while the S31 starts")
+
+# ---- ADC, line-in ------------------------------------------------------------------------------------------------
+ic("U3", "PCM1808", "VREF AGND VCC VDD DGND SCKI LRCK BCK DOUT MD0 MD1 FMT VINL VINR".split(), "Package_SO:TSSOP-14_4.4x5mm_P0.65mm", {
+    "VCC": "+5V_ADC", "VDD": "+3V3", "AGND": "GND", "DGND": "GND", "MD0": "GND", "MD1": "GND", "FMT": "GND", "VREF": "VREF",
+    "SCKI": "MCLK", "LRCK": "LRCK", "BCK": "BCK", "DOUT": "ADC_DOUT", "VINL": "VIN_L", "VINR": "VIN_R"}, (40.5, 23.1, 180), "C55513")
+C("100n", "+5V_ADC", (45.95, 24.05, 0))
+C("10u", "+5V_ADC", ("U3", "3"))
+# Against ripple on the 5 V below what a bead can stop: 10 ohm and 54 uF in front of the ADC (0.1 V drop).
+R("10", "+5VA", "+5V_ADC", ("U3", "3"))
+C("22u", "+5V_ADC", ("U3", "3"))
+C("22u", "+5V_ADC", ("U3", "3"))
+C("100n", "VREF", (45.95, 25.6, 0))
+C("10u", "VREF", (45.5, 28.25, 270))
+C("100n", "+3V3", (45.95, 22.5, 0))
+C("2u2", "+3V3", ("U3", "4"), note="TI recommends 10 uF, but the TLV62569 allows only 47 uF in total on 3.3 V")
+R("33", "ADC_DOUT", "ADC_OUT", (34.6, 21.65, 180))
+for side, pin, jack in (("L", "13", "5"), ("R", "14", "2")):     # 2 Vrms becomes 2.6 Vp-p, below the ADC's 3 Vp-p
+    C("10u", f"DIV_{side}", ("U3", pin), b=f"VIN_{side}")
+    C("100p", f"DIV_{side}", ("U3", pin))
+    R("10k", f"DIV_{side}", "GND", ("U3", pin), "v1: 12k. The ADC clips at 0.6 x its supply; 2 Vrms still fit at 4.3 V")
+    R("10k", f"IN_{side}", f"DIV_{side}", ("J7", jack))
+    R("10k", f"IN_{side}", "GND", ("J7", jack), "Holds the input at ground for the plug detection")
+R("1k", "LINE_SWITCH", "LINE_DETECT", ("J7", "4"), "Low without a plug, high with one (pull-up of the S31)")
+
+R("4k7", "OUT_SWITCH", "OUT_DETECT", ("J6", "4"), "Like LINE_DETECT")
+C("2u2", "OUT_DETECT", ("J6", "4"), note="Without a plug the music is on this line: keeps it from pulling the pin below 0 V")
+JACK = ["S", "R", "RSW", "TSW", "T"]
+ic("J6", "LINE OUT", JACK, "aria:PJ-324M", {"S": "GND", "R": "OUT_R", "T": "OUT_L", "TSW": "OUT_SWITCH"}, (52.65, H, 180))
+ic("J7", "LINE IN", JACK, "aria:PJ-324M", {"S": "GND", "R": "IN_R", "T": "IN_L", "TSW": "LINE_SWITCH"}, (40.45, H, 180))
+
+# ---- touch springs, white lights, display ------------------------------------------------------------------------
+# A cross: four in a row for sliding left and right, one above and one below their middle for up and down. All neighbours are about
+# 11 mm apart, close enough for a finger to reach the next one before it leaves the last.
+CROSS = [(W / 2 - 16.5, 39.8), (W / 2 - 5.5, 39.8), (W / 2 + 5.5, 39.8), (W / 2 + 16.5, 39.8), (W / 2, 29.8), (W / 2, 49.6)]   # ... up, down
+TOUCHES = len(CROSS)
+for i, spot in enumerate(CROSS):
+    ref = f"SW{i + 3}"
+    PARTS[ref] = dict(kind="TOUCH", value=f"TOUCH {i + 1}", fp="aria:TOUCH_SPRING", nets={"1": f"TOUCH{i + 1}"},
+                      at=(*spot, 0), lcsc="", note="Spring that presses against the lid")
+for i, pin in enumerate(("46", "47", "42", "44", "45", "43")):     # GPIO 12, 13, 8, 10, 11, 9: in this order the lines need not cross (TOUCH_LINES)
+    R("470", f"TOUCH{i + 1}_MCU", f"TOUCH{i + 1}", ("U1", pin) if i else (18.75, 38.2, 270))      # the first one by hand: away from the converter
+
+WHITE = "LED_SMD:LED_0603_1608Metric"                          # KT-0603W, a basic part: no fee; shines upwards
+HDR = "Connector_JST:JST_PH_S4B-PH-K_1x04_P2.00mm_Horizontal"      # 4.8 mm high; its mouth is level with the left edge
+ic("J8", "UART", ["GND", "TX", "RX", "5V"], HDR, {"GND": "GND", "TX": "TX", "RX": "RX", "5V": "DEBUG_5V"}, (6.3, 45.1, 270),
+   note="Logs and flashing with a USB-serial adapter: 5 V supply, 3.3 V signals; JST PH, soldered by hand")
+# The adapter can power the board, through the fuse; with USB-C plugged in as well, nothing flows back into the adapter.
+two("D", "D1", "B5819W", "Diode_SMD:D_SOD-123", "VBUS", "DEBUG_5V", (11.0, 51.3, 90), "C8598", "Cathode to VBUS")
+# ---- display: 0.91 inch OLED module, 128 x 32, SSD1306 (38 x 12 x 2.6 mm) -----------------------------------------------
+# Drawing of HS91L02W2C01. Its visible area is centred on the board; the module lies above the small parts. Pin 1 is GND, at the back.
+ic("DS1", "OLED 0.91 module", ["GND", "VCC", "SCL", "SDA"], "aria:OLED_091_MODULE", {
+    "GND": "GND", "VCC": "+3V3", "SCL": "SCL", "SDA": "SDA"}, (W / 2, 10.1, 0), note="Check the order of its pins: GND VCC SCL SDA")
+
+R("4k7", "+3V3", "SDA", (8.9, 12.5, 0))
+R("4k7", "+3V3", "SCL", (8.9, 14.2, 0))
+
+# ---- ambient light, for the brightness of display and lights: at the front left corner, looks out of the side through a slit in the case -----------
+ic("U8", "VEML7700-TR", ["SCL", "VDD", "GND", "SDA"], "aria:VEML7700_SIDE", {
+    "SCL": "SCL", "VDD": "+3V3", "GND": "GND", "SDA": "SDA"}, (1.85, 8.0, 90), "C504893", "I2C address 0x10")
+C("100n", "+3V3", ("U8", "2"))
+
+# ---- white power light and a red one beside the USB port ------------------------------------------------------------------------
+# On when the pin is high, dark until the firmware fades them in. Turned, to lie side by side between the screw and the socket: close enough to share a window.
+# ---- three RGB lights that shine out of the front, on the right for somebody in front of the device (small x) ---------------------------
+# The display can stand upright before the front edge instead of lying on the board: 38 mm wide, level with the left side (x = 24 to 62), it leaves all three free.
+# Plain RGB, not addressable: those flicker at 1 kHz, which reaches the line-in through the 5 V supply. The S31 dims these far above hearing (all lights: 14 of its 16 LEDC channels).
+# On when the pin is LOW: the common pin is at 3.3 V. Lens towards the edge; three small resistors behind each, as an 0603 would reach under the display.
+FP_R4 = "Resistor_SMD:R_0402_1005Metric"
+def rgb(ref, n, use, x, y, turn):
+    """turn 0: shines out of the front, 180: out of the back."""
+    s = -1 if turn else 1
+    ic(ref, "P4-1204RGBWS2", ["G", "B", "R", "+"], "aria:RGB_SIDE", {
+        "G": f"LIGHT{n}_GK", "B": f"LIGHT{n}_BK", "R": f"LIGHT{n}_RK", "+": "+3V3"}, (x, y, turn), "C2827295", f"{use}. TUOZHAN P4-1204RGBWS2-1.5T-A")
+    for k, colour in enumerate("RGB"):                               # in the order of the pads
+        _n["R"] += 1
+        two("R", f"R{_n['R']}", "470", FP_R4, f"LIGHT{n}_{colour}K", f"LIGHT{n}_{colour}", (x + s * (-1.35 + 0.95 * k), y + s * 1.56, 270 - turn), "C25117", "0402")
+
+
+for i, use in enumerate(("Microphone", "Source", "Network")):       # from left to right for that person
+    rgb(f"D{25 + i}", i + 1, use, 6.75 + 6.4 * (2 - i), 1.5, 0)
+
+# ---- microphone, for tuning the equalizer to the room later: at the front corner on the other side than the light sensor, hears through a hole in the board from below ------------
+ic("U9", "SPH0641LM4H-1", "Sensor_Audio:SPH0641LU4H-1", "Sensor_Audio:Knowles_LGA-5_3.5x2.65mm", {
+    "DATA": "MIC_DATA", "CLOCK": "MIC_CLK", "SEL": "GND", "GND": "GND", "VDD": "+3V3"}, (60.0, 7.1, 0), "C497724", "Do not wash the board or blow into the hole")
+C("100n", "+3V3", ("U9", "5"))
+R("33", "MIC_CLK_MCU", "MIC_CLK", ("U1", "19"))
+
+# ---- knob: four holes for wires to an EC11 encoder with push switch, held by its nut in the case; optional ---------------------------------
+# The contacts close to ground; 10 k and 10 nF take the worst of their bounce, the pulse counter filters the rest.
+ic("J9", "KNOB", ["GND", "A", "B", "PUSH"], "Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical", {
+    "GND": "GND", "A": "KNOB_A", "B": "KNOB_B", "PUSH": "KNOB_PUSH"}, (33.0, 1.9, 90), note="Holes for wires, 3.3 V signals. The encoder's middle pin and the switch's other pin go to GND")
+for i, net in enumerate(("KNOB_A", "KNOB_B", "KNOB_PUSH")):         # in a row beside the holes, along the front edge
+    R("10k", "+3V3", net, (44.4 + 3.2 * i, 1.5, 0))
+    C("10n", net, (44.4 + 3.2 * i, 3.2, 180))
+
+# Power light, out of the back: white, or red when something is wrong, or whatever the firmware likes. Between the screw's head and the USB socket.
+rgb("D24", 4, "Power", 6.9, H - 1.5, 180)
+# White lights on the outer side of each jack, as on v1: on while something is plugged in, or whatever the firmware likes. The buttons moved a little to the side for the first.
+two("LED", "D28", "White", WHITE, "GND", "IN_LIGHT_A", (33.3, H - 2.25, 90), "C2290", "Line-in")
+two("LED", "D29", "White", WHITE, "GND", "OUT_LIGHT_A", (59.0, H - 2.25, 90), "C2290", "Line-out")   # as far out as the rounded corner allows
+R("1k", "IN_LIGHT", "IN_LIGHT_A", ("D28", "2"))
+R("1k", "OUT_LIGHT", "OUT_LIGHT_A", ("D29", "2"))
+
+# ---- test pads on the underside: bare copper, 1.5 mm, for a probe or a thin wire ------------------------------------------------
+# label, net, position (seen from the top)
+TEST = [("VBUS", "VBUS", 11.0, 54.6), ("D-", "USB_N", 15.0, 54.6), ("D+", "USB_P", 19.0, 54.6), ("GND", "GND", 23.0, 54.6),      # USB, near its lines
+        ("5V", "+5V", 27.0, 54.6), ("3V3", "+3V3", 31.0, 54.6),                                                                # 4 mm apart: room for readable labels
+        ("EN", "EN", 23.0, 58.4), ("BOOT", "BOOT", 27.0, 58.4), ("J-", "JTAG_N", 31.0, 58.4), ("J+", "JTAG_P", 35.0, 58.4),     # J: USB serial/JTAG, the second way in
+        ("MCLK", "MCLK", 30.0, 14.4), ("BCK", "BCK", 34.0, 14.4), ("LRCK", "LRCK", 38.0, 14.4), ("DAC", "DAC_DIN", 42.0, 14.4),  # audio
+        ("ADC", "ADC_OUT", 46.0, 14.4), ("GND", "GND", 50.0, 14.4), ("5VA", "+5VA", 54.0, 14.4), ("3V3A", "+3V3A", 58.0, 14.4)]
+for i, (label, net, x, y) in enumerate(TEST):
+    PARTS[f"TP{i + 1}"] = dict(kind="TP", value=label, fp="aria:TEST_PAD", nets={"1": net}, at=(x, y, 0), lcsc="", note="Bare pad")
+
+# ---- the placement the owner agreed to on 2026-12-24 -------------------------------------------------------------------------
+# Where the placer had put the small parts that only name a neighbour (x, y, rotation). Fixed since then, or any change would shuffle them again.
+# Moved for the touch lines and for a ground via at the USB protection: R1, R30 and R32 to R34.
+# Take a part out of this list to let the placer look for a new spot.
+AGREED = {
+    "R1": (10.35, 55.35, 90), "R2": (17.75, 56, 0), "R3": (12, 55.25, 90), "R4": (17.75, 53.5, 90), "R7": (11.25, 14.75, 90), "R8": (11.25, 11.5, 90),
+    "C1": (13, 47.75, 180), "C2": (14, 45, 90), "C3": (26.25, 47, 270), "R9": (18.25, 49.25, 180), "R10": (18.5, 51, 0), "FB1": (54.75, 18.75, 0),
+    "C4": (56.75, 17, 180), "C5": (59.75, 16.25, 90), "C6": (9.25, 41.5, 270), "C7": (8.5, 37, 180), "R11": (10, 44.25, 0), "C8": (9.5, 38.75, 180),
+    "R12": (28.5, 18.5, 180), "R13": (28.5, 24, 0), "R14": (28.5, 22.25, 0), "R15": (28.5, 20.5, 0), "R16": (31.75, 20, 0), "C18": (60, 57.5, 90),
+    "C19": (49, 48.75, 0), "R19": (51.5, 18.75, 90), "C21": (43.25, 27.75, 270), "R20": (55.5, 21.25, 270), "C22": (41, 27.75, 270), "C23": (42.5, 19.25, 180),
+    "C27": (45.25, 20, 90), "C28": (34.75, 24.5, 0), "C29": (32, 23.75, 90), "R22": (35, 20, 0), "R23": (42.75, 48, 90), "R24": (45.25, 48.75, 180),
+    "C30": (37.75, 27.75, 90), "C31": (35.75, 27.75, 90), "R25": (37, 30.5, 180), "R26": (36.5, 48, 90), "R27": (33.25, 55, 270), "R28": (40.25, 48.5, 180),
+    "R29": (53.75, 48.75, 180), "C32": (44.5, 44.25, 0), "R31": (20.5, 42, 0), "R32": (32.9, 36, 0), "R33": (35.5, 33.9, 0), "R34": (28.5, 35, 0),
+    "R35": (29.75, 43.75, 270), "C33": (3.25, 3.5, 0), "C34": (59.75, 4.25, 180), "R47": (38.25, 19.5, 0),
+}
+for _ref, _at in AGREED.items(): PARTS[_ref]["at"] = _at
+
+# ---- board ------------------------------------------------------------------------------------------------------------
+HOLES = [(7.2, 7.5), (W - 7.2, 7.5), (4.0, H - 6.9), (W - 4.0, H - 18.5)]     # M3; the last one in front of the jacks, whose nuts hold the corner
+SCREW_HEAD = 6.0
+# Cut-out for the antenna, as on esp_click but with 3 mm of air on both sides; x, y, x, y
+NOTCH_RADIUS = 1.5                         # of all corners of the cut-outs
+NOTCHES = [(0, 14.3, 6.5, 38.4)]
+KEEP_FLAT = (W / 2 - 18.81, 4.9, W / 2 + 19.19, 16.9)       # no parts below the display module
+NOTCH_CLEAR = 4.0                          # neither copper nor parts on the arms within this distance of a cut-out
+
+SPRING_CLEAR = 3.5         # no copper areas within this radius of a spring
+SPRING_TRACKS = 3.2        # no tracks but its own within this radius
+SPRING_ROOM = 3.4          # no parts within this radius
+
+# ---- drawn by generate.py, not by the router ----------------------------------------------------------------------------
+# USB: 480 Mbit/s want a pair of 90 ohm. 0.25 mm wide with 0.15 mm between them make about 89 over JLCPCB's 0.21 mm of 7628 (er 4.4), with ground 0.2 mm beside them.
+# From the socket through the protection chip and the resistors on the top, then below the power converter to the module on the bottom, up again to pads 54 and 55.
+# (between the module's pads at the edge is no room on the top). N is on the left all the way, as at the module.
+PAIR_WIDTH, PAIR_GAP = 0.25, 0.15
+_y = H - 64                                 # the back part moves with the back edge
+PAIR = [                                    # net, layer, points
+    ("USB_N", "F", [(14.4, 57.9 + _y), (14.4, 57.2 + _y), (13.65, 57.2 + _y)]),                                         # joins A7 and B7 before the socket's pads,
+    ("USB_P", "F", [(13.9, 58.2 + _y), (13.9, 58.9 + _y), (14.9, 58.9 + _y), (14.9, 58.2 + _y)]),                    # A6 and B6 behind them: no via needed
+    ("USB_N", "F", [(13.4, 57.9 + _y), (13.4, 57.45 + _y), (13.65, 57.2 + _y), (13.65, 56.65 + _y), (14.5, 55.8 + _y), (14.5, 55.2 + _y), (14.1, 54.8 + _y), (14.1, 54.45 + _y), (14.4, 54.45 + _y), (14.65, 54.2 + _y),
+                    (14.65, 52.0 + _y), (14.2, 51.55 + _y), (14.0, 51.105 + _y)]),
+    ("USB_P", "F", [(14.9, 57.9 + _y), (14.9, 57.4 + _y), (15.2, 57.1 + _y), (15.2, 56.65 + _y), (16.05, 55.8 + _y), (16.05, 55.25 + _y), (15.6, 54.8 + _y), (15.6, 54.45 + _y), (15.3, 54.45 + _y), (15.05, 54.2 + _y),
+                    (15.05, 52.0 + _y), (15.5, 51.55 + _y), (15.7, 51.105 + _y)]),
+    ("USB_DM", "F", [(14.0, 49.455 + _y), (14.95, 48.505 + _y), (14.95, 48.35 + _y)]),
+    ("USB_DP", "F", [(15.7, 49.455 + _y), (15.75, 49.0 + _y), (15.75, 48.35 + _y)]),
+    ("USB_DM", "F", [(17.2, 32.2), (17.2, 30.45)]), ("USB_DP", "F", [(18.0, 32.2), (18.0, 30.45)])]
+PAIR_MIDDLE = [(15.35, 48.05), (15.35, 47.9), (20.0, 43.25), (20.0, 36.6), (17.6, 34.2), (17.6, 32.5)]      # on the bottom: both lines beside this one, half way between two springs
+PAIR_VIAS = [("USB_DM", 14.95, 48.35), ("USB_DP", 15.75, 48.35), ("USB_DM", 17.2, 32.2), ("USB_DP", 18.0, 32.2),
+             ("GND", 13.0, 49.1), ("GND", 16.52, 48.5), ("GND", 16.4, 32.2), ("GND", 18.8, 32.2),               # the way back changes the layer beside each of them
+             ("USB_N", 14.5, 55.2), ("USB_P", 16.05, 55.2)]                                                   # to the test pads
+PAIR_TEST = [("USB_N", "B", [(14.5, 55.2), (15.0, 54.6)]), ("USB_P", "B", [(16.05, 55.2), (18.4, 54.75), (19.0, 54.6)])]
+# Heat: twelve vias in the gaps between the nine ground pads under the module, never in a pad.
+HEAT = [(x, y) for x in (14.21, 15.61, 17.01) for y in (27.15, 28.55)] + [(x, y) for x in (14.91, 16.31) for y in (26.45, 27.85, 29.25)]
+
+# Touch: the lines from the module to their resistors. All six leave it side by side; the router either crowds them or finds no way.
+# 0.8 mm from line to line, so 0.6 between them. T1 and T2 go down on the left of the USB pair, the others above the heat vias to the right.
+# Net, pad, on the top to a via, on the bottom to the next via, on the top to the resistor.
+TOUCH_LINES = [
+    ("TOUCH1_MCU", (13.0, 28.25), [(11.2, 28.25), (11.2, 33.9), (12.9, 35.6), (16.45, 35.6), (17.7, 36.85)], (18.75, 37.375)),
+    ("TOUCH2_MCU", (13.0, 29.05), [(12.0, 29.05), (12.0, 33.6), (13.2, 34.8), (16.73, 34.8), (18.9, 36.97), (18.9, 42.4)], (19.675, 42.0)),
+    ("TOUCH3_MCU", (13.0, 25.05), [(12.0, 25.05), (25.2, 25.05), (26.0, 25.85), (26.0, 34.03), (27.07, 35.1), (31.0, 35.1), (31.1, 35.2)], (32.075, 36.0)),
+    ("TOUCH4_MCU", (13.0, 26.65), [(11.2, 26.65), (11.2, 25.05), (12.0, 24.25), (26.0, 24.25), (26.8, 25.05), (26.8, 33.7), (27.4, 34.3), (33.3, 34.3)], (34.675, 33.9)),
+    ("TOUCH5_MCU", (13.0, 27.45), [(10.4, 27.45), (10.4, 24.25), (11.2, 23.45), (26.8, 23.45), (27.6, 24.25), (27.6, 33.5)], (27.675, 35.0)),
+    ("TOUCH6_MCU", (13.0, 25.85), [(12.0, 25.85), (24.4, 25.85), (25.2, 26.65), (25.2, 34.36), (29.4, 38.56), (29.4, 41.6), (29.75, 41.95)], (29.75, 42.925))]
+# Lights on pads under the module: straight out from under it to a via each, the router does the rest.
+LIGHT_LINES = [("LIGHT3_R", (14.0, 25.25), (14.0, 21.8)), ("LIGHT3_G", (14.8, 25.25), (14.8, 21.8)), ("LIGHT2_R", (15.6, 25.25), (15.6, 21.8)), ("LIGHT2_B", (16.4, 25.25), (16.4, 21.8))]
+# A ground via of its own for the USB protection chip: what it catches must not have to look for a way.
+GUARD = [("GND", (12.65, 53.3 + _y), (13.71, 53.5 + _y))]
+
+# Track widths; everything else 0.2. GND and +3V3 have a layer of their own.
+WIDTHS = {"+5V_ADC": 0.3, "GND": 0.3, "+3V3": 0.4, "+5V": 0.6, "VBUS": 0.6, "DEBUG_5V": 0.6, "SW": 0.6, "+5VA": 0.3, "+3V3A": 0.3}
+
+# More distance to other nets than the usual 0.15 for touch lines and analog audio.
+QUIET = {n: 0.3 for n in ("IN_L", "IN_R", "DIV_L", "DIV_R", "OUT_L", "OUT_R")}
+QUIET.update({f"TOUCH{i + 1}": 0.6 for i in range(TOUCHES)})  # they reach across the board, past fast lines
+
+# ---- factory assembly: JLCPCB's Economic service, 2026-12-23 ---------------------------------------------------------
+# It does not take the module; jacks, springs and display are quick by hand, fuse and buttons
+# as well, which saves their fees (about $3 for every type of part that is not "basic" or "preferred").
+FACTORY_SKIP = {"F1", "SW1", "SW2", "U1", "J6", "J7", "J8", "J9", "DS1", "SW3", "SW4", "SW5", "SW6", "SW7", "SW8"}
+FACTORY_SKIP |= {f"TP{i + 1}" for i in range(len(TEST))}
+# Other part numbers than on the board. U4: the same chip in another packing, to be pre-ordered there first (2 of C107671 and none of this one
+# in stock on 2026-12-24). In stock and fits as well, but with more noise (100 instead of 112 dB): ("PCM5100APWR", "C131154")
+FACTORY_PART = {"U4": ("PCM5102APW", "C1520792")}
+# What JLCPCB's drawings are turned by, compared with KiCad's (their preview shows whether it is right)
+FACTORY_TURN = {"SOT-23": 180, "TSSOP-": 270}
+# Where their middle of a part lies, seen from KiCad's, before turning (mm): for them it is the middle of the pads. USB-C: compared by the
+# holes of its legs. Light sensor: by its body, so that its four contacts lie within our pads.
+FACTORY_SHIFT = {"USB_C_Receptacle_XKB_U262": (0, -1.386), "VEML7700_SIDE": (0, 0.5)}
