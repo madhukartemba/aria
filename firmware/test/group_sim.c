@@ -1,7 +1,8 @@
 // One simulated Aria: the real audio.c, sync.c and group.c on a PC. group_test.py starts
 // several, tells them what to do on stdin and compares what their DACs play when.
 //   group_sim <number> <first UDP port> <clock error, ppm> <packets lost, %> <jitter, us> <output file>
-// With 0 as the first port it uses the real network: a follower for a real Aria.
+// With 0 as the first port it uses the real network, together with real Arias, and with "-" as
+// the file it is heard on this Mac (mac_out.c; mac_speaker.py uses both).
 
 #include "group_sim.h"
 #undef bind
@@ -16,10 +17,14 @@
 #include "group.h"
 #include "sync.h"
 #include "sync_core.h"
+#ifdef SIM_MAC_OUT
+#include "mac_out.h"
+#endif
 
 static int s_no, s_base;
 static double s_ppm, s_loss, s_jitter, s_offset;
 static FILE *s_out;
+static double s_early;     // the DAC takes its samples this much before they are heard, us
 static _Thread_local double s_isr_us;   // set while the "interrupt" runs: its exact time
 
 static double pc_us(void)   // the same for all speakers
@@ -268,14 +273,17 @@ static void *i2s_thread(void *arg)
     for (;;) {
         while (!s_running) usleep(500);
         int start = s_starts, k = 0;
-        double t = pc_us();
+        double t = pc_us() + s_early;
         while (s_running && start == s_starts) {
             pthread_mutex_lock(&s_i2s);
             double rate = real_rate();
-            record(s_dma[k], t, rate);
+#ifdef SIM_MAC_OUT
+            if (!s_out) mac_out_play(s_dma[k], FRAMES, t, rate);
+#endif
+            if (s_out) record(s_dma[k], t, rate);
             pthread_mutex_unlock(&s_i2s);
             t += FRAMES * 1e6 / rate;
-            sleep_until(t);
+            sleep_until(t - s_early);
             pthread_mutex_lock(&s_i2s);
             if (s_running && start == s_starts) {
                 memset(s_dma[k], 0, sizeof(s_dma[k]));
@@ -396,6 +404,7 @@ bool net_is_connected(void) { return true; }
 bool net_is_neighbour(uint32_t ip)
 {
     uint32_t a = ntohl(ip);
+    if (!s_base) return a >> 24 != 127;
     return a >> 8 == 0x0a4d00 && (a & 0xff) != (uint32_t)s_no;
 }
 
@@ -409,6 +418,8 @@ const char *name_id(void)
 // mDNS knows speakers 1 to 9, at the addresses with their number.
 esp_err_t mdns_query_ptr(const char *type, const char *proto, uint32_t ms, size_t max, mdns_result_t **out)
 {
+    *out = NULL;
+    if (!s_base) return ESP_FAIL;   // the real network: only the addresses it is told
     static mdns_result_t r[9];
     static mdns_ip_addr_t a[9];
     static mdns_txt_item_t t[9];
@@ -439,6 +450,7 @@ void eq_count_clipped(uint32_t n) {}
 // A source: "pull" writes as fast as the buffer takes it (DLNA, TCP), "push" by its own clock (AirPlay, USB).
 static struct { uint32_t rate, id; int bits; bool push; double ppm; double frames; uint32_t first; } s_src;
 static volatile int s_src_gen;
+static volatile bool s_hold;   // the source sends nothing
 
 static void *source_thread(void *arg)
 {
@@ -447,6 +459,11 @@ static void *source_thread(void *arg)
     static _Thread_local int32_t pcm[352 * 2];
     double start = pc_us();
     for (double done = 0; done < c.frames && gen == s_src_gen; done += 352) {
+        for (double from = pc_us(); s_hold && gen == s_src_gen;) {
+            usleep(1000);
+            start += pc_us() - from;
+            from = pc_us();
+        }
         for (int i = 0; i < 352; i++) {
             uint32_t n = c.first + (uint32_t)done + i;
             uint32_t low = c.bits > 16 ? (n & 0xff) << 8 : 0;
@@ -472,7 +489,10 @@ int main(int argc, char **argv)
     s_ppm = atof(argv[3]);
     s_loss = atof(argv[4]);
     s_jitter = atof(argv[5]);
-    s_out = fopen(argv[6], "w");
+    if (strcmp(argv[6], "-")) s_out = fopen(argv[6], "w");
+#ifdef SIM_MAC_OUT
+    else if ((s_early = mac_out_start(pc_us)) < 0) return 4;
+#endif
     s_offset = 1e6 + 1e9 * rnd() - pc_us();   // every speaker started at another time
     pthread_t th;
     pthread_create(&th, NULL, air_thread, NULL);
@@ -503,9 +523,9 @@ int main(int argc, char **argv)
             audio_get_stats(&a);
             sync_get_stats(&s);
             printf("{\"state\":\"%s\",\"source\":\"%s\",\"buffered_ms\":%u,\"target_ms\":%u,\"underruns\":%u,\"drops\":%u,"
-                   "\"leader\":\"%s\",\"error_us\":%d,\"received\":%u,\"recovered\":%u,\"lost\":%u,\"resyncs\":%u}\n",
+                   "\"rate\":%u,\"bits\":%d,\"leader\":\"%s\",\"error_us\":%d,\"received\":%u,\"recovered\":%u,\"lost\":%u,\"late\":%u,\"resyncs\":%u}\n",
                    audio_state_name(a.state), a.source, a.buffered_ms, a.target_ms, a.underruns,
-                   a.drift_drops + a.drift_repeats, s.leader, s.error_us, s.received, s.recovered, s.lost, s.resyncs);
+                   a.drift_drops + a.drift_repeats, (unsigned)a.sample_rate, a.bits, s.leader, s.error_us, s.received, s.recovered, s.lost, s.late, s.resyncs);
         } else if (!strcmp(what, "saved")) {
             for (char *c = s_nvs; *c; c++) putchar(*c == '\n' ? '|' : *c);
             putchar('\n');
@@ -527,6 +547,8 @@ int main(int argc, char **argv)
             audio_stream_pause(s_src.id, atoi(rest));
         } else if (!strcmp(what, "flush")) {
             audio_stream_flush(s_src.id);
+        } else if (!strcmp(what, "hold")) {
+            s_hold = atoi(rest);
         } else if (!strcmp(what, "stop")) {
             s_src_gen++;
             audio_stream_stop(s_src.id);
@@ -534,9 +556,19 @@ int main(int argc, char **argv)
             audio_play_tone(440, 100);
         } else if (!strcmp(what, "cut")) {
             s_cut = atoi(rest);
+        } else if (!strcmp(what, "volume")) {
+            audio_set_volume(atoi(rest), false);
+        } else if (!strcmp(what, "mute")) {
+            audio_set_mute(atoi(rest));
+#ifdef SIM_MAC_OUT
+        } else if (!strcmp(what, "speakers")) {
+            uint32_t n, missing;
+            mac_out_stats(&n, &missing);
+            printf("{\"buffers\":%u,\"short\":%u}\n", n, missing);
+#endif
         }
         fflush(stdout);
     }
-    fclose(s_out);
+    if (s_out) fclose(s_out);
     _exit(0);
 }

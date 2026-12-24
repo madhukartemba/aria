@@ -15,7 +15,7 @@ esp_timer.h freertos/FreeRTOS.h freertos/idf_additions.h freertos/queue.h freert
 lwip/sockets.h mdns.h name.h net.h nvs.h sdkconfig.h soc/i2s_struct.h""".split()
 
 
-def build(tmp):
+def build(tmp, *extra):
     src = os.path.join(tmp, "src")     # copies, so that "name.h" and "net.h" can be stubs as well
     os.makedirs(src)
     for f in "audio.c audio.h sync.c sync.h sync_core.c sync_core.h sync_proto.h group.c group.h eq.h leds.h".split():
@@ -29,7 +29,7 @@ def build(tmp):
     subprocess.run(["cc", "-std=gnu11", "-O2", "-g", "-Wall", "-Wno-unknown-warning-option", "-Wno-format", "-D_GNU_SOURCE",
                     "-I", src, "-I", HERE, os.path.join(HERE, "group_sim.c"),
                     *(os.path.join(src, f) for f in ("audio.c", "sync.c", "sync_core.c", "group.c")),
-                    "-lm", "-lpthread", "-o", exe], check=True)
+                    *extra, "-lm", "-lpthread", "-o", exe], check=True)
     return exe
 
 
@@ -269,7 +269,24 @@ def restart(t):
     t.compare(e, d, 1000, 1000 + 44100 * 11, 300, "after the search")
 
 
-TESTS = [airplay, hires, seek, usb, join, restart]
+def resume(t):
+    """AirPlay is paused until the output sleeps, then goes on."""
+    a, b = t.group([12, -25])
+    a.tell("play 44100 16 push 20 2000 60 1000")
+    time.sleep(6)
+    a.tell("hold 1")
+    a.tell("flush")
+    time.sleep(6)
+    t.check(b.stats()["source"] == "", "the other one is free while paused")
+    a.tell("hold 0")
+    time.sleep(10)
+    st = b.stats()
+    t.check(st["source"] == "sync" and st["received"] > 500 and st["lost"] == 0, f"it goes on: {st}")
+    for x in t.speakers: x.quit()
+    t.compare(a, b, 1000, 1 << 30, 300, "before and after", holes=1)
+
+
+TESTS = [airplay, hires, seek, usb, join, restart, resume]
 
 
 def main():

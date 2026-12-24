@@ -16,6 +16,8 @@ curl -X POST http://192.168.0.50/api/group                # each on its own agai
 ```
 
 - Volume, mute and equalizer stay separate for each speaker.
+- With only one Aria, a Mac can be the second speaker: `firmware/test/mac_speaker.py`, then tick
+  **Mac** in the phone app. It is meant for trying things out.
 - USB is heard about 0.25 s later than without a group, too late for the picture of a film.
   The other sources have that much buffered anyway.
 - The group is kept over a restart. A member that has got another IP address is found again

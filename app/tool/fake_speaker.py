@@ -128,6 +128,7 @@ def parse_eq(text):
 
 class Speaker:
     join_seconds = 3.0
+    kind = "fake"                           # added to the announced name
     running = {}                            # by port
 
     def __init__(self, name, source, port):
@@ -307,7 +308,7 @@ class Speaker:
         self.announcing = True
         if not self.ssid:
             return
-        name = self.name + " (fake)"
+        name = f"{self.name} ({self.kind})"
         aria = [("format", "s16le"), ("channels", "2"), ("rate", "44100"), ("id", self.id)]
         for kind, port, txt in (("_aria._tcp", 7777, aria), ("_http._tcp", self.port, [])):
             txt = [f"{k}={v}" for k, v in txt]
