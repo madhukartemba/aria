@@ -6,7 +6,7 @@ from collections import Counter, defaultdict
 import pcbnew
 import design as D
 
-b = pcbnew.LoadBoard("aria-v1.kicad_pcb")
+b = pcbnew.LoadBoard("aria-s3.kicad_pcb")
 xy = lambda p: (p.x / 1e6, p.y / 1e6)
 tracks = [t for t in b.GetTracks() if t.GetClass() != "PCB_VIA"]
 vias = [t for t in b.GetTracks() if t.GetClass() == "PCB_VIA"]

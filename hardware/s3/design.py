@@ -1,11 +1,12 @@
-"""Aria v1 as data: parts, connections and placement. generate.py draws it.
+"""The Aria S3 board as data: parts, connections and placement. generate.py draws it.
 
 One board with bare chips: ESP32-S3-WROOM-1, ESP32-WROOM-32E, DAC, ADC, power, touch, light.
 All sizes in mm; x to the right, y towards the back, seen from the top. Pins are named as in
 KiCad's symbol libraries, from which generate.py takes the pin numbers.
 """
 
-VERSION, DATE = "v1", "Dec 2026"
+VERSION, DATE = "s3", "Dec 2026"
+REVISION = 1                               # printed on the underside; count up when a changed board is ordered
 W, H = 71.0, 77.0
 CORNER = 5.0
 

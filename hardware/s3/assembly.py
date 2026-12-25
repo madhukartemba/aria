@@ -5,7 +5,7 @@ import pcbnew
 import design as D
 
 SCALE = 2.5
-b = pcbnew.LoadBoard("aria-v1.kicad_pcb")
+b = pcbnew.LoadBoard("aria-s3.kicad_pcb")
 LEFT, TOP = 105 - D.W / 2 * SCALE, 40
 
 (_, T1, LX, B1), (RX, _, _, _) = D.NOTCHES

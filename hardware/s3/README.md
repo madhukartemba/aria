@@ -1,4 +1,4 @@
-# Aria v1: one board, bare chips
+# Aria S3: one board, bare chips
 
 71 × 77 mm, four layers, all parts on the top side. JLCPCB's Economic assembly places 110 parts;
 15 are soldered by hand. **Not built yet, and not to be ordered before the breadboard tests below.**
@@ -30,7 +30,7 @@ plug detection of both jacks, what the charger can deliver (voltage on CC1 and C
 | [preview/bom.csv](preview/bom.csv) | All parts with LCSC numbers |
 | [preview/jlcpcb/](preview/jlcpcb) | The three files to upload to JLCPCB |
 | [preview/board.step](preview/board.step) | 3D model for the case |
-| `aria-v1.kicad_*` | KiCad files, **generated**: change `design.py`, run `./build.sh` |
+| `aria-s3.kicad_*` | KiCad files, **generated**: change `design.py`, run `./build.sh` |
 
 ## Before ordering
 

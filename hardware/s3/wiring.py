@@ -4,7 +4,7 @@ import sys
 import pcbnew
 import design as D
 
-b = pcbnew.LoadBoard("aria-v1.kicad_pcb")
+b = pcbnew.LoadBoard("aria-s3.kicad_pcb")
 pin = {(f.GetReference(), p.GetNumber()): p.GetNetname().lstrip("/") for f in b.GetFootprints() for p in f.Pads() if p.GetNumber()}
 on = {}
 for k, net in pin.items():

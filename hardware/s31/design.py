@@ -1,6 +1,6 @@
 """Aria on one ESP32-S31 as data: parts, connections and placement. generate.py draws it.
 
-One ESP32-S31-WROOM-1 does what the ESP32-S3 and the ESP32 of hardware/v1 did together. The audio chips take the place of the second module.
+One ESP32-S31-WROOM-1 does what the ESP32-S3 and the ESP32 of hardware/s3 did together. The audio chips take the place of the second module.
 All sizes in mm; x to the right, y towards the back, seen from the top. Pins are named as in
 KiCad's symbol libraries, from which generate.py takes the pin numbers.
 """
@@ -52,7 +52,7 @@ R("5k1", "CC1", "GND", ("J1", "A5"))
 R("5k1", "CC2", "GND", ("J1", "B5"))
 R("10k", "CC1", "CC1_SENSE", ("J1", "A5"), "0.4 V: 0.5 A, 0.9 V: 1.5 A, 1.7 V: 3 A")
 R("10k", "CC2", "CC2_SENSE", ("J1", "B5"))
-# The S31's USB is High-Speed (480 Mbit/s), v1's was Full-Speed. Same protection chip, but only one of its channels on each line: 3.5 pF instead of 7.
+# The S31's USB is High-Speed (480 Mbit/s), the S3 board's was Full-Speed. Same protection chip, but only one of its channels on each line: 3.5 pF instead of 7.
 # The other two stay open. Not for CC1 and CC2: their diodes to VBUS would pull CC down before the charger turns VBUS on.
 ic("U6", "SRV05-4", "Power_Protection:SRV05-4", "Package_TO_SOT_SMD:SOT-23-6", {
     "IO2": "USB_N", "IO3": "USB_P", "VN": "GND", "VP": "VBUS"}, (14.85, H - 10.5, 0), "C85364", "A preferred part at JLCPCB: no fee. USBLC6-2SC6 fits as well")
@@ -155,7 +155,7 @@ R("33", "ADC_DOUT", "ADC_OUT", (34.6, 13.65, 180))
 for side, pin, jack in (("L", "13", "5"), ("R", "14", "2")):     # 2 Vrms becomes 2.6 Vp-p, below the ADC's 3 Vp-p
     C("10u", f"DIV_{side}", ("U3", pin), b=f"VIN_{side}")
     C("100p", f"DIV_{side}", ("U3", pin))
-    R("10k", f"DIV_{side}", "GND", ("U3", pin), "v1: 12k. The ADC clips at 0.6 x its supply; 2 Vrms still fit at 4.3 V")
+    R("10k", f"DIV_{side}", "GND", ("U3", pin), "S3 board: 12k. The ADC clips at 0.6 x its supply; 2 Vrms still fit at 4.3 V")
     R("10k", f"IN_{side}", f"DIV_{side}", ("J7", jack))
     R("10k", f"IN_{side}", "GND", ("J7", jack), "Holds the input at ground for the plug detection")
 R("1k", "LINE_SWITCH", "LINE_DETECT", ("J7", "4"), "Low without a plug, high with one (pull-up of the S31)")

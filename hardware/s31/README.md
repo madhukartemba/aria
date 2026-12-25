@@ -1,6 +1,6 @@
 # Aria on one ESP32-S31
 
-62 × 56 mm (v1: 71 × 77 mm, 36 % less area), four layers, all parts on the top side. **Routed, all checks pass; not built.** Background, risks and
+62 × 56 mm (the S3 board: 71 × 77 mm, 36 % less area), four layers, all parts on the top side. **Routed, all checks pass; not built.** Background, risks and
 findings: [docs/s31.md](../../docs/s31.md).
 
 ![Placement](preview/placement.png)
@@ -9,7 +9,7 @@ The front edge is at the bottom of the picture: left and right are as seen by so
 
 A printed case for it: [case/](case/README.md).
 
-## What changed from v1
+## What changed from the S3 board
 
 - One module instead of two. The audio chips and their quiet supply sit where the second one was, as far from the antenna as the board allows.
 - The I2S lines go straight from the module to the audio chips; analog audio leaves them on the other side, towards the jacks.
@@ -25,14 +25,14 @@ A printed case for it: [case/](case/README.md).
   The S31 sends S/PDIF through the free half of I2S0; the LED lies between 3.3 V and 100 Ω (R62) to GPIO 0, 7 to 12 mA, on when the pin is low. Output only. **Works on an S3** (2026-12-25): music through a red LED on GPIO 17, a cable and a receiver, without a dropout. The firmware for it is `optical.c` on the app branch, not built for the S31 yet; `firmware/test/optical` tests only the signal. Still open: the plug's fit in the printed guide.
   Take a clear, fast one of about 650 nm. Its middle must be 3.1 mm above the board: solder it lying on a 1.6 mm scrap of circuit board. Without it, everything else works. The fuse stands upright to make room, and nothing taller than a resistor lies in front of the LED: C39 stands beside the USB socket, clear of the plug and of the case's guide for it.
   Its legs stand 6 mm from the middle of the rear touch spring. `sim/touch.py` knows tracks only, so check on the first board that this button stays calm while the output runs.
-- The display does not lie on the board as on v1: it stands upright just in front of the edge, on the left, and hangs on four short wires. It covers 38 mm, the lights begin after that. The board got 8 mm shorter without the strip kept free for it.
+- The display does not lie on the board as on the S3 board: it stands upright just in front of the edge, on the left, and hangs on four short wires. It covers 38 mm, the lights begin after that. The board got 8 mm shorter without the strip kept free for it.
 - The outermost light and its resistors sit on a small arm in front of the antenna's cut-out: no ground there, and nothing nearer to the antenna than about 4.5 mm.
 - The light sensor looks out of the left side, because on the right it would be beside the antenna. The microphone is behind the display's wire holes.
 - USB protection is the same chip (SRV05-4, no fee at JLCPCB), but with one channel on each line instead of two: 3.5 pF, because the S31's USB is High-Speed.
 - Line-in is divided by 10 k and 10 k instead of 10 k and 12 k: 0.7 dB less level, but 2 Vrms still just fit with a weak USB supply (4.75 V at the plug, 0.6 A; calculated: 4.4 V at the ADC are enough even with
   the worst tolerances, before it was 4.75).
-- The ADC's 3.3 V pin has 2.2 uF beside its 100 nF; v1 has only the 100 nF. TI recommends 10 uF, but the converter allows 47 uF in total and this makes 46.6.
-- The DAC has 2.2 uF more beside each of CPVDD and DVDD, which on v1 have only 100 nF nearby. That makes 7.9 uF on the quiet 3.3 V; the LP5907, the substitute for its regulator, allows 10.
+- The ADC's 3.3 V pin has 2.2 uF beside its 100 nF; the S3 board has only the 100 nF. TI recommends 10 uF, but the converter allows 47 uF in total and this makes 46.6.
+- The DAC has 2.2 uF more beside each of CPVDD and DVDD, which on the S3 board have only 100 nF nearby. That makes 7.9 uF on the quiet 3.3 V; the LP5907, the substitute for its regulator, allows 10.
 - The name is on the top behind the wire holes, a small logo between the converters and the springs.
 
 ## Working on it
@@ -170,8 +170,8 @@ What Wi-Fi leaves in the line-in was measured on 2026-12-25 and is no reason to 
 It is the same on both channels, so it probably comes in through the supply, and most of it lies below 100 Hz. The module has no filter there. This board has one (10 ohm and 54 uF, calculated: 11 dB less at 1 kHz, 20 dB at 3 kHz, but nothing below 100 Hz).
 The S31 is another chip on another board, so measure again on the first one.
 
-JLCPCB's files hold everything except the display, the red LED and the debug connector (`FACTORY_SKIP` in `design.py`); unlike on v1 that includes the fuse and the two buttons.
-How to order is in [v1's README](../v1/README.md#ordering); tick J1 (USB-C) and U9 (microphone) in the parts list, they are left out at first. **Untick U1 (module), U4 (DAC), J6 and J7 (audio sockets)** and solder them by hand: they are in the files for later orders.
+JLCPCB's files hold everything except the display, the red LED and the debug connector (`FACTORY_SKIP` in `design.py`); unlike on the S3 board that includes the fuse and the two buttons.
+How to order is in [the S3 board's README](../s3/README.md#ordering); tick J1 (USB-C) and U9 (microphone) in the parts list, they are left out at first. **Untick U1 (module), U4 (DAC), J6 and J7 (audio sockets)** and solder them by hand: they are in the files for later orders.
 
 | Unticked for now | At JLCPCB on 2026-12-25 | Leave it ticked when |
 | --- | --- | --- |

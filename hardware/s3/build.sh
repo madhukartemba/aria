@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 FREEROUTING=${FREEROUTING:-freerouting-cli}
 PYTHON=${PYTHON:-python3}              # must be able to "import pcbnew"; on a Mac the one inside KiCad
-N=aria-v1
+N=aria-s3
 mkdir -p out
 "$PYTHON" generate.py
 if [ "${1:-}" != keep ]; then      # "./build.sh keep" uses the last routing again (only if no part moved)

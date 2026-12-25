@@ -255,7 +255,7 @@
 		)
 		(path "/0e871aea-d630-5246-8864-8abf78e2bc71")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd exclude_from_pos_files exclude_from_bom)
 		(pad "1" smd circle
 			(at 0 0)
@@ -319,7 +319,7 @@
 		)
 		(path "/80d8cae8-9de0-5ef4-98ed-7fb15d1a2528")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr through_hole)
 		(fp_circle
 			(center 0 0)
@@ -409,7 +409,7 @@
 		)
 		(path "/be6375a4-c0d3-5916-9ff7-e276f353203b")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.261252 -0.735)
@@ -548,7 +548,7 @@
 		)
 		(path "/304fba98-7384-55b0-8361-64ade35a8b1d")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.261252 -0.735)
@@ -687,7 +687,7 @@
 		)
 		(path "/fa147387-c159-5b0a-ac64-15bdad6ddc06")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -826,7 +826,7 @@
 		)
 		(path "/6a1a6b2b-69df-5c1d-b260-1587a2ef67fd")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.162779 0.51)
@@ -967,7 +967,7 @@
 		)
 		(path "/c362f6c9-13f0-51e1-b5be-55a91950241b")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -4.58 -1.85)
@@ -1342,7 +1342,7 @@
 		)
 		(path "/4cb8e7f3-7522-5a2d-97bc-e5a68d37fba4")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_rect
 			(start -3.2 -1.4)
@@ -1474,7 +1474,7 @@
 		)
 		(path "/c6d0e543-d71f-5ce2-a04b-f4778ae2b2de")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 0.5225)
@@ -1613,7 +1613,7 @@
 		)
 		(path "/ad9e64f2-f69e-5632-acf0-4a484da5242b")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.261252 0.735)
@@ -1752,7 +1752,7 @@
 		)
 		(path "/c55feea3-ff33-53eb-b081-707764df2326")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -1.485 -0.735)
@@ -1940,7 +1940,7 @@
 		)
 		(path "/95c87438-f983-5501-8423-9b1cfb5cc51e")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -2079,7 +2079,7 @@
 		)
 		(path "/c88f8638-8c88-5378-9d47-d6ddd990eb0c")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr through_hole)
 		(fp_line
 			(start -2.06 6.36)
@@ -2513,7 +2513,7 @@
 		)
 		(path "/9cddd366-e8cc-5135-ae25-eed7442c7f89")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start 9.2 -12.9)
@@ -3235,7 +3235,7 @@
 		)
 		(path "/adc07bdc-1213-516b-911e-de821aef1711")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -1.485 -0.735)
@@ -3423,7 +3423,7 @@
 		)
 		(path "/c4970c83-dff5-5b42-b818-5d2dec6b5a1d")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 0.5225)
@@ -3560,7 +3560,7 @@
 		)
 		(path "/9b8e3935-cfb6-5736-b3fa-98b08eafd13c")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr through_hole)
 		(fp_circle
 			(center 0 0)
@@ -3649,7 +3649,7 @@
 		)
 		(path "/6797a009-0311-59f6-a786-6068f8c9ae20")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd exclude_from_pos_files exclude_from_bom)
 		(pad "1" smd circle
 			(at 0 0)
@@ -3713,7 +3713,7 @@
 		)
 		(path "/27e584a4-cd02-5e18-bcba-432c952ca6fd")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_circle
 			(center 2.8 1.5)
@@ -3833,7 +3833,7 @@
 		)
 		(path "/25d12c9f-421c-58f6-8151-341350511715")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 0.5225)
@@ -3972,7 +3972,7 @@
 		)
 		(path "/2c30f488-7cb6-5894-a249-39c998770b13")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.14058 0.51)
@@ -4111,7 +4111,7 @@
 		)
 		(path "/0b2c6f91-93af-5280-8ef3-44c741e0a69f")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.261252 -0.735)
@@ -4250,7 +4250,7 @@
 		)
 		(path "/464e5501-3f81-539d-9d3d-44dc35df6d6f")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 0.5225)
@@ -4389,7 +4389,7 @@
 		)
 		(path "/0c9d1ee1-a1e2-5aca-b8db-37b86decd269")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.261252 -0.735)
@@ -4528,7 +4528,7 @@
 		)
 		(path "/cbd6c639-5bbb-54f9-8fdd-d9e1b3d99d72")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.14058 0.51)
@@ -4667,7 +4667,7 @@
 		)
 		(path "/cfeb6796-c626-585d-9774-083836dbdc1b")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -4805,7 +4805,7 @@
 		)
 		(path "/33111b48-d740-5b52-ba3e-2ab9597c914f")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd exclude_from_pos_files exclude_from_bom)
 		(pad "1" smd circle
 			(at 0 0)
@@ -4871,7 +4871,7 @@
 		)
 		(path "/33b4ddda-fa0b-5827-b6ad-dd9e5874276a")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -2.31 -3.385)
@@ -5278,7 +5278,7 @@
 		)
 		(path "/3808cccd-5ac7-5a58-8220-0af1cafad60b")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -2.36 -1)
@@ -5555,7 +5555,7 @@
 		)
 		(path "/fbe5a259-3535-5181-ad92-433c9276f955")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start 0.91 -1.56)
@@ -5887,7 +5887,7 @@
 		)
 		(path "/eb5119c8-9056-573a-bd67-5867571a054c")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd exclude_from_pos_files exclude_from_bom)
 		(pad "1" smd circle
 			(at 0 0)
@@ -5956,7 +5956,7 @@
 		)
 		(path "/3640f0fe-96fa-5a2b-8cb8-026015236483")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -9.2 12.95)
@@ -6636,7 +6636,7 @@
 		)
 		(path "/6f4d5b56-eae1-5749-8f97-2b3a144be61b")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -1.485 -0.735)
@@ -6824,7 +6824,7 @@
 		)
 		(path "/701623d9-282b-55e9-abab-49da3774009d")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 0.5225)
@@ -6963,7 +6963,7 @@
 		)
 		(path "/fe3f3bc2-7ae2-56b9-98e7-d524697ff75c")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -7100,7 +7100,7 @@
 		)
 		(path "/1a79a13b-f2ac-54e5-b916-a1205c753e1a")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr through_hole)
 		(fp_circle
 			(center 0 0)
@@ -7189,7 +7189,7 @@
 		)
 		(path "/8d59757c-f00c-5761-874f-a262ff4eca5f")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd exclude_from_pos_files exclude_from_bom)
 		(pad "1" smd circle
 			(at 0 0)
@@ -7255,7 +7255,7 @@
 		)
 		(path "/ffbbd83e-8410-5292-a8cd-a392efb28643")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -7394,7 +7394,7 @@
 		)
 		(path "/b2f9ccd2-c9b5-5b65-b3e6-5c6350f0029f")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.14058 0.51)
@@ -7533,7 +7533,7 @@
 		)
 		(path "/3fb25c6a-d8e8-5954-974c-256b0f80a12c")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -7672,7 +7672,7 @@
 		)
 		(path "/ca811d58-f4f9-5965-b084-5d1652ef3d17")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.162779 0.51)
@@ -7811,7 +7811,7 @@
 		)
 		(path "/d4383b8c-2043-57e8-be5b-06ac2a856378")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -7952,7 +7952,7 @@
 		)
 		(path "/5a98faea-a915-569a-833f-a636a12551b0")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -1.44 1.86)
@@ -8274,7 +8274,7 @@
 		)
 		(path "/b3f6fc4e-4560-5a5c-aea5-9661d908acc0")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -8413,7 +8413,7 @@
 		)
 		(path "/1c9ccd49-046f-5480-8849-08570a01d211")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -8552,7 +8552,7 @@
 		)
 		(path "/5f687aae-f931-5b9e-a7b7-ce316e11006f")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.91 -1.56)
@@ -8927,7 +8927,7 @@
 		)
 		(path "/252c5ac9-455d-5e84-a766-e551496f1f79")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.261252 -0.735)
@@ -9066,7 +9066,7 @@
 		)
 		(path "/95a558e6-5e3c-5ed4-937e-5de60453b584")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.261252 -0.735)
@@ -9205,7 +9205,7 @@
 		)
 		(path "/a5b1fd3e-cc49-55d7-a4b4-ea76cc163bd5")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -9441,7 +9441,7 @@
 		)
 		(path "/0cfdeb8a-6fe1-599d-b3e2-5bb7df3de391")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.14058 -0.51)
@@ -9580,7 +9580,7 @@
 		)
 		(path "/3b0ea7d9-f43b-5c74-bda4-951d326c7f35")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -9719,7 +9719,7 @@
 		)
 		(path "/d8b4d964-b2a6-5c52-a4ed-33c4855c72d1")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -1.485 -0.735)
@@ -9907,7 +9907,7 @@
 		)
 		(path "/438da62c-5e81-547c-9ccf-3cc9c1dd8452")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.14058 0.51)
@@ -10134,7 +10134,7 @@
 		)
 		(path "/f7b2a04c-3992-5100-9801-1b91ba63b14e")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -10271,7 +10271,7 @@
 		)
 		(path "/db726783-4738-5aaf-b692-2604d62f048e")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_rect
 			(start -3.2 -1.4)
@@ -10402,7 +10402,7 @@
 		)
 		(path "/df0b29ba-0f71-5d41-903d-781d8f110d7d")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd exclude_from_pos_files exclude_from_bom)
 		(pad "1" smd circle
 			(at 0 0)
@@ -10468,7 +10468,7 @@
 		)
 		(path "/121ec552-79af-5041-9e5f-fecf136f52c3")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -10606,7 +10606,7 @@
 		)
 		(path "/b29cedf9-58a7-5619-9987-5c6106c44682")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd exclude_from_pos_files exclude_from_bom)
 		(pad "1" smd circle
 			(at 0 0)
@@ -10672,7 +10672,7 @@
 		)
 		(path "/1ef7a2b9-8796-51d7-86cb-a2d639d40b9a")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -1.485 -0.735)
@@ -10860,7 +10860,7 @@
 		)
 		(path "/6cd18703-71cd-5e92-9cab-5572745c8ecd")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.14058 0.51)
@@ -10999,7 +10999,7 @@
 		)
 		(path "/b5be5cff-e6dd-5c89-afa4-f71b748082a7")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.14058 0.51)
@@ -11138,7 +11138,7 @@
 		)
 		(path "/913ebb42-c08f-5edd-b2ed-69a8fecc49b2")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -11277,7 +11277,7 @@
 		)
 		(path "/190db7ac-e354-5bc2-9cf7-4007517d928f")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.14058 -0.51)
@@ -11416,7 +11416,7 @@
 		)
 		(path "/92045cd2-204f-54f1-8d55-7f6f1a95f044")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.14058 -0.51)
@@ -11553,7 +11553,7 @@
 		)
 		(path "/354d4b27-25a7-5db4-bcdc-7eb200fe352b")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr through_hole)
 		(fp_circle
 			(center 0 0)
@@ -11643,7 +11643,7 @@
 		)
 		(path "/3b2cefbc-12eb-5d07-b6ee-f9ec9191c22a")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -11781,7 +11781,7 @@
 		)
 		(path "/3d7a9580-dab1-5969-873b-aa4ef75d5eb3")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd exclude_from_pos_files exclude_from_bom)
 		(pad "1" smd circle
 			(at 0 0)
@@ -11847,7 +11847,7 @@
 		)
 		(path "/a582621f-c0b2-534a-9a4d-563b0dad1b48")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -11986,7 +11986,7 @@
 		)
 		(path "/527b2097-ecb4-58d2-a9e6-69b2d0260718")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.14058 0.51)
@@ -12123,7 +12123,7 @@
 		)
 		(path "/5dea114d-1b77-59ca-bf47-0966bd3f03f7")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr through_hole)
 		(fp_poly
 			(pts
@@ -12262,7 +12262,7 @@
 		)
 		(path "/750ce592-761c-5286-8a10-a2313fc8afb9")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.14058 -0.51)
@@ -12399,7 +12399,7 @@
 		)
 		(path "/aec1f217-fbda-56b9-8642-3294714f4f83")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr through_hole)
 		(fp_circle
 			(center 0 0)
@@ -12489,7 +12489,7 @@
 		)
 		(path "/5d2a2da7-fa31-50f5-82f9-e6f50a151812")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -12627,7 +12627,7 @@
 		)
 		(path "/508de1b5-7de6-5969-a779-22e3373214f3")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd exclude_from_pos_files exclude_from_bom)
 		(pad "1" smd circle
 			(at 0 0)
@@ -12693,7 +12693,7 @@
 		)
 		(path "/4173e572-9bf9-5eac-a10d-666010374aef")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 0.5225)
@@ -12831,7 +12831,7 @@
 		)
 		(path "/32a3ebd4-416d-5a6b-88cb-86fe66a658da")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd exclude_from_pos_files exclude_from_bom)
 		(pad "1" smd circle
 			(at 0 0)
@@ -12897,7 +12897,7 @@
 		)
 		(path "/120d7045-5cc3-5fbe-89f3-dbab8dbe549d")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -13036,7 +13036,7 @@
 		)
 		(path "/3791d907-668a-5f2e-bc91-2d76a90b5bbf")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.14058 0.51)
@@ -13175,7 +13175,7 @@
 		)
 		(path "/576741ab-4284-5b00-b665-1c1ec9466c82")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 0.5225)
@@ -13313,7 +13313,7 @@
 		)
 		(path "/d3076316-3eab-542b-b574-378bc962109b")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd exclude_from_pos_files exclude_from_bom)
 		(pad "1" smd circle
 			(at 0 0)
@@ -13379,7 +13379,7 @@
 		)
 		(path "/3ee4737e-cd59-5956-8b96-b7d9bfffcada")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -1.485 -0.735)
@@ -13565,7 +13565,7 @@
 		)
 		(path "/c8e19d2a-81e4-5517-bbfc-bf302b417617")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr through_hole)
 		(fp_rect
 			(start -18.81 -5.2)
@@ -13703,7 +13703,7 @@
 		)
 		(path "/cc1f7dd8-61e2-5429-8ac7-d4b9f42ebe4c")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd exclude_from_pos_files exclude_from_bom)
 		(pad "1" smd circle
 			(at 0 0)
@@ -13769,7 +13769,7 @@
 		)
 		(path "/e6dfa322-b11e-59f0-9d83-51ed9e75f1b2")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.14058 0.51)
@@ -13908,7 +13908,7 @@
 		)
 		(path "/1bf2d6da-56df-57a0-b6ce-04e2b998f457")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -2.11 -2.11)
@@ -14156,7 +14156,7 @@
 		)
 		(path "/ff3eb1c3-7dd3-569a-9fdb-8e2e31179f73")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.14058 0.51)
@@ -14295,7 +14295,7 @@
 		)
 		(path "/b98602fd-9665-519c-a8f8-7f6ae9519d88")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -14433,7 +14433,7 @@
 		)
 		(path "/44058c33-d8f0-585a-86c3-d9155ab7fffc")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd exclude_from_pos_files exclude_from_bom)
 		(pad "1" smd circle
 			(at 0 0)
@@ -14499,7 +14499,7 @@
 		)
 		(path "/08525323-7639-582a-8e9e-7964d9aeca66")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -14638,7 +14638,7 @@
 		)
 		(path "/e099d425-88b7-5d6c-a8b9-4328e9abcdcf")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 0.5225)
@@ -14777,7 +14777,7 @@
 		)
 		(path "/ced460c5-d738-5136-add7-addc7745d05b")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.14058 0.51)
@@ -14916,7 +14916,7 @@
 		)
 		(path "/606050f6-e357-5472-b8dc-b3d40263c821")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -15055,7 +15055,7 @@
 		)
 		(path "/03448a3f-b300-59dc-a145-099f80d291ab")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 0.5225)
@@ -15194,7 +15194,7 @@
 		)
 		(path "/80aeab54-97a3-5851-95fb-e1ff5de0c795")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 0.5225)
@@ -15333,7 +15333,7 @@
 		)
 		(path "/df4fd46d-239d-5699-b22a-e49c9d75fa86")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -15472,7 +15472,7 @@
 		)
 		(path "/4c4d6a51-0343-524a-952b-4fc3ce3e5838")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.14058 -0.51)
@@ -15611,7 +15611,7 @@
 		)
 		(path "/fa2e23b2-9deb-5aa9-a901-8c2952be1649")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -15750,7 +15750,7 @@
 		)
 		(path "/4e14f198-468e-5144-a6c8-ec718bdb9caa")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.14058 -0.51)
@@ -15889,7 +15889,7 @@
 		)
 		(path "/10540f8b-c796-5180-b94e-d58c94f91178")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.261252 0.735)
@@ -16028,7 +16028,7 @@
 		)
 		(path "/7a54fd93-9efc-52a2-ac90-faac0a6b5693")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.14058 0.51)
@@ -16166,7 +16166,7 @@
 		)
 		(path "/ff10d64d-0400-5739-8199-5d2e45fb52a4")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd exclude_from_pos_files exclude_from_bom)
 		(pad "1" smd circle
 			(at 0 0)
@@ -16232,7 +16232,7 @@
 		)
 		(path "/b7753194-a7be-56b6-a992-f616ef8b3d4c")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 0.5225)
@@ -16371,7 +16371,7 @@
 		)
 		(path "/905305ef-8cee-536f-8a77-3574bc6ac6ba")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -16510,7 +16510,7 @@
 		)
 		(path "/25be405d-c239-5e5b-8990-a03b11dff475")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.14058 0.51)
@@ -16649,7 +16649,7 @@
 		)
 		(path "/c4dadf39-956f-5ca8-b134-52ed07637e00")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 0.5225)
@@ -16788,7 +16788,7 @@
 		)
 		(path "/a8b58599-ff4c-5a26-bc55-36b928c808e6")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.261252 0.735)
@@ -16927,7 +16927,7 @@
 		)
 		(path "/c124b4d9-c43f-5c3f-9574-d29fa2856fc1")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.14058 0.51)
@@ -17066,7 +17066,7 @@
 		)
 		(path "/0e7fdd16-492b-53dc-9dde-fc38885e3ba7")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -17205,7 +17205,7 @@
 		)
 		(path "/7250dfb3-4991-5cd0-9f46-a3ae7934f47e")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.14058 -0.51)
@@ -17344,7 +17344,7 @@
 		)
 		(path "/40664a6a-d600-50cc-a4da-8a863819e922")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -17482,7 +17482,7 @@
 		)
 		(path "/1881d3c3-a5f0-5ac5-9f5c-b9e27ebc5afc")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd exclude_from_pos_files exclude_from_bom)
 		(pad "1" smd circle
 			(at 0 0)
@@ -17548,7 +17548,7 @@
 		)
 		(path "/a7932673-54b6-5881-b321-74e96a0da7bd")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.14058 -0.51)
@@ -17687,7 +17687,7 @@
 		)
 		(path "/4e5fd775-3e5c-5b56-8695-be00f86336e8")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr through_hole)
 		(fp_line
 			(start -1.38 -1.38)
@@ -17914,7 +17914,7 @@
 		)
 		(path "/0457f443-213a-584c-addf-42e48a639d83")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.14058 0.51)
@@ -18052,7 +18052,7 @@
 		)
 		(path "/7042a459-6074-51bd-be59-6239dbc87dbb")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd exclude_from_pos_files exclude_from_bom)
 		(pad "1" smd circle
 			(at 0 0)
@@ -18116,7 +18116,7 @@
 		)
 		(path "/1ae66be5-0a73-5be3-b420-ccd2239f5fce")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr through_hole)
 		(fp_poly
 			(pts
@@ -18255,7 +18255,7 @@
 		)
 		(path "/9c6f5f39-7b0d-5b18-bb9a-24da8c4b2876")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.14058 -0.51)
@@ -18394,7 +18394,7 @@
 		)
 		(path "/e4fb4e0b-5a54-530b-bbf8-af12ecb950bc")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -18533,7 +18533,7 @@
 		)
 		(path "/fb9fa384-a334-5e68-a383-9b3a65408881")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -18671,7 +18671,7 @@
 		)
 		(path "/4d39ad29-7981-54df-9933-0fda801a56a9")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd exclude_from_pos_files exclude_from_bom)
 		(pad "1" smd circle
 			(at 0 0)
@@ -18737,7 +18737,7 @@
 		)
 		(path "/dec1b9c1-2eca-5f5b-a49e-13a15f4ff5e5")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -18876,7 +18876,7 @@
 		)
 		(path "/f4ccbb7a-e8fe-5c4a-a559-1ccd7c6fa492")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -19015,7 +19015,7 @@
 		)
 		(path "/fd5bfebf-9bb9-55b8-a719-818e6044ff9c")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.14058 -0.51)
@@ -19251,7 +19251,7 @@
 		)
 		(path "/f91e03e4-85dd-5e2b-9383-76c8424a0dd3")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -19390,7 +19390,7 @@
 		)
 		(path "/f881f4fb-0348-5229-9584-b871f489f960")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -19626,7 +19626,7 @@
 		)
 		(path "/70a2759f-28ef-5f37-aaab-527199e5f55a")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start 2.31 2.61)
@@ -20023,7 +20023,7 @@
 		)
 		(path "/9702b2de-c533-5c57-affd-086fec7925eb")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -1.386252 -1.71)
@@ -20162,7 +20162,7 @@
 		)
 		(path "/c8e76b1a-ed3e-5ba0-9b72-313664b5bea5")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -20300,7 +20300,7 @@
 		)
 		(path "/742fe7b6-9715-50aa-9a3e-410be8736e0c")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd exclude_from_pos_files exclude_from_bom)
 		(pad "1" smd circle
 			(at 0 0)
@@ -20366,7 +20366,7 @@
 		)
 		(path "/64839489-68ee-51b1-851e-2c3f202e8075")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 0.5225)
@@ -20505,7 +20505,7 @@
 		)
 		(path "/b0a5555d-f4bb-5314-9646-1539f2e138f7")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -20644,7 +20644,7 @@
 		)
 		(path "/96906309-b792-597c-932e-c3c481a1d5d7")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -1.485 -0.735)
@@ -20830,7 +20830,7 @@
 		)
 		(path "/6ab33f1f-fd27-5dae-b229-d652997d696d")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr through_hole)
 		(fp_circle
 			(center 0 0)
@@ -20920,7 +20920,7 @@
 		)
 		(path "/049d9f44-4055-577f-beb6-596cbb57aa6d")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.14058 -0.51)
@@ -21156,7 +21156,7 @@
 		)
 		(path "/7b867b34-54b3-5716-aeff-c157bab3ff5b")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -21295,7 +21295,7 @@
 		)
 		(path "/544012ca-70dc-548a-ba5f-09551c34d175")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -21433,7 +21433,7 @@
 		)
 		(path "/e2bceea0-e3b5-5613-a057-5da934401131")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd exclude_from_pos_files exclude_from_bom)
 		(pad "1" smd circle
 			(at 0 0)
@@ -21499,7 +21499,7 @@
 		)
 		(path "/7bab80c6-136c-5b53-860e-76935367b9b8")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 -0.5225)
@@ -21638,7 +21638,7 @@
 		)
 		(path "/dc231e77-b7f2-5a52-844b-0d07115e137b")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -1.485 -0.735)
@@ -21825,7 +21825,7 @@
 		)
 		(path "/3be9f8e2-a497-55fc-8fb5-2c19e961ed43")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd exclude_from_pos_files exclude_from_bom)
 		(pad "1" smd circle
 			(at 0 0)
@@ -21890,7 +21890,7 @@
 		)
 		(path "/9c02d8e4-bb17-50f0-8833-d2815f40560a")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd exclude_from_pos_files exclude_from_bom)
 		(pad "1" smd circle
 			(at 0 0)
@@ -21956,7 +21956,7 @@
 		)
 		(path "/1805427d-0263-5047-a6d9-b226357c4411")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.261252 0.735)
@@ -22095,7 +22095,7 @@
 		)
 		(path "/6086c6bd-a38c-538e-965d-d7d2d53077c5")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 0.5225)
@@ -22234,7 +22234,7 @@
 		)
 		(path "/580e2b9a-7b40-5b6b-a0df-ca682749b6e9")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -1.485 -0.735)
@@ -22422,7 +22422,7 @@
 		)
 		(path "/7171c202-0f2f-5c81-936f-e3951066c280")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.237258 0.5225)
@@ -22561,7 +22561,7 @@
 		)
 		(path "/52e9568a-6cbf-5e5c-90cd-c2ddb58f8c28")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start -0.14058 -0.51)
@@ -22700,7 +22700,7 @@
 		)
 		(path "/9da58f66-7884-5982-a9da-873a3570a5d2")
 		(sheetname "/")
-		(sheetfile "aria-v1.kicad_sch")
+		(sheetfile "aria-s3.kicad_sch")
 		(attr smd)
 		(fp_line
 			(start 0.91 1.56)
@@ -23986,7 +23986,7 @@
 			)
 		)
 	)
-	(gr_text "V1  DEC 2026"
+	(gr_text "S3  DEC 2026"
 		(at 31.5 6.399999 180)
 		(layer "F.SilkS")
 		(uuid "23b466e6-e59f-4d41-895c-6a6c721ad989")
