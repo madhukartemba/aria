@@ -60,7 +60,7 @@ muted after 2 s of silence and around sample-rate changes.
 Without the mod (H3 still bridged) nothing changes: GPIO 48 is driven
 but unconnected. After step 1 the DAC is silent unless this firmware runs.
 
-## Full build (planned; of these parts only the display has firmware so far)
+## Full build (planned; of these parts the display and the line-in have firmware so far)
 
 `hardware/v1/` is a board with all of this on it, with bare chips; it uses the same S3 pins, with a white power light
 on GPIO 17 instead of the RGB light, holes for a knob on GPIO 40, 41 and 42, with a VEML7700 instead of the BH1750, plug detection on the ESP32 and six touch springs on GPIO 1, 2, 7, 8, 3 and 14 instead of the TTP224. Its ESP32 is wired to UART0 (GPIO 1, 3) and GPIO 0 (S3 GPIO 12) instead of UART2. This build is its test on a
@@ -153,6 +153,13 @@ Keep one set of pull-ups on the bus (the OLED module usually has them).
 | FMT, MD0, MD1 | GND (I2S, slave mode) |
 | SCK, BCK, LRC, OUT | S3 GPIO 18, 4, 5, 39 |
 | LIN, RIN, GND | Line-in panel jack: tip, ring 1, ring 2 + sleeve (see below) |
+
+Works since 2026-12-25 on the S3-PRO, with music. Turn it on in the web app: Settings → Line-in. Keep the input below about 1 V RMS
+(the ADC is full at 3 V peak to peak), and never connect a speaker or amplifier output.
+
+Measured with loose wires and LIN and RIN on GND: -85 dBFS A-weighted with Wi-Fi off, with quiet tones near 4.5 and 10 kHz; the
+chip's data sheet promises -99. With Wi-Fi on, but not busy, `/status` shows about -76 dB (not weighted). If the module stays silent, check SCK:
+without its master clock it sends only zeros. `linein.level_db` in `/status` shows what arrives.
 
 Line-out panel jack: wire to the DAC's L/R/GND output pads, with shielded cable.
 
