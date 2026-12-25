@@ -25,10 +25,10 @@
 
 static const char *TAG = "optical";
 
-// Four buffers of 240 frames are five blocks of S/PDIF's 192: they can be played round and round.
-#define BUFFERS     4
+// Eight buffers of 240 frames are ten blocks of S/PDIF's 192: they can be played round and round.
+#define BUFFERS     8
 #define BUFFER_SIZE (OPTICAL_FRAMES * 16)
-#define LEAD        2           // buffers between the one being played and the one being written
+#define LEAD        4           // buffers between the one being played and the one being written: 10 ms at 96 kHz
 
 static SemaphoreHandle_t s_mx;  // everything but the counter
 static i2s_chan_handle_t s_tx;  // NULL = off
