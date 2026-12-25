@@ -253,6 +253,7 @@ class Speaker extends ChangeNotifier {
     'dlna' => ('DLNA', s.title.isEmpty ? 'Playing' : s.title, by),
     'usb' when s.usbHost != 'macos' => ('USB', 'Playing over USB', ''),
     'usb' => ('USB', 'Your computer', 'Playing over USB'),
+    'linein' => ('Line-in', 'Line-in', 'What is plugged in'),
     'tcp' when speaker.playsPhone => ('This phone', 'Your apps', 'Pick the music in any of them'),
     'tcp' => ('Stream', 'Sound from the network', ''),
     'sync' => ('Group', 'Playing together', 'In time with ${s.syncLeader}'),

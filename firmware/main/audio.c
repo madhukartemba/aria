@@ -64,6 +64,14 @@ typedef struct {
 } tone_t;
 
 static i2s_chan_handle_t s_tx;
+#if CONFIG_ARIA_LINE_IN
+#define MCLK_PIN CONFIG_ARIA_LINE_IN_MCLK_GPIO
+static i2s_chan_handle_t s_rx;      // the ADC, on the clocks of s_tx
+static QueueHandle_t s_rx_q;        // buffers it has just filled
+#else
+#define MCLK_PIN I2S_GPIO_UNUSED    // PCM5102 makes its own clock from BCK (SCK tied to GND)
+#endif
+static volatile bool s_capture;     // somebody listens to the ADC: keep the clocks running
 static volatile uint32_t s_rate = DEFAULT_RATE;   // current I2S sample rate
 static SemaphoreHandle_t s_i2s_lock;   // playback writes vs. diagnostic reconfigure
 static int s_pin_bck = CONFIG_ARIA_I2S_BCK_GPIO, s_pin_ws = CONFIG_ARIA_I2S_WS_GPIO,
@@ -382,9 +390,23 @@ static bool IRAM_ATTR on_dma_sent(i2s_chan_handle_t h, i2s_event_data_t *ev, voi
     return woken || woken2;
 }
 
+#if CONFIG_ARIA_LINE_IN
+static bool IRAM_ATTR on_dma_received(i2s_chan_handle_t h, i2s_event_data_t *ev, void *ctx)
+{
+    BaseType_t woken = pdFALSE, woken2 = pdFALSE;
+    dma_slot_t slot = {ev->dma_buf, 0, s_run}, old;
+    if (xQueueIsQueueFullFromISR(s_rx_q)) xQueueReceiveFromISR(s_rx_q, &old, &woken);   // about to be overwritten
+    xQueueSendFromISR(s_rx_q, &slot, &woken2);
+    return woken || woken2;
+}
+#endif
+
 // Callers hold s_i2s_lock.
 static void i2s_stop(void)
 {
+#if CONFIG_ARIA_LINE_IN
+    i2s_channel_disable(s_rx);
+#endif
     i2s_channel_disable(s_tx);
 }
 
@@ -396,6 +418,10 @@ static void i2s_start(void)
         if (s_dma_bufs[i]) memset(s_dma_bufs[i], 0, CHUNK_FRAMES * BYTES_PER_FRAME);
     }
     i2s_channel_enable(s_tx);
+#if CONFIG_ARIA_LINE_IN
+    xQueueReset(s_rx_q);
+    i2s_channel_enable(s_rx);
+#endif
 }
 
 static void remember_divider(void)
@@ -458,6 +484,9 @@ static void set_rate(uint32_t rate)
     if (!s_asleep) i2s_stop();
     i2s_std_clk_config_t clk = I2S_STD_CLK_DEFAULT_CONFIG(rate);
     esp_err_t err = i2s_channel_reconfig_std_clock(s_tx, &clk);
+#if CONFIG_ARIA_LINE_IN
+    if (err == ESP_OK) i2s_channel_reconfig_std_clock(s_rx, &clk);   // it samples with one of its own
+#endif
     remember_divider();
     if (!s_asleep) i2s_start();
     xSemaphoreGive(s_i2s_lock);
@@ -1016,7 +1045,7 @@ static void sleep_output(void)
     i2s_stop();
     s_asleep = true;
     xSemaphoreGive(s_i2s_lock);
-    while ((s_state == AUDIO_IDLE || s_paused) && uxQueueMessagesWaiting(s_tones) == 0) {
+    while ((s_state == AUDIO_IDLE || s_paused) && !s_capture && uxQueueMessagesWaiting(s_tones) == 0) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
     }
     xSemaphoreTake(s_i2s_lock, portMAX_DELAY);
@@ -1117,7 +1146,7 @@ static void playback_task(void *arg)
             if (!idle_since) {
                 idle_since = now;
             } else if (now - idle_since > (DAC_IDLE_MUTE_MS + 5 * DAC_RAMP_MS) * 1000LL) {
-                if (eq_tail <= 0 && (s_state == AUDIO_IDLE || s_paused)) {
+                if (eq_tail <= 0 && !s_capture && (s_state == AUDIO_IDLE || s_paused)) {
                     sleep_output();
                     idle_since = 0;
                     continue;
@@ -1156,13 +1185,17 @@ static esp_err_t i2s_init(void)
     chan_cfg.dma_frame_num = CHUNK_FRAMES;
     chan_cfg.auto_clear_before_cb = true;   // silence if we ever fall behind (not after the
                                             // callback: the task may be writing by then)
+#if CONFIG_ARIA_LINE_IN
+    ESP_RETURN_ON_ERROR(i2s_new_channel(&chan_cfg, &s_tx, &s_rx), TAG, "new channels");
+#else
     ESP_RETURN_ON_ERROR(i2s_new_channel(&chan_cfg, &s_tx, NULL), TAG, "new channel");
+#endif
 
     i2s_std_config_t std_cfg = {
         .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(s_rate),
         .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_32BIT, I2S_SLOT_MODE_STEREO),
         .gpio_cfg = {
-            .mclk = I2S_GPIO_UNUSED,   // PCM5102 makes its own clock from BCK (SCK tied to GND)
+            .mclk = MCLK_PIN,
             .bclk = CONFIG_ARIA_I2S_BCK_GPIO,
             .ws = CONFIG_ARIA_I2S_WS_GPIO,
             .dout = CONFIG_ARIA_I2S_DOUT_GPIO,
@@ -1172,15 +1205,49 @@ static esp_err_t i2s_init(void)
     // 32-bit samples in 32-bit slots (BCK = 64 x fs).
 
     ESP_RETURN_ON_ERROR(i2s_channel_init_std_mode(s_tx, &std_cfg), TAG, "std mode");
+#if CONFIG_ARIA_LINE_IN
+    std_cfg.gpio_cfg.mclk = I2S_GPIO_UNUSED;   // comes from s_tx, which can be trimmed
+    std_cfg.gpio_cfg.dout = I2S_GPIO_UNUSED;
+    std_cfg.gpio_cfg.din = CONFIG_ARIA_LINE_IN_DATA_GPIO;
+    ESP_RETURN_ON_ERROR(i2s_channel_init_std_mode(s_rx, &std_cfg), TAG, "line-in");
+    gpio_set_pull_mode(CONFIG_ARIA_LINE_IN_DATA_GPIO, GPIO_PULLDOWN_ONLY);   // silent without an ADC
+    s_rx_q = xQueueCreate(DMA_BUFFERS - 2, sizeof(dma_slot_t));
+    const i2s_event_callbacks_t rx_cbs = {.on_recv = on_dma_received};
+    ESP_RETURN_ON_ERROR(i2s_channel_register_event_callback(s_rx, &rx_cbs, NULL), TAG, "callback");
+#endif
     remember_divider();
     s_dma_q = xQueueCreate(DMA_BUFFERS - 1, sizeof(dma_slot_t));
     const i2s_event_callbacks_t cbs = {.on_sent = on_dma_sent};
     ESP_RETURN_ON_ERROR(i2s_channel_register_event_callback(s_tx, &cbs, NULL), TAG, "callback");
     ESP_RETURN_ON_ERROR(i2s_channel_enable(s_tx), TAG, "enable");
+#if CONFIG_ARIA_LINE_IN
+    ESP_RETURN_ON_ERROR(i2s_channel_enable(s_rx), TAG, "enable line-in");
+#endif
     ESP_LOGI(TAG, "I2S: %d Hz 32-bit, BCK=GPIO%d LCK=GPIO%d DIN=GPIO%d", DEFAULT_RATE,
              CONFIG_ARIA_I2S_BCK_GPIO, CONFIG_ARIA_I2S_WS_GPIO, CONFIG_ARIA_I2S_DOUT_GPIO);
     return ESP_OK;
 }
+
+#if CONFIG_ARIA_LINE_IN
+_Static_assert(AUDIO_CAPTURE_FRAMES == CHUNK_FRAMES, "one DMA buffer");
+
+void audio_capture_enable(bool on)
+{
+    s_capture = on;
+    if (on) wake_output();
+}
+
+size_t audio_capture_read(int32_t *out, TickType_t timeout)
+{
+    dma_slot_t slot;
+    if (xQueueReceive(s_rx_q, &slot, timeout) != pdTRUE) return 0;
+    xSemaphoreTake(s_i2s_lock, portMAX_DELAY);
+    bool ok = slot.run == s_run && !s_asleep;
+    if (ok) memcpy(out, slot.buf, CHUNK_FRAMES * BYTES_PER_FRAME);
+    xSemaphoreGive(s_i2s_lock);
+    return ok ? CHUNK_FRAMES : 0;
+}
+#endif
 
 esp_err_t audio_i2s_reconfig(int bck, int ws, int dout)
 {
@@ -1195,7 +1262,7 @@ esp_err_t audio_i2s_reconfig(int bck, int ws, int dout)
         }
     }
     i2s_std_gpio_config_t g = {
-        .mclk = I2S_GPIO_UNUSED, .bclk = bck, .ws = ws, .dout = dout, .din = I2S_GPIO_UNUSED,
+        .mclk = MCLK_PIN, .bclk = bck, .ws = ws, .dout = dout, .din = I2S_GPIO_UNUSED,
     };
     esp_err_t err = i2s_channel_reconfig_std_gpio(s_tx, &g);
     if (err == ESP_OK) {

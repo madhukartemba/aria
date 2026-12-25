@@ -212,6 +212,8 @@ a{color:var(--ink)}
     </div>
     <div class="row"><span class="k">Startup sound<div class="sub" style="font-size:.8rem">A short chime when Aria turns on</div></span>
       <label class="sw"><input type="checkbox" id="chimeOn"><i></i></label></div>
+    <div class="row" id="lineRow" hidden><span class="k">Line-in<div class="sub" style="font-size:.8rem">Plays by itself when there is sound on it</div></span>
+      <label class="sw"><input type="checkbox" id="lineOn"><i></i></label></div>
     <div class="row" id="dispRow" hidden><span class="k">Display brightness</span>
       <input type="range" id="bright" min="1" max="100" value="90" aria-label="Display brightness" style="max-width:11rem"></div>
     <button class="row" id="tone"><span class="k">Play test tone</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12h3l3-8 4 16 3-8h7"/></svg></button>
@@ -279,7 +281,7 @@ a{color:var(--ink)}
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const el=(t,c,txt)=>{const e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e};
 let want=false,wantUntil=0,seekBusy=0;
-let S={},volBusy=0,chimeBusy=0,brightBusy=0,view='home',setupStep=1,joinTarget='',otaBusy=false;
+let S={},volBusy=0,chimeBusy=0,lineBusy=0,brightBusy=0,view='home',setupStep=1,joinTarget='',otaBusy=false;
 
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2600)}
 async function api(path,opt){const r=await fetch(path,opt);if(!r.ok)throw new Error((await r.text())||r.statusText);const ct=r.headers.get('content-type')||'';return ct.includes('json')?r.json():r.text()}
@@ -318,12 +320,13 @@ function render(s){
   if(has){const b=$('#cPlay'),m=playing?'pause':'play';if(b.dataset.m!==m){b.dataset.m=m;b.innerHTML=ICON[m];b.setAttribute('aria-label',playing?'Pause':'Play')}$('#cPrev').disabled=!c2.prev;$('#cNext').disabled=!c2.next}
   const sk=$('#seekRow');sk.hidden=!has||!c2.dur_ms;
   if(!sk.hidden){$('#durT').textContent=clock(c2.dur_ms);$('#seek').disabled=!c2.seek;if(!seekBusy)setSeek(c2.pos_ms/c2.dur_ms*1000)}
-  const SRC={airplay:'AirPlay',dlna:'DLNA',tcp:'Stream',usb:'USB',sync:'Group'};let src='Ready',title='Nothing playing',sub='Waiting for AirPlay, DLNA or USB';
+  const SRC={airplay:'AirPlay',dlna:'DLNA',tcp:'Stream',usb:'USB',linein:'Line-in',sync:'Group'};let src='Ready',title='Nothing playing',sub='Waiting for AirPlay, DLNA or USB';
   if(s.source){src=SRC[s.source]||s.source;
     if(s.source==='dlna'&&s.track.title){title=s.track.title;sub=[s.track.artist,s.track.album].filter(Boolean).join(' — ')||'DLNA'}
     else if(s.source==='airplay'){const t=s.track;title=t.title||'Streaming';sub=[t.artist,t.album].filter(Boolean).join(' — ')||(s.airplay_client?'from '+(s.airplay_name||s.airplay_client):'')}
     else if(s.source==='tcp'){title='Raw PCM stream';sub=s.tcp_client?'from '+s.tcp_client:''}
     else if(s.source==='usb'){title='Your computer';sub='Playing over USB'}
+    else if(s.source==='linein'){title='Line-in';sub='What is plugged in'}
     else if(s.source==='sync'){title='Playing together';sub='In time with '+s.sync.leader}
     else {title='Playing';sub=''}
     if(has&&!playing)src+=' · paused';else if(s.state==='buffering')src+=' · buffering';else if(s.paused)src+=' · paused';}
@@ -342,6 +345,7 @@ function render(s){
   $('#eqState').textContent=s.eq?'On':'Off';
   const d=s.display||{};$('#dispRow').hidden=!d.present;if(d.present&&!brightBusy)setBright(d.brightness);
   if(!chimeBusy&&s.chime!==undefined)$('#chimeOn').checked=s.chime;
+  $('#lineRow').hidden=!s.linein;if(s.linein&&!lineBusy)$('#lineOn').checked=s.linein.enabled;
 }
 const clock=ms=>{const t=Math.round(ms/1000),h=Math.floor(t/3600),m=Math.floor(t/60)%60,x=String(t%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+x:m+':'+x};
 function setSeek(v){const r=$('#seek');r.value=v;r.style.setProperty('--p',v/10+'%');$('#posT').textContent=clock(v/1000*S.control.dur_ms)}
@@ -453,6 +457,7 @@ $$('[data-x]').forEach(b=>b.onclick=()=>{const x=document.getElementById(b.datas
   if(!x.hidden&&b.dataset.x==='wifiX')wifiPicker(x.querySelector('.wifipick'),false)});
 $('#nameSave').onclick=async()=>{try{await post('/name',$('#nameIn').value.trim());toast('Renamed');$('#nameX').hidden=true;poll()}catch(e){toast(e.message)}};
 $('#nameIn').onkeydown=e=>{if(e.key==='Enter')$('#nameSave').click()};
+$('#lineOn').onchange=async e=>{lineBusy=1;try{await post('/api/linein?on='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}lineBusy=0};
 $('#chimeOn').onchange=async e=>{chimeBusy=1;try{await post('/api/chime?on='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}chimeBusy=0};
 let brightNew;   /* one request at a time, always with the latest value: the display follows the finger */
 $('#bright').addEventListener('input',async e=>{brightNew=+e.target.value;setBright(brightNew);if(brightBusy)return;brightBusy=1;

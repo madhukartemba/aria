@@ -97,6 +97,13 @@ void audio_tap_get(audio_tap_t *out);
 // Copies s32 stereo frames; false if they are not all there (any more).
 bool audio_tap_read(uint32_t line, int64_t frame, int32_t *out, size_t frames);
 
+// Line-in (linein.c): what the ADC on the DAC's clocks delivers, s32 stereo at the current rate.
+// While it is on, the clocks run all the time. Reading gives AUDIO_CAPTURE_FRAMES frames at once
+// or 0 (nothing came in time, or the clocks were changed).
+#define AUDIO_CAPTURE_FRAMES 240
+void audio_capture_enable(bool on);
+size_t audio_capture_read(int32_t *out, TickType_t timeout);
+
 void audio_set_volume(int volume, bool persist);   // 0..100; persist: saved 2 s after the last change
 int audio_get_volume(void);
 void audio_set_mute(bool mute);

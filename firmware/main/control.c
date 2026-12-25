@@ -12,6 +12,7 @@
 #include "dlna_player.h"
 #include "eq.h"
 #include "group.h"
+#include "linein.h"
 #include "audio.h"
 #include "esp_app_desc.h"
 #include "esp_heap_caps.h"
@@ -208,6 +209,11 @@ static esp_err_t status_get(httpd_req_t *req)
 #if CONFIG_ARIA_SYNC
     group = group_count();
 #endif
+    char linein[80] = "";
+#if CONFIG_ARIA_LINE_IN
+    snprintf(linein, sizeof(linein), "\"linein\":{\"enabled\":%s,\"state\":\"%s\",\"level_db\":%.1f},",
+             linein_enabled() ? "true" : "false", linein_state(), linein_level());
+#endif
     char name[NAME_MAX_LEN + 1];
     name_get(name, sizeof(name));
     json_esc(name_js, 2 * NAME_MAX_LEN + 8, name);
@@ -230,7 +236,7 @@ static esp_err_t status_get(httpd_req_t *req)
              "\"ip\":\"%s\",\"ssid\":\"%s\",\"hostname\":\"%s\",\"setup_ap\":\"%s\","
              "\"join\":\"%s\",\"join_reason\":%d,\"rssi\":%d,\"uptime_s\":%lld,"
              "\"usb\":{\"enabled\":%s,\"state\":\"%s\",\"host\":\"%s\"},"
-             "\"sleep_s\":%d,\"chime\":%s,\"eq\":%s,\"display\":{\"present\":%s,\"brightness\":%d},"
+             "%s\"sleep_s\":%d,\"chime\":%s,\"eq\":%s,\"display\":{\"present\":%s,\"brightness\":%d},"
              "\"control\":{\"source\":\"%s\",\"playing\":%s,\"next\":%s,\"prev\":%s,\"seek\":%s,"
              "\"pos_ms\":%lu,\"dur_ms\":%lu},"
              "\"free_internal\":%u,\"free_psram\":%u,\"version\":\"%s\"}",
@@ -252,7 +258,7 @@ static esp_err_t status_get(httpd_req_t *req)
              net_ip(), ssid_js, net_hostname(), net_setup_ap(),
              JOIN_NAMES[join], join_reason, net_rssi(), esp_timer_get_time() / 1000000,
              usb_audio_enabled() ? "true" : "false", usb_audio_state(), usb_audio_host(),
-             sleep_left_s(), audio_chime_enabled() ? "true" : "false", eq_enabled() ? "true" : "false",
+             linein, sleep_left_s(), audio_chime_enabled() ? "true" : "false", eq_enabled() ? "true" : "false",
              display_present() ? "true" : "false", display_get_brightness(),
              tr.source, tr.playing ? "true" : "false", tr.next ? "true" : "false",
              tr.prev ? "true" : "false", tr.seek ? "true" : "false",
@@ -574,6 +580,18 @@ static esp_err_t usb_post(httpd_req_t *req)
     return send_json(req, on ? "{\"enabled\":true}" : "{\"enabled\":false}");
 }
 
+#if CONFIG_ARIA_LINE_IN
+// POST /api/linein?on=0|1
+static esp_err_t linein_post(httpd_req_t *req)
+{
+    int on = query_int(req, "on", -1);
+    if (on < 0 || linein_set_enabled(on != 0) != ESP_OK) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "on=0 or on=1");
+    }
+    return send_json(req, on ? "{\"enabled\":true}" : "{\"enabled\":false}");
+}
+#endif
+
 static esp_err_t reboot_post(httpd_req_t *req)
 {
     httpd_resp_sendstr(req, "restarting\n");
@@ -638,7 +656,7 @@ esp_err_t control_start(void)
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.stack_size = 8192;
     cfg.recv_wait_timeout = 15;
-    cfg.max_uri_handlers = 30;
+    cfg.max_uri_handlers = 32;
     cfg.lru_purge_enable = true;   // phones open many sockets while probing a portal
     httpd_handle_t server;
     esp_err_t err = httpd_start(&server, &cfg);
@@ -662,6 +680,9 @@ esp_err_t control_start(void)
         {.uri = "/api/wifi", .method = HTTP_POST, .handler = wifi_post},
         {.uri = "/api/usb", .method = HTTP_POST, .handler = usb_post},
         {.uri = "/api/display", .method = HTTP_POST, .handler = display_post},
+#if CONFIG_ARIA_LINE_IN
+        {.uri = "/api/linein", .method = HTTP_POST, .handler = linein_post},
+#endif
         {.uri = "/api/chime", .method = HTTP_POST, .handler = chime_post},
         {.uri = "/api/sleep", .method = HTTP_POST, .handler = sleep_post},
         {.uri = "/api/control", .method = HTTP_POST, .handler = control_post},

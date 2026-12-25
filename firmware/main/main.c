@@ -11,6 +11,7 @@
 #include "freertos/task.h"
 #include "group.h"
 #include "leds.h"
+#include "linein.h"
 #include "name.h"
 #include "net.h"
 #include "nvs_flash.h"
@@ -44,6 +45,12 @@ void app_main(void)
     if (usb_audio_start() != ESP_OK) {   // works without Wi-Fi too
         ESP_LOGE(TAG, "USB audio failed to start");
     }
+
+#if CONFIG_ARIA_LINE_IN
+    if (linein_start() != ESP_OK) {
+        ESP_LOGE(TAG, "line-in failed to start");
+    }
+#endif
 
     if (net_init() == ESP_OK) {
         ESP_ERROR_CHECK(tcp_stream_start());

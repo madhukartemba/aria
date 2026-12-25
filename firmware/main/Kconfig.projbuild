@@ -106,6 +106,22 @@ menu "Aria"
             rate changes, unmuted while audio plays. Needs the module's H3
             bridge removed and XMT wired to this pin (47k to GND).
 
+    config ARIA_LINE_IN
+        bool "Line-in (PCM1808 ADC on the DAC's BCK and LRC)"
+        default y if IDF_TARGET_ESP32S3
+        help
+            Has to be turned on in the web app, too.
+
+    config ARIA_LINE_IN_MCLK_GPIO
+        int "Line-in: ADC master clock GPIO (PCM1808 SCK)"
+        depends on ARIA_LINE_IN
+        default 18
+
+    config ARIA_LINE_IN_DATA_GPIO
+        int "Line-in: ADC data GPIO (PCM1808 OUT)"
+        depends on ARIA_LINE_IN
+        default 39
+
     config ARIA_I2C_SDA_GPIO
         int "I2C SDA GPIO (display)"
         default 15

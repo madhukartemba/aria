@@ -88,7 +88,7 @@ void display_set_brightness(int percent)
 
 static const char *source_name(const char *source)
 {
-    static const char *const names[][2] = {{"airplay", "AirPlay"}, {"dlna", "DLNA"}, {"usb", "USB"}, {"tcp", "Network"}, {"sync", "Sync"}};
+    static const char *const names[][2] = {{"airplay", "AirPlay"}, {"dlna", "DLNA"}, {"usb", "USB"}, {"linein", "Line-in"}, {"tcp", "Network"}, {"sync", "Sync"}};
     for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
         if (!strcmp(source, names[i][0])) return names[i][1];
     }
