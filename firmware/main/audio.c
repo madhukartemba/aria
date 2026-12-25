@@ -25,6 +25,7 @@
 #include "driver/i2s_std.h"
 #if CONFIG_ARIA_LINE_IN
 #include "esp_rom_gpio.h"
+#include "esp_rom_sys.h"
 #include "soc/gpio_sig_map.h"
 #endif
 #include "esp_attr.h"
@@ -84,6 +85,14 @@ static QueueHandle_t s_rx_q;        // buffers it has just filled
 #define MCLK_PIN I2S_GPIO_UNUSED    // PCM5102 makes its own clock from BCK (SCK tied to GND)
 #endif
 static volatile bool s_capture;     // somebody listens to the ADC: keep the clocks running
+
+// Line-in without a stream buffer. ADC and DAC run on the same clocks, so the buffers of one end at a
+// fixed distance from those of the other: i2s_start() makes the ADC's end DIRECT_LEAD_US earlier.
+// The audio task then only has to get each one into the output buffer that is played next.
+#define DIRECT_LEAD_US   3500
+#define DIRECT_NEED_US   1800       // for ten bands of equalizer at 48 kHz
+static volatile bool s_direct;
+static const void *s_direct_src;    // the ADC's buffer to play now; audio task only
 static volatile uint32_t s_rate = DEFAULT_RATE;   // current I2S sample rate
 static SemaphoreHandle_t s_i2s_lock;   // playback writes vs. diagnostic reconfigure
 static int s_pin_bck = CONFIG_ARIA_I2S_BCK_GPIO, s_pin_ws = CONFIG_ARIA_I2S_WS_GPIO,
@@ -105,6 +114,8 @@ typedef struct {
 static QueueHandle_t s_dma_q;
 static volatile uint32_t s_run;     // counts I2S starts; older slots are void
 static void *s_dma_bufs[DMA_BUFFERS];   // all of them, once each has been played
+// Written together by the interrupt: how many buffers have been played, the last one, and when.
+static volatile struct { uint32_t count; int index; int64_t us; } s_sent;
 static size_t s_capacity;
 
 // The stream buffer: one writer (holding s_wlock), one reader (holding s_lock). FreeRTOS's
@@ -389,12 +400,12 @@ static bool IRAM_ATTR on_dma_sent(i2s_chan_handle_t h, i2s_event_data_t *ev, voi
 {
     BaseType_t woken = pdFALSE, woken2 = pdFALSE;
     dma_slot_t slot = {ev->dma_buf, esp_timer_get_time(), s_run}, old;
-    for (int i = 0; i < DMA_BUFFERS && s_dma_bufs[i] != ev->dma_buf; i++) {
-        if (!s_dma_bufs[i]) {
-            s_dma_bufs[i] = ev->dma_buf;
-            break;
-        }
-    }
+    int at = 0;
+    while (at < DMA_BUFFERS - 1 && s_dma_bufs[at] && s_dma_bufs[at] != ev->dma_buf) at++;
+    s_dma_bufs[at] = ev->dma_buf;
+    s_sent.count++;
+    s_sent.index = at;
+    s_sent.us = slot.us;
     if (xQueueIsQueueFullFromISR(s_dma_q)) {   // nobody filled it: it plays silence
         xQueueReceiveFromISR(s_dma_q, &old, &woken);
     }
@@ -406,7 +417,7 @@ static bool IRAM_ATTR on_dma_sent(i2s_chan_handle_t h, i2s_event_data_t *ev, voi
 static bool IRAM_ATTR on_dma_received(i2s_chan_handle_t h, i2s_event_data_t *ev, void *ctx)
 {
     BaseType_t woken = pdFALSE, woken2 = pdFALSE;
-    dma_slot_t slot = {ev->dma_buf, 0, s_run}, old;
+    dma_slot_t slot = {ev->dma_buf, esp_timer_get_time(), s_run}, old;
     if (xQueueIsQueueFullFromISR(s_rx_q)) xQueueReceiveFromISR(s_rx_q, &old, &woken);   // about to be overwritten
     xQueueSendFromISR(s_rx_q, &slot, &woken2);
     return woken || woken2;
@@ -440,6 +451,16 @@ static void i2s_stop(void)
     i2s_channel_disable(s_tx);
 }
 
+#if CONFIG_ARIA_LINE_IN
+// Right after s_tx, so that the ADC's buffers end DIRECT_LEAD_US before the output's.
+static esp_err_t rx_start(void)
+{
+    xQueueReset(s_rx_q);
+    if (s_rate <= AUDIO_CAPTURE_MAX_RATE) esp_rom_delay_us(CHUNK_FRAMES * 1000000 / s_rate - DIRECT_LEAD_US);
+    return i2s_channel_enable(s_rx);
+}
+#endif
+
 static void i2s_start(void)
 {
     s_run++;
@@ -449,8 +470,7 @@ static void i2s_start(void)
     }
     i2s_channel_enable(s_tx);
 #if CONFIG_ARIA_LINE_IN
-    xQueueReset(s_rx_q);
-    i2s_channel_enable(s_rx);
+    rx_start();
 #endif
 }
 
@@ -662,6 +682,7 @@ void audio_tap_enable(uint32_t lead_ms)
     lock_both();
     bool was = s_tap_lead_ms != 0;
     s_tap_lead_ms = lead_ms;
+    if (lead_ms) s_direct = false;   // the source sees it and fills the buffer from now on
     if (!lead_ms) {
         line_end(false);
         if (was && !s_render) untrim();
@@ -732,6 +753,7 @@ uint32_t audio_stream_begin(const audio_stream_cfg_t *cfg)
     if (s_prebuf_bytes > s_max_fill_bytes) s_prebuf_bytes = s_max_fill_bytes;
     if (s_tap_lead_ms && !cfg->render) tap_levels();
     s_drift_correct = cfg->drift_correct;
+    s_direct = cfg->direct && !s_tap_lead_ms;
     s_render = cfg->render;
     s_format = cfg->format;
     static const uint8_t fmt_bits[] = {16, 24, 32};
@@ -1067,6 +1089,20 @@ static size_t read_stream(int32_t *buf, int64_t heard_us, uint32_t run)
         xSemaphoreGive(s_lock);
         return 0;   // hold the buffer, output silence
     }
+#if CONFIG_ARIA_LINE_IN
+    if (s_direct) {
+        if (s_eos) {
+            set_state(AUDIO_IDLE);
+        } else if (s_direct_src) {
+            memcpy(buf, s_direct_src, CHUNK_FRAMES * BYTES_PER_FRAME);
+            got = CHUNK_FRAMES * BYTES_PER_FRAME;
+            s_session_frames += CHUNK_FRAMES;
+            set_state(AUDIO_PLAYING);
+        }
+        xSemaphoreGive(s_lock);
+        return got;
+    }
+#endif
     if (s_render && s_session && !s_eos) {
         uint32_t id = s_session;
         xSemaphoreGive(s_lock);
@@ -1177,6 +1213,58 @@ static void sleep_output(void)
     xSemaphoreGive(s_i2s_lock);
 }
 
+#if CONFIG_ARIA_LINE_IN
+static QueueHandle_t s_monitor_q;     // the ADC's buffers on their way through, for linein.c
+static int64_t s_direct_start;        // when the output buffer it goes to begins
+static volatile uint32_t s_direct_delay;
+
+static bool direct_now(void)
+{
+    return s_direct && s_session && !s_eos && !s_paused;
+}
+
+// Waits for the ADC's next buffer and finds the place for it in the output. False: none came.
+static bool next_direct(dma_slot_t *slot, int64_t *heard_us)
+{
+    static uint32_t next, session;   // output buffer, counted like s_sent.count
+    static int late;                 // buffers further ahead, after it was too slow
+    dma_slot_t in;
+    if (xQueueReceive(s_rx_q, &in, pdMS_TO_TICKS(30)) != pdTRUE || in.run != s_run) return false;
+    xQueueOverwrite(s_monitor_q, &in);
+    uint32_t count;
+    int index;
+    int64_t us, len = (int64_t)CHUNK_FRAMES * 1000000 / s_rate;
+    do {
+        count = s_sent.count;
+        index = s_sent.index;
+        us = s_sent.us;
+    } while (count != s_sent.count);
+    // Buffer number `count` is being played since `us`, number n begins at us + (n - count) * len.
+    int64_t now = esp_timer_get_time(), begins = us + (int32_t)(next - count) * len;
+    bool fresh = session != s_session;
+    if (fresh) late = 0;
+    if (fresh || begins < now + DIRECT_NEED_US / 2 || begins > now + (DMA_BUFFERS - 2) * len) {
+        if (!fresh) {
+            s_underruns++;
+            if (late < 2) late++;
+        }
+        session = s_session;
+        next = count + 1;
+        while (us + (int32_t)(next - count) * len < now + DIRECT_NEED_US) next++;
+        next += late;
+        begins = us + (int32_t)(next - count) * len;
+    }
+    int ahead = next - count + 1;    // from the last one played
+    *slot = (dma_slot_t){s_dma_bufs[(index + ahead) % DMA_BUFFERS], us, in.run};
+    next++;
+    *heard_us = begins + OUTPUT_DELAY_US(s_rate);
+    s_direct_delay = (uint32_t)(*heard_us - (in.us - len));
+    s_direct_start = begins;
+    s_direct_src = in.buf;
+    return slot->buf != NULL;
+}
+#endif
+
 // The next DMA buffer to fill, and when its first frame will be heard. It has just been
 // played, so all others come first.
 static void next_slot(dma_slot_t *slot, int64_t *heard_us)
@@ -1207,7 +1295,13 @@ static void playback_task(void *arg)
         size_t got;
         dma_slot_t slot;
         int64_t heard_us;
+#if CONFIG_ARIA_LINE_IN
+        s_direct_src = NULL;
+        bool direct = direct_now() && next_direct(&slot, &heard_us);
+        if (!direct) next_slot(&slot, &heard_us);
+#else
         next_slot(&slot, &heard_us);
+#endif
 
         if (tone_left == 0 && xQueueReceive(s_tones, &tone, 0) == pdTRUE) {
             tone_total = tone_left = tone.clip
@@ -1298,6 +1392,9 @@ static void playback_task(void *arg)
             memcpy(slot.buf, buf, frames * BYTES_PER_FRAME);
         }
         xSemaphoreGive(s_i2s_lock);
+#if CONFIG_ARIA_LINE_IN
+        if (direct && esp_timer_get_time() > s_direct_start) s_underruns++;
+#endif
 #if CONFIG_ARIA_OPTICAL
         optical_write(buf);
 #endif
@@ -1338,6 +1435,7 @@ static esp_err_t i2s_init(void)
     ESP_RETURN_ON_ERROR(i2s_channel_init_std_mode(s_rx, &std_cfg), TAG, "line-in");
     gpio_set_pull_mode(CONFIG_ARIA_LINE_IN_DATA_GPIO, GPIO_PULLDOWN_ONLY);   // silent without an ADC
     s_rx_q = xQueueCreate(DMA_BUFFERS - 2, sizeof(dma_slot_t));
+    s_monitor_q = xQueueCreate(1, sizeof(dma_slot_t));
     const i2s_event_callbacks_t rx_cbs = {.on_recv = on_dma_received};
     ESP_RETURN_ON_ERROR(i2s_channel_register_event_callback(s_rx, &rx_cbs, NULL), TAG, "callback");
 #endif
@@ -1347,7 +1445,7 @@ static esp_err_t i2s_init(void)
     ESP_RETURN_ON_ERROR(i2s_channel_register_event_callback(s_tx, &cbs, NULL), TAG, "callback");
     ESP_RETURN_ON_ERROR(i2s_channel_enable(s_tx), TAG, "enable");
 #if CONFIG_ARIA_LINE_IN
-    ESP_RETURN_ON_ERROR(i2s_channel_enable(s_rx), TAG, "enable line-in");
+    ESP_RETURN_ON_ERROR(rx_start(), TAG, "enable line-in");
     mclk_update();
 #endif
     ESP_LOGI(TAG, "I2S: %d Hz 32-bit, BCK=GPIO%d LCK=GPIO%d DIN=GPIO%d", DEFAULT_RATE,
@@ -1367,6 +1465,21 @@ void audio_capture_enable(bool on)
     if (on) wake_output();
 }
 
+bool audio_direct(uint32_t id)
+{
+    return s_direct && id == s_session;
+}
+
+bool audio_direct_possible(void)
+{
+    return s_tap_lead_ms == 0;
+}
+
+uint32_t audio_direct_delay_us(void)
+{
+    return s_direct_delay;
+}
+
 void audio_capture_listen(void)
 {
     if (s_rate <= AUDIO_CAPTURE_MAX_RATE || s_state != AUDIO_IDLE || esp_log_timestamp() - s_idle_since < 2000) return;
@@ -1382,7 +1495,11 @@ size_t audio_capture_read(int32_t *out, TickType_t timeout)
         vTaskDelay(pdMS_TO_TICKS(20));
         return 0;
     }
-    if (xQueueReceive(s_rx_q, &slot, timeout) != pdTRUE) return 0;
+    // While line-in plays directly, the audio task takes the buffers and shows them around.
+    TickType_t begin = xTaskGetTickCount();
+    while (xQueueReceive(direct_now() ? s_monitor_q : s_rx_q, &slot, pdMS_TO_TICKS(20)) != pdTRUE) {
+        if (xTaskGetTickCount() - begin >= timeout) return 0;
+    }
     xSemaphoreTake(s_i2s_lock, portMAX_DELAY);
     bool ok = slot.run == s_run && !s_asleep;
     if (ok) memcpy(out, slot.buf, CHUNK_FRAMES * BYTES_PER_FRAME);
@@ -1454,6 +1571,7 @@ esp_err_t audio_init(void)
     ESP_LOGI(TAG, "buffer capacity %u bytes (%d ms), volume %d",
              (unsigned)s_capacity, CONFIG_ARIA_BUFFER_CAPACITY_MS, s_volume);
 
-    xTaskCreatePinnedToCore(playback_task, "playback", 4096, NULL, 15, &s_play_task, 1);
+    // Above lwIP's task (18), which runs on either core and took up to 8 ms of this one under load.
+    xTaskCreatePinnedToCore(playback_task, "playback", 4096, NULL, 19, &s_play_task, 1);
     return ESP_OK;
 }

@@ -10,4 +10,5 @@ esp_err_t linein_start(void);
 bool linein_enabled(void);
 esp_err_t linein_set_enabled(bool on);   // at once, and remembered
 const char *linein_state(void);          // "off", "waiting", "playing"
+float linein_delay_ms(void);             // from the input to the output while it plays, without the converters' filters (1 ms)
 float linein_level(void);                // dBFS of the last moment, without hum below 20 Hz; -120 = none

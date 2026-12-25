@@ -31,6 +31,8 @@ typedef struct {
     uint32_t sample_rate;    // 0 = CONFIG_ARIA_SAMPLE_RATE; the DAC clock follows the stream
     audio_format_t format;   // what audio_write() gets
     uint8_t bits;            // source resolution shown in /status; 0 = from format
+    bool direct;             // line-in: the audio task takes the ADC's buffers itself, without a
+                             // stream buffer; see audio_direct()
     // Instead of audio_write(), for a source that plays at given times (sync.c): the audio
     // task calls this for every buffer. It fills `frames` s32 stereo frames, the first of
     // which is heard at heard_us (esp_timer clock), and returns true; false = nothing yet.
@@ -104,6 +106,11 @@ bool audio_tap_read(uint32_t line, int64_t frame, int32_t *out, size_t frames);
 #define AUDIO_CAPTURE_MAX_RATE 48000     // above it the ADC gets no clock: see mclk_update()
 void audio_capture_enable(bool on);
 size_t audio_capture_read(int32_t *out, TickType_t timeout);
+// Whether this session plays the ADC directly: a few ms late instead of about 50. Not while others
+// play along (group.c), who need more time; then the source has to audio_write() as usual.
+bool audio_direct(uint32_t id);
+bool audio_direct_possible(void);
+uint32_t audio_direct_delay_us(void);    // from the ADC's buffer to the DAC, without their filters
 void audio_capture_listen(void);         // nothing plays: back to a rate at which it can hear
 
 void audio_set_volume(int volume, bool persist);   // 0..100; persist: saved 2 s after the last change

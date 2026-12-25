@@ -106,19 +106,22 @@ static void linein_task(void *arg)
             ESP_LOGI(TAG, "another source took over");
         }
         if (blocked && (now - last > UNBLOCK_US || audio_stream_may_resume(cut_off))) blocked = false;
-        if (!s_sess && sound && !blocked && (now - since > INSIST_US || !other_source_playing())) {
+        bool shorten = s_sess && !audio_direct(s_sess) && audio_direct_possible();   // the group has ended
+        if (shorten || (!s_sess && sound && !blocked && (now - since > INSIST_US || !other_source_playing()))) {
             const audio_stream_cfg_t cfg = {
                 .source = "linein", .prebuffer_ms = TARGET_MS, .max_fill_ms = 500,
-                .sample_rate = best_rate(), .format = AUDIO_FMT_S32, .bits = 24,
+                .sample_rate = best_rate(), .format = AUDIO_FMT_S32, .bits = 24, .direct = true,
             };
             s_sess = audio_stream_begin(&cfg);
             ESP_LOGI(TAG, "playing, %" PRIu32 " Hz", cfg.sample_rate);
         }
         if (!s_sess) continue;
-        audio_stats_t st;
-        audio_get_stats(&st);
-        if (st.buffered_ms <= st.target_ms + EXTRA_MS) {
-            audio_write(s_sess, pcm, frames * 8, 0);
+        if (!audio_direct(s_sess)) {   // others play along
+            audio_stats_t st;
+            audio_get_stats(&st);
+            if (st.buffered_ms <= st.target_ms + EXTRA_MS) {
+                audio_write(s_sess, pcm, frames * 8, 0);
+            }
         }
         if (now - last > RELEASE_US) {
             audio_stream_end(s_sess);
@@ -155,6 +158,15 @@ esp_err_t linein_set_enabled(bool on)
 const char *linein_state(void)
 {
     return !s_on ? "off" : audio_stream_active(s_sess) ? "playing" : "waiting";
+}
+
+float linein_delay_ms(void)
+{
+    if (!audio_stream_active(s_sess)) return 0;
+    if (audio_direct(s_sess)) return audio_direct_delay_us() / 1000.0f;
+    audio_stats_t st;
+    audio_get_stats(&st);
+    return st.buffered_ms + 6 * AUDIO_CAPTURE_FRAMES * 1000.0f / audio_get_rate();   // the ADC's buffer and the output's
 }
 
 float linein_level(void)

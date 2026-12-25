@@ -217,10 +217,10 @@ static esp_err_t status_get(httpd_req_t *req)
 #if CONFIG_ARIA_SYNC
     group = group_count();
 #endif
-    char linein[130] = "";
+    char linein[160] = "";
 #if CONFIG_ARIA_LINE_IN
-    snprintf(linein, sizeof(linein), "\"linein\":{\"enabled\":%s,\"state\":\"%s\",\"level_db\":%.1f},",
-             linein_enabled() ? "true" : "false", linein_state(), linein_level());
+    snprintf(linein, sizeof(linein), "\"linein\":{\"enabled\":%s,\"state\":\"%s\",\"level_db\":%.1f,\"delay_ms\":%.1f},",
+             linein_enabled() ? "true" : "false", linein_state(), linein_level(), linein_delay_ms());
 #endif
 #if CONFIG_ARIA_OPTICAL
     size_t used = strlen(linein);

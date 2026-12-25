@@ -97,6 +97,10 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
   later than otherwise, and follows the source's clock with `audio_trim_rate` instead of
   `drift_correct`. A "line" is a stretch without a break; `audio_tap_get/read` give `group.c` the frames
   ahead of the output and their times. A source's real target level is `target_ms`, not its `prebuffer_ms`.
+- **Direct** (line-in, `cfg.direct`): the audio task takes each of the ADC's buffers itself and puts it into the output buffer that is played next, instead of the last one of the
+  queue. Possible because ADC and DAC share the clocks: `rx_start()` makes the ADC's buffers end 3.5 ms before the output's, and `next_direct()` keeps that order. 9 ms from input to
+  output (`linein.delay_ms` in `/status`) instead of 53. If the task is too late, it counts an underrun and stays one buffer further behind until the session ends. With a group
+  the source fills the stream buffer as usual (about 280 ms). The task runs above lwIP's, which had taken up to 8 ms of its core.
 - Two seconds after the last audio the DAC is muted, then the I2S clocks stop and the
   task sleeps; whatever gives it work calls `wake_output()`.
 - **Sessions:** a source calls `audio_stream_begin(&cfg)` and gets an id. The newest
@@ -147,7 +151,7 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 | `dlna.c`, `dlna_player.c`, `dlna_xml.h` | UPnP MediaRenderer on 49152 | SSDP, SOAP for AVTransport / RenderingControl / ConnectionManager, GENA events; the player streams HTTP(S) and decodes with `esp_audio_codec`; seek via HTTP Range |
 | `sync.c`, `sync_core.c` | Follower of a leader that plays in time on several speakers, UDP 7778 | `docs/sync.md`; `/status` has `sync.error_us` |
 | `group.c` | Not a source: the leader. Sends what this speaker plays to the others of its group | `docs/sync.md`, `sync_proto.h` |
-| `linein.c` | Line-in: PCM1808 ADC | On I2S0 as well, full duplex, so ADC and DAC share the clocks and never drift. Starts on sound (above -50 dBFS), ends after 20 s below -66; otherwise like USB. Uses the rate the clock has, since the ADC starts over after a change. Off by default (NVS `device`/`line_in`); while on, the clocks do not stop when idle. The ADC's master clock is off above 48 kHz: at 96 kHz it breaks Wi-Fi (harmonics), so line-in cannot interrupt such music |
+| `linein.c` | Line-in: PCM1808 ADC | On I2S0 as well, full duplex, so ADC and DAC share the clocks and never drift. Starts on sound (above -50 dBFS), ends after 20 s below -66; otherwise like USB. Plays without a stream buffer, see Direct below. Uses the rate the clock has, since the ADC starts over after a change. Off by default (NVS `device`/`line_in`); while on, the clocks do not stop when idle. The ADC's master clock is off above 48 kHz: at 96 kHz it breaks Wi-Fi (harmonics), so line-in cannot interrupt such music |
 | `usb_audio.c` | USB Audio Class 2 speaker (`components/usb_device_uac`) | 44.1/48 kHz, 24-bit; see below |
 
 USB specifics: the component's `output_cb` gets what arrived since the last call
