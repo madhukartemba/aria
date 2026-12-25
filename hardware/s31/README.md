@@ -33,7 +33,7 @@ A printed case for it: [case/](case/README.md).
   the worst tolerances, before it was 4.75).
 - The ADC's 3.3 V pin has 2.2 uF beside its 100 nF; v1 has only the 100 nF. TI recommends 10 uF, but the converter allows 47 uF in total and this makes 46.6.
 - The DAC has 2.2 uF more beside each of CPVDD and DVDD, which on v1 have only 100 nF nearby. That makes 7.9 uF on the quiet 3.3 V; the LP5907, the substitute for its regulator, allows 10.
-- The name is on the top behind the wire holes, a small logo between the converters and the springs; the signature is on the underside, the only place where it fits in full size.
+- The name is on the top behind the wire holes, a small logo between the converters and the springs.
 
 ## Working on it
 
