@@ -13,12 +13,15 @@
 #include "driver/i2s_std.h"
 #include "driver/rmt_rx.h"
 #include "esp_ota_ops.h"
+#include "esp_rom_gpio.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "soc/gpio_sig_map.h"
 #include "spdif.h"
 
 #define PIN      17
+#define ONBOARD  40              // the orange LED of the S3-PRO gets the same: dimmer and not quite red, but there
 #define TICK_HZ  80000000
 #define BLOCK    192             // frames
 #define CHECKED  16              // of them, read back
@@ -45,6 +48,9 @@ static void start(int rate)
     ESP_ERROR_CHECK(i2s_channel_init_std_mode(s_tx, &cfg));
     gpio_set_drive_capability(PIN, GPIO_DRIVE_CAP_3);
     gpio_input_enable(PIN);
+    gpio_set_direction(ONBOARD, GPIO_MODE_OUTPUT);
+    gpio_set_drive_capability(ONBOARD, GPIO_DRIVE_CAP_3);
+    esp_rom_gpio_connect_out_signal(ONBOARD, I2S1O_SD_OUT_IDX, false, false);
     spdif_init(&s_enc, rate);
 }
 
