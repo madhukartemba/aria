@@ -367,10 +367,10 @@ QUIET.update({f"TOUCH{i + 1}": 0.6 for i in range(TOUCHES)})  # they reach acros
 # ---- factory assembly: JLCPCB's Economic service, 2026-12-23 ---------------------------------------------------------
 # It does not take the module; jacks, springs and display are quick by hand. Every type of part that is not
 # "basic" or "preferred" costs about $3 per order. The fuse is one of them, but buying it elsewhere costs more (2026-12-25).
-FACTORY_SKIP = {"U1", "J6", "J7", "J8", "J9", "DS1", "D34", "SW3", "SW4", "SW5", "SW6", "SW7", "SW8"}
+FACTORY_SKIP = {"U1", "U4", "J6", "J7", "J8", "J9", "DS1", "D34", "SW3", "SW4", "SW5", "SW6", "SW7", "SW8"}
 FACTORY_SKIP |= {f"TP{i + 1}" for i in range(len(TEST))}
 # Other part numbers than on the board, such as {"U4": ("PCM5100APWR", "C131154")}: fits as well, but with more noise (100 instead of 112 dB).
-# U4 itself: only 6 in stock on 2026-12-24 (10 an hour earlier). If there are none, pre-order it there first, or the same chip in tubes (PCM5102APW, C1520792)
+# U4 is soldered by hand since 2026-12-25: sold out there, and robu.in has it. For JLCPCB to fit it, take it out of FACTORY_SKIP and pre-order it there first (C107671, at least 6).
 FACTORY_PART = {ref: ("Button TS-1187A-B-A-B", "C318884") for ref in ("SW1", "SW2")}       # one line in the list
 # What JLCPCB's drawings are turned by, compared with KiCad's (their preview shows whether it is right)
 FACTORY_TURN = {"SOT-23": 180, "TSSOP-": 270}

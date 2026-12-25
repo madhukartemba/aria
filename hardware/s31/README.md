@@ -149,10 +149,10 @@ Checked again on 2026-12-25 on another computer (Linux, KiCad 10.0.1) for the ro
 
 ## Before ordering
 
-State on 2026-12-25: ready to order, apart from the DAC chip (below).
+State on 2026-12-25: ready to order. The plan: 10 boards, green (JLCPCB's Economic service takes four layers in green only; black needs the Standard one, about 60 dollars more), the DAC chip soldered by hand (below).
 
 - **Tried on an S3 with modules:** line-in with music, its noise with Wi-Fi (table below), the optical output with an LED, cable and receiver. The firmware with both builds for the S31 (branch `s31-firmware`).
-- **Accepted risk:** nothing has run on an S31 yet, and no dev board is at hand. So order few boards and have only two assembled. Before that, look for a newer datasheet and errata of the S31.
+- **Accepted risk:** nothing has run on an S31 yet, and no dev board is at hand. Solder the first two boards by hand and try them before the rest. Before ordering, look for a newer datasheet and errata of the S31.
 - **Not tried:** touch through the lid with a real spring, the light sensor, Bluetooth, static discharge on USB, the plug's fit in the printed guide.
 - **Jacks:** PJ-324M with 5 pins; the slot for the left channel's pin allows for unbranded ones. **Display:** hangs on wires, which can be crossed if its pins are in another order. Read its GND and VCC before the first power-up: swapped, they destroy it.
 
@@ -170,13 +170,13 @@ What Wi-Fi leaves in the line-in was measured on 2026-12-25 and is no reason to 
 It is the same on both channels, so it probably comes in through the supply, and most of it lies below 100 Hz. The module has no filter there. This board has one (10 ohm and 54 uF, calculated: 11 dB less at 1 kHz, 20 dB at 3 kHz, but nothing below 100 Hz).
 The S31 is another chip on another board, so measure again on the first one.
 
-JLCPCB fits everything except the module, the audio sockets, the display, the red LED and the debug connector (`FACTORY_SKIP` in `design.py`); unlike on v1 that includes the fuse and the two buttons.
+JLCPCB fits everything except the module, the DAC chip (U4), the audio sockets, the display, the red LED and the debug connector (`FACTORY_SKIP` in `design.py`); unlike on v1 that includes the fuse and the two buttons.
 How to order is in [v1's README](../v1/README.md#ordering); tick J1 (USB-C) and U9 (microphone) in the parts list, they are left out at first.
 
 **Parts in stock on 2026-12-25** (look again on the day of the order):
 
 - At JLCPCB all 39 types but one: the DAC **PCM5102A (U4) is sold out**, as C107671 and as C1520792. At DigiKey India there is none either (1,305 expected on 2027-01-25, 695 on 2027-02-11), nor at TI.
-- To order without waiting, add `"U4"` to `FACTORY_SKIP`, run `jlcpcb.py`, and solder it by hand, before the module, while there is room around it. Sources: Mouser, DigiKey from the end of January, or the chip of a
-  PCM5102 module that has been heard playing (also without the A: DVDD has 3.3 V here).
+- So U4 is soldered by hand, before the module, while there is room around it. robu.in has the PCM5102APWR (198 rupees each from 10, with GST), Mouser India 2,451 pieces; the chip of a PCM5102 module that has been heard playing
+  does as well (also without the A: DVDD has 3.3 V here). For JLCPCB to fit it, take `"U4"` out of `FACTORY_SKIP`, run `jlcpcb.py` and pre-order C107671 there (at least 6); the boards can only be ordered once it has arrived.
 - JLCPCB has the PCM5100A (C131154, 792 pieces): it fits (`FACTORY_PART`), with 100 dB of dynamic range instead of 112.
 - The module ESP32-S31-WROOM-1-N16R16V: 2,465 pieces at DigiKey India, about 790 rupees.
