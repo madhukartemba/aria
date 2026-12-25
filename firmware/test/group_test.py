@@ -1,0 +1,353 @@
+#!/usr/bin/env python3
+"""Tests grouped playback on a PC: runs the real audio.c, sync.c and group.c as several
+speakers (group_sim.c), each with a clock of its own, on a network that delays and loses
+packets, and compares when their DACs play each sample. Run it after any change to these files:
+
+    firmware/test/group_test.py            # about a minute; needs a C compiler
+    firmware/test/group_test.py seek usb   # only these; --keep shows where the logs are
+"""
+import bisect, json, os, random, shutil, socket, subprocess, sys, tempfile, threading, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+MAIN = os.path.join(HERE, "..", "main")
+STUBS = """driver/gpio.h driver/i2s_std.h esp_attr.h esp_check.h esp_err.h esp_heap_caps.h esp_log.h esp_random.h
+esp_timer.h freertos/FreeRTOS.h freertos/idf_additions.h freertos/queue.h freertos/semphr.h freertos/task.h
+lwip/sockets.h mdns.h name.h net.h nvs.h sdkconfig.h soc/i2s_struct.h""".split()
+
+
+def build(tmp, *extra):
+    src = os.path.join(tmp, "src")     # copies, so that "name.h" and "net.h" can be stubs as well
+    os.makedirs(src)
+    for f in "audio.c audio.h sync.c sync.h sync_core.c sync_core.h sync_proto.h group.c group.h eq.h leds.h".split():
+        shutil.copy(os.path.join(MAIN, f), src)
+    for s in STUBS:
+        path = os.path.join(src, s)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write('#pragma once\n#include "group_sim.h"\n')
+    exe = os.path.join(tmp, "group_sim")
+    subprocess.run(["cc", "-std=gnu11", "-O2", "-g", "-Wall", "-Wno-unknown-warning-option", "-Wno-format", "-D_GNU_SOURCE",
+                    "-I", src, "-I", HERE, os.path.join(HERE, "group_sim.c"),
+                    *(os.path.join(src, f) for f in ("audio.c", "sync.c", "sync_core.c", "group.c")),
+                    *extra, "-lm", "-lpthread", "-o", exe], check=True)
+    return exe
+
+
+class Speaker:
+    def __init__(self, test, number, ppm, loss, jitter):
+        self.no, self.ip = number, f"10.77.0.{number}"
+        self.out = os.path.join(test.tmp, f"{test.name}-{number}-{random.random()}.txt")
+        self.log = open(os.path.join(test.tmp, f"{test.name}-{number}.log"), "a")
+        self.p = subprocess.Popen([test.exe, str(number), str(test.base), str(ppm), str(loss), str(jitter), self.out],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.log, text=True)
+
+    def tell(self, line):
+        self.p.stdin.write(line + "\n")
+        self.p.stdin.flush()
+
+    def ask(self, line):
+        self.tell(line)
+        return self.p.stdout.readline().strip()
+
+    def stats(self):
+        return json.loads(self.ask("stats"))
+
+    def quit(self):
+        if self.p.poll() is None:
+            self.p.stdin.close()
+            self.p.wait(5)
+
+    def played(self):
+        """[(time us, first frame, frames, rate, low byte ok)]"""
+        with open(self.out) as f:
+            rows = [line.split() for line in f]
+        return [(float(a), int(b), int(c), float(d), e == "1") for a, b, c, d, e in rows]
+
+
+class Test:
+    def __init__(self, exe, tmp, name, base):
+        self.exe, self.tmp, self.name, self.base = exe, tmp, name, base
+        self.lines, self.failed, self.speakers = [], 0, []
+
+    def check(self, ok, text):
+        self.lines.append(("ok    " if ok else "FAIL  ") + f"{self.name}: {text}")
+        self.failed += not ok
+
+    def speaker(self, number, ppm=0.0, loss=1.0, jitter=300):
+        s = Speaker(self, number, ppm, loss, jitter)
+        self.speakers.append(s)
+        return s
+
+    def group(self, ppms, loss=1.0, jitter=300, lead=True):
+        s = [self.speaker(i + 1, p, loss, jitter) for i, p in enumerate(ppms)]
+        time.sleep(0.3)
+        s[0].tell("lead")
+        if lead:
+            self.check(s[0].ask("group " + " ".join(x.ip for x in s[1:])) == "ok", "group made")
+        return s
+
+    def compare(self, leader, other, first, last, limit_us, what, holes=0, skip_s=0.0, bits=16):
+        """The other speaker plays frames first..last when the leader does. Where the leader breaks
+        off, the other one may play some ms more, which the leader plays later on ("extra")."""
+        lead = [r for r in leader.played() if r[1] + r[2] > first and r[1] < last]
+        mine = [r for r in other.played() if r[1] + r[2] > first and r[1] < last]
+        if not lead or not mine:
+            return self.check(False, f"{what}: nothing played (leader {len(lead)}, other {len(mine)})")
+        begins = mine[0][0]
+        lead.sort(key=lambda r: r[1])
+        starts = [r[1] for r in lead]
+        errors, missing, extra, low_ok = [], 0, 0, True
+        for i, (at, frame, count, rate, low) in enumerate(mine):
+            mid = frame + count // 2
+            k = bisect.bisect_right(starts, mid) - 1
+            if k >= 0 and mid < lead[k][1] + lead[k][2] and at - begins >= skip_s * 1e6:
+                e = at + (mid - frame) * 1e6 / rate - lead[k][0] - (mid - lead[k][1]) * 1e6 / lead[k][3]
+                if e < -100000 and holes:
+                    extra += count
+                else:
+                    errors.append(e)
+            low_ok &= low or bits == 16
+            if i and frame != mine[i - 1][1] + mine[i - 1][2]:
+                missing += 1
+        if not errors:
+            return self.check(False, f"{what}: nothing in common")
+        worst = max(errors, key=abs)
+        rms = (sum(e * e for e in errors) / len(errors)) ** 0.5
+        self.check(abs(worst) <= limit_us and missing <= holes and low_ok and extra <= holes * 1500,
+                   f"{what}: at most {worst:+.0f} us off ({rms:.0f} rms, limit {limit_us}), {missing} holes, {extra} extra, "
+                   f"from {(begins - lead[0][0]) / 1e3:+.0f} ms after the leader")
+
+    def whole(self, s, first, last, what):
+        """Every frame first..last is played once, in order."""
+        rows = [r for r in s.played() if r[1] + r[2] > first and r[1] < last]
+        gaps = sum(a[1] + a[2] != b[1] for a, b in zip(rows, rows[1:]))
+        end = rows[-1][1] + rows[-1][2] if rows else 0
+        got = rows[0][1] if rows else -1
+        self.check(rows and got <= first + 300 and end >= last - 300 and not gaps,
+                   f"{what}: frames {got}..{end} of {first}..{last}, {gaps} gaps")
+
+
+def airplay(t):
+    """A push source whose clock is 70 ppm fast: the DACs follow it, nothing is dropped."""
+    a, b, c = t.group([12, -25, 31], loss=2)
+    a.tell("play 44100 16 push 70 2000 40 1000")
+    time.sleep(38)
+    members = json.loads(a.ask("json"))["members"]
+    t.check([m["state"] for m in members] == ["playing"] * 2, f"members {members}")
+    s = a.stats()
+    t.check(s["drops"] == 0 and s["underruns"] == 0, f"leader {s}")
+    st = b.stats()
+    t.check(st["recovered"] > 20 and st["resyncs"] == 0 and st["lost"] == 0, f"follower {st}")
+    for x in t.speakers: x.quit()
+    t.whole(a, 1000, 1000 + 44100 * 34, "leader")
+    for x in (b, c):
+        t.compare(a, x, 1000, 1000 + 44100 * 34, 300, f"speaker {x.no} from the start")
+        t.compare(a, x, 1000, 1000 + 44100 * 34, 120, f"speaker {x.no} after 8 s", skip_s=8)
+
+
+def hires(t):
+    """96 kHz, 24 bits, four other speakers, played to its end; then another rate at once."""
+    s = t.group([5, -18, 22, -9, 14], loss=1)
+    time.sleep(1)   # they learn the clock
+    s[0].tell("play 96000 24 pull 0 1000 20 1000")
+    time.sleep(21.3)
+    s[0].tell("play 22050 16 pull 0 1000 5 9000000")
+    time.sleep(8)
+    for x in s: x.quit()
+    t.whole(s[0], 1000, 1000 + 96000 * 20, "leader")
+    for x in s[1:]:
+        t.whole(x, 1000, 1000 + 96000 * 20, f"speaker {x.no}")
+        t.compare(s[0], x, 1000, 1000 + 96000 * 20, 300, f"speaker {x.no}", bits=24)
+        t.compare(s[0], x, 9000000, 9000000 + 22050 * 5, 300, f"speaker {x.no}, next one at 22.05 kHz")
+
+
+def seek(t):
+    """Pause, seek, a tone in between: everybody stops and goes on together."""
+    a, b = t.group([20, -20])
+    time.sleep(1)
+    a.tell("play 48000 16 pull 0 1000 60 1000")
+    time.sleep(5)
+    a.tell("pause 1")
+    time.sleep(1.5)
+    paused = b.stats()["source"]
+    a.tell("pause 0")
+    time.sleep(4)
+    a.tell("flush")
+    time.sleep(4)
+    a.tell("tone")
+    time.sleep(4)
+    a.tell("stop")
+    time.sleep(0.5)
+    t.check(paused == "" and b.stats()["source"] == "", "the other one is free while paused and after a stop")
+    t.check(b.stats()["leader"] == a.ip, "it stays in the group")
+    # Something new, and that to its end.
+    a.tell("play 44100 16 pull 0 1000 4 7000000")
+    time.sleep(6)
+    for x in t.speakers: x.quit()
+    t.compare(a, b, 1000, 6000000, 300, "with three breaks", holes=8)
+    t.whole(b, 7000000, 7000000 + 44100 * 4, "the next one")
+    t.compare(a, b, 7000000, 7000000 + 44100 * 4, 200, "the next one")
+    late = [r[0] for r in b.played()][0] - [r[0] for r in a.played()][0]
+    t.check(abs(late) < 20000, f"starts with the leader ({late / 1000:+.1f} ms)")
+
+
+def usb(t):
+    """Little buffered (50 ms): grouping while it plays makes room; also 24 bits at 48 kHz."""
+    a, b = t.group([-30, 30], lead=False)
+    a.tell("play 48000 24 push -60 50 25 1000")
+    time.sleep(3)
+    before = a.stats()
+    t.check(before["target_ms"] == 50, f"alone: {before}")
+    t.check(a.ask("group 10.77.0.2") == "ok", "grouped while playing")
+    time.sleep(12)
+    s = a.stats()
+    t.check(s["target_ms"] == 250 and s["underruns"] == 0 and 150 < s["buffered_ms"] < 350, f"in a group: {s}")
+    t.check(a.ask("group") == "ok", "ungrouped while playing")
+    time.sleep(1.5)
+    t.check(b.stats()["leader"] == "" and a.stats()["state"] == "playing", f"plays on alone: {a.stats()}, {b.stats()}")
+    t.check(a.ask("group 10.77.0.2") == "ok", "and grouped again")
+    time.sleep(6)
+    for x in t.speakers: x.quit()
+    t.compare(a, b, 1000, 1000 + 48000 * 24, 300, "speaker 2", holes=1, bits=24)
+
+
+def join(t):
+    """Others join and leave a playing one without a gap; bad addresses are refused."""
+    a, b, c = t.group([8, -14, 27], lead=False)
+    a.tell("play 44100 16 push 0 2000 60 1000")
+    time.sleep(4)
+    for bad, why in (("10.77.0.1", "itself"), ("8.8.8.8", "another network"), ("kitchen", "a name"),
+                     ("10.77.0.2 10.77.0.3 10.77.0.4 10.77.0.5 10.77.0.6", "five")):
+        r = a.ask("group " + bad)
+        t.check(r != "ok", f"{why}: {r}")
+    a.ask("group 10.77.0.2,10.77.0.2")
+    time.sleep(5)
+    a.ask("group 10.77.0.2\n10.77.0.3".replace("\n", " "))
+    time.sleep(5)
+    a.ask("group 10.77.0.3")
+    time.sleep(2)
+    t.check(b.stats()["leader"] == "" and c.stats()["source"] == "sync", "speaker 2 has left, speaker 3 plays on")
+    # Speaker 3 gets music of its own; afterwards it comes back.
+    c.tell("play 44100 16 pull 0 300 3 9000000")
+    time.sleep(2)
+    t.check(c.stats()["source"] == "pull", f"speaker 3 plays something else: {c.stats()}")
+    a.tell("flush")   # a seek on the leader must not interrupt that
+    time.sleep(0.5)
+    t.check(c.stats()["source"] == "pull", "also after a seek on the leader")
+    time.sleep(6)
+    t.check(c.stats()["source"] == "sync", "speaker 3 is back")
+    c.tell("cut 1")   # off the network for longer than the timeout
+    time.sleep(5)
+    away = json.loads(a.ask("json"))["members"][0]["state"]
+    c.tell("cut 0")
+    time.sleep(4)
+    t.check(away == "away" and c.stats()["source"] == "sync", f"it was {away}, and is back")
+    for x in t.speakers: x.quit()
+    t.compare(a, b, 1000, 1 << 30, 300, "speaker 2")
+    t.compare(a, c, 1000, 8900000, 300, "speaker 3", holes=8)
+
+
+def restart(t):
+    """The group is remembered; a member with a new address is found by its ID."""
+    a, b = t.group([3, -3])
+    time.sleep(4)
+    saved = a.ask("saved")
+    t.check(saved == "000000000002 10.77.0.2|", f"saved: {saved}")
+    a.quit()
+    # Speaker 3 has the old address of speaker 4, and 4 has moved.
+    c, d = t.speaker(3), t.speaker(4)
+    e = t.speaker(5)
+    time.sleep(0.3)
+    e.tell("nvs 000000000004 10.77.0.3")
+    e.tell("lead")
+    e.tell("play 44100 16 pull 0 1000 20 1000")
+    time.sleep(12)
+    t.check(json.loads(e.ask("json"))["members"][0]["address"] == d.ip, "found at its new address")
+    t.check(c.stats()["leader"] == "" and d.stats()["source"] == "sync", "the right one plays")
+    t.check(not c.played(), "the wrong one never did")
+    for x in t.speakers: x.quit()
+    t.compare(e, d, 1000, 1000 + 44100 * 11, 300, "after the search")
+
+
+def resume(t):
+    """AirPlay is paused until the output sleeps, then goes on."""
+    a, b = t.group([12, -25])
+    a.tell("play 44100 16 push 20 2000 60 1000")
+    time.sleep(6)
+    a.tell("hold 1")
+    a.tell("flush")
+    time.sleep(6)
+    t.check(b.stats()["source"] == "", "the other one is free while paused")
+    a.tell("hold 0")
+    time.sleep(10)
+    st = b.stats()
+    t.check(st["source"] == "sync" and st["received"] > 500 and st["lost"] == 0, f"it goes on: {st}")
+    for x in t.speakers: x.quit()
+    t.compare(a, b, 1000, 1 << 30, 300, "before and after", holes=1)
+
+
+def unread(t):
+    """Packets that still come after the end of a group are read: on an Aria each one that waits
+    keeps a Wi-Fi receive buffer, and without any left it is off the network."""
+    a, b = t.group([6, -9])
+    a.tell("play 44100 16 push 0 2000 20 1000")
+    time.sleep(4)
+    def waiting():
+        return [tuple(map(int, x.split(":"))) for x in a.ask("unread").split()]
+    out = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    for what in ("in a group", "after its end"):
+        ports = [port for port, _ in waiting()]
+        for i in range(100):
+            for port in ports: out.sendto(b"late" * 8, ("127.0.0.1", port))
+            time.sleep(0.002)
+        time.sleep(0.3)
+        left = waiting()
+        t.check(len(ports) == 2 and not any(n for _, n in left), f"nothing waits {what}: {left}")
+        if what == "in a group":
+            a.ask("group")
+            time.sleep(1)
+    t.check(a.ask("group 10.77.0.2") == "ok", "a new group")
+    time.sleep(3)
+    t.check(b.stats()["source"] == "sync", "it plays")
+    for x in t.speakers: x.quit()
+
+
+TESTS = [airplay, hires, seek, usb, join, restart, resume, unread]
+
+
+def main():
+    names = [a for a in sys.argv[1:] if not a.startswith("-")]
+    tmp = tempfile.mkdtemp(prefix="aria-group-")
+    exe = build(tmp)
+    base = random.randrange(20000, 40000, 100)
+    tests = [Test(exe, tmp, f.__name__, base + 100 * i) for i, f in enumerate(TESTS)]
+    run = [(f, t) for f, t in zip(TESTS, tests) if not names or f.__name__ in names]
+
+    def one(f, t):
+        try:
+            f(t)
+        except Exception as e:
+            t.check(False, f"{type(e).__name__}: {e}")
+        finally:
+            for s in t.speakers:
+                s.p.kill()
+                s.log.close()
+    awake = shutil.which("caffeinate")   # a Mac that goes to sleep stops all speakers
+    awake = awake and subprocess.Popen([awake, "-i", "-w", str(os.getpid())])
+    threads = [threading.Thread(target=one, args=ft) for ft in run]   # they mostly wait
+    for th in threads: th.start()
+    for th in threads: th.join()
+    failed = 0
+    for _, t in run:
+        print("\n".join(t.lines))
+        failed += t.failed
+    if "--keep" in sys.argv:
+        print("logs in", tmp)
+    else:
+        shutil.rmtree(tmp)
+    print(f"{failed} FAILED" if failed else "all passed")
+    return failed != 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

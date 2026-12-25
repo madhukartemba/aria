@@ -220,8 +220,9 @@ static void mdns_start(void)
         {"format", "s16le"},
         {"channels", "2"},
         {"rate", "44100"},
+        {"id", name_id()},
     };
-    mdns_service_add(NULL, "_aria", "_tcp", CONFIG_ARIA_STREAM_PORT, txt, 3);
+    mdns_service_add(NULL, "_aria", "_tcp", CONFIG_ARIA_STREAM_PORT, txt, 4);
     mdns_service_add(NULL, "_http", "_tcp", 80, NULL, 0);
 }
 
@@ -350,6 +351,16 @@ int net_rssi(void)
 const char *net_ip(void)
 {
     return s_ip;
+}
+
+bool net_is_neighbour(uint32_t ip)
+{
+    esp_netif_ip_info_t me;
+    if (!s_connected || esp_netif_get_ip_info(s_sta, &me) != ESP_OK) {
+        return false;
+    }
+    uint32_t mask = me.netmask.addr, host = ip & ~mask;
+    return (ip & mask) == (me.ip.addr & mask) && ip != me.ip.addr && host != 0 && host != ~mask;
 }
 
 const char *net_ssid(void)

@@ -24,6 +24,7 @@ int net_rssi(void);            // dBm, 0 when not connected
 const char *net_ip(void);      // "" when not connected
 const char *net_ssid(void);    // network Aria uses or is trying, "" if none
 const char *net_hostname(void);
+bool net_is_neighbour(uint32_t ip);   // another host on our Wi-Fi network; network byte order
 const char *net_setup_ap(void);   // setup AP's SSID while it is open, else ""
 void net_name_changed(void);   // re-announce the mDNS instance name
 

@@ -99,7 +99,7 @@ static void update_feedback(void)
         s_fb_level = level;
     }
     s_fb_level += (level - s_fb_level) * FB_EMA_ALPHA;
-    float target = (float)s_rate * USB_CFG.prebuffer_ms / 1000;
+    float target = (float)s_rate * st.target_ms / 1000;   // more than USB_CFG's in a group
     // frames per second to add, as 16.16 frames per ms
     float adjust = (target - s_fb_level) / FB_CORRECT_S / 1000 * 65536;
     float limit = (float)nominal * FB_MAX_PPM / 1e6f;

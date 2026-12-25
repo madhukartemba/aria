@@ -65,7 +65,7 @@ class Leader:
                     if pkt and random.random() >= self.drop:
                         self.sock.sendto(pkt[:19] + b"\x01" + pkt[20:], addr)   # flags: sent again
             elif kind == REPORT:
-                v = REPORT_BODY.unpack(body)
+                v = REPORT_BODY.unpack_from(body)          # newer firmware adds its ID
                 keys = ("clock_ready playing error_us peak_us ppm skew_ppm clock_error_us rtt_min_us received "
                         "recovered lost late resend_requests resyncs buffered_ms").split()
                 self.reports.setdefault(addr[0], []).append(dict(zip(keys, v)))

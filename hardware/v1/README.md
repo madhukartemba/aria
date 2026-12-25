@@ -36,8 +36,8 @@ plug detection of both jacks, what the charger can deliver (voltage on CC1 and C
 
 Each of these would mean a new board if it failed:
 
-1. **Line-in:** PCM1808 on the same clocks as the DAC, with the master clock from GPIO 18. Measure its noise: the S3
-   divides that clock from 160 MHz, unevenly (jitter of up to 6.25 ns).
+1. **Line-in:** works (2026-12-25, module on an S3-PRO, `linein.c`): PCM1808 on the same clocks as the DAC, with the master clock from GPIO 18.
+   Still to measure: its noise while Wi-Fi is busy, and with music, since the S3 divides that clock from 160 MHz, unevenly (jitter of up to 6.25 ns).
 2. **Bluetooth:** ESP32 as I2S master towards the S3, receiving and sending. On this board the control link
    is on the ESP32's UART0 (GPIO 1 and 3), not UART2 as on the 30-pin devkit.
 3. **Touch:** the S3's own touch inputs (GPIO 1, 2, 7, 8, 3, 14) through plastic as thick as the lid, taps and swipes. Copper foil of

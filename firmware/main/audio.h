@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include "esp_err.h"
 #include "freertos/FreeRTOS.h"
+#include "sync_core.h"
 
 // Sources write stereo interleaved PCM in their session's format and sample rate.
 // Internally everything is s32 (left-justified), so 24-bit sources keep all bits.
@@ -78,10 +79,36 @@ size_t audio_write(uint32_t id, const void *data, size_t len, TickType_t timeout
 // ends. The samples stay untouched.
 void audio_trim_rate(uint32_t id, double ppm);
 
+// For playing on other speakers too (group.c): read what this speaker is about to play, and
+// when. Playback then starts lead_ms later, so that others get it in time, and clock drift is
+// corrected with audio_trim_rate() instead of dropping frames. 0 = off.
+void audio_tap_enable(uint32_t lead_ms);
+typedef struct {
+    uint32_t line;           // stretch of audio without a break; 0 = nothing to play right now
+    uint32_t finished;       // the last line that was played to its end, not broken off
+    uint32_t rate;
+    uint8_t bits;
+    int64_t played, end;     // frames of the line handed to the output, and available so far
+    bool last;               // no more will follow after `end`
+    float ppm;               // how much faster than `rate` it plays
+    sync_line_t time;        // sync_line_time(): when a frame is heard (esp_timer clock)
+} audio_tap_t;
+void audio_tap_get(audio_tap_t *out);
+// Copies s32 stereo frames; false if they are not all there (any more).
+bool audio_tap_read(uint32_t line, int64_t frame, int32_t *out, size_t frames);
+
+// Line-in (linein.c): what the ADC on the DAC's clocks delivers, s32 stereo at the current rate.
+// While it is on, the clocks run all the time. Reading gives AUDIO_CAPTURE_FRAMES frames at once
+// or 0 (nothing came in time, or the clocks were changed).
+#define AUDIO_CAPTURE_FRAMES 240
+void audio_capture_enable(bool on);
+size_t audio_capture_read(int32_t *out, TickType_t timeout);
+
 void audio_set_volume(int volume, bool persist);   // 0..100; persist: saved 2 s after the last change
 int audio_get_volume(void);
 void audio_set_mute(bool mute);
 bool audio_get_mute(void);
+void audio_set_fade(float factor);                 // 0..1 on top of the volume, not shown or saved (sleep.c)
 uint32_t audio_get_rate(void);
 void audio_play_tone(int freq_hz, int ms);
 void audio_play_chime(void);                       // the welcome chime

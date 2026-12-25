@@ -13,3 +13,9 @@ if(IDF_TARGET AND NOT IDF_TARGET STREQUAL "esp32s3")
 endif()
 
 project(aria)
+
+# lwIP remembers the hardware addresses of only 10 neighbours, and menuconfig has no option for
+# it. Sending to more in turn, as to a big group, makes it ask for one with a broadcast before
+# nearly every packet: over a thousand a second.
+idf_component_get_property(lwip_lib lwip COMPONENT_LIB)
+target_compile_definitions(${lwip_lib} PUBLIC ARP_TABLE_SIZE=32)

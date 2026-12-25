@@ -12,3 +12,5 @@ void name_get(char *out, size_t n);
 // Validates (1..NAME_MAX_LEN bytes after trimming, no control characters), saves,
 // and re-announces under the new name. ESP_ERR_INVALID_ARG if the name is unusable.
 esp_err_t name_set(const char *name);
+// Fixed ID of this speaker: 12 hex digits (its MAC address), unlike name and IP address.
+const char *name_id(void);
