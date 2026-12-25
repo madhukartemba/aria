@@ -108,7 +108,7 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 
 - What the DAC gets, after equalizer and volume, as S/PDIF on I2S1 (GPIO 17, and GPIO 40, the S3-PRO's orange LED): 128 bits per frame, so 32-bit slots at
   twice the rate. Same divider as I2S0, trims are copied, so both stay in step and `optical_write()` never waits. Off by default (NVS `device`/`optical`).
-- Four buffers of 240 frames are five S/PDIF blocks: when nothing plays they go round and round with silence, without the CPU, and receivers stay locked.
+- Eight buffers of 240 frames are ten S/PDIF blocks: when nothing plays they go round and round with silence, without the CPU, and receivers stay locked.
 - `optical_gaps` in `/status` must not grow while music plays. `test/spdif_test.c` checks the encoder on a PC.
 
 ### Equalizer (`eq.c`, `eq_dsp.c`)
