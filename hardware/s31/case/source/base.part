@@ -27,7 +27,8 @@ part "Base plate" {
   posts = extrude(post_plan, 3.1)
 
   // These end 0.1 below the board, under the pillars of the top
-  sketch prop_plan on xy(1.5) { props = repeat(circle(d: 4.4), at: [[-9, -17], [9.5, -18.25], [16.75, -18.5], [23.5, -18], [-1.25, -15], [-11.2, 2.7], [3, 19.2], [-27.3, 22.1], [28, 7.5], [0, 6.5]]) }
+  // why: the slim one stands between the pins of the line-in socket and the USB socket
+  sketch prop_plan on xy(1.5) { props = repeat(circle(d: 4.4), at: [[-9, -17], [9.5, -18.25], [16.75, -18.5], [23.5, -18], [-1.25, -15], [-11.2, 2.7], [-27.3, 22.1], [28, 7.5], [0, 6.5]]) + circle(d: 3.4, center: [0, 28.4]) }
   props = extrude(prop_plan, 3)
 
   // Three tabs stand behind the front inserts, so that these can't be pushed in. They end below the lights

@@ -11,6 +11,7 @@ part "Top" {
   param boss_hole: length = 2.7 in 2.4..2.9 "Holes that the M3 screws bite into"
   param jack_z: length = 3 in 2.6..3.3 "Middle of the audio sockets above the board"
   param screen_up: length = 0.8 in -1..1 "Middle of the lit area above the middle of the display"
+  param optical_width: length = 6.2 in 6..6.5 "Width of the opening for the optical cable"
 
   // Board: its top is 6.2 above the rim. X = 31 - board x, Y = board y - 24.
   let board_top = 6.2
@@ -18,7 +19,7 @@ part "Top" {
   let screws = [[5.75, -20.3], [-23.8, -20.3], [27, 25.1], [-27, 13.5]]
   // The middle of the display
   let display_z = 7.4
-  // The middle of all six lights
+  // The middle of all four lights
   let light_z = board_top + 0.9
 
   // The outside of the box
@@ -87,8 +88,9 @@ part "Top" {
   sketch shelf_plan on xy(11.2) { shelf = rect(35.5, 1.4, center: [-8, -27.25]) }
   beam_shelf = extrude(shelf_plan, ceiling - 11.2 + 0.3)
   // Pillars lead a push on the lid into the circuit board, at empty spots; the base has posts below the same spots
-  let pillars = [[-9, -17], [9.5, -18.25], [16.75, -18.5], [23.5, -18], [-1.25, -15], [-11.2, 2.7], [2.4, 22], [28, 7.5]]
-  let slim_pillars = [[0, 6.5], [-27.3, 22.1]]
+  let pillars = [[-9, -17], [9.5, -18.25], [16.75, -18.5], [23.5, -18], [-1.25, -15], [-11.2, 2.7], [28, 7.5]]
+  // why: the third stands between the line-in socket and the red LED
+  let slim_pillars = [[0, 6.5], [-27.3, 22.1], [0, 28.4]]
   sketch pillar_plan on xy(board_top + 0.1) { pillars_drawn = repeat(circle(d: 3.6), at: pillars) + repeat(circle(d: 2.6), at: slim_pillars) }
   pillars_down = extrude(pillar_plan, ceiling - board_top + 0.2)
 
@@ -114,7 +116,7 @@ part "Top" {
   let window_x = -10.55 - 0.25 * screen_up
   sketch window_plan on xz(32.8) { window = rect(23.2, 6.2, center: [window_x, display_z + screen_up], corner: 1.6) }
   window = cut(window_plan, depth: 2.4)
-  window_flare = chamfer(edges(box.front, window.walls), 0.2)
+  window_flare = chamfer(edges(box.front, window.walls), 0.25)
   // The three status lights
   sketch light_plan on xz(32.8) { lights = repeat(slot(from: [-0.9, 0], to: [0.9, 0], width: 1.6), at: [[13.15, light_z], [19.7, light_z], [26.25, light_z]]) }
   lights = cut(light_plan, depth: 3.4)
@@ -150,12 +152,27 @@ part "Top" {
   }
   socket_leads = cut(lead_plan, depth: 0.7, draft: 45 deg)
 
-  // Three lights at the back: the line-in light in the middle, power and line-out as mirror images in the rounded corners
-  sketch back_light_plan on xz(-30) { light = slot(from: [-0.9, light_z], to: [0.9, light_z], width: 1.6) }
-  back_light = cut(back_light_plan, depth: 5)
-  sketch back_pocket_plan on xz(-31.9) { pocket = rect(3.4, 4.1, center: [0, light_z]) }
-  back_pocket = cut(back_pocket_plan, depth: 33.8 - insert_nose - 31.9)
-  // why: the holes in the corners face straight back, where the curve begins, so that the same flat insert lies flush
+  // Opening for an optical cable with the usual square plug (TOSLINK, JEITA RC-5720C). Its light comes from a red LED on the board
+  // why: the plug stops at the wall, and its tip ends 0.1 before the LED. The wall alone is too thin to hold the plug, so a guide hangs from the lid behind it
+  let optical_x = 3.75
+  let optical_z = board_top + 3.1
+  let half = optical_width / 2
+  sketch guide_plan on xz(-32.5) { guide = rect(10, ceiling + 0.3 - board_top - 0.3, center: [optical_x, (ceiling + board_top + 0.6) / 2]) }
+  optical_guide = extrude(guide_plan, 4.7)
+  sketch optical_plan on xz(-26.7) {
+    plug = polygon([[optical_x - half, optical_z + half], [optical_x + half, optical_z + half], [optical_x + half, optical_z - half + 1.25], [optical_x + half - 1.25, optical_z - half], [optical_x - half + 1.25, optical_z - half], [optical_x - half, optical_z - half + 1.25]]) + slot(from: [optical_x - half + 0.085, optical_z], to: [optical_x + half - 0.085, optical_z], width: 1.65)
+  }
+  optical_opening = cut(optical_plan, depth: 7.6)
+  // The two small bumps of the plug click in here
+  sketch latch_plan on xz(-30.1) { latches = rect(optical_width + 0.7, 2.8, center: [optical_x, optical_z]) }
+  latches = cut(latch_plan, depth: 1.2)
+  // Room for the LED under the lid
+  // why: it begins 1.9 in front of the LED, which comes from there while the board tilts in
+  sketch led_room_plan on xy(11.7) { led_room = rect(4.6, 10.4, center: [optical_x, 22.2]) }
+  led_room = cut(led_room_plan, depth: 5.4)
+
+  // One light at the back: power, in the rounded corner
+  // why: its hole faces straight back, where the curve begins, so that a flat insert lies flush
   let lean = 0
   let upright = 1
   frame power_out = place(origin: [26.9 + 8.7 * lean, 27.8 + 6.7 * upright, light_z], z: [lean, upright, 0], x: [upright, -lean, 0])
@@ -164,12 +181,6 @@ part "Top" {
   frame power_ledge = place(origin: [26.9 + 7.06 * lean, 27.8 + 5.06 * upright, light_z], z: [lean, upright, 0], x: [upright, -lean, 0])
   sketch power_pocket_plan on power_ledge { pocket = rect(3.4, 4.1) }
   power_pocket = cut(power_pocket_plan, depth: 1.2)
-  frame line_out_out = place(origin: [-26.9 - 8.7 * lean, 27.8 + 6.7 * upright, light_z], z: [-lean, upright, 0], x: [upright, lean, 0])
-  sketch line_out_light_plan on line_out_out { light = slot(from: [-0.9, 0], to: [0.9, 0], width: 1.6) }
-  line_out_light = cut(line_out_light_plan, depth: 3)
-  frame line_out_ledge = place(origin: [-26.9 - 7.06 * lean, 27.8 + 5.06 * upright, light_z], z: [-lean, upright, 0], x: [upright, lean, 0])
-  sketch line_out_pocket_plan on line_out_ledge { pocket = rect(3.4, 4.1) }
-  line_out_pocket = cut(line_out_pocket_plan, depth: 1.2)
 
   // The wordmark, in the same thin lines as on the board
   let k = 7
@@ -186,9 +197,7 @@ part "Top" {
 
   // Where the faces of the white inserts lie
   frame front_light_seats = place(box.front, at: [[13.15, -32, light_z], [19.7, -32, light_z], [26.25, -32, light_z]])
-  frame line_in_light_seat = place(box.back, at: [0, 33.8, light_z])
   frame power_light_seat = place(origin: [26.9 + 7.86 * lean, 27.8 + 5.86 * upright, light_z], z: [lean, upright, 0], x: [upright, -lean, 0])
-  frame line_out_light_seat = place(origin: [-26.9 - 7.86 * lean, 27.8 + 5.86 * upright, light_z], z: [-lean, upright, 0], x: [upright, lean, 0])
 
   frame touch_spots = place(box.top, at: [[-16.5, 7.8, 14.6], [-5.5, 7.8, 14.6], [5.5, 7.8, 14.6], [16.5, 7.8, 14.6], [0, -2.2, 14.6], [0, 14.6, 14.6]])
   frame origin_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])

@@ -35,6 +35,6 @@ def light(v20, i20, ohm, n=1.9):                                                
         lo, hi = (i, hi) if v0 - drop - i * r(ohm, .0) - 40 * i > 0 else (lo, i)
     return i * 1e3
 say("current of a red light", lambda: light((1.8, 2.4), .02, 470), lo=.5, hi=20, unit="mA")
+say("current of the optical output's LED", lambda: light((1.8, 2.4), .02, 100), lo=5, hi=20, unit="mA")
 say("current of a green or blue light", lambda: light((2.8, 3.4), .02, 470), lo=.2, hi=20, unit="mA")
-say("blue in the white lights, 2.2 k", lambda: light((2.8, 3.4), .02, 2200), lo=.05, hi=20, unit="mA")
 print("\n".join("BAD: " + b for b in bad) or "tolerances: ok"); sys.exit(bool(bad))

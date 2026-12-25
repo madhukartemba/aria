@@ -46,7 +46,7 @@ def matrix(quiet,skip=()):
 # resistance (ohm) and full scale (Vrms) of the quiet lines
 R=dict(IN=100,DIV=5e3,VIN=5e3,OUT=470,DAC=20); FS=dict(IN=2.0,DIV=1.0,VIN=1.0,OUT=2.1,DAC=2.1)
 M=matrix({f'{n}_{s}' for n in R for s in'LR'})
-fast={'BCK','LRCK','DAC_DIN','MCLK','ADC_OUT','ADC_DOUT','BCK_MCU','LRCK_MCU','DIN_MCU','MCLK_MCU','MIC_CLK','MIC_CLK_MCU','MIC_DATA','SW','JTAG_P','JTAG_N','KNOB_PUSH','KNOB_A','KNOB_B','SCL','SDA'}
+fast={'BCK','LRCK','DAC_DIN','MCLK','ADC_OUT','ADC_DOUT','BCK_MCU','LRCK_MCU','DIN_MCU','MCLK_MCU','MIC_CLK','MIC_CLK_MCU','MIC_DATA','SW','JTAG_P','JTAG_N','OPTICAL','OPTICAL_K','KNOB_PUSH','KNOB_A','KNOB_B','SCL','SDA'}
 fast|={a for _,a in M if 'LIGHT' in a or a.startswith('INDICATOR') or a in('TX','RX','CC1','CC2')}
 print('upper limit: as if the whole 3.3 V swing were a 20 kHz tone')
 for (n,a),c in sorted(M.items(),key=lambda x:-x[1]*R[x[0][0].split('_')[0]]):

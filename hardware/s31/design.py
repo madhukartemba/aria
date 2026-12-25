@@ -39,7 +39,7 @@ def C(value, a, near, b="GND", note=""):
     two("C", f"C{_n['C']}", value, FP_C8 if big else FP_C, a, b, near, LCSC[value], note)
 
 
-LCSC = {"0": "C21189", "1": "C22936", "10": "C22859", "22": "C23345", "33": "C23140", "330": "C23138", "470": "C23179", "1k": "C21190", "4k7": "C23162", "5k1": "C23186",
+LCSC = {"0": "C21189", "1": "C22936", "10": "C22859", "22": "C23345", "33": "C23140", "100": "C22775", "330": "C23138", "470": "C23179", "1k": "C21190", "4k7": "C23162", "5k1": "C23186",
         "10k": "C25804", "12k": "C22790", "22k": "C31850", "47k": "C25819", "100k": "C25803",
         "100p": "C14858", "2n2": "C1604", "10n": "C57112", "100n": "C14663", "1u": "C15849", "2u2": "C23630", "10u": "C15850", "22u": "C45783"}
 
@@ -60,7 +60,7 @@ R("0", "USB_N", "USB_DM", (14.0, H - 13.72, 90))
 R("0", "USB_P", "USB_DP", (15.7, H - 13.72, 90))
 R("22k", "+5V", "5V_SENSE", ("U1", "33"))
 R("10k", "5V_SENSE", "GND", ("U1", "33"), "5 V reads as 1.56 V, 5.5 V as 1.72 V: the S31's ADC ends at about 2 V")
-two("F", "F1", "2 A polyfuse", "Fuse:Fuse_1812_4532Metric", "VBUS", "+5V", (23.2, H - 11.6, 0), "C21010")
+two("F", "F1", "2 A polyfuse", "Fuse:Fuse_1812_4532Metric", "VBUS", "+5V", (22.1, H - 12.47, 90), "C21010", "Upright: beside it are the legs of the optical output's LED")
 
 # ---- 3.3 V for everything digital ----------------------------------------------------------------------
 ic("U5", "TLV62569DBV", "Regulator_Switching:TLV62569DBV", "Package_TO_SOT_SMD:SOT-23-5", {
@@ -96,7 +96,7 @@ ic("U1", "ESP32-S31-WROOM-1-N16R16V", S31, "aria:ESP32-S31-WROOM-1", {
     "IO56": "SCL", "IO57": "SDA", "IO43": "CC1_SENSE", "IO45": "CC2_SENSE", "IO47": "5V_SENSE",                      # ADC1
     "IO35": "LINE_DETECT", "IO6": "OUT_DETECT", "IO4": "LIGHT4_R", "IO3": "LIGHT4_G", "IO2": "LIGHT4_B",
     "IO46": "LIGHT1_R", "IO44": "LIGHT1_G", "IO42": "LIGHT1_B", "IO51": "LIGHT2_R", "IO54": "LIGHT2_G", "IO50": "LIGHT2_B",   # any pin can dim a light
-    "IO53": "LIGHT3_R", "IO52": "LIGHT3_G", "IO55": "LIGHT3_B", "IO5": "IN_LIGHT", "IO0": "OUT_LIGHT",
+    "IO53": "LIGHT3_R", "IO52": "LIGHT3_G", "IO55": "LIGHT3_B", "IO0": "OPTICAL",
     "IO12": "TOUCH1_MCU", "IO13": "TOUCH2_MCU", "IO8": "TOUCH3_MCU", "IO10": "TOUCH4_MCU", "IO11": "TOUCH5_MCU", "IO9": "TOUCH6_MCU"},
    (15.65, 18.35, 90), note="Antenna in the left cut-out. Not at JLCPCB on 2026-12-24, DigiKey has it")
 C("22u", "+3V3", ("U1", "2"), note="TLV62569 allows 47 uF in total on 3.3 V")
@@ -203,18 +203,16 @@ C("100n", "+3V3", ("U8", "2"))
 # On when the pin is high, dark until the firmware fades them in. Turned, to lie side by side between the screw and the socket: close enough to share a window.
 # ---- three RGB lights that shine out of the front, on the right for somebody in front of the device (small x) ---------------------------
 # The display stands before the front edge, 38 mm wide and level with the left side (x = 22.5 to 60.5); all three are beside it, and clear of the antenna's cut-out.
-# Plain RGB, not addressable: those flicker at 1 kHz, which reaches the line-in through the 5 V supply. The S31 dims these far above hearing (all lights: 14 of its 16 LEDC channels).
+# Plain RGB, not addressable: those flicker at 1 kHz, which reaches the line-in through the 5 V supply. The S31 dims these far above hearing (all lights: 12 of its 16 LEDC channels).
 # On when the pin is LOW: the common pin is at 3.3 V. Lens towards the edge; three small resistors behind each.
-def rgb(ref, nets, use, x, y, turn, behind=None, pins=None):
-    """nets: start of their names. turn 0: shines out of the front, 180: out of the back. behind: x of the resistors, if not behind the light.
-    pins: one pin for all three colours, which then make white."""
+def rgb(ref, nets, use, x, y, turn, behind=None):
+    """nets: start of their names. turn 0: shines out of the front, 180: out of the back. behind: x of the resistors, if not behind the light."""
     s = -1 if turn else 1
     ic(ref, "P4-1204RGBWS2", ["G", "B", "R", "+"], "aria:RGB_SIDE", {
         "G": f"{nets}_GK", "B": f"{nets}_BK", "R": f"{nets}_RK", "+": "+3V3"}, (x, y, turn), "C2827295", f"{use}. TUOZHAN P4-1204RGBWS2-1.5T-A")
     for k, colour in enumerate("RGB"):                               # in the order of the pads
         _n["R"] += 1
-        ohm, lcsc = ("2k2", "C25879") if pins and colour == "B" else ("470", "C25117")
-        two("R", f"R{_n['R']}", ohm, FP_R4, f"{nets}_{colour}K", pins or f"{nets}_{colour}", ((behind or x) + s * (-1.35 + 0.95 * k), y + s * 1.56, 270 - turn), lcsc, "0402")
+        two("R", f"R{_n['R']}", "470", FP_R4, f"{nets}_{colour}K", f"{nets}_{colour}", ((behind or x) + s * (-1.35 + 0.95 * k), y + s * 1.56, 270 - turn), "C25117", "0402")
 
 
 for i, use in enumerate(("Microphone", "Source", "Network")):       # from left to right for that person
@@ -235,22 +233,19 @@ for i, net in enumerate(("KNOB_A", "KNOB_B", "KNOB_PUSH")):
     two("C", f"C{35 + i}", "10n", "Capacitor_SMD:C_0402_1005Metric", net, "GND", (30.5 + 1.9 * i, 5.75, 90), "C15195", "0402")
 _n["R"] += 3; _n["C"] += 3
 
-# Lights on the back, the same kind as in the front: one in the middle, the outer two as far out as the rounded corners allow, mirroring each other.
-# From left to right, seen from behind: power, USB-C, line-in's light, line-in, line-out, line-out's light.
-# Power: white, or red when something is wrong, or whatever the firmware likes. Its resistors are beside it: behind it is a screw.
+# One light on the back, the same kind as in the front. From left to right, seen from behind: power, USB-C, line-in, line-out.
+# It is white, or red when something is wrong, or whatever the firmware likes. Its resistors are beside it: behind it is a screw.
 rgb("D24", "LIGHT4", "Power", 4.1, H - 1.5, 180, behind=6.9)
-# White beside the audio sockets, on while something is plugged in. One pin for all three colours, on when it is LOW: the S31 can dim 16 lights, not 18.
-# White needs little blue: 2.2 k there. Calculated from the datasheet (R 150, G 600, B 185 mcd at 20 mA), about 3, 1.3 and 0.3 mA. Too blue or yellow: change that resistor.
-rgb("D28", "IN_LIGHT", "Line-in", W / 2, H - 1.5, 180, behind=30.5, pins="IN_LIGHT")
-rgb("D29", "OUT_LIGHT", "Line-out", W - 4.1, H - 1.5, 180, pins="OUT_LIGHT")
+# Two more beside the audio sockets (D28, D29, R54 to R59) went on 2026-12-25: the display and the source light say the same. The other parts keep their numbers.
+_n["R"] += 6
 
 # ---- against ringing when a cable is plugged into a live USB-A port ---------------------------------------------------------------
 # The cable's coil and C1 swing up to 7.8 V with a thick cable; the converter stands 6. These four keep it near 5.1 V (sim/power.py). All basic parts.
 # At the end of this list: a new part further up would renumber all others.
 R("1", "+5V", "DAMP1", (23.0, H - 7.9, 270))
-R("1", "+5V", "DAMP2", (24.65, H - 7.9, 270))
+R("1", "+5V", "DAMP2", (24.9, H - 8.7, 270))
 C("22u", "DAMP1", (22.0, H - 5.35, 180), note="With 1 ohm in series: damps the 5 V input")
-C("22u", "DAMP2", (25.6, H - 5.35, 0), note="With 1 ohm in series: damps the 5 V input")
+C("22u", "DAMP2", (25.6, H - 6.15, 0), note="With 1 ohm in series: damps the 5 V input. The optical plug ends 0.3 mm behind it")
 
 # ---- static discharge into the audio sockets, radio noise on the USB cable (sim/esd.py, sim/emc.py) ---------------------------------------
 # One diode at each contact that a finger or a charged plug can touch: 5 V both ways, far above the 3 V of the music, and only 1.5 pF. Without them
@@ -259,6 +254,14 @@ TVS = ("H5VSD3B", "Diode_SMD:D_SOD-323")
 for ref, net, at in (("D30", "IN_L", (45.5, H - 17.0, 180)), ("D31", "IN_R", (31.95, H - 8.0, 270)), ("D32", "OUT_L", (60.0, H - 6.5, 90)), ("D33", "OUT_R", (48.25, H - 17.75, 90))):
     two("TVS", ref, *TVS, net, "GND", at, "C20615806", "Static discharge. Works both ways. A preferred part at JLCPCB: no fee")
 C("100n", "VBUS", (8.75, H - 8.75, 90), note="Keeps the converter's pulses out of the USB cable")
+
+# ---- optical output (TOSLINK), an experiment: an ordinary red 3 mm LED, lying flat, shines into the cable, which the case holds ----------------------
+# I2S0 only receives the microphone; its sending half is free and has a clock of its own, so it can send S/PDIF at 6.1 Mbit/s for 48 kHz. That is the firmware's part, not written yet.
+# The cable's middle is 3.1 mm above the board (JEITA RC-5720C: the plug is 6 mm square), too high for the small lights. Soldered by hand, so that others can be tried: clear, bright, 650 nm.
+# About 12 mA while the pin is LOW. The resistor is at the module: the line behind it swings by 1.5 V instead of 3.3.
+OPTICAL_X = 27.25                          # the middle of the cable: 3.2 mm of wall on both sides, to USB-C and to line-in
+two("LED", "D34", "LED 3 mm red", "aria:LED_FLAT_3MM", "OPTICAL_K", "+3V3", (OPTICAL_X - 1.27, H - 14.1, 0), "", "Optical output. Legs bent by 90 degrees, middle 3.1 mm above the board. The square pad is the short leg")
+R("100", "OPTICAL", "OPTICAL_K", (20.8, 30.6, 270))
 
 # ---- test pads on the underside: bare copper, 1.5 mm, for a probe or a thin wire ------------------------------------------------
 # label, net, position (seen from the top)
@@ -351,8 +354,8 @@ GUARD = [("GND", (12.65, 53.3 + _y), (13.71, 53.5 + _y)), ("GND", (44.45, 46.0 +
          ("GND", (60.95, 56.45 + _y), (60.0, 56.45 + _y)), ("GND", (48.25, 44.2 + _y), (48.25, 45.2 + _y)), ("GND", (32.95, 56.45 + _y), (31.95, 57.05 + _y)), ("GND", (8.75, 53.4 + _y), (8.75, 54.45 + _y))]
 
 # The damping of the 5 V input: short and wide from the fuse, and two ground vias for each capacitor.
-DAMP_LINES = [("+5V", [(25.34, 52.4 + _y), (24.65, 53.6 + _y), (24.65, 55.28 + _y), (23.0, 55.28 + _y)]), ("DAMP1", [(23.0, 56.92 + _y), (22.95, 58.65 + _y)]), ("DAMP2", [(24.65, 56.92 + _y), (24.65, 58.65 + _y)]),
-              ("GND", [(21.05, 58.65 + _y), (21.05, 57.2 + _y)]), ("GND", [(21.05, 58.65 + _y), (19.85, 58.65 + _y)]), ("GND", [(26.55, 58.65 + _y), (26.55, 57.05 + _y), (27.5, 56.45 + _y)]), ("GND", [(26.55, 58.65 + _y), (28.3, 58.65 + _y)])]
+DAMP_LINES = [("+5V", [(23.4, 49.39 + _y), (24.65, 50.64 + _y), (24.65, 54.3 + _y), (23.8, 55.15 + _y), (23.0, 55.28 + _y)]), ("DAMP1", [(23.0, 56.92 + _y), (22.95, 58.65 + _y)]), ("DAMP2", [(24.9, 56.12 + _y), (24.65, 57.85 + _y)]),
+              ("GND", [(21.05, 58.65 + _y), (21.05, 57.2 + _y)]), ("GND", [(21.05, 58.65 + _y), (19.85, 58.65 + _y)]), ("GND", [(26.55, 57.85 + _y), (26.55, 56.6 + _y), (27.5, 56.2 + _y)]), ("GND", [(26.55, 57.85 + _y), (27.3, 57.4 + _y), (28.2, 57.4 + _y)])]
 
 # Track widths; everything else 0.2. GND and +3V3 have a layer of their own.
 WIDTHS = {"+5V_ADC": 0.3, "GND": 0.3, "+3V3": 0.4, "+5V": 0.6, "VBUS": 0.6, "DEBUG_5V": 0.6, "SW": 0.6, "DAMP1": 0.6, "DAMP2": 0.6, "+5VA": 0.3, "+3V3A": 0.3}
@@ -364,7 +367,7 @@ QUIET.update({f"TOUCH{i + 1}": 0.6 for i in range(TOUCHES)})  # they reach acros
 # ---- factory assembly: JLCPCB's Economic service, 2026-12-23 ---------------------------------------------------------
 # It does not take the module; jacks, springs and display are quick by hand. Every type of part that is not
 # "basic" or "preferred" costs about $3 per order. The fuse is one of them, but buying it elsewhere costs more (2026-12-25).
-FACTORY_SKIP = {"U1", "J6", "J7", "J8", "J9", "DS1", "SW3", "SW4", "SW5", "SW6", "SW7", "SW8"}
+FACTORY_SKIP = {"U1", "J6", "J7", "J8", "J9", "DS1", "D34", "SW3", "SW4", "SW5", "SW6", "SW7", "SW8"}
 FACTORY_SKIP |= {f"TP{i + 1}" for i in range(len(TEST))}
 # Other part numbers than on the board, such as {"U4": ("PCM5100APWR", "C131154")}: fits as well, but with more noise (100 instead of 112 dB).
 # U4 itself: only 6 in stock on 2026-12-24 (10 an hour earlier). If there are none, pre-order it there first, or the same chip in tubes (PCM5102APW, C1520792)

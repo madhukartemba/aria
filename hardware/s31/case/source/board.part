@@ -13,17 +13,19 @@ part "Aria circuit board" {
   board = extrude(board_plan, 1.6)
   mount_holes = hole(board.top, at: [[5.75, -20.3, 6.2], [-23.8, -20.3, 6.2], [27, 25.1, 6.2], [-27, 13.5, 6.2]], d: 3.2)
 
+  led_holes = hole(board.top, at: [[2.48, 17.9, 6.2], [5.02, 17.9, 6.2]], d: 0.9)
+
   // Room for the soldered pins of the sockets
   sketch pin_plan on xy(4.6) { pins = rect(10.8, 11, center: [-7.5, 25]) + rect(10.8, 11, center: [-19.2, 25]) }
   pins = extrude(pin_plan, 2, down: true)
 
-  // Light sensor, six lights, small parts near the case's pillars and the capacitor beside the sensor
+  // Light sensor, four lights, small parts near the case's pillars and the capacitor beside the sensor
   // rough: their heights; their places are from the KiCad file
   sketch sensor_plan on xy(6.2) { sensor = rect(2.45, 6.9, center: [-29.33, -17.75]) }
   sensor = extrude(sensor_plan, 3)
-  sketch light_plan on xy(6.2) { rgb = repeat(rect(2.6, 1.6), at: [[23.7, 28.94], [0.1, 28.94], [-27.3, 28.94]]) + repeat(rect(1.5, 2.7), at: [[-0.95, 24], [-29, 25.5]]) + rect(1, 2.5, center: [-28.5, 19]) + rect(2.46, 0.96, center: [-25.2, -15.4]) + repeat(rect(2.46, 0.96), at: [[-28.9, -13.15], [-25.9, -13.15]]) + repeat(rect(3, 1.54), at: [[13.05, -20.94], [19.6, -20.94], [26.15, -20.94]]) + rect(6.8, 1.6, center: [-1.5, -18.25]) }
+  sketch light_plan on xy(6.2) { rgb = repeat(rect(2.6, 1.6), at: [[23.7, 28.94]]) + repeat(rect(1.5, 2.7), at: [[-0.95, 24], [-29, 25.5]]) + rect(1, 2.5, center: [-28.5, 19]) + rect(2.46, 0.96, center: [-25.2, -15.4]) + repeat(rect(2.46, 0.96), at: [[-28.9, -13.15], [-25.9, -13.15]]) + repeat(rect(3, 1.54), at: [[13.05, -20.94], [19.6, -20.94], [26.15, -20.94]]) + rect(6.8, 1.6, center: [-1.5, -18.25]) }
   small_parts = extrude(light_plan, 0.9)
-  sketch rgb_plan on xy(6.2) { rgb = repeat(rect(3.3, 1.8), at: [[13.15, -23], [19.7, -23], [26.25, -23], [26.9, 31], [0, 31], [-26.9, 31]]) }
+  sketch rgb_plan on xy(6.2) { rgb = repeat(rect(3.3, 1.8), at: [[13.15, -23], [19.7, -23], [26.25, -23], [26.9, 31]]) }
   rgb_bodies = extrude(rgb_plan, 1.6)
 
   // Touch springs are soldered here

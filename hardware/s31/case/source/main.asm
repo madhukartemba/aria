@@ -12,15 +12,17 @@ assembly "Aria case" {
   use screws = part("screw.part", copies: 4)
   use feet = part("foot.part", copies: 4)
 
-  // White inserts for the six lights
+  // Sends the light for the optical output
+  use led = part("led.part")
+
+  // White inserts for the four lights
   use front_inserts = part("front_insert.part", copies: 3)
   use power_insert = part("back_insert.part")
-  use line_in_insert = part("back_insert.part")
-  use line_out_insert = part("back_insert.part")
 
   joint base_seat = fixed(top.origin_point, base.origin_point, same_way: true)
   joint board_seat = fixed(top.origin_point, board.origin_point, same_way: true)
   joint sockets_seat = fixed(board.origin_point, sockets.origin_point, same_way: true)
+  joint led_seat = fixed(board.origin_point, led.origin_point, same_way: true)
   joint spring_seats = fixed(board.spring_spots, springs.foot, same_way: true)
   joint washer_seats = fixed(top.touch_spots, washers.lid_top, same_way: true)
   joint clip_seats = fixed(top.touch_spots, spring_clips.lid_top, same_way: true)
@@ -29,8 +31,6 @@ assembly "Aria case" {
   joint foot_seats = fixed(base.foot_seats, feet.glue)
   joint front_insert_seats = fixed(top.front_light_seats, front_inserts.face_seat, same_way: true)
   joint power_insert_seat = fixed(top.power_light_seat, power_insert.face_seat, same_way: true)
-  joint line_in_insert_seat = fixed(top.line_in_light_seat, line_in_insert.face_seat, same_way: true)
-  joint line_out_insert_seat = fixed(top.line_out_light_seat, line_out_insert.face_seat, same_way: true)
   fit threads = threaded(screws, top)
 
   check no_collisions(sweep: [])

@@ -63,10 +63,12 @@ def note(name, parts):
 print(f"{len(bypass)} capacitors between the 3.3 V plane and ground, {CP * 1e12:.0f} pF of the planes themselves; {AREA['B.Cu'] / AREA['In2.Cu'] * 100:.0f} % of that plane has ground on both sides")
 print("CLOCKS AND DATA (3.3 V swing)")
 for name, nets, f0, inputs in (("MCLK, 12.3 MHz", ("MCLK_MCU", "MCLK"), 12.288e6, 1), ("BCK, 3.1 MHz", ("BCK_MCU", "BCK"), 3.072e6, 2), ("BCK at 96 kHz, 6.1 MHz", ("BCK_MCU", "BCK"), 6.144e6, 2), ("microphone clock, 3.1 MHz", ("MIC_CLK_MCU", "MIC_CLK"), 3.072e6, 1),
-                               ("data to the DAC", ("DIN_MCU", "DAC_DIN"), 1.536e6, 1), ("data from the ADC", ("ADC_DOUT", "ADC_OUT"), 1.536e6, 1), ("data of the microphone (no resistor)", ("MIC_DATA",), 1.536e6, 1)):
+                               ("data to the DAC", ("DIN_MCU", "DAC_DIN"), 1.536e6, 1), ("data from the ADC", ("ADC_DOUT", "ADC_OUT"), 1.536e6, 1), ("data of the microphone (no resistor)", ("MIC_DATA",), 1.536e6, 1),
+                               ("optical output, 48 kHz", ("OPTICAL", "OPTICAL_K"), 3.072e6, 0), ("optical output, 96 kHz", ("OPTICAL", "OPTICAL_K"), 6.144e6, 0)):
     top, bot, vias = (sum(length[n][k] for n in nets) for k in range(3)); c = (top + bot) * 100e-12 + 5e-12 * inputs + 1e-12; r = 20 + (33 if len(nets) > 1 else 0); out = []
+    led = nets[0] == "OPTICAL"; r = 120 if led else r                               # 100 ohm; the LED counts as a short circuit to 3.3 V, the worst it can be
     for f in harmonics(f0):
-        I = trapezoid(f, f0, 3.3, .5, 1e-9) / abs(r + 1 / (2j * math.pi * f * c)); parts = field(I, f, top + bot, (top + bot) * .21e-3, bot, vias); out.append((f, math.sqrt(sum(e * e for e in parts)), parts))
+        I = trapezoid(f, f0, 3.3, .5, 1e-9) / abs(r + (0 if led else 1 / (2j * math.pi * f * c))); parts = field(I, f, top + bot, (top + bot) * .21e-3, bot, vias); out.append((f, math.sqrt(sum(e * e for e in parts)), parts))
     note(f"{name} ({(top + bot) * 1e3:.0f} mm)", out)
 
 print("CONVERTER, 1.5 MHz, 0.4 A")

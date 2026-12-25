@@ -89,7 +89,7 @@ def write_footprints():
     out = ['(footprint "TOUCH_SPRING" (version 20241229) (generator "aria") (layer "F.Cu") (attr through_hole)',
            f'(property "Reference" "REF**" (at 0 -4 0) (layer "F.Fab") {font})', f'(property "Value" "TOUCH" (at 0 4 0) (layer "F.Fab") {font})',
            '(fp_circle (center 0 0) (end 3.25 0) (stroke (width 0.12) (type solid)) (fill no) (layer "F.SilkS"))',
-           '(fp_circle (center 0 0) (end 3.4 0) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))',
+           f'(fp_circle (center 0 0) (end {D.SPRING_PAD / 2 + 0.6:.2f} 0) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))',      # as far as other copper has to stay away
            # A plain spring presses on the bare pad; the hole is for soldering one with a pin instead. No solder paste: the pad must stay flat
            '(pad "1" thru_hole circle (at 0 0) (size 2.2 2.2) (drill 1.0) (layers "*.Cu" "*.Mask"))',
            f'(pad "1" smd circle (at 0 0) (size {D.SPRING_PAD} {D.SPRING_PAD}) (layers "F.Cu" "F.Mask"))']
@@ -126,6 +126,17 @@ def write_footprints():
            '(fp_rect (start -1.85 -1.4) (end 1.85 0.6) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))']
     out += [f'(pad "{n}" smd rect (at {x} 0) (size 0.6 0.8) (layers "F.Cu" "F.Paste" "F.Mask"))' for n, x in ((3, -1.3), (1, -0.42), (2, 0.42), (4, 1.3))]
     open("aria.pretty/RGB_SIDE.kicad_mod", "w").write("\n".join(out) + "\n)\n")
+    # An ordinary 3 mm LED lying flat, its legs bent down; shines towards +y. Pin 1, square, is the short leg (cathode). No outline check: small parts may lie under it.
+    out = ['(footprint "LED_FLAT_3MM" (version 20241229) (generator "aria") (layer "F.Cu") (attr through_hole)',
+           f'(property "Reference" "REF**" (at 1.27 -1.8 0) (layer "F.Fab") {font})', f'(property "Value" "LED" (at 1.27 3.5 0) (layer "F.Fab") {font})',
+           '(fp_rect (start -0.63 1.0) (end 3.17 2.0) (stroke (width 0.12) (type solid)) (fill no) (layer "F.SilkS"))',
+           *(f'(fp_line (start {x} 2.0) (end {x} 4.77) (stroke (width 0.12) (type solid)) (layer "F.SilkS"))' for x in (-0.23, 2.77)),
+           '(fp_arc (start 2.77 4.77) (mid 1.27 6.27) (end -0.23 4.77) (stroke (width 0.12) (type solid)) (layer "F.SilkS"))',
+           *(f'(fp_circle (center {x} 0) (end {x + 0.75} 0) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))' for x in (0, 2.54))]
+    out += [f'(pad "{i + 1}" thru_hole {"rect" if i == 0 else "circle"} (at {2.54 * i:.2f} 0) (size 1.5 1.5) (drill 0.9) (layers "*.Cu" "*.Mask"))' for i in range(2)]
+    model = re.search(r'\(model "([^"]+)"', open(FP_ROOT + "LED_THT.pretty/LED_D3.0mm_Horizontal_O1.27mm_Z2.0mm.kicad_mod").read())[1]
+    out.append(f'(model "{model}" (offset (xyz 0 0.27 1.1)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))')
+    open("aria.pretty/LED_FLAT_3MM.kicad_mod", "w").write("\n".join(out) + "\n)\n")
     # ESP32-S31-WROOM-1 (datasheet v0.5, figures 10-1 and 11-1; compared with Espressif's own KiCad footprint). Seen from the top, antenna towards -y.
     out = ['(footprint "ESP32-S31-WROOM-1" (version 20241229) (generator "aria") (layer "F.Cu") (attr smd)',
            f'(property "Reference" "REF**" (at 0 -5 0) (layer "F.Fab") {font})', f'(property "Value" "ESP32-S31-WROOM-1" (at 0 5 0) (layer "F.Fab") {font})',
@@ -425,7 +436,7 @@ def write_board():
 
 def style(b, f, ref, part):
     f.Value().SetVisible(False)
-    small = part["kind"] in ("R", "C", "FB", "LED", "D", "TVS") or ref in ("D24", "D25", "D26", "D27", "D28", "D29", "U5", "U6", "L1", "J1", "J6", "J7", "J8", "J9", "DS1", "U9", "SW1", "SW2")      # the last ones have a plain name instead, or none
+    small = part["kind"] in ("R", "C", "FB", "LED", "D", "TVS") or ref in ("D24", "D25", "D26", "D27", "U5", "U6", "L1", "J1", "J6", "J7", "J8", "J9", "DS1", "U9", "SW1", "SW2")      # the last ones have a plain name instead, or none
     r = f.Reference()
     r.SetTextSize(mm(0.7, 0.7)); r.SetTextThickness(pcbnew.FromMM(0.11))
     if small:
@@ -604,6 +615,7 @@ def marks(b):
     x, y = D.PARTS["J8"]["at"][:2]
     for ref, t in (("SW1", "RESET"), ("SW2", "BOOT")): text(t, D.PARTS[ref]["at"][0], D.PARTS[ref]["at"][1] + 4.6, 0.9, False, 180)      # inside: reads from the front
     for ref, t in (("J7", "LINE IN"), ("J6", "LINE OUT")): text(t, D.PARTS[ref]["at"][0] - 0.3, D.H - 6.0, 1.0)
+    text("OPTICAL", D.OPTICAL_X, D.H - 2.7, 1.0)
     # underside
     text("DEBUG", 1.2, y - 2.4, 1.2, True, right=True)
     for i, t in enumerate(("GND", "TX", "RX", "5V")):          # towards the edge

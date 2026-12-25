@@ -7,6 +7,7 @@
 - The top is a cup with the lid, all four walls and ribs inside; the base is a plate that sits inside its rim, held by four screws from below.
 - The display stands behind the front wall, so that only its lit area shows. The light sensor looks out of the left side, the microphone out of the base.
 - The board has 0.3 mm of air at the sides and the back. The socket holes are closed all round, so the board goes in tilted, sockets first.
+- The opening between USB-C and line-in is the socket for an optical cable (TOSLINK, square plug, JEITA RC-5720C). It is flush with the back; a guide inside, hanging from the lid, holds the plug. The plug's tip ends 0.1 mm before the red LED on the board. **An experiment:** how firmly the plug sits depends on the printer. If it is too tight or too loose, change "Width of the opening for the optical cable" (6.2 mm). Light and dust get in while no cable is plugged in.
 - The lid is 1.8 mm thick, because the touch springs work through it. Their spots are not marked.
 - The four rubber feet stand in the corners. Two of them lie partly on a screw; the screw heads sit 0.2 mm below the surface, so no foot tilts.
 
@@ -15,7 +16,7 @@
 | File | What | Color |
 | --- | --- | --- |
 | [black.3mf](black.3mf) | Top, base, six clips that hold the springs | black PETG, about 32 g with the inserts |
-| [white.3mf](white.3mf) | Three inserts for the front lights, three for the back | white PETG |
+| [white.3mf](white.3mf) | Three inserts for the front lights, one for the power light at the back | white PETG |
 
 Walls and infill are in the files. Print the top first and try a board in it: a printer that is off by more than 0.2 mm may make it too tight at the sides; sand it a little then.
 
@@ -29,10 +30,11 @@ Walls and infill are in the files. Print the top first and try a board in it: a 
 
 ## Put it together
 
-1. Lay the top on its lid. Push the white inserts in from inside: the three with feet at the front, the flat ones at the back.
+0. For the optical output, solder the red LED lying on a 1.6 mm scrap of circuit board, its tip 7.8 mm from the rear edge. The shorter leg goes into the square hole.
+1. Lay the top on its lid. Push the white inserts in from inside: the three with feet at the front, the flat one at the back.
 2. In each of the six round slots: a washer, a clip on it, a spring in the clip. Turn the clips' openings towards the audio sockets.
 3. Set the display in its recess, upper edge first. Its wires stay on.
-4. Tilt the board in, parts side down and sockets first, then lay the front edge down. Don't force it.
+4. Tilt the board in, parts side down and sockets first, then lay the front edge down. Don't force it: calculated, there are 0.2 mm to spare, and an LED that sits too high or too far back takes them away.
 5. Stick the foam ring on the tube inside the base, set the base in, and drive the screws in slowly by hand.
 6. Stick the feet onto the shallow marks in the corners, last of all: two of them have to come off to open the case.
 
