@@ -125,7 +125,7 @@ Needs a C compiler and the ngspice library that comes with KiCad (its place on a
 | `crosstalk.py` | Left into right at the line-in, worst case (20 kHz) | -95 dB |
 | `audio.py` | Line-in and line-out: level and frequency response | flat within 0.1 dB from 20 Hz to 20 kHz; 2 Vrms fit |
 | `supply_lines.py`, `ground.py` | Resistance of the supply lines, voltage in the ground plane | 57 mΩ from the fuse to the audio supply's bead; 1.4 mV per ampere of the module at the ADC |
-| `supply_noise.py` | Wi-Fi bursts on the 5 V supply | **-74 to -94 dB in the line-in: open** |
+| `supply_noise.py` | Wi-Fi bursts on the 5 V supply | -74 to -94 dB in the line-in; measured on a module without this board's filter: -75 to -95 dB, see [below](#before-ordering) |
 | `gerber.py` | Do the factory's files, read without KiCad, make the circuit of the schematic? | all 413 pins and 122 nets; nothing cut, nothing joined, within JLCPCB's limits |
 | `usb.py` | USB at 480 Mbit/s: signal at both ends | at least 325 mV sending (300 needed) and receiving (150 needed) |
 | `power.py` | 5 V input when a cable is plugged in | at most 5.4 V, with a thick cable at a live USB-A port of 5.5 V; the converter allows 6 (8.2 V without C38 and C39) |
@@ -136,7 +136,7 @@ Needs a C compiler and the ngspice library that comes with KiCad (its place on a
 | `esd.py` | Static discharge (4 kV) into the contacts of the sockets, compared with the chips' factory test | audio sockets: a tenth at most (without D30 to D33 3.2 times as much into the DAC, 2.8 times into the module); **USB data: up to 7 times, uncertain**, as the data sheet does not say what the module's USB pins stand |
 | `touch.py`, `touch.c` | A finger on the 1.8 mm lid, and the wires beside the touch lines | a finger adds 0.27 pF, 2.2 to 2.9 % (ESP-IDF's example needs 1.5, Espressif's guide asks for 3): **works, with little to spare**; a 7 mm washer on the spring doubles it. All other wires beside a line together: at most 12 % of a finger |
 
-The Wi-Fi noise of `supply_noise.py` is an estimate: the PCM1808's datasheet does not say how well it suppresses noise on its supply, so 40 and 60 dB are assumed. Only a measurement settles it.
+The Wi-Fi noise of `supply_noise.py` is an estimate: the PCM1808's datasheet does not say how well it suppresses noise on its supply, so 40 and 60 dB are assumed. The measurement below fits that range.
 The converter's control, the cables and the cooling by air are assumptions too (each script names its own), so the numbers of `power.py` and `heat.py` are estimates.
 For the firmware: with nothing in the line-out, loud bass can lift the plug detection for part of a wave. Take a plug as real only after 200 ms without a break.
 `emc.py` and `esd.py` are no compliance test, which needs a lab and real boards. `emc.py` may be off by 10 dB either way: the speed of the chips' edges and the converter's ringing are assumed. It leaves out the module's own radio.
@@ -147,6 +147,18 @@ Run them again after a new routing.
 ## Before ordering
 
 Everything in [v1's list](../v1/README.md#before-ordering) about jacks, display and light sensor holds here too (the springs are different, see above). Also: look for a newer datasheet and errata of the S31, and try Wi-Fi with Bluetooth on a dev board.
-Measure what Wi-Fi leaves in the line-in: a PCM1808 module on an S3 board, recording silence while Wi-Fi is busy.
+What Wi-Fi leaves in the line-in was measured on 2026-12-25 and is no reason to wait: a PCM1808 module with loose wires on an S3-PRO, inputs on GND (`firmware/test/linein`), relative to full scale, the worse channel:
+
+| Wi-Fi | Noise, 20 Hz to 20 kHz | As heard (A-weighted) | Loudest 5 ms |
+| --- | --- | --- | --- |
+| off | -92 dB | -94 dB | -90 dB |
+| on, idle: line-in playing here | -92 dB | -95 dB | -79 dB, twice in 8 s |
+| receiving 1.5 Mbit/s | -84 dB | -90 dB | -76 dB |
+| sending 1.5 Mbit/s: line-in on one more Aria | -79 dB | -88 dB | -76 dB |
+| sending 3 Mbit/s: on two more | -77 dB | -85 dB | -75 dB |
+| sending 24 Mbit/s, more than music ever needs | -68 dB | -81 dB | -74 dB |
+
+It is the same on both channels, so it probably comes in through the supply, and most of it lies below 100 Hz. The module has no filter there. This board has one (10 ohm and 54 uF, calculated: 11 dB less at 1 kHz, 20 dB at 3 kHz, but nothing below 100 Hz).
+The S31 is another chip on another board, so measure again on the first one.
 
 JLCPCB fits everything except the module, the audio sockets, the display, the red LED and the debug connector (`FACTORY_SKIP` in `design.py`); unlike on v1 that includes the fuse and the two buttons.
