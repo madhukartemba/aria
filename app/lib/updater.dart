@@ -51,8 +51,10 @@ class Updater extends ChangeNotifier {
   Updater(this._prefs, {http.Client Function()? connect}) : _connect = connect ?? http.Client.new;
 
   static const _channel = MethodChannel('aria/updater');
-  static const _lastKey = 'update_checked', _foundKey = 'update_found', _laterKey = 'update_later';
-  static const _every = Duration(hours: 6);
+  static const _foundKey = 'update_found', _laterKey = 'update_later';
+
+  /// While the app is open; it is one small file, which GitHub does not count.
+  static const every = Duration(minutes: 15);
 
   /// Both lead to the manifest of the newest release; the second is for when the website is down.
   static const manifests = [
@@ -81,7 +83,21 @@ class Updater extends ChangeNotifier {
   /// Whether to point the user to it: not after "Later".
   bool get offered => update != null && _prefs.getString(_laterKey) != update!.version;
 
-  /// The app is on screen: see whether there is something new, a few times a day.
+  Timer? _timer;
+  DateTime? _asked;
+
+  /// The app is on screen: see whether there is something new, now and then.
+  void show() {
+    unawaited(look());
+    _timer ??= Timer.periodic(every, (_) => unawaited(check()));
+  }
+
+  void hide() {
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  /// Not again within a minute, for someone who goes back and forth between apps.
   Future<void> look() async {
     if (version.isEmpty) {
       try {
@@ -95,21 +111,20 @@ class Updater extends ChangeNotifier {
       if (update == null) await _clear(); // the last one has been installed
       notifyListeners();
     }
-    final last = DateTime.fromMillisecondsSinceEpoch(_prefs.getInt(_lastKey) ?? 0), now = DateTime.now();
-    if (now.isBefore(last) || now.difference(last) > _every) await check();
+    if (_asked == null || DateTime.now().difference(_asked!).abs() > const Duration(minutes: 1)) await check();
   }
 
   /// False when nobody could be asked.
   Future<bool> check() async {
     if (checking || version.isEmpty) return true;
     checking = true;
+    _asked = DateTime.now();
     notifyListeners();
     final text = await _manifest();
     final found = AppRelease.read(text ?? '');
     if (found != null) {
       _newest = found;
       await _prefs.setString(_foundKey, text!);
-      await _prefs.setInt(_lastKey, DateTime.now().millisecondsSinceEpoch);
     }
     checking = false;
     notifyListeners();

@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -40,16 +38,18 @@ class _AriaAppState extends State<AriaApp> {
 
   void _show() {
     widget.speakers.show();
-    unawaited(widget.updater.look());
+    widget.updater.show();
   }
 
   void _hide() {
     widget.speakers.hide();
+    widget.updater.hide();
   }
 
   @override
   void dispose() {
     _lifecycle.dispose();
+    widget.updater.hide();
     super.dispose();
   }
 

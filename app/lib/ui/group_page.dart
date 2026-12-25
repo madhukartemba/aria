@@ -33,9 +33,9 @@ class _GroupPageState extends State<GroupPage> {
   Speaker get _leader => widget.leader;
   PhoneSpeaker get _phone => _speakers.phoneSpeaker;
 
-  /// This phone is getting ready to play.
-  bool _starting = false;
-  bool get _busy => _starting || _wanted != null;
+  /// What this phone is being told: to play along or to stop.
+  bool? _phoneTo;
+  bool get _busy => _phoneTo != null || _wanted != null;
 
   @override
   void initState() {
@@ -65,12 +65,15 @@ class _GroupPageState extends State<GroupPage> {
     }
   }
 
-  bool _isPhone(GroupMember m) => _phone.running && _phone.isMember(m);
+  String _address(GroupMember m) => _phone.isMember(m) ? _phone.address : _speakers.member(m)?.address ?? m.address;
 
-  String _address(GroupMember m) => _isPhone(m) ? _phone.address : _speakers.member(m)?.address ?? m.address;
-
-  Set<String> get _addresses => _wanted ?? {for (final m in _group?.members ?? const <GroupMember>[]) _address(m)}
-    ..remove('');
+  /// Without this phone once it has stopped, although the leader does not know yet.
+  Set<String> get _addresses =>
+      _wanted ??
+      ({
+        for (final m in _group?.members ?? const <GroupMember>[])
+          if (!_phone.isMember(m) || _phone.playsWith(_leader)) _address(m),
+      }..remove(''));
 
   /// Whether it went well.
   Future<bool> _set(String address, bool on) async {
@@ -91,7 +94,7 @@ class _GroupPageState extends State<GroupPage> {
 
   Future<void> _setPhone(bool on) async {
     if (_busy) return;
-    setState(() => _starting = true);
+    setState(() => _phoneTo = on);
     try {
       if (on) {
         final address = await _phone.start(_leader);
@@ -103,12 +106,12 @@ class _GroupPageState extends State<GroupPage> {
     } on AriaException catch (e) {
       if (mounted) say(context, e.message);
     }
-    if (mounted) setState(() => _starting = false);
     await _load();
+    if (mounted) setState(() => _phoneTo = null);
   }
 
   String _phoneNote(GroupMember? m) => switch (m?.state) {
-    null when _starting => 'Connecting…',
+    null when _phoneTo ?? false => 'Connecting…',
     null when _phone.running && _phone.leader.isNotEmpty && !_phone.playsWith(_leader) =>
       'Plays along with another speaker',
     null => "At the phone's own volume",
@@ -145,6 +148,10 @@ class _GroupPageState extends State<GroupPage> {
       final chosen = _addresses, group = _group;
       final members = {for (final m in group?.members ?? const <GroupMember>[]) _address(m): m};
       final phone = _phone.running && _phone.address.isNotEmpty && chosen.contains(_phone.address);
+      final along = [
+        for (final s in others)
+          if (chosen.contains(s.address) && s.reachable) s,
+      ];
       final strangers = chosen.where((a) => !others.any((s) => s.address == a) && !(phone && a == _phone.address));
       final full = group != null && chosen.length >= group.max;
       return Scaffold(
@@ -176,7 +183,7 @@ class _GroupPageState extends State<GroupPage> {
                 ),
               ),
               Room(
-                child: chosen.every((a) => phone && a == _phone.address)
+                child: along.isEmpty
                     ? const SizedBox(width: double.infinity)
                     : Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -185,11 +192,7 @@ class _GroupPageState extends State<GroupPage> {
                           Card(
                             child: Padding(
                               padding: const EdgeInsets.fromLTRB(6, 8, 6, 8),
-                              child: GroupVolume([
-                                _leader,
-                                for (final s in others)
-                                  if (chosen.contains(s.address) && s.reachable) s,
-                              ]),
+                              child: GroupVolume([_leader, ...along]),
                             ),
                           ),
                         ],
@@ -199,8 +202,8 @@ class _GroupPageState extends State<GroupPage> {
                 const Heading('This phone'),
                 _Choice(
                   name: 'This phone',
-                  note: _phoneNote(phone ? members[_phone.address] ?? const GroupMember() : null),
-                  chosen: phone || (_starting && !_phone.running),
+                  note: _phoneNote(phone && _phoneTo != false ? members[_phone.address] ?? const GroupMember() : null),
+                  chosen: _phoneTo ?? phone,
                   onChanged: !_busy && (phone || !full) ? _setPhone : null,
                 ),
               ],

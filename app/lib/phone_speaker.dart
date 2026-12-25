@@ -44,7 +44,12 @@ class PhoneSpeaker extends ChangeNotifier {
 
   bool playsWith(Speaker s) => running && leader == s.address;
 
-  bool isMember(GroupMember m) => m.id == _prefs.getString(_idKey) || (m.address.isNotEmpty && m.address == address);
+  /// The address it had last, also after it has left: a group's leader may still name it.
+  String _last = '';
+
+  bool isMember(GroupMember m) => m.id.isNotEmpty
+      ? m.id == _prefs.getString(_idKey)
+      : m.address.isNotEmpty && (m.address == address || m.address == _last);
 
   /// It goes on without the app, so it may have started long ago, or ended meanwhile.
   Future<void> look() async {
@@ -102,6 +107,7 @@ class PhoneSpeaker extends ChangeNotifier {
 
   /// The leader does not send to this phone any more.
   Future<void> left() async {
+    _last = address;
     await _prefs.remove(_addressKey);
     await _prefs.remove(_leaderKey);
     notifyListeners();

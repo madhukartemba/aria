@@ -176,10 +176,13 @@ void main() {
 
     await t.runAsync(() => start(['Living Room=dlna', 'Kitchen=idle']));
     addTearDown(() => fake.stop());
+    final flashed = <String>{};
     Future<void> until(bool Function() ok) async {
       for (var i = 0; i < 120 && !ok(); i++) {
         await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
         await t.pump(const Duration(milliseconds: 100));
+        if (find.text('Volume of all').evaluate().isNotEmpty) flashed.add('volume');
+        if (find.textContaining('Speaker at').evaluate().isNotEmpty) flashed.add('stranger');
       }
       expect(ok(), isTrue);
     }
@@ -223,6 +226,23 @@ void main() {
     await until(() => !ticked() && speakers.phoneSpeaker.leader.isEmpty && ready());
     expect(await led(), [s[1].address]);
     expect(shown('Living Room no longer sends to this phone'), isTrue);
+
+    // Alone with the leader there is no volume of all, not even while it joins or leaves.
+    await t.tap(find.text('Kitchen'));
+    await until(() => !shown('Volume of all') && ready());
+    expect(await led(), isEmpty);
+    flashed.clear();
+    await t.tap(phone);
+    await t.pump();
+    expect(ticked(), isTrue); // at once
+    await until(() => speakers.phoneSpeaker.running && ready());
+    expect(await led(), [at]);
+    await t.tap(phone);
+    await t.pump();
+    expect(ticked(), isFalse);
+    await until(() => speakers.phoneSpeaker.leader.isEmpty && ready());
+    expect(await led(), isEmpty);
+    expect(flashed, isEmpty);
 
     await t.pumpWidget(const SizedBox());
     speakers.hide();

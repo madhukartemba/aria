@@ -38,7 +38,7 @@ it cannot be updated to a release, only replaced (uninstall it first).
 
 ## In the app
 
-`lib/updater.dart` asks at most every six hours, when the app is opened, and on **⋮ → Check for
+`lib/updater.dart` asks when the app is opened, every 15 minutes while it is open, and on **⋮ → Check for
 updates**. A new version shows as a card above the speakers; "Later" hides it until the next one.
 The APK is downloaded from this repository's release, checked against size and SHA-256, and handed
 to Android's installer (`Updater.kt`), which asks the user.

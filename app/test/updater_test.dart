@@ -90,7 +90,7 @@ void main() {
     final u = await updater();
     await u.look();
     expect((u.version, u.update?.version, u.offered), ('0.9.1', '0.10.0', true));
-    await u.look(); // not again within hours
+    await u.look(); // not again at once
     expect(asked, [Updater.manifests[0]]);
 
     final seen = <double>[];
@@ -150,6 +150,20 @@ void main() {
     await u.look();
     expect((u.update, u.offered), (null, false));
     expect(folder.existsSync(), isFalse);
+  });
+
+  testWidgets('asks when the app is opened, and every 15 minutes while it is', (t) async {
+    web[Updater.manifests[0]] = () => json(manifest('0.9.1'));
+    final u = await updater();
+    u.show();
+    await t.pump(const Duration(seconds: 1));
+    expect(asked.length, 1);
+    await t.pump(Updater.every);
+    await t.pump(Updater.every);
+    expect(asked.length, 3);
+    u.hide();
+    await t.pump(const Duration(hours: 1));
+    expect(asked.length, 3);
   });
 
   testWidgets('the card, the sheet and the menu', (t) async {
