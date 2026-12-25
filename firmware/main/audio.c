@@ -23,8 +23,10 @@
 #include <string.h>
 #include "driver/gpio.h"
 #include "driver/i2s_std.h"
+#if CONFIG_ARIA_LINE_IN
 #include "esp_rom_gpio.h"
 #include "soc/gpio_sig_map.h"
+#endif
 #include "esp_attr.h"
 #include "esp_check.h"
 #include "esp_heap_caps.h"
