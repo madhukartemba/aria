@@ -122,6 +122,24 @@ menu "Aria"
         depends on ARIA_LINE_IN
         default 39
 
+    config ARIA_OPTICAL
+        bool "Optical output (S/PDIF on I2S1, for an LED at a TOSLINK cable)"
+        default y if IDF_TARGET_ESP32S3
+        help
+            Has to be turned on in the web app, too.
+
+    config ARIA_OPTICAL_GPIO
+        int "Optical output GPIO: red LED and 100 ohm, to 3.3 V or GND"
+        depends on ARIA_OPTICAL
+        default 17
+
+    config ARIA_OPTICAL_GPIO2
+        int "Optical output: a second GPIO with the same signal, -1 = none"
+        depends on ARIA_OPTICAL
+        default 40
+        help
+            40 is the orange LED of the S3-PRO, for trying it without any parts.
+
     config ARIA_I2C_SDA_GPIO
         int "I2C SDA GPIO (display)"
         default 15

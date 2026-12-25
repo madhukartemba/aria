@@ -32,6 +32,9 @@
 #include "freertos/task.h"
 #include "eq.h"
 #include "leds.h"
+#if CONFIG_ARIA_OPTICAL
+#include "optical.h"
+#endif
 #include "esp_timer.h"
 #include "nvs.h"
 #include "soc/i2s_struct.h"
@@ -454,6 +457,9 @@ void audio_trim_rate(uint32_t id, double ppm)
     xSemaphoreTake(s_i2s_lock, portMAX_DELAY);
     if (id == s_session && !s_asleep) {
         I2S0.tx_clkm_div_conf.val = reg.val;
+#if CONFIG_ARIA_OPTICAL
+        optical_trim(reg.val);
+#endif
         s_trimmed = true;
     }
     xSemaphoreGive(s_i2s_lock);
@@ -465,6 +471,9 @@ static void untrim(void)
     xSemaphoreTake(s_i2s_lock, portMAX_DELAY);
     if (s_trimmed) {
         I2S0.tx_clkm_div_conf.val = s_nominal_div;
+#if CONFIG_ARIA_OPTICAL
+        optical_trim(s_nominal_div);
+#endif
         s_trimmed = false;
     }
     xSemaphoreGive(s_i2s_lock);
@@ -494,6 +503,9 @@ static void set_rate(uint32_t rate)
         ESP_LOGI(TAG, "sample rate %" PRIu32 " -> %" PRIu32 " Hz", s_rate, rate);
         s_rate = rate;
         eq_set_rate(rate);
+#if CONFIG_ARIA_OPTICAL
+        optical_set_rate(rate);
+#endif
     } else {
         ESP_LOGE(TAG, "cannot switch to %" PRIu32 " Hz: %s", rate, esp_err_to_name(err));
     }
@@ -1041,6 +1053,9 @@ static void apply_volume(int32_t *buf, size_t frames, int shift)
 // Nothing to play and the DAC is muted: stop the I2S clocks and wait for wake_output().
 static void sleep_output(void)
 {
+#if CONFIG_ARIA_OPTICAL
+    optical_silence();
+#endif
     xSemaphoreTake(s_i2s_lock, portMAX_DELAY);
     i2s_stop();
     s_asleep = true;
@@ -1175,6 +1190,9 @@ static void playback_task(void *arg)
             memcpy(slot.buf, buf, frames * BYTES_PER_FRAME);
         }
         xSemaphoreGive(s_i2s_lock);
+#if CONFIG_ARIA_OPTICAL
+        optical_write(buf);
+#endif
     }
 }
 
@@ -1305,6 +1323,10 @@ esp_err_t audio_init(void)
     }
     eq_init(s_rate);
     ESP_RETURN_ON_ERROR(i2s_init(), TAG, "i2s");
+#if CONFIG_ARIA_OPTICAL
+    _Static_assert(OPTICAL_FRAMES == CHUNK_FRAMES, "one DMA buffer");
+    optical_init(s_rate);
+#endif
     ESP_LOGI(TAG, "buffer capacity %u bytes (%d ms), volume %d",
              (unsigned)s_capacity, CONFIG_ARIA_BUFFER_CAPACITY_MS, s_volume);
 

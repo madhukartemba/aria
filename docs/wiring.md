@@ -144,6 +144,11 @@ TTP224: direct (momentary), active-high outputs, behind ~2 mm of plastic.
 
 Keep one set of pull-ups on the bus (the OLED module usually has them).
 
+### Optical output (experimental)
+
+GPIO 17 → 100 Ω → red LED (clear, about 650 nm) → GND, or the LED between 3.3V and the resistor. Its tip sits straight at the end of a TOSLINK cable, whose
+other end goes into a receiver's optical **input**. Turn it on in the web app: Settings → Optical output. It carries whatever plays, at Aria's volume.
+
 ### PCM1808 ADC
 
 | Pin | Connects to |

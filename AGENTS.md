@@ -21,6 +21,7 @@ real network or anything else personal.
 | `firmware/test/sync_test.c` | PC simulation of two synchronized speakers. Run it after any change to `sync_core.c` |
 | `firmware/test/group_test.py`, `group_sim.*` | Runs the real `audio.c`, `sync.c` and `group.c` as several speakers on a PC and compares what they play when (a minute; not on a busy computer). Run it after any change to these files |
 | `firmware/test/mac_speaker.py`, `mac_out.*` | Makes a Mac a speaker of a real Aria's group, heard on its built-in speakers and found by the app: `group_sim` with a sound output and the fake speaker's HTTP API |
+| `firmware/test/spdif_test.c` | PC test of the optical output's encoder. Run it after any change to `spdif.h` |
 | `firmware/components/alac/` | Apple's ALAC decoder (Apache 2.0), vendored; bounds checks and a fast `lead()` added (marked `Aria`) |
 | `firmware/components/usb_device_uac/` | Espressif's UAC2 device driver 1.3.2 (Apache 2.0), vendored with Aria changes (marked `Aria:`; list in its README) |
 | `firmware/sdkconfig.defaults` | Checked-in config; `sdkconfig` itself is generated and git-ignored |
@@ -103,6 +104,13 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
   resampled from 44.1 kHz when the I2S clock is elsewhere, and cached per rate in PSRAM.
 - Volume 0..100 is 0.5 dB per step (100 = 0 dB, 1 = -49.5 dB, 0 = off) and persists in NVS 2 s after the last change.
 
+### Optical output (`optical.c`, `spdif.h`)
+
+- What the DAC gets, after equalizer and volume, as S/PDIF on I2S1 (GPIO 17, and GPIO 40, the S3-PRO's orange LED): 128 bits per frame, so 32-bit slots at
+  twice the rate. Same divider as I2S0, trims are copied, so both stay in step and `optical_write()` never waits. Off by default (NVS `device`/`optical`).
+- Four buffers of 240 frames are five S/PDIF blocks: when nothing plays they go round and round with silence, without the CPU, and receivers stay locked.
+- `optical_gaps` in `/status` must not grow while music plays. `test/spdif_test.c` checks the encoder on a PC.
+
 ### Equalizer (`eq.c`, `eq_dsp.c`)
 
 - `eq_dsp.c` is plain C (no ESP-IDF). Design in double: analog-matched biquads (poles by
@@ -184,7 +192,7 @@ group only the leader fades: the others play on until the pause.
   AirPlay and DLNA (SSDP byebye + alive).
 - `control.c`: HTTP server on port 80: the web app and assets, `GET /status` (JSON
   with everything the UI shows), `/volume?level=`, `/mute?on=`, `/tone`, `GET|POST
-  /name`, `GET /api/wifi/scan`, `POST /api/wifi`, `POST /api/usb?on=`, `POST /api/chime?on=`, `POST /api/linein?on=`, `POST /api/display?brightness=`,
+  /name`, `GET /api/wifi/scan`, `POST /api/wifi`, `POST /api/usb?on=`, `POST /api/chime?on=`, `POST /api/linein?on=`, `POST /api/optical?on=`, `POST /api/display?brightness=`,
   `GET|POST /api/eq`, `GET|POST /api/group`, `POST /api/control?cmd=`, `POST /api/sleep?minutes=`,
   `POST /api/reboot`, `POST /api/reset` (erases NVS), `POST /ota`. While the setup AP is up,
   unknown URLs redirect to the setup page.
