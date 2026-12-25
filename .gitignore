@@ -6,3 +6,6 @@ firmware/sdkconfig.s31
 firmware/sdkconfig.old
 firmware/sdkconfig.secrets
 *.pcm
+firmware/test/linein/build/
+firmware/test/linein/sdkconfig*
+!firmware/test/linein/sdkconfig.defaults
