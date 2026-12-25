@@ -205,14 +205,14 @@ C("100n", "+3V3", ("U8", "2"))
 # The display stands before the front edge, 38 mm wide and level with the left side (x = 22.5 to 60.5); all three are beside it, and clear of the antenna's cut-out.
 # Plain RGB, not addressable: those flicker at 1 kHz, which reaches the line-in through the 5 V supply. The S31 dims these far above hearing (all lights: 12 of its 16 LEDC channels).
 # On when the pin is LOW: the common pin is at 3.3 V. Lens towards the edge; three small resistors behind each.
-def rgb(ref, nets, use, x, y, turn, behind=None):
-    """nets: start of their names. turn 0: shines out of the front, 180: out of the back. behind: x of the resistors, if not behind the light."""
+def rgb(ref, nets, use, x, y, turn, behind=None, gap=1.56):
+    """nets: start of their names. turn 0: shines out of the front, 180: out of the back. behind: x of the resistors, if not behind the light. gap: from its middle to theirs."""
     s = -1 if turn else 1
     ic(ref, "P4-1204RGBWS2", ["G", "B", "R", "+"], "aria:RGB_SIDE", {
         "G": f"{nets}_GK", "B": f"{nets}_BK", "R": f"{nets}_RK", "+": "+3V3"}, (x, y, turn), "C2827295", f"{use}. TUOZHAN P4-1204RGBWS2-1.5T-A")
     for k, colour in enumerate("RGB"):                               # in the order of the pads
         _n["R"] += 1
-        two("R", f"R{_n['R']}", "470", FP_R4, f"{nets}_{colour}K", f"{nets}_{colour}", ((behind or x) + s * (-1.35 + 0.95 * k), y + s * 1.56, 270 - turn), "C25117", "0402")
+        two("R", f"R{_n['R']}", "470", FP_R4, f"{nets}_{colour}K", f"{nets}_{colour}", ((behind or x) + s * (-1.35 + 0.95 * k), y + s * gap, 270 - turn), "C25117", "0402")
 
 
 for i, use in enumerate(("Microphone", "Source", "Network")):       # from left to right for that person
@@ -234,8 +234,8 @@ for i, net in enumerate(("KNOB_A", "KNOB_B", "KNOB_PUSH")):
 _n["R"] += 3; _n["C"] += 3
 
 # One light on the back, the same kind as in the front. From left to right, seen from behind: power, USB-C, line-in, line-out.
-# It is white, or red when something is wrong, or whatever the firmware likes. Its resistors are beside it: behind it is a screw.
-rgb("D24", "LIGHT4", "Power", 4.1, H - 1.5, 180, behind=6.9)
+# It is exactly behind the outermost light of the front. It is white, or red when something is wrong, or whatever the firmware likes. Its resistors are beside it: behind it is a screw.
+rgb("D24", "LIGHT4", "Power", 4.75, H - 1.5, 180, behind=7.0, gap=1.65)
 # Two more beside the audio sockets (D28, D29, R54 to R59) went on 2026-12-25: the display and the source light say the same. The other parts keep their numbers.
 _n["R"] += 6
 
@@ -245,7 +245,7 @@ _n["R"] += 6
 R("1", "+5V", "DAMP1", (23.0, H - 7.9, 270))
 R("1", "+5V", "DAMP2", (24.9, H - 8.7, 270))
 C("22u", "DAMP1", (22.0, H - 5.35, 180), note="With 1 ohm in series: damps the 5 V input")
-C("22u", "DAMP2", (25.6, H - 6.15, 0), note="With 1 ohm in series: damps the 5 V input. The optical plug ends 0.3 mm behind it")
+C("22u", "DAMP2", (20.6, H - 2.55, 270), note="With 1 ohm in series: damps the 5 V input. Between the USB socket and the case's guide for the optical plug, out of the way of both")
 
 # ---- static discharge into the audio sockets, radio noise on the USB cable (sim/esd.py, sim/emc.py) ---------------------------------------
 # One diode at each contact that a finger or a charged plug can touch: 5 V both ways, far above the 3 V of the music, and only 1.5 pF. Without them
@@ -354,8 +354,8 @@ GUARD = [("GND", (12.65, 53.3 + _y), (13.71, 53.5 + _y)), ("GND", (44.45, 46.0 +
          ("GND", (60.95, 56.45 + _y), (60.0, 56.45 + _y)), ("GND", (48.25, 44.2 + _y), (48.25, 45.2 + _y)), ("GND", (32.95, 56.45 + _y), (31.95, 57.05 + _y)), ("GND", (8.75, 53.4 + _y), (8.75, 54.45 + _y))]
 
 # The damping of the 5 V input: short and wide from the fuse, and two ground vias for each capacitor.
-DAMP_LINES = [("+5V", [(23.4, 49.39 + _y), (24.65, 50.64 + _y), (24.65, 54.3 + _y), (23.8, 55.15 + _y), (23.0, 55.28 + _y)]), ("DAMP1", [(23.0, 56.92 + _y), (22.95, 58.65 + _y)]), ("DAMP2", [(24.9, 56.12 + _y), (24.65, 57.85 + _y)]),
-              ("GND", [(21.05, 58.65 + _y), (21.05, 57.2 + _y)]), ("GND", [(21.05, 58.65 + _y), (19.85, 58.65 + _y)]), ("GND", [(26.55, 57.85 + _y), (26.55, 56.6 + _y), (27.5, 56.2 + _y)]), ("GND", [(26.55, 57.85 + _y), (27.3, 57.4 + _y), (28.2, 57.4 + _y)])]
+DAMP_LINES = [("+5V", [(23.4, 49.39 + _y), (24.65, 50.64 + _y), (24.65, 54.3 + _y), (23.8, 55.15 + _y), (23.0, 55.28 + _y)]), ("DAMP1", [(23.0, 56.92 + _y), (22.95, 58.65 + _y)]), ("DAMP2", [(24.9, 56.12 + _y), (24.3, 56.9 + _y), (24.3, 59.9 + _y), (23.7, 60.5 + _y), (20.6, 60.5 + _y)]),
+              ("GND", [(21.05, 58.65 + _y), (21.05, 57.2 + _y)]), ("GND", [(21.05, 58.65 + _y), (19.85, 58.65 + _y)]), ("GND", [(20.6, 62.4 + _y), (21.95, 62.0 + _y)]), ("GND", [(20.6, 62.4 + _y), (21.95, 63.05 + _y)])]
 
 # Track widths; everything else 0.2. GND and +3V3 have a layer of their own.
 WIDTHS = {"+5V_ADC": 0.3, "GND": 0.3, "+3V3": 0.4, "+5V": 0.6, "VBUS": 0.6, "DEBUG_5V": 0.6, "SW": 0.6, "DAMP1": 0.6, "DAMP2": 0.6, "+5VA": 0.3, "+3V3A": 0.3}

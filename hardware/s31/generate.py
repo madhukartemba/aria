@@ -609,7 +609,7 @@ def marks(b):
         for i, t in enumerate(names):
             for back in (False, True): text(t, x + 2.54 * i, y + (1.75 if back else 1.98), 0.8, back, 0 if back else 180)
         text({"J9": "KNOB", "DS1": "DISPLAY"}[ref], x + 3.81, y + 3.6, 1.2, True)
-    wordmark(cx, 8.2, 2.1, 0.35, False)
+    wordmark(32.9, 8.2, 2.1, 0.35, False)                      # centred below the row of small parts
     logo("MadhukarTemba_Logo_Small", 41.2, 25.6, False, 0.7)  # between the converters and the springs
     # top: what is used from the back or the side
     x, y = D.PARTS["J8"]["at"][:2]

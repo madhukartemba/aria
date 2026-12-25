@@ -23,9 +23,10 @@ part "Aria circuit board" {
   // rough: their heights; their places are from the KiCad file
   sketch sensor_plan on xy(6.2) { sensor = rect(2.45, 6.9, center: [-29.33, -17.75]) }
   sensor = extrude(sensor_plan, 3)
-  sketch light_plan on xy(6.2) { rgb = repeat(rect(2.6, 1.6), at: [[23.7, 28.94]]) + repeat(rect(1.5, 2.7), at: [[-0.95, 24], [-29, 25.5]]) + rect(1, 2.5, center: [-28.5, 19]) + rect(2.46, 0.96, center: [-25.2, -15.4]) + repeat(rect(2.46, 0.96), at: [[-28.9, -13.15], [-25.9, -13.15]]) + repeat(rect(3, 1.54), at: [[13.05, -20.94], [19.6, -20.94], [26.15, -20.94]]) + rect(6.8, 1.6, center: [-1.5, -18.25]) }
+  sketch light_plan on xy(6.2) { rgb = repeat(rect(2.6, 1.6), at: [[23.6, 28.85]]) + repeat(rect(1.5, 2.7), at: [[-0.95, 24], [-29, 25.5]]) + rect(1, 2.5, center: [-28.5, 19]) + rect(2.46, 0.96, center: [-25.2, -15.4]) + repeat(rect(2.46, 0.96), at: [[-28.9, -13.15], [-25.9, -13.15]]) + repeat(rect(3, 1.54), at: [[13.05, -20.94], [19.6, -20.94], [26.15, -20.94]]) + rect(6.8, 1.6, center: [-1.5, -18.25]) }
   small_parts = extrude(light_plan, 0.9)
-  sketch rgb_plan on xy(6.2) { rgb = repeat(rect(3.3, 1.8), at: [[13.15, -23], [19.7, -23], [26.25, -23], [26.9, 31]]) }
+  // The four lights, and the capacitor between the USB socket and the guide for the optical plug
+  sketch rgb_plan on xy(6.2) { rgb = repeat(rect(3.3, 1.8), at: [[13.15, -23], [19.7, -23], [26.25, -23], [26.25, 31]]) + rect(1.5, 2.9, center: [10.4, 29.45]) }
   rgb_bodies = extrude(rgb_plan, 1.6)
 
   // Touch springs are soldered here
