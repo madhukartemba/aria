@@ -156,7 +156,8 @@ void main() {
     web[Updater.manifests[0]] = () => json(manifest('0.9.1'));
     final u = await updater();
     u.show();
-    await t.pump(const Duration(seconds: 1));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200))); // looks at real files
+    await t.pump();
     expect(asked.length, 1);
     await t.pump(Updater.every);
     await t.pump(Updater.every);
