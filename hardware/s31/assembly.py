@@ -53,7 +53,7 @@ def page(number, title, label):
         up = h > w * 1.3
         size = min(1.6, 0.8 * min(w, h), 1.25 * max(w, h) / max(len(t), 2))
         turn = f' transform="rotate(-90 {c.x / 1e6} {c.y / 1e6})"' if up else ""
-        color = "#0b4fd0" if ref in D.FACTORY_SKIP else "#000"
+        color = "#0b4fd0" if ref in D.FACTORY_SKIP | D.FACTORY_UNTICK else "#000"
         texts.append(f'<text x="{c.x / 1e6}" y="{c.y / 1e6}" font-size="{size:.2f}" font-weight="bold" fill="{color}" text-anchor="middle" dominant-baseline="central"'
                      f' paint-order="stroke" stroke="#fff" stroke-width="{size * 0.18:.2f}"{turn}>{escape(t)}</text>')
     o += texts + dots + ["</g>"]

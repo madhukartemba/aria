@@ -368,13 +368,18 @@ QUIET.update({f"TOUCH{i + 1}": 0.6 for i in range(TOUCHES)})  # they reach acros
 # ---- factory assembly: JLCPCB's Economic service, 2026-12-23 ---------------------------------------------------------
 # It does not take the module; jacks, springs and display are quick by hand. Every type of part that is not
 # "basic" or "preferred" costs about $3 per order. The fuse is one of them, but buying it elsewhere costs more (2026-12-25).
-FACTORY_SKIP = {"U1", "U4", "J6", "J7", "J8", "J9", "DS1", "D34", "SW3", "SW4", "SW5", "SW6", "SW7", "SW8"}
+FACTORY_SKIP = {"J8", "J9", "DS1", "D34", "SW3", "SW4", "SW5", "SW6", "SW7", "SW8"}
 FACTORY_SKIP |= {f"TP{i + 1}" for i in range(len(TEST))}
 # Other part numbers than on the board, such as {"U4": ("PCM5100APWR", "C131154")}: fits as well, but with more noise (100 instead of 112 dB).
-# U4 is soldered by hand since 2026-12-25: sold out there, and robu.in has it. For JLCPCB to fit it, take it out of FACTORY_SKIP and pre-order it there first (C107671, at least 6).
+# In the files, but unticked in the order and soldered by hand as things are on 2026-12-25: the module (none there, and it needs the Standard service),
+# the DAC (sold out) and the jacks (bought already). Later orders can leave them ticked.
+FACTORY_UNTICK = {"U1", "U4", "J6", "J7"}
 FACTORY_PART = {ref: ("Button TS-1187A-B-A-B", "C318884") for ref in ("SW1", "SW2")}       # one line in the list
+FACTORY_PART |= {"U1": ("ESP32-S31-WROOM-1-N16R16V", "C55371224")}
+FACTORY_PART |= {ref: ("Jack PJ-324M0", "C2884986") for ref in ("J6", "J7")}              # XKB: pins as on our PJ-324M, compared with JLCPCB's drawing
 # What JLCPCB's drawings are turned by, compared with KiCad's (their preview shows whether it is right)
-FACTORY_TURN = {"SOT-23": 180, "TSSOP-": 270}
+FACTORY_TURN = {"SOT-23": 180, "TSSOP-": 270, "PJ-324M": 270}
 # Where their middle of a part lies, seen from KiCad's, before turning (mm): for them it is the middle of the pads. USB-C: compared by the
 # holes of its legs. Light sensor: by its body, so that its four contacts lie within our pads.
-FACTORY_SHIFT = {"USB_C_Receptacle_XKB_U262": (0, -1.386), "VEML7700_SIDE": (0, 0.5)}
+FACTORY_SHIFT = {"USB_C_Receptacle_XKB_U262": (0, -1.386), "VEML7700_SIDE": (0, 0.5), "PJ-324M": (0.325, 7.325),
+                 "ESP32-S31-WROOM-1": (0, 1.12)}      # the module: JLCPCB has no drawing of it yet, so check its place and direction in their preview

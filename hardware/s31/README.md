@@ -170,13 +170,19 @@ What Wi-Fi leaves in the line-in was measured on 2026-12-25 and is no reason to 
 It is the same on both channels, so it probably comes in through the supply, and most of it lies below 100 Hz. The module has no filter there. This board has one (10 ohm and 54 uF, calculated: 11 dB less at 1 kHz, 20 dB at 3 kHz, but nothing below 100 Hz).
 The S31 is another chip on another board, so measure again on the first one.
 
-JLCPCB fits everything except the module, the DAC chip (U4), the audio sockets, the display, the red LED and the debug connector (`FACTORY_SKIP` in `design.py`); unlike on v1 that includes the fuse and the two buttons.
-How to order is in [v1's README](../v1/README.md#ordering); tick J1 (USB-C) and U9 (microphone) in the parts list, they are left out at first.
+JLCPCB's files hold everything except the display, the red LED and the debug connector (`FACTORY_SKIP` in `design.py`); unlike on v1 that includes the fuse and the two buttons.
+How to order is in [v1's README](../v1/README.md#ordering); tick J1 (USB-C) and U9 (microphone) in the parts list, they are left out at first. **Untick U1 (module), U4 (DAC), J6 and J7 (audio sockets)** and solder them by hand: they are in the files for later orders.
+
+| Unticked for now | At JLCPCB on 2026-12-25 | Leave it ticked when |
+| --- | --- | --- |
+| U1, module | C55371224, none in stock, **Standard service only**, with X-ray | it is in stock and the order is Standard. JLCPCB has no drawing of it yet: check its place and direction in the preview |
+| U4, DAC | C107671, none in stock, Economic too | it is in stock |
+| J6, J7, audio sockets | PJ-324M0 (XKB, C2884986), 1,276 pieces, $0.45 each from 10, Economic too | wanted. Pins fit; it is 6.45 mm high, so try one in the case first |
 
 **Parts in stock on 2026-12-25** (look again on the day of the order):
 
 - At JLCPCB all 39 types but one: the DAC **PCM5102A (U4) is sold out**, as C107671 and as C1520792. At DigiKey India there is none either (1,305 expected on 2027-01-25, 695 on 2027-02-11), nor at TI.
 - So U4 is soldered by hand, before the module, while there is room around it. robu.in has the PCM5102APWR (198 rupees each from 10, with GST), Mouser India 2,451 pieces; the chip of a PCM5102 module that has been heard playing
-  does as well (also without the A: DVDD has 3.3 V here). For JLCPCB to fit it, take `"U4"` out of `FACTORY_SKIP`, run `jlcpcb.py` and pre-order C107671 there (at least 6); the boards can only be ordered once it has arrived.
+  does as well (also without the A: DVDD has 3.3 V here). It stays in JLCPCB's files for later orders (above).
 - JLCPCB has the PCM5100A (C131154, 792 pieces): it fits (`FACTORY_PART`), with 100 dB of dynamic range instead of 112.
 - The module ESP32-S31-WROOM-1-N16R16V: 2,465 pieces at DigiKey India, about 790 rupees.

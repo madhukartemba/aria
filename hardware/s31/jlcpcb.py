@@ -31,4 +31,4 @@ with open("out/jlcpcb/cpl.csv", "w", newline="") as f:
     w = csv.writer(f)
     w.writerow(["Designator", "Mid X", "Mid Y", "Layer", "Rotation"])
     w.writerows(rows)
-print(f"JLCPCB places {len(rows)} parts of {len(groups)} types")
+print(f"JLCPCB's files: {len(rows)} parts of {len(groups)} types; untick {', '.join(sorted(D.FACTORY_UNTICK))} to solder them by hand")
