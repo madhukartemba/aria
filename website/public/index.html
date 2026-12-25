@@ -39,7 +39,7 @@ h1{font-weight:500;font-size:clamp(36px,5.6vw,64px);line-height:1.04;letter-spac
 canvas{width:93%;aspect-ratio:4;display:block}
 .lamp{position:absolute;top:45%;width:5%;height:10%;border-radius:99px;background:#d8d8d6;transform:translateX(-50%);opacity:.28;transition:opacity .5s,box-shadow .5s,background .5s}
 .lamp.on{opacity:1;background:#fff;box-shadow:0 0 1.4vw #ffffffb0}
-.feet{display:flex;justify-content:space-between;padding:0 18%;height:clamp(5px,1vw,11px)}.feet i{width:12%;background:#6d685c;border-radius:0 0 4px 4px}
+.feet{display:flex;justify-content:space-between;padding:0 4%;height:clamp(5px,1vw,11px)}.feet i{width:12%;background:#6d685c;border-radius:0 0 4px 4px}
 .shade{height:clamp(14px,3vw,34px);margin:-2px 1% 0;background:radial-gradient(50% 100% at 50% 0,light-dark(#0005,#000c),#0000)}
 .tabs{display:flex;flex-wrap:wrap;gap:8px;padding:clamp(12px,2vw,22px) 0 clamp(36px,5vw,60px)}
 .tabs button{font:inherit;color:inherit;min-height:44px;padding:0 20px;border-radius:99px;border:1px solid var(--line);background:none;cursor:pointer}
@@ -95,7 +95,7 @@ footer .in{display:flex;flex-wrap:wrap;gap:10px 28px;justify-content:space-betwe
 <div class="win"><canvas id="oled" width="896" height="224"></canvas></div>
 <i class="lamp" style="left:70%"></i><i class="lamp" style="left:79.8%"></i><i class="lamp" style="left:89.6%"></i>
 </div>
-<div class="feet"><i></i><i></i><i></i></div><div class="shade"></div>
+<div class="feet"><i></i><i></i></div><div class="shade"></div>
 </div>
 <div class="tabs" id="tabs"><button data-s="start">Start</button><button data-s="playing">A song</button><button data-s="volume">Volume</button><button data-s="next">Next</button><p>The display runs the pictures of the real firmware.</p></div>
 </div></div>
