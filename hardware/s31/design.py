@@ -362,9 +362,9 @@ QUIET = {n: 0.3 for n in ("IN_L", "IN_R", "DIV_L", "DIV_R", "OUT_L", "OUT_R")}
 QUIET.update({f"TOUCH{i + 1}": 0.6 for i in range(TOUCHES)})  # they reach across the board, past fast lines
 
 # ---- factory assembly: JLCPCB's Economic service, 2026-12-23 ---------------------------------------------------------
-# It does not take the module; jacks, springs and display are quick by hand, the fuse as well, which saves its fee (about $3
-# for every type of part that is not "basic" or "preferred").
-FACTORY_SKIP = {"F1", "U1", "J6", "J7", "J8", "J9", "DS1", "SW3", "SW4", "SW5", "SW6", "SW7", "SW8"}
+# It does not take the module; jacks, springs and display are quick by hand. Every type of part that is not
+# "basic" or "preferred" costs about $3 per order. The fuse is one of them, but buying it elsewhere costs more (2026-12-25).
+FACTORY_SKIP = {"U1", "J6", "J7", "J8", "J9", "DS1", "SW3", "SW4", "SW5", "SW6", "SW7", "SW8"}
 FACTORY_SKIP |= {f"TP{i + 1}" for i in range(len(TEST))}
 # Other part numbers than on the board, such as {"U4": ("PCM5100APWR", "C131154")}: fits as well, but with more noise (100 instead of 112 dB).
 # U4 itself: only 6 in stock on 2026-12-24 (10 an hour earlier). If there are none, pre-order it there first, or the same chip in tubes (PCM5102APW, C1520792)

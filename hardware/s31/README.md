@@ -143,3 +143,5 @@ Run them again after a new routing.
 
 Everything in [v1's list](../v1/README.md#before-ordering) about jacks, display and light sensor holds here too (the springs are different, see above). Also: look for a newer datasheet and errata of the S31, and try Wi-Fi with Bluetooth on a dev board.
 Measure what Wi-Fi leaves in the line-in: a PCM1808 module on an S3 board, recording silence while Wi-Fi is busy.
+
+JLCPCB fits everything except the module, the audio sockets, the display and the debug connector (`FACTORY_SKIP` in `design.py`); unlike on v1 that includes the fuse and the two buttons.
