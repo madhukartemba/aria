@@ -15,17 +15,24 @@ real network or anything else personal.
 | `firmware/` | ESP-IDF v6.1 project (`project(aria)`, image `build/aria.bin`) |
 | `firmware/main/` | All application code (one component) |
 | `firmware/main/sounds/` | `chime.raw`, the welcome chime (embedded); regenerate it with `make_chime.py` (plain Python, `make_chime.py preview.wav` also writes a WAV to listen to) |
-| `firmware/main/web/` | Web app embedded into the image (`EMBED_FILES`): `index.html` (HTML, CSS and JS in one file), manifest and icons; `make_icons.py` regenerates the PNGs |
+| `firmware/main/web/` | Web app embedded into the image (`EMBED_FILES`): `index.html` (HTML, CSS and JS in one file), manifest and icons; `make_icons.py` regenerates the PNGs, the app's too |
 | `firmware/test/eq_test.c` | PC test of the equalizer (build command at the top): response, noise, clicks, stability. Run it after any change to `eq_dsp.c` |
 | `firmware/test/screen_preview.c`, `.py` | Runs the display's screens on a PC, checks them and makes a GIF. Run it after any change in `main/screen/` |
 | `firmware/test/sync_test.c` | PC simulation of two synchronized speakers. Run it after any change to `sync_core.c` |
 | `firmware/test/linein/` | Test program for an S3 with a PCM1808 module and `run.py`, which loads it, measures the line-in's noise with Wi-Fi off and busy, and brings Aria back |
 | `firmware/test/optical/` | Test program for an S3 with a red LED on GPIO 17: S/PDIF for an optical cable, to try the board's optical output; checks its own signal. `main/spdif.h` is the encoder, `spdif_check.c` its test on a PC |
+| `firmware/test/group_test.py`, `group_sim.*` | Runs the real `audio.c`, `sync.c` and `group.c` as several speakers on a PC and compares what they play when (a minute; not on a busy computer). Run it after any change to these files |
+| `firmware/test/mac_speaker.py`, `mac_out.*` | Makes a Mac a speaker of a real Aria's group, heard on its built-in speakers and found by the app: `group_sim` with a sound output and the fake speaker's HTTP API |
+| `firmware/test/spdif_test.c` | PC test of the optical output's encoder. Run it after any change to `spdif.h` |
 | `firmware/components/alac/` | Apple's ALAC decoder (Apache 2.0), vendored; bounds checks and a fast `lead()` added (marked `Aria`) |
 | `firmware/components/usb_device_uac/` | Espressif's UAC2 device driver 1.3.2 (Apache 2.0), vendored with Aria changes (marked `Aria:`; list in its README) |
 | `firmware/sdkconfig.defaults` | Checked-in config; `sdkconfig` itself is generated and git-ignored |
 | `firmware/sdkconfig.secrets` | Git-ignored, optional: `CONFIG_ARIA_WIFI_SSID` / `CONFIG_ARIA_WIFI_PASSWORD` |
 | `firmware/partitions.csv` | nvs, otadata, two 3 MB OTA app slots |
+| `app/` | Phone app in Flutter, Android so far (see Phone app below) |
+| `app/tool/phone_speaker_test.py` | PC test of the phone as a speaker: a made-up phone with a wrong clock, ten seconds |
+| `app/tool/fake_speaker.py` | Fake Arias with the HTTP API, for the app and its tests. Change it together with `control.c` |
+| `tools/release_app.sh` | Publishes the phone app: tests, builds, signs, checks, GitHub release. See `docs/app-release.md` |
 | `tools/send.sh` | Streams a file, URL or tone to the TCP port with ffmpeg + nc |
 | `tools/sync.py` | Leader for synchronized playback on several speakers (plain Python + ffmpeg), also its test tool |
 | `docs/setup.md` | What to install on a new computer: ESP-IDF, audio tools, KiCad and Freerouting |
@@ -68,7 +75,7 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 
 `main.c` starts, in order: NVS, `name_init`, `leds_init`, `audio_init`, `display_start`, `usb_audio_start`
 (works without Wi-Fi), `net_init`, then `tcp_stream_start`, `control_start` (web server),
-`sync_start`, `airplay_start` and `dlna_start`.
+`sync_start`, `group_start`, `airplay_start` and `dlna_start`.
 
 ### Audio core (`audio.c`)
 
@@ -85,6 +92,10 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
   the DAC clock by some ppm without a glitch (not with `i2s_channel_tune_rate`, which
   briefly runs the clock far too fast).
 - The stream buffer is our own ring: a reset of FreeRTOS's clears all 3 MB with interrupts off.
+- **Group:** with `audio_tap_enable()` playback goes through `read_line()`: it starts at a set time, 200 ms
+  later than otherwise, and follows the source's clock with `audio_trim_rate` instead of
+  `drift_correct`. A "line" is a stretch without a break; `audio_tap_get/read` give `group.c` the frames
+  ahead of the output and their times. A source's real target level is `target_ms`, not its `prebuffer_ms`.
 - Two seconds after the last audio the DAC is muted, then the I2S clocks stop and the
   task sleeps; whatever gives it work calls `wake_output()`.
 - **Sessions:** a source calls `audio_stream_begin(&cfg)` and gets an id. The newest
@@ -102,6 +113,13 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
   `CONFIG_ARIA_BOOT_CHIME`; `POST /api/chime?on=`). It is queued like `audio_play_tone`,
   resampled from 44.1 kHz when the I2S clock is elsewhere, and cached per rate in PSRAM.
 - Volume 0..100 is 0.5 dB per step (100 = 0 dB, 1 = -49.5 dB, 0 = off) and persists in NVS 2 s after the last change.
+
+### Optical output (`optical.c`, `spdif.h`)
+
+- What the DAC gets, after equalizer and volume, as S/PDIF on I2S1 (GPIO 17, and GPIO 40, the S3-PRO's orange LED): 128 bits per frame, so 32-bit slots at
+  twice the rate. Same divider as I2S0, trims are copied, so both stay in step and `optical_write()` never waits. Off by default (NVS `device`/`optical`).
+- Eight buffers of 240 frames are ten S/PDIF blocks: when nothing plays they go round and round with silence, without the CPU, and receivers stay locked.
+- `optical_gaps` in `/status` must not grow while music plays. `test/spdif_test.c` checks the encoder on a PC.
 
 ### Equalizer (`eq.c`, `eq_dsp.c`)
 
@@ -127,6 +145,8 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 | `airplay.c`, `airplay_rtp.c` | AirPlay 1 (RAOP), RTSP 5000 | ALAC 44.1 kHz, RSA key exchange with `airport_express.der`, resend requests, fixed latency. An AirPlay 2 receiver (GPL-3.0) is on the experimental branch `airplay2`: it adds track info from Macs and multi-room. |
 | `dlna.c`, `dlna_player.c`, `dlna_xml.h` | UPnP MediaRenderer on 49152 | SSDP, SOAP for AVTransport / RenderingControl / ConnectionManager, GENA events; the player streams HTTP(S) and decodes with `esp_audio_codec`; seek via HTTP Range |
 | `sync.c`, `sync_core.c` | Follower of a leader that plays in time on several speakers, UDP 7778 | `docs/sync.md`; `/status` has `sync.error_us` |
+| `group.c` | Not a source: the leader. Sends what this speaker plays to the others of its group | `docs/sync.md`, `sync_proto.h` |
+| `linein.c` | Line-in: PCM1808 ADC | On I2S0 as well, full duplex, so ADC and DAC share the clocks and never drift. Starts on sound (above -50 dBFS), ends after 20 s below -66; otherwise like USB. Uses the rate the clock has, since the ADC starts over after a change. Off by default (NVS `device`/`line_in`); while on, the clocks do not stop when idle. The ADC's master clock is off above 48 kHz: at 96 kHz it breaks Wi-Fi (harmonics), so line-in cannot interrupt such music |
 | `usb_audio.c` | USB Audio Class 2 speaker (`components/usb_device_uac`) | 44.1/48 kHz, 24-bit; see below |
 
 USB specifics: the component's `output_cb` gets what arrived since the last call
@@ -153,6 +173,12 @@ presses HID consumer keys (a third interface in the vendored driver; bump `bcdDe
 changing interfaces). "Playing" for AirPlay and USB means sound within the last 1.5 s,
 since senders may keep streaming silence while paused.
 
+### Sleep timer (`sleep.c`)
+
+`sleep_set(minutes)`; `sleep_s` in `/status` is the time left. The last 30 s fade with `audio_set_fade` (not the volume
+setting, which stays), then it pauses through `transport.c`; a source that cannot be paused is muted until it ends. In a
+group only the leader fades: the others play on until the pause.
+
 ### Display (`display.c`, `screen/`)
 
 - 0.91" OLED (SSD1306, 128x32, I2C 0x3C, GPIO 15/16, found either way round); without one nothing of this runs.
@@ -172,15 +198,51 @@ since senders may keep streaming silence while paused.
   (`captive.c`) and the web app's setup wizard; it closes 60 s after connecting.
   `net_set_wifi` tries a new network and reverts to the previous one on failure, saving
   only on success. mDNS: `<hostname>.local`, `_aria._tcp` (TCP port) and `_http._tcp`.
-- `name.c`: speaker name in NVS (`device`/`name`); `name_set` pushes it live to mDNS,
+- `name.c`: the fixed ID (`name_id`, the MAC; in `/status`, mDNS TXT) and the speaker name in NVS (`device`/`name`); `name_set` pushes it live to mDNS,
   AirPlay and DLNA (SSDP byebye + alive).
 - `control.c`: HTTP server on port 80: the web app and assets, `GET /status` (JSON
   with everything the UI shows), `/volume?level=`, `/mute?on=`, `/tone`, `GET|POST
-  /name`, `GET /api/wifi/scan`, `POST /api/wifi`, `POST /api/usb?on=`, `POST /api/chime?on=`, `POST /api/display?brightness=`,
-  `GET|POST /api/eq`, `POST /api/control?cmd=`,
+  /name`, `GET /api/wifi/scan`, `POST /api/wifi`, `POST /api/usb?on=`, `POST /api/chime?on=`, `POST /api/linein?on=`, `POST /api/optical?on=`, `POST /api/display?brightness=`,
+  `GET|POST /api/eq`, `GET|POST /api/group`, `POST /api/control?cmd=`, `POST /api/sleep?minutes=`,
   `POST /api/reboot`, `POST /api/reset` (erases NVS), `POST /ota`. While the setup AP is up,
   unknown URLs redirect to the setup page.
-- NVS namespaces: `audio` (volume, chime, eq), `device` (name, usb_audio, brightness), `wifi` (ssid, pass).
+- NVS namespaces: `audio` (volume, chime, eq), `device` (name, usb_audio, brightness), `wifi` (ssid, pass),
+  `group` (members).
+
+## Phone app (`app/`)
+
+- `lib/api/`: the HTTP API without any UI (`client.dart`, `status.dart`, `eq.dart`; `Band.db` is the web app's `bandDb`).
+  One connection per speaker, since the firmware answers one request at a time.
+- `discovery.dart`: `_aria._tcp` tells what is an Aria, `_http._tcp` under the same name the port. `speakers.dart`: the
+  list and polling (1 s for the speaker on screen, 3 s for the others, nothing in the
+  background). A speaker is recognized by its `id` from `/status`; with older firmware by address, then by name.
+- Groups: `Speakers.regroup()` first makes other leaders give up the speakers it wants, since one speaker cannot follow two.
+  `leaderOf()` matches `sync.leader` with the addresses in the list. A follower shows its leader's song and buttons.
+  The fakes really group; as they share one address, theirs has the port as well (`10.0.2.2:8081`).
+- `speaker.dart`: one speaker; `Dragged` sends the newest value of a slider and hides older answers.
+- `phone_speaker.dart` + `PhoneSpeaker.kt`, `PhoneSpeakerService.kt`, `cpp/`: this phone as a member of a group. It is the firmware's
+  own `sync.c` and `sync_core.c` with `cpp/phone_speaker.c` (AAudio, resampling instead of a trimmed DAC clock) in the place of
+  `audio.c`; run `app/tool/phone_speaker_test.py` after any change to these. With an Aria on the phone's USB port it plays on the phone's own
+  speaker, else the Aria would get back what it sends. It takes no audio focus, which would pause the app whose music is played.
+  The leader forgets the phone only when the app tells it (`Speakers.phoneLeaves`, at the latest when the app is opened again).
+- `updater.dart` + `Updater.kt`, `ui/update_sheet.dart`: finds newer releases and installs them; `docs/app-release.md`. Only app releases may be
+  "latest" on GitHub.
+- No media session or notification for the speaker, on purpose: it took over the phone's volume keys and showed a second player.
+- `phone_sound.dart` + `PhoneSound.kt`, `PhoneSoundService.kt`: what other apps play, captured (`AudioPlaybackCapture`) and sent to
+  the TCP port. Never add a virtual display: Android 15 and newer stop the capture at the lock screen if there is one. The captured
+  level does not depend on the phone's volume, which is 0 meanwhile. `fake_speaker.py --stream FILE` keeps what arrives.
+- `setup_wifi.dart` + `SetupWifi.kt`: joins `Aria-Setup-XXXX` for the app only and binds its sockets to it.
+- Black and white like the display, light and dark (`ui/theme.dart`); keep it in step with the web app's variables. Only errors have a colour.
+- Aria's sign is the lettering of the display's start screen (`draw_boot()`): `ui/lettering.dart`, the same path in `index.html`,
+  `icon.svg` and the app's drawables, and `make_icons.py`. Change them together. Inside the apps the picture is the level bars
+  (`_Bars` in `ui/widgets.dart`, `.art` in `index.html`).
+- Animations: `ui/intro.dart` (the start; Android's own start screen is left empty for it) and
+  `Swap`, `Room`, `Appear`, `SpeakerBadge` in `ui/widgets.dart`. Respect `MediaQuery.disableAnimationsOf`.
+- Checks: `cd app && flutter analyze && flutter test` (needs `python3`, runs the fake speaker).
+- By hand: `app/tool/fake_speaker.py`, then `flutter run`. The emulator sees the home network's mDNS, so **real speakers
+  show up next to the fakes: do not touch them**. Setup screens: `fake_speaker.py --local --port 8084 Aria=setup` and
+  `flutter run --dart-define=ARIA_SETUP=10.0.2.2:8084`.
+- Never announce another device under a real speaker's name: the speaker then calls itself `Aria-2` in mDNS until it restarts.
 
 ## Conventions
 
@@ -223,7 +285,7 @@ since senders may keep streaming silence while paused.
 `docs/wiring.md` has the planned full build: PCM1808 ADC (line in), a classic ESP32 as
 Bluetooth bridge, receive or transmit (I2S link with a data line each way, UART control link
 that also updates its firmware), a TTP224 touch module on the S3, a 128×32 I2C OLED
-(SSD1306), a BH1750 light sensor (0x23) and a NeoPixel on GPIO 17. Only the display has firmware so far (below). Pins to avoid on the S3-PRO: 9–14 (microSD, left empty in the full build), 19/20 (USB),
+(SSD1306), a BH1750 light sensor (0x23) and a NeoPixel on GPIO 17. The display and the line-in have firmware so far (above). Pins to avoid on the S3-PRO: 9–14 (microSD, left empty in the full build), 19/20 (USB),
 35–37 (PSRAM), 40–42 (LEDs), strapping pins 0/3/45/46.
 
 The plan is to test that on a breadboard and then build `hardware/s3/`, one board with bare chips

@@ -1,0 +1,8 @@
+<!-- ARIA as on the speaker's display. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+  <group android:translateX="54" android:translateY="54" android:scaleX="14" android:scaleY="14">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth=".16" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M-2.18 .5L-1.72-.5L-1.26 .5M-.64 .5V-.5H-.27a.29 .29 0 0 1 0 .58H-.64M-.28 .08L.04 .5M.64 .5V-.5M1.26 .5L1.72-.5L2.18 .5"/>
+  </group>
+</vector>

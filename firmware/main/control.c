@@ -11,6 +11,9 @@
 #include "dlna.h"
 #include "dlna_player.h"
 #include "eq.h"
+#include "group.h"
+#include "linein.h"
+#include "optical.h"
 #include "audio.h"
 #include "esp_app_desc.h"
 #include "esp_heap_caps.h"
@@ -23,6 +26,7 @@
 #include "freertos/task.h"
 #include "name.h"
 #include "net.h"
+#include "sleep.h"
 #include "nvs_flash.h"
 #include "sync.h"
 #include "tcp_stream.h"
@@ -202,6 +206,20 @@ static esp_err_t status_get(httpd_req_t *req)
     sync_get_stats(&sy);
     if (!strcmp(st.source, "sync")) st.buffered_ms = st.target_ms = sy.buffered_ms;
 #endif
+    int group = 0;   // other speakers that play along with this one
+#if CONFIG_ARIA_SYNC
+    group = group_count();
+#endif
+    char linein[130] = "";
+#if CONFIG_ARIA_LINE_IN
+    snprintf(linein, sizeof(linein), "\"linein\":{\"enabled\":%s,\"state\":\"%s\",\"level_db\":%.1f},",
+             linein_enabled() ? "true" : "false", linein_state(), linein_level());
+#endif
+#if CONFIG_ARIA_OPTICAL
+    size_t used = strlen(linein);
+    snprintf(linein + used, sizeof(linein) - used, "\"optical\":%s,\"optical_gaps\":%lu,", optical_enabled() ? "true" : "false",
+             (unsigned long)optical_gaps());
+#endif
     char name[NAME_MAX_LEN + 1];
     name_get(name, sizeof(name));
     json_esc(name_js, 2 * NAME_MAX_LEN + 8, name);
@@ -209,7 +227,7 @@ static esp_err_t status_get(httpd_req_t *req)
     net_join_t join = net_join_state(&join_reason);
 
     snprintf(json, 3072,
-             "{\"name\":\"%s\",\"state\":\"%s\",\"source\":\"%s\",\"volume\":%d,"
+             "{\"name\":\"%s\",\"id\":\"%s\",\"state\":\"%s\",\"source\":\"%s\",\"volume\":%d,"
              "\"buffered_ms\":%lu,\"target_ms\":%lu,\"underruns\":%lu,"
              "\"drift_drops\":%lu,\"drift_repeats\":%lu,\"bytes_played\":%llu,"
              "\"tcp_client\":\"%s\",\"airplay_client\":\"%s\",\"airplay_name\":\"%s\","
@@ -218,16 +236,17 @@ static esp_err_t status_get(httpd_req_t *req)
              "\"dlna\":{\"state\":\"%s\",\"format\":\"%s\"},"
              "\"sync\":{\"leader\":\"%s\",\"error_us\":%ld,\"ppm\":%.2f,\"clock_error_us\":%lu,"
              "\"received\":%lu,\"recovered\":%lu,\"lost\":%lu,\"resyncs\":%lu},"
+             "\"group\":%d,"
              "\"track\":{\"title\":\"%s\",\"artist\":\"%s\",\"album\":\"%s\"},"
              "\"sample_rate\":%lu,\"bits\":%u,\"paused\":%s,\"muted\":%s,"
              "\"ip\":\"%s\",\"ssid\":\"%s\",\"hostname\":\"%s\",\"setup_ap\":\"%s\","
              "\"join\":\"%s\",\"join_reason\":%d,\"rssi\":%d,\"uptime_s\":%lld,"
              "\"usb\":{\"enabled\":%s,\"state\":\"%s\",\"host\":\"%s\"},"
-             "\"chime\":%s,\"eq\":%s,\"display\":{\"present\":%s,\"brightness\":%d},"
+             "%s\"sleep_s\":%d,\"chime\":%s,\"eq\":%s,\"display\":{\"present\":%s,\"brightness\":%d},"
              "\"control\":{\"source\":\"%s\",\"playing\":%s,\"next\":%s,\"prev\":%s,\"seek\":%s,"
              "\"pos_ms\":%lu,\"dur_ms\":%lu},"
              "\"free_internal\":%u,\"free_psram\":%u,\"version\":\"%s\"}",
-             name_js, audio_state_name(st.state), st.source, st.volume,
+             name_js, name_id(), audio_state_name(st.state), st.source, st.volume,
              (unsigned long)st.buffered_ms, (unsigned long)st.target_ms,
              (unsigned long)st.underruns, (unsigned long)st.drift_drops,
              (unsigned long)st.drift_repeats, (unsigned long long)st.bytes_played,
@@ -238,14 +257,14 @@ static esp_err_t status_get(httpd_req_t *req)
              dlna, dlna_fmt,
              sy.leader, (long)sy.error_us, sy.ppm, (unsigned long)sy.clock_error_us,
              (unsigned long)sy.received, (unsigned long)sy.recovered, (unsigned long)sy.lost,
-             (unsigned long)sy.resyncs,
+             (unsigned long)sy.resyncs, group,
              title_js, artist_js, album_js,
              (unsigned long)st.sample_rate, (unsigned)st.bits,
              st.paused ? "true" : "false", st.muted ? "true" : "false",
              net_ip(), ssid_js, net_hostname(), net_setup_ap(),
              JOIN_NAMES[join], join_reason, net_rssi(), esp_timer_get_time() / 1000000,
              usb_audio_enabled() ? "true" : "false", usb_audio_state(), usb_audio_host(),
-             audio_chime_enabled() ? "true" : "false", eq_enabled() ? "true" : "false",
+             linein, sleep_left_s(), audio_chime_enabled() ? "true" : "false", eq_enabled() ? "true" : "false",
              display_present() ? "true" : "false", display_get_brightness(),
              tr.source, tr.playing ? "true" : "false", tr.next ? "true" : "false",
              tr.prev ? "true" : "false", tr.seek ? "true" : "false",
@@ -372,6 +391,31 @@ static esp_err_t eq_post(httpd_req_t *req)
     free(body);
     return ok ? eq_get(req) : httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, err);
 }
+
+#if CONFIG_ARIA_SYNC
+// GET /api/group: the speakers that play along with this one. POST /api/group with their IP
+// addresses as the body; an empty body ends the group:
+//   curl --data-binary '192.168.0.51 192.168.0.52' http://aria.local/api/group
+static esp_err_t group_get(httpd_req_t *req)
+{
+    char *json = heap_caps_malloc(GROUP_JSON_SIZE, MALLOC_CAP_SPIRAM);
+    if (!json) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no memory");
+    group_json(json, GROUP_JSON_SIZE);
+    esp_err_t err = send_json(req, json);
+    free(json);
+    return err;
+}
+
+static esp_err_t group_post(httpd_req_t *req)
+{
+    char body[32 + 18 * GROUP_MAX] = "", err[96] = "This is too long for a list of IP addresses";
+    if ((req->content_len > 0 && read_body(req, body, sizeof(body)) < 0) ||
+        group_set(body, err, sizeof(err)) != ESP_OK) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, err);
+    }
+    return group_get(req);
+}
+#endif
 
 // Diagnostics: /i2s?bck=4&ws=5&dout=6
 static esp_err_t i2s_get(httpd_req_t *req)
@@ -507,6 +551,19 @@ static esp_err_t display_post(httpd_req_t *req)
 }
 
 // POST /api/chime?on=0|1: the welcome chime at startup; turning it on plays it
+// POST /api/sleep?minutes=30: fade out and pause then; 0 = off
+static esp_err_t sleep_post(httpd_req_t *req)
+{
+    int minutes = query_int(req, "minutes", -1);
+    if (minutes < 0 || minutes > SLEEP_MAX_MIN) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "minutes=0 to 600");
+    }
+    sleep_set(minutes);
+    char json[32];
+    snprintf(json, sizeof(json), "{\"sleep_s\":%d}", sleep_left_s());
+    return send_json(req, json);
+}
+
 static esp_err_t chime_post(httpd_req_t *req)
 {
     int on = query_int(req, "on", -1);
@@ -528,6 +585,31 @@ static esp_err_t usb_post(httpd_req_t *req)
     }
     return send_json(req, on ? "{\"enabled\":true}" : "{\"enabled\":false}");
 }
+
+#if CONFIG_ARIA_LINE_IN
+// POST /api/linein?on=0|1
+static esp_err_t linein_post(httpd_req_t *req)
+{
+    int on = query_int(req, "on", -1);
+    if (on < 0 || linein_set_enabled(on != 0) != ESP_OK) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "on=0 or on=1");
+    }
+    return send_json(req, on ? "{\"enabled\":true}" : "{\"enabled\":false}");
+}
+#endif
+
+#if CONFIG_ARIA_OPTICAL
+// POST /api/optical?on=0|1
+static esp_err_t optical_post(httpd_req_t *req)
+{
+    int on = query_int(req, "on", -1);
+    if (on < 0) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "on=0 or on=1");
+    if (optical_set_enabled(on != 0) != ESP_OK) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "The optical output does not start");
+    }
+    return send_json(req, on ? "{\"enabled\":true}" : "{\"enabled\":false}");
+}
+#endif
 
 static esp_err_t reboot_post(httpd_req_t *req)
 {
@@ -593,7 +675,7 @@ esp_err_t control_start(void)
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.stack_size = 8192;
     cfg.recv_wait_timeout = 15;
-    cfg.max_uri_handlers = 28;
+    cfg.max_uri_handlers = 34;
     cfg.lru_purge_enable = true;   // phones open many sockets while probing a portal
     httpd_handle_t server;
     esp_err_t err = httpd_start(&server, &cfg);
@@ -617,10 +699,21 @@ esp_err_t control_start(void)
         {.uri = "/api/wifi", .method = HTTP_POST, .handler = wifi_post},
         {.uri = "/api/usb", .method = HTTP_POST, .handler = usb_post},
         {.uri = "/api/display", .method = HTTP_POST, .handler = display_post},
+#if CONFIG_ARIA_OPTICAL
+        {.uri = "/api/optical", .method = HTTP_POST, .handler = optical_post},
+#endif
+#if CONFIG_ARIA_LINE_IN
+        {.uri = "/api/linein", .method = HTTP_POST, .handler = linein_post},
+#endif
         {.uri = "/api/chime", .method = HTTP_POST, .handler = chime_post},
+        {.uri = "/api/sleep", .method = HTTP_POST, .handler = sleep_post},
         {.uri = "/api/control", .method = HTTP_POST, .handler = control_post},
         {.uri = "/api/eq", .method = HTTP_GET, .handler = eq_get},
         {.uri = "/api/eq", .method = HTTP_POST, .handler = eq_post},
+#if CONFIG_ARIA_SYNC
+        {.uri = "/api/group", .method = HTTP_GET, .handler = group_get},
+        {.uri = "/api/group", .method = HTTP_POST, .handler = group_post},
+#endif
 #if CONFIG_FREERTOS_USE_TRACE_FACILITY && CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS
         {.uri = "/api/tasks", .method = HTTP_GET, .handler = tasks_get},
 #endif

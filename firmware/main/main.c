@@ -9,7 +9,9 @@
 #include "esp_ota_ops.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "group.h"
 #include "leds.h"
+#include "linein.h"
 #include "name.h"
 #include "net.h"
 #include "nvs_flash.h"
@@ -44,12 +46,21 @@ void app_main(void)
         ESP_LOGE(TAG, "USB audio failed to start");
     }
 
+#if CONFIG_ARIA_LINE_IN
+    if (linein_start() != ESP_OK) {
+        ESP_LOGE(TAG, "line-in failed to start");
+    }
+#endif
+
     if (net_init() == ESP_OK) {
         ESP_ERROR_CHECK(tcp_stream_start());
         ESP_ERROR_CHECK(control_start());
 #if CONFIG_ARIA_SYNC
         if (sync_start() != ESP_OK) {
             ESP_LOGE(TAG, "multi-speaker sync failed to start");
+        }
+        if (group_start() != ESP_OK) {
+            ESP_LOGE(TAG, "leading a group failed to start");
         }
 #endif
 #if CONFIG_ARIA_AIRPLAY

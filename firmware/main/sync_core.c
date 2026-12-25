@@ -126,6 +126,38 @@ double sync_pll_update(sync_pll_t *p, double err_us, double skew_ppm, double dt_
     return clamp(skew_ppm + KP * err_us + p->integral, SYNC_MAX_PPM);
 }
 
+// ---- leading ----------------------------------------------------------------------------
+
+#define LINE_GAIN      (1.0 / 32)   // per buffer: averages over some 0.2 s
+#define LEVEL_PPM      10.0         // per ms: errors fade with a time constant of 100 s
+
+void sync_line_start(sync_line_t *l, int64_t frame, int64_t at, uint32_t rate)
+{
+    l->frame = (double)frame;
+    l->at = (double)at;
+    l->us_per_frame = 1e6 / rate;
+}
+
+double sync_line_add(sync_line_t *l, int64_t frame, int64_t at, uint32_t rate, double ppm)
+{
+    double expected = l->at + ((double)frame - l->frame) * l->us_per_frame;
+    double err = (double)at - expected;
+    l->frame = (double)frame;
+    l->at = expected + LINE_GAIN * err;
+    l->us_per_frame = 1e6 / (rate * (1 + ppm * 1e-6));
+    return err;
+}
+
+int64_t sync_line_time(const sync_line_t *l, int64_t frame)
+{
+    return llround(l->at + ((double)frame - l->frame) * l->us_per_frame);
+}
+
+double sync_level_ppm(double excess_ms)
+{
+    return clamp(LEVEL_PPM * excess_ms, SYNC_LEVEL_MAX_PPM);
+}
+
 // ---- the DAC clock -----------------------------------------------------------------------
 
 void sync_best_fraction(double f, uint32_t *b_out, uint32_t *a_out)

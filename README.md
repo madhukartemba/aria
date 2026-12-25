@@ -10,11 +10,14 @@ Ways to play to it (the newest source takes over the speaker):
 | **DLNA / UPnP renderer** (port 49152) | Android apps (BubbleUPnP, Hi-Fi Cast, ...), Home Assistant, Music Assistant, Windows "Cast to device" | MP3, AAC / HE-AAC, M4A, FLAC (up to 96 kHz / 24-bit), WAV, OGG Vorbis, L16; HTTP and HTTPS, internet radio |
 | **Raw PCM over TCP** (port 7777) | `tools/send.sh` | s16le, 44.1 kHz, stereo |
 | **USB audio** (the port marked "PROG") | Mac, Windows, Linux, iPad, Android: no driver needed | 44.1 or 48 kHz, 24-bit, stereo |
-| **Synchronized playback** (UDP port 7778, experimental) | `tools/sync.py` on a computer, for several Arias playing in time | s16 or s24, 32 to 96 kHz |
+| **Line-in** (needs a PCM1808 module, [wiring](docs/wiring.md#pcm1808-adc)) | Turntable with preamp, TV, anything with a line or headphone output, up to about 1 V RMS. Turn it on in Settings; it then plays by itself when there is sound | 24-bit, 44.1 or 48 kHz |
+| **Synchronized playback** (UDP port 7778, experimental) | Another Aria that leads a group, or `tools/sync.py` on a computer: several Arias playing in time | s16 or s24, 8 to 96 kHz |
 
 - `firmware/`: ESP-IDF v6.1 firmware. I2S out on GPIO 4/5/6 in 32-bit, with the DAC clock following each stream's sample rate. Web app on port 80 (`http://aria.local/`).
 - `tools/send.sh`: streams any file, URL or test tone with ffmpeg and nc.
-- `tools/sync.py`: plays a file or URL on several Arias at once, in time (`docs/sync.md`).
+- `tools/sync.py`: plays a file or URL on several Arias at once, in time (`docs/sync.md`, which also says how
+  to make one Aria play on up to four others).
+- `app/`: Android app (Flutter).
 - `docs/setup.md`: what to install on a new computer (firmware, tools, circuit board).
 - `docs/wiring.md`: wiring and DAC jumper settings.
 - `hardware/s3/`: the Aria board with the ESP32-S3, with bare chips and everything on it (design, not built yet).
@@ -52,10 +55,45 @@ minute later. Then open `http://aria.local/` on your own Wi-Fi.
 A network Aria can't join is never saved: it goes back to the one that worked.
 Settings → Reset to factory settings forgets the network, name and volume.
 
+The Android app does the same: **+ → Set up a new speaker**.
+
+## Phone app
+
+An Android app (7.0 or newer) that finds every Aria on the Wi-Fi by itself:
+
+- all speakers in one list, with volume and play/pause for each
+- now playing, previous/next, seek (DLNA) and mute
+- equalizer with presets and a curve you can drag
+- playing together: tick the speakers that play along with one (up to four), each with its own volume,
+  and one slider for all of them
+- this phone in the group too: it plays along in time, at its own volume, also with the screen off (Android 8 or newer)
+- sleep timer: the music fades out and pauses
+- playing this phone's sound: what YouTube Music and other apps play is heard on Aria, half a second later
+  (Android 10 or newer; some apps do not allow it)
+- rename a speaker: tap its name, or hold it in the list
+- play a sound to hear which speaker is which
+- startup sound, display brightness, another Wi-Fi, signal strength, restart
+- setup of new speakers
+- updates itself
+- black and white like Aria's display: light, dark, or the same as the phone
+
+**Install it:** open <https://aria.madhukartemba.in/app> on the phone and allow your browser to install apps
+when Android asks. After that the app tells you about new versions and installs them itself
+(it asks the website when you open it and every 15 minutes while it is open; ⋮ → Check for updates does it at once).
+
+Firmware updates and factory reset are in the web app. To build it yourself, take
+[Flutter](https://flutter.dev) 3.50 and a phone with USB debugging:
+
+```bash
+cd app
+flutter build apk --release
+flutter install
+```
+
 ## Use
 
 - **AirPlay**: pick "Aria" in the AirPlay menu.
-- **DLNA**: pick "Aria" as the renderer / output in a DLNA app. Home Assistant finds it on its own (DLNA Digital Media Renderer integration).
+- **DLNA**: pick "Aria" as the renderer / output in a DLNA app. Home Assistant finds it on its own (DLNA Digital Media Renderer integration). It keeps the name the speaker had when it was added: after renaming an Aria, rename it in Home Assistant too.
 - **TCP**:
   ```bash
   tools/send.sh song.mp3 <speaker-ip>
@@ -88,6 +126,7 @@ Settings → Reset to factory settings forgets the network, name and volume.
   name as the body), `POST /api/usb?on=0` (USB audio, applies after restart),
   `POST /api/chime?on=0` (startup sound), `POST /api/display?brightness=60` (1 to 100), `GET|POST /api/eq` (equalizer),
   `POST /api/control?cmd=playpause` (or `next`, `prev`, `seek&ms=90000`),
+  `POST /api/sleep?minutes=30` (sleep timer, up to 600; 0 turns it off),
   `POST /ota` (firmware), `POST /api/reboot`, `POST /api/reset`.
 - **Display** (optional, 0.91" OLED, `docs/wiring.md`): title and artist, level bars and progress while playing, the volume when it
   changes, name and IP address when idle. It turns off after a minute without sound. Its brightness is in the web app's Settings.

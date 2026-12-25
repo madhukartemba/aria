@@ -1,9 +1,11 @@
 #include "name.h"
 
+#include <stdio.h>
 #include <string.h>
 #include "airplay.h"
 #include "dlna.h"
 #include "esp_log.h"
+#include "esp_mac.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "net.h"
@@ -12,6 +14,7 @@
 static const char *TAG = "name";
 
 static char s_name[NAME_MAX_LEN + 1] = CONFIG_ARIA_DEVICE_NAME;
+static char s_id[13];
 static SemaphoreHandle_t s_lock;
 
 void name_init(void)
@@ -26,7 +29,15 @@ void name_init(void)
         }
         nvs_close(h);
     }
-    ESP_LOGI(TAG, "\"%s\"", s_name);
+    uint8_t mac[6] = {0};
+    esp_read_mac(mac, ESP_MAC_BASE);
+    snprintf(s_id, sizeof(s_id), "%02X%02X%02X%02X%02X%02X", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    ESP_LOGI(TAG, "\"%s\" (%s)", s_name, s_id);
+}
+
+const char *name_id(void)
+{
+    return s_id;
 }
 
 void name_get(char *out, size_t n)
