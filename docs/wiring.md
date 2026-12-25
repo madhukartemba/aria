@@ -147,7 +147,7 @@ Keep one set of pull-ups on the bus (the OLED module usually has them).
 ### Optical output
 
 GPIO 17 → 100 Ω → red LED (clear, about 650 nm) → GND, or the LED between 3.3V and the resistor. Its tip sits straight at the end of a TOSLINK cable, whose
-other end goes into a receiver's optical **input**. Works since 2026-12-25 with a red LED held by hand. Turn it on in the web app: Settings → Optical output. It carries whatever plays, at Aria's volume.
+other end goes into a receiver's optical **input**. Works since 2026-12-25, with a red LED and a receiver. Turn it on in the web app: Settings → Optical output. It carries whatever plays, at Aria's volume.
 
 ### PCM1808 ADC
 
