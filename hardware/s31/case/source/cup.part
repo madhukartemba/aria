@@ -92,8 +92,8 @@ part "Top" {
   sketch pillar_plan on xy(board_top + 0.1) { pillars_drawn = repeat(circle(d: 3.6), at: pillars) + repeat(circle(d: 2.6), at: slim_pillars) }
   pillars_down = extrude(pillar_plan, ceiling - board_top + 0.2)
 
-  sketch boss_hole_plan on xy(board_top + 6.4) { holes = repeat(circle(d: boss_hole), at: screws) }
-  boss_holes = cut(boss_hole_plan, depth: 6.4)
+  sketch boss_hole_plan on xy(board_top + 6.6) { holes = repeat(circle(d: boss_hole), at: screws) }
+  boss_holes = cut(boss_hole_plan, depth: 6.6)
 
   // The display's place: a stepped recess, so that the glass sits 1.2 behind the outside and only its lit area shows
   // rough: the glass is 30 x 11.5 x 1.45 on a 38 x 12 board, as on the usual module

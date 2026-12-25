@@ -9,8 +9,10 @@ part "Base plate" {
   param gap: length = 0.25 in 0.1..0.5 "Gap round the plate"
   param recess: length = 0.4 in 0.2..0.4 "How far the plate sits inside the rim"
   let screws = [[5.75, -20.3], [-23.8, -20.3], [27, 25.1], [-27, 13.5]]
-  // why: the same distance from the front and the back edge, and mirrored left and right. The screws leave no room closer to the corners
-  let feet = [[16.5, -23.5, 0], [-16.5, -23.5, 0], [-16.5, 25.3, 0], [16.5, 25.3, 0]]
+  // why: right in the corners, about 6.5 from every side, for a steady stand. Two of them lie partly on a screw
+  let feet = [[26.4, -25.1, 0], [-26.4, -25.1, 0], [-26.4, 27.3, 0], [26.4, 27.3, 0]]
+  // The screw heads lie this far below the surface, as deep as the pockets for the feet, so that no foot tilts on a head
+  let sunk = 0.2
 
   // The plate, a little smaller than the inside of the top
   sketch plate_plan on xy(recess) { outline = rect(62.6 - 2 * gap, 42.3 - 2 * gap, center: [0, 11.15], corner: 3.8 - gap) + rect(62.6 - 2 * gap, 42.2 - 2 * gap, center: [0, -8.9], corner: 3.8 - gap) }
@@ -33,12 +35,9 @@ part "Base plate" {
   tabs = extrude(tab_plan, 4.5)
 
   // Countersunk M3 screws from below, through plate, post and board
-  screw_holes = hole(plate.bottom, at: [[5.75, -20.3, 0], [-23.8, -20.3, 0], [27, 25.1, 0], [-27, 13.5, 0]], d: 3.4, countersink_d: 6.6)
+  screw_holes = hole(plate.bottom, at: [[5.75, -20.3, 0], [-23.8, -20.3, 0], [27, 25.1, 0], [-27, 13.5, 0]], d: 3.4, countersink_d: 6.6 + 2 * sunk)
   // Rubber feet (8 x 2 mm) sit in shallow pockets; they lift the microphone hole off the table
-  foot_pockets = hole(plate.bottom, at: feet, d: 8.4, depth: 0.5)
-  // why: a fifth foot below the middle pillars, set 0.2 deeper so that the case never rocks on it. It meets the table only when
-  // somebody presses hard on the lid, and spares the circuit board
-  middle_foot = hole(plate.bottom, at: [0, 8.7, 0], d: 8.4, depth: 0.7)
+  foot_pockets = hole(plate.bottom, at: feet, d: 8.4, depth: sunk)
 
   // The microphone hears through a short chimney; a ring of soft foam seals it to the board
   sketch chimney_plan on xy(1.5) { chimney = circle(d: 4.6, center: [-17.7, -16.63]) }
@@ -48,7 +47,8 @@ part "Base plate" {
 
   // The owner's logo, traced from the board
   let u = 1.65
-  sketch logo_plan on plate.bottom at [0, -6, 0] {
+  // why: 0.9 is the middle of the case, which reaches from -32 to 33.8
+  sketch logo_plan on plate.bottom at [0, 0.9, 0] {
     letter_m = polygon([[-7.5 * u, 3 * u], [-5.5 * u, 3 * u], [-5.5 * u, 2 * u], [-4.5 * u, 2 * u], [-4.5 * u, 1 * u], [-2.5 * u, 1 * u], [-2.5 * u, 2 * u], [-1.5 * u, 2 * u], [-1.5 * u, 3 * u], [0.5 * u, 3 * u], [0.5 * u, -3 * u], [-1.5 * u, -3 * u], [-1.5 * u, 0], [-2.5 * u, 0], [-2.5 * u, -1 * u], [-4.5 * u, -1 * u], [-4.5 * u, 0], [-5.5 * u, 0], [-5.5 * u, -3 * u], [-7.5 * u, -3 * u]])
     letter_t = polygon([[1.5 * u, 3 * u], [7.5 * u, 3 * u], [7.5 * u, 2 * u], [5.5 * u, 2 * u], [5.5 * u, -3 * u], [3.5 * u, -3 * u], [3.5 * u, 2 * u], [1.5 * u, 2 * u]])
   }
@@ -56,7 +56,6 @@ part "Base plate" {
 
   frame origin_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
   frame print_bed = place(plate.bottom, at: [0, 0])
-  frame screw_seats = axis(screw_holes, at: plate.bottom)
+  frame screw_seats = axis(screw_holes, at: foot_pockets.floor)
   frame foot_seats = axis(foot_pockets, at: foot_pockets.floor)
-  frame middle_seat = axis(middle_foot, at: middle_foot.floor)
 }
