@@ -10,6 +10,8 @@
 #define SCREEN_W 128
 #define SCREEN_H 32
 
+typedef enum { SCREEN_NO_ACTION = 0, SCREEN_PLAY, SCREEN_PAUSE, SCREEN_NEXT, SCREEN_PREVIOUS, SCREEN_UNAVAILABLE } screen_action_t;
+
 typedef struct {
     bool playing;              // sound is coming out
     bool paused;               // a source is there, but silent
@@ -24,6 +26,10 @@ typedef struct {
     const char *ip;            // "" = not connected
     int rssi;
     const char *setup_ap;      // name of the setup network while it is open, else ""
+    screen_action_t action;    // answer to a touch, shown for a moment
+    uint32_t actions;          // counts them, so that the same one shows again
+    uint32_t volume_shows;     // counts up to show the volume without a change
+    uint32_t wakes;            // counts up to light the screen
     const float *bars;         // SPECTRUM_BARS heights, 0..1
 } screen_state_t;
 

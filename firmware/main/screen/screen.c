@@ -32,6 +32,7 @@ typedef struct {
 #define BOOT_MS      2400
 #define SLIDE_MS     320
 #define VOLUME_MS    1600      // the volume stays this long after its last change
+#define ACTION_MS    900       // answer to a touch
 #define OFF_MS       60000     // without sound or changes
 #define SETUP_OFF_MS 600000    // while waiting for Wi-Fi setup
 #define DIM_MS       30000     // darker after this long on the same screen: OLEDs burn in
@@ -285,7 +286,7 @@ static void draw_speaker(int x, int cy, int waves, bool muted)
 
 // ---- screens -------------------------------------------------------------------
 
-typedef enum { BOOT, HOME, SETUP, TRACK, SOURCE, VOLUME } page_t;
+typedef enum { BOOT, HOME, SETUP, TRACK, SOURCE, VOLUME, ACTION } page_t;
 
 static bool draw_home(const screen_state_t *s, uint32_t t)
 {
@@ -353,6 +354,40 @@ static bool draw_volume(const screen_state_t *s, float shown)
     return fabsf(shown - s->volume) > 0.3f;
 }
 
+static void triangle(int x, int cy, int h, int dir)   // dir 1: points to the right
+{
+    int w = h / 2 + 1;
+    for (int i = 0; i < w; i++) {
+        int k = dir > 0 ? i : w - 1 - i, half = (h / 2) * (w - 1 - k) / (w - 1);
+        rect(x + i, cy - half, 1, 2 * half + 1);
+    }
+}
+
+static void draw_action(screen_action_t a, uint32_t t)
+{
+    static const char *const words[] = {"", "Play", "Pause", "Next", "Previous", "Not available"};
+    const int h = 20, w = h / 2 + 1, cy = 16;
+    int text_w = width(&BOLD, words[a]), icon = a == SCREEN_NEXT || a == SCREEN_PREVIOUS ? 2 * w + 3 : a == SCREEN_UNAVAILABLE ? 0 : w + 2;
+    int x = (W - icon - (icon ? 9 : 0) - text_w) / 2;
+    int push = (int)((1 - ease_out(t / 350.0f)) * 9);      // next and previous arrive with some swing
+    switch (a) {
+    case SCREEN_PLAY: triangle(x + 1, cy, h, 1); break;
+    case SCREEN_PAUSE: draw_pause(x + w / 2 + 1, cy, h - 4); break;
+    case SCREEN_NEXT:
+        triangle(x - push, cy, h, 1);
+        triangle(x + w - push, cy, h, 1);
+        rect(x + 2 * w + 1 - push, cy - h / 2, 2, h + 1);
+        break;
+    case SCREEN_PREVIOUS:
+        rect(x + push, cy - h / 2, 2, h + 1);
+        triangle(x + 3 + push, cy, h, -1);
+        triangle(x + 3 + w + push, cy, h, -1);
+        break;
+    default: break;
+    }
+    text(&BOLD, x + icon + (icon ? 9 : 0), 21, 0, W, words[a]);
+}
+
 static uint32_t hash(const char *s)
 {
     uint32_t h = 2166136261u;
@@ -366,7 +401,7 @@ void screen_render(const screen_state_t *s, uint32_t now, screen_out_t *out)
         bool started, awake;
         page_t page;
         uint32_t key;                       // what is on the page: a new title slides in like a new page
-        uint32_t since, slide, active, volume_at, lit_at, toggled, last;
+        uint32_t since, slide, active, volume_at, action_at, lit_at, toggled, last, actions, volume_shows, wakes;
         int volume, brightness, slide_dir;
         bool muted, playing;
         float shown;                        // volume, gliding to its value
@@ -378,7 +413,10 @@ void screen_render(const screen_state_t *s, uint32_t now, screen_out_t *out)
         g.page = BOOT;
         g.since = g.active = now;
         g.slide = g.toggled = now - 10000;
-        g.volume_at = g.lit_at = now - 100000;
+        g.volume_at = g.action_at = g.lit_at = now - 100000;
+        g.actions = s->actions;
+        g.volume_shows = s->volume_shows;
+        g.wakes = s->wakes;
         g.brightness = s->brightness;
         g.last = now;
         g.volume = s->volume;
@@ -389,7 +427,18 @@ void screen_render(const screen_state_t *s, uint32_t now, screen_out_t *out)
     g.last = now;
 
     bool booting = g.page == BOOT && now - g.since < BOOT_MS;
-    if (s->volume != g.volume || s->muted != g.muted) {
+    if (s->wakes != g.wakes) {
+        g.wakes = s->wakes;
+        g.lit_at = g.active = now;
+    }
+    if (s->actions != g.actions) {
+        g.actions = s->actions;
+        if (!booting) g.action_at = g.active = now;
+        g.volume_at = now - 100000;
+    }
+    if (s->volume != g.volume || s->muted != g.muted || s->volume_shows != g.volume_shows) {
+        g.volume_shows = s->volume_shows;
+        g.action_at = now - 100000;
         g.volume = s->volume;
         g.muted = s->muted;
         if (!booting) g.volume_at = g.active = now;
@@ -408,6 +457,9 @@ void screen_render(const screen_state_t *s, uint32_t now, screen_out_t *out)
         page = BOOT;
     } else if (now - g.volume_at < VOLUME_MS) {
         page = VOLUME;
+    } else if (now - g.action_at < ACTION_MS) {
+        page = ACTION;
+        key = s->actions;
     } else if (s->source[0] && (s->playing || s->paused)) {
         page = readable(s->title) ? TRACK : SOURCE;
         key = hash(page == TRACK ? s->title : s->source);
@@ -418,6 +470,7 @@ void screen_render(const screen_state_t *s, uint32_t now, screen_out_t *out)
     }
     if (page != g.page || key != g.key) {
         g.slide_dir = page == VOLUME ? -1 : 1;
+        if (page == ACTION && s->action == SCREEN_PREVIOUS) g.slide_dir = -1;
         if (g.page == VOLUME) g.slide_dir = 1;
         else g.active = now;
         memcpy(g.old, g.now, sizeof(g.old));
@@ -437,7 +490,7 @@ void screen_render(const screen_state_t *s, uint32_t now, screen_out_t *out)
     }
     uint32_t toggling = now - g.toggled;
     out->on = g.awake || toggling < CLOSE_MS;
-    bool dim = now - g.since >= DIM_MS && now - g.lit_at >= LIT_MS && page != VOLUME;
+    bool dim = now - g.since >= DIM_MS && now - g.lit_at >= LIT_MS && page != VOLUME && page != ACTION;
     int contrast = s->brightness * s->brightness * 255 / 10000;   // squared: even steps for the eye
     out->contrast = dim ? contrast / 5 : contrast;
     out->moving = false;
@@ -454,6 +507,7 @@ void screen_render(const screen_state_t *s, uint32_t now, screen_out_t *out)
     case TRACK:  moving = draw_track(s, t); break;
     case SOURCE: moving = draw_source(s, t); break;
     case VOLUME: moving = draw_volume(s, g.shown); break;
+    case ACTION: draw_action(s->action, t); break;
     }
 
     if (now - g.slide < SLIDE_MS) {

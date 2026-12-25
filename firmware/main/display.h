@@ -9,3 +9,9 @@ bool display_present(void);
 // 1..100; saved 2 s after the last change. The screen lights up to show it.
 int display_get_brightness(void);
 void display_set_brightness(int percent);
+
+// Answers to a touch. All of them light the screen; without a display they do nothing.
+typedef enum { DISPLAY_PLAY = 1, DISPLAY_PAUSE, DISPLAY_NEXT, DISPLAY_PREVIOUS, DISPLAY_UNAVAILABLE } display_action_t;
+void display_show_action(display_action_t action);
+void display_show_volume(void);
+void display_wake(void);

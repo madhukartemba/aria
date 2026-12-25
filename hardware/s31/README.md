@@ -1,6 +1,6 @@
 # Aria on one ESP32-S31
 
-62 × 56 mm (the S3 board: 71 × 77 mm, 36 % less area), four layers, all parts on the top side. **Routed, all checks pass; not built.** Background, risks and
+62 × 56 mm (the S3 board: 71 × 77 mm, 36 % less area), four layers, all parts on the top side. **Routed, all checks pass; first boards (REV 1) ordered on 2026-12-25, none built yet.** Background, risks and
 findings: [docs/s31.md](../../docs/s31.md).
 
 ![Placement](preview/placement.png)
@@ -22,7 +22,7 @@ A printed case for it: [case/](case/README.md).
   which reaches the line-in through the 5 V supply (simulated). They are on when the pin is low. JLCPCB's fee for one "extended" part.
 - One more light of the same kind shines out of the back, on the left seen from behind: power. It can turn red when something is wrong. Two white ones beside the audio sockets went on 2026-12-25, since the display and the source light say the same.
 - **Optical output (TOSLINK).** Bought sockets are 10 mm tall and don't fit the thin case, so an ordinary 3 mm red LED (D34) shines straight into the cable, and a [guide in the case](case/README.md) holds the plug, which sits flush with the back.
-  The S31 sends S/PDIF through the free half of I2S0; the LED lies between 3.3 V and 100 Ω (R62) to GPIO 0, 7 to 12 mA, on when the pin is low. Output only. **Works on an S3** (2026-12-25): music through a red LED on GPIO 17, a cable and a receiver, without a dropout. The firmware for it is `optical.c` on the app branch, not built for the S31 yet; `firmware/test/optical` tests only the signal. Still open: the plug's fit in the printed guide.
+  The S31 sends S/PDIF through the free half of I2S0; the LED lies between 3.3 V and 100 Ω (R62) to GPIO 0, 7 to 12 mA, on when the pin is low. Output only. **Works on an S3** (2026-12-25): music through a red LED on GPIO 17, a cable and a receiver, without a dropout. The firmware for it is `optical.c`; `firmware/test/optical` tests only the signal. Still open: the plug's fit in the printed guide.
   Take a clear, fast one of about 650 nm. Its middle must be 3.1 mm above the board: solder it lying on a 1.6 mm scrap of circuit board. Without it, everything else works. The fuse stands upright to make room, and nothing taller than a resistor lies in front of the LED: C39 stands beside the USB socket, clear of the plug and of the case's guide for it.
   Its legs stand 6 mm from the middle of the rear touch spring. `sim/touch.py` knows tracks only, so check on the first board that this button stays calm while the output runs.
 - The display does not lie on the board as on the S3 board: it stands upright just in front of the edge, on the left, and hangs on four short wires. It covers 38 mm, the lights begin after that. The board got 8 mm shorter without the strip kept free for it.
@@ -151,7 +151,7 @@ Checked again on 2026-12-25 on another computer (Linux, KiCad 10.0.1) for the ro
 
 State on 2026-12-25: ready to order. The plan: 10 boards, green (JLCPCB's Economic service takes four layers in green only; black needs the Standard one, about 60 dollars more), the DAC chip soldered by hand (below).
 
-- **Tried on an S3 with modules:** line-in with music, its noise with Wi-Fi (table below), the optical output with an LED, cable and receiver. The firmware with both builds for the S31 (branch `s31-firmware`).
+- **Tried on an S3 with modules:** line-in with music, its noise with Wi-Fi (table below), the optical output with an LED, cable and receiver. The firmware with both builds for the S31.
 - **Accepted risk:** nothing has run on an S31 yet, and no dev board is at hand. Solder the first two boards by hand and try them before the rest. Before ordering, look for a newer datasheet and errata of the S31.
 - **Not tried:** touch through the lid with a real spring, the light sensor, Bluetooth, static discharge on USB, the plug's fit in the printed guide.
 - **Jacks:** PJ-324M with 5 pins; the slot for the left channel's pin allows for unbranded ones. **Display:** hangs on wires, which can be crossed if its pins are in another order. Read its GND and VCC before the first power-up: swapped, they destroy it.

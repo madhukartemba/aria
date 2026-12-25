@@ -159,6 +159,21 @@ menu "Aria"
         default 56 if IDF_TARGET_ESP32S31
         default 16
 
+    config ARIA_TOUCH
+        bool "Touch points: tap, swipe and slide (six electrodes on the S3's touch inputs)"
+        depends on IDF_TARGET_ESP32S3
+        default y
+        help
+            Has to be turned on at /touch, too. The S31's touch sensor is another one: not written yet.
+
+    config ARIA_TOUCH_MIN_CHANGE
+        int "Touch points: smallest change that counts as a touch, in 1/10000 of the resting level"
+        depends on ARIA_TOUCH
+        range 5 1000
+        default 40
+        help
+            Noise raises it by itself. Smaller for a thick lid; /touch shows the values.
+
     config ARIA_LED_WIFI_GPIO
         int "Wi-Fi status LED GPIO (-1 = none)"
         default 52 if IDF_TARGET_ESP32S31

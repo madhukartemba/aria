@@ -17,7 +17,7 @@ marked as such. Change the marks when that changes.
 | `public/index.html` | The page |
 | `public/display.bin.gz` | What the display shows, drawn by the firmware's own code: 30 pictures a second, 128 columns of 32 bits each. Made by `tools/display_frames.c` (command at its top); the scenes' first and last pictures are in `SCENES` in the page |
 | `public/app-*.webp` | The speaker's web app with made-up music |
-| `public/board.webp` | KiCad's picture of the board on the branch `s31` |
+| `public/board.webp` | KiCad's picture of the board in `hardware/s31` |
 | `public/outfit.woff2` | The font Outfit (SIL Open Font License 1.1) |
 | `public/_redirects` | `/app` and `/app.json`: the newest phone app and its manifest on GitHub. Released apps look for updates there, so keep both |
 | `public/preview.png` | The picture that chats show for a link, 1200 x 630 |

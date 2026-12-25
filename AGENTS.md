@@ -18,6 +18,7 @@ real network or anything else personal.
 | `firmware/main/web/` | Web app embedded into the image (`EMBED_FILES`): `index.html` (HTML, CSS and JS in one file), manifest and icons; `make_icons.py` regenerates the PNGs, the app's too |
 | `firmware/test/eq_test.c` | PC test of the equalizer (build command at the top): response, noise, clicks, stability. Run it after any change to `eq_dsp.c` |
 | `firmware/test/screen_preview.c`, `.py` | Runs the display's screens on a PC, checks them and makes a GIF. Run it after any change in `main/screen/` |
+| `firmware/test/touch_test.c` | PC test of the touch gestures. Run it after any change to `touch_gesture.c` |
 | `firmware/test/sync_test.c` | PC simulation of two synchronized speakers. Run it after any change to `sync_core.c` |
 | `firmware/test/linein/` | Test program for an S3 with a PCM1808 module and `run.py`, which loads it, measures the line-in's noise with Wi-Fi off and busy, and brings Aria back |
 | `firmware/test/optical/` | Test program for an S3 with a red LED on GPIO 17: S/PDIF for an optical cable, to try the board's optical output; checks its own signal. `main/spdif.h` is the encoder, `spdif_check.c` its test on a PC |
@@ -38,11 +39,11 @@ real network or anything else personal.
 | `docs/setup.md` | What to install on a new computer: ESP-IDF, audio tools, KiCad and Freerouting |
 | `docs/wiring.md` | Wiring, DAC jumpers, the planned "full build" pin map |
 | `docs/sync.md` | Playing in time on several Arias: how it works, protocol, measurements |
-| `docs/s31.md` | **This branch:** plan for a board with one ESP32-S31: findings, pins, risks, how to work on it |
+| `docs/s31.md` | Plan for a board with one ESP32-S31: findings, pins, risks, how to work on it |
 | `docs/pcb.md` | Draft that became `hardware/s3/`: reasons for circuits and parts |
 | `hardware/s3/` | The Aria board with the ESP32-S3 (called v1 until 2026-12-25), bare chips: KiCad files and the scripts that generate them |
-| `hardware/s31/case/` | **This branch:** 3D-printed case for that board: files to print, how to put it together, source |
-| `hardware/s31/` | **This branch:** the smaller board with one ESP32-S31, same kind of scripts; routed on 2026-12-24; `./build.sh place` draws the placement without routing; `sim/run.sh` simulates crosstalk, supply, audio circuits, USB, heat, tolerances, static discharge and radio noise, and reads the factory files back; run it after a new routing |
+| `hardware/s31/case/` | 3D-printed case for the S31 board: files to print, how to put it together, source |
+| `hardware/s31/` | The smaller board with one ESP32-S31, same kind of scripts; routed on 2026-12-24; `./build.sh place` draws the placement without routing; `sim/run.sh` simulates crosstalk, supply, audio circuits, USB, heat, tolerances, static discharge and radio noise, and reads the factory files back; run it after a new routing |
 | `website/` | The website https://aria.madhukartemba.in: static files on Cloudflare; how to change and deploy it is in its README |
 
 ## Build and flash
@@ -55,7 +56,7 @@ curl --data-binary @build/aria.bin http://aria.local/ota     # OTA, the usual wa
 idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" port
 ```
 
-- **This branch, for the ESP32-S31** (same source, own folder, so that the S3 build stays as it is):
+- **For the ESP32-S31** (same source, own folder, so that the S3 build stays as it is):
   `idf.py --preview -B build-s31 -D SDKCONFIG=sdkconfig.s31 -D IDF_TARGET=esp32s31 build`.
   Its settings are in `sdkconfig.defaults.esp32s31` and in the `IDF_TARGET_ESP32S31` defaults of `Kconfig.projbuild`.
   Build for both chips after a change. State: [docs/s31.md](docs/s31.md#firmware).
@@ -73,7 +74,7 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 
 ## Architecture
 
-`main.c` starts, in order: NVS, `name_init`, `leds_init`, `audio_init`, `display_start`, `usb_audio_start`
+`main.c` starts, in order: NVS, `name_init`, `leds_init`, `audio_init`, `display_start`, `touch_start`, `usb_audio_start`
 (works without Wi-Fi), `net_init`, then `tcp_stream_start`, `control_start` (web server),
 `sync_start`, `group_start`, `airplay_start` and `dlna_start`.
 
@@ -191,6 +192,18 @@ group only the leader fades: the others play on until the pause.
 - `display.c` sends the changed rectangle only. 400 kHz I2C allows a full picture every 12 ms; it runs at 62 per second while
   something moves (about 5 ms each while playing), else at 10. Task priority 1 on core 0, stack in PSRAM.
 
+### Touch (`touch.c`, `touch_gesture.c`)
+
+- For the S3 only (`CONFIG_ARIA_TOUCH`): the S31 has another touch sensor and other pins, `touch.c` is not written for them yet.
+- Six pads in a cross on the S3's touch inputs (order as seen from the front: GPIO 8, 7, 2, 1 from left to right, 14 behind, 3 in front). Tap = play/pause,
+  swipe left/right = previous/next, up/down = volume by 5, hold and slide = volume. Off by default (NVS `device`/`touch`): open pins pick up all sorts of things.
+- `touch_gesture.c` is plain C: `pad_*` turns raw readings into strengths (threshold = 1), `gesture_feed()` those into gestures. After any change run
+  `test/touch_test.c`: simulated fingers, with the interference measured on the board.
+- `http://aria.local/touch` shows the readings live; "Only try" (`POST /api/touch?dry=1`) recognizes gestures without acting on them.
+- Measured on the S3-PRO with bare pins: 0.01 % noise in silence. While playing, single readings are off by up to 3 %: GPIO 7 beside the I2S data (GPIO 6),
+  GPIO 8 while the display is written. GPIO 3 shifts by 0.45 % while the I2S clocks run. Hence the middle of 15 readings and learning the resting levels
+  anew when the clocks start or stop. GPIO 7 stays the worst (0.3 % after the filter, 0.01 % with the I2S lines elsewhere).
+
 ### Networking and control
 
 - `net.c`: Wi-Fi station with credentials from NVS (`wifi`/`ssid`,`pass`) or Kconfig.
@@ -202,7 +215,7 @@ group only the leader fades: the others play on until the pause.
   AirPlay and DLNA (SSDP byebye + alive).
 - `control.c`: HTTP server on port 80: the web app and assets, `GET /status` (JSON
   with everything the UI shows), `/volume?level=`, `/mute?on=`, `/tone`, `GET|POST
-  /name`, `GET /api/wifi/scan`, `POST /api/wifi`, `POST /api/usb?on=`, `POST /api/chime?on=`, `POST /api/linein?on=`, `POST /api/optical?on=`, `POST /api/display?brightness=`,
+  /name`, `GET /api/wifi/scan`, `POST /api/wifi`, `POST /api/usb?on=`, `POST /api/chime?on=`, `POST /api/linein?on=`, `POST /api/optical?on=`, `POST /api/display?brightness=`, `GET|POST /api/touch` (S3 only),
   `GET|POST /api/eq`, `GET|POST /api/group`, `POST /api/control?cmd=`, `POST /api/sleep?minutes=`,
   `POST /api/reboot`, `POST /api/reset` (erases NVS), `POST /ota`. While the setup AP is up,
   unknown URLs redirect to the setup page.
@@ -285,7 +298,7 @@ group only the leader fades: the others play on until the pause.
 `docs/wiring.md` has the planned full build: PCM1808 ADC (line in), a classic ESP32 as
 Bluetooth bridge, receive or transmit (I2S link with a data line each way, UART control link
 that also updates its firmware), a TTP224 touch module on the S3, a 128×32 I2C OLED
-(SSD1306), a BH1750 light sensor (0x23) and a NeoPixel on GPIO 17. The display and the line-in have firmware so far (above). Pins to avoid on the S3-PRO: 9–14 (microSD, left empty in the full build), 19/20 (USB),
+(SSD1306), a BH1750 light sensor (0x23) and a NeoPixel on GPIO 17. The display, the line-in and the touch points have firmware so far (above). Pins to avoid on the S3-PRO: 9–14 (microSD, left empty in the full build), 19/20 (USB),
 35–37 (PSRAM), 40–42 (LEDs), strapping pins 0/3/45/46.
 
 The plan is to test that on a breadboard and then build `hardware/s3/`, one board with bare chips
