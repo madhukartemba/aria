@@ -144,6 +144,9 @@ For the firmware: with nothing in the line-out, loud bass can lift the plug dete
 Not simulated: the antenna, and how well the board withstands radio from outside. `tracks.txt` is made with `tracks.c`, for JLCPCB's 0.21 mm to the next plane.
 Run them again after a new routing.
 
+`gerber.py` needs a Pillow that draws polygons right: 10.2.0 does, 11.1.0 (in KiCad's Docker image) reports copper joined at (22.5, 13.3) where the gap is 0.2 mm.
+Checked again on 2026-12-25 on another computer (Linux, KiCad 10.0.1) for the routing with the optical output: DRC and ERC without errors, also with all copper areas filled anew, `wiring.py` and `check.py` ok, the factory files the same as a fresh export and all 122 nets right.
+
 ## Before ordering
 
 Everything in [v1's list](../v1/README.md#before-ordering) about jacks, display and light sensor holds here too (the springs are different, see above). Also: look for a newer datasheet and errata of the S31, and try Wi-Fi with Bluetooth on a dev board.
