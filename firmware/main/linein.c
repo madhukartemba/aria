@@ -35,7 +35,7 @@ static volatile float s_level;      // mean square
 static uint32_t best_rate(void)
 {
     uint32_t rate = audio_get_rate();
-    return rate >= 44100 ? rate : 48000;
+    return rate >= 44100 && rate <= AUDIO_CAPTURE_MAX_RATE ? rate : 48000;
 }
 
 // Mean square above 20 Hz: the ADC's zero wanders a little.
@@ -79,6 +79,7 @@ static void linein_task(void *arg)
             ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
             continue;
         }
+        if (!audio_stream_active(s_sess)) audio_capture_listen();
         size_t frames = audio_capture_read(pcm, pdMS_TO_TICKS(200));
         int64_t now = esp_timer_get_time();
         if (!frames || rate != audio_get_rate()) {   // the clock stood still or has changed
@@ -86,7 +87,10 @@ static void linein_task(void *arg)
             settled = now + SETTLE_US;
             loud = 0;
         }
-        if (!frames) continue;
+        if (!frames) {
+            s_level = 0;
+            continue;
+        }
         float p = power(pcm, frames, rate);
         s_level += (p - s_level) / 8;
         loud = p > START_LEVEL * START_LEVEL ? loud + 1 : 0;
