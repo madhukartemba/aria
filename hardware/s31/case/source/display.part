@@ -1,0 +1,17 @@
+partdown 2
+part "Display" {
+  bought
+  designation "0.91 inch OLED, 128 x 32, I2C"
+  material "FR4"
+  color "#20252b"
+  // rough: height (12) and thickness of the display, from the usual 0.91 inch module
+  sketch board_plan on xz(28.15) { board = rect(38, 12, center: [-10.55, 7.4]) }
+  board = extrude(board_plan, 1.1)
+  sketch glass_plan on xz(29.25) { glass = rect(30, 11.5, center: [-10.4, 7.4]) }
+  glass = extrude(glass_plan, 1.45)
+  // The lit area
+  sketch lit_plan on xz(30.7) { lit = rect(22.4, 5.6, center: [-10.75, 8.2]) }
+  lit = cut(lit_plan, depth: 0.02)
+  color lit.floor "#0b1a26"
+  frame origin_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

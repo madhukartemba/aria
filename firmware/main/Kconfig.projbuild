@@ -79,19 +79,24 @@ menu "Aria"
 
     config ARIA_I2S_BCK_GPIO
         int "I2S BCK GPIO (PCM5102 BCK)"
+        default 37 if IDF_TARGET_ESP32S31
         default 4
 
     config ARIA_I2S_WS_GPIO
         int "I2S WS/LRCK GPIO (PCM5102 LCK)"
+        default 38 if IDF_TARGET_ESP32S31
         default 5
 
     config ARIA_I2S_DOUT_GPIO
         int "I2S data out GPIO (PCM5102 DIN)"
+        default 39 if IDF_TARGET_ESP32S31
         default 6
 
     config ARIA_DAC_MUTE_GPIO
         int "PCM5102 XSMT (soft mute) GPIO, -1 if XSMT is tied high"
+        range -1 61 if IDF_TARGET_ESP32S31
         range -1 48
+        default 7 if IDF_TARGET_ESP32S31
         default 48
         help
             Drives the DAC's soft-mute pin: muted while idle and around sample
@@ -100,22 +105,27 @@ menu "Aria"
 
     config ARIA_I2C_SDA_GPIO
         int "I2C SDA GPIO (display)"
+        default 57 if IDF_TARGET_ESP32S31
         default 15
 
     config ARIA_I2C_SCL_GPIO
         int "I2C SCL GPIO (display)"
+        default 56 if IDF_TARGET_ESP32S31
         default 16
 
     config ARIA_LED_WIFI_GPIO
         int "Wi-Fi status LED GPIO (-1 = none)"
+        default 52 if IDF_TARGET_ESP32S31
         default 42
 
     config ARIA_LED_PLAY_GPIO
         int "Playing LED GPIO (-1 = none)"
+        default 54 if IDF_TARGET_ESP32S31
         default 41
 
     config ARIA_LED_ACTIVE_LOW
         bool "LEDs are active low"
+        default y if IDF_TARGET_ESP32S31
         default n
 
     config ARIA_BOOT_CHIME

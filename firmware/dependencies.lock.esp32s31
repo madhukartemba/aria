@@ -1,0 +1,49 @@
+dependencies:
+  espressif/esp_audio_codec:
+    component_hash: 97643cfbc71e68b2bbf6aeaf91d1a5e385ece2accf94660710584c985dd3e1fc
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=4.4'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 2.7.0
+  espressif/mdns:
+    component_hash: 29c9a54a0ac5bc47ef6bc6fad0e25562e93e4daba858a9742b7a8e3c3077503f
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.0'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.16.1
+  espressif/tinyusb:
+    component_hash: a40b7f67df6ac254a4afd96c6401cc56f2059ae747d6d7e66b568bca53ad0edc
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.0'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    targets:
+    - esp32s2
+    - esp32s3
+    - esp32p4
+    - esp32h4
+    - esp32s31
+    version: 0.19.0~3
+  idf:
+    source:
+      type: idf
+    version: 6.1.0
+direct_dependencies:
+- espressif/esp_audio_codec
+- espressif/mdns
+- espressif/tinyusb
+- idf
+manifest_hash: d1d08eed185eea9893ca2bbe3b21b15e4ccdb1889ceb765f5931648bfbdfe66d
+target: esp32s31
+version: 3.0.0

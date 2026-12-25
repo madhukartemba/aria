@@ -35,6 +35,12 @@
 
 static const char *TAG = "dlna";
 
+#if CONFIG_IDF_TARGET_ESP32S31
+#define MODEL_CHIP "ESP32-S31"
+#else
+#define MODEL_CHIP "ESP32-S3"
+#endif
+
 #define PORT            CONFIG_ARIA_DLNA_PORT
 #define SSDP_ADDR       "239.255.255.250"
 #define SSDP_PORT       1900
@@ -699,7 +705,7 @@ static esp_err_t desc_get(httpd_req_t *req)
     name_get(name, sizeof(name));
     sb_esc(&b, name);
     sb_add(&b, "</friendlyName><manufacturer>DIY</manufacturer>"
-               "<modelDescription>ESP32-S3 Wi-Fi speaker</modelDescription>"
+               "<modelDescription>" MODEL_CHIP " Wi-Fi speaker</modelDescription>"
                "<modelName>Aria</modelName><modelNumber>1.0</modelNumber>");
     sb_addf(&b, "<UDN>%s</UDN>", s_udn);
     sb_add(&b, "<dlna:X_DLNADOC>DMR-1.50</dlna:X_DLNADOC>");

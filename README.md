@@ -17,7 +17,7 @@ Ways to play to it (the newest source takes over the speaker):
 - `tools/sync.py`: plays a file or URL on several Arias at once, in time (`docs/sync.md`).
 - `docs/setup.md`: what to install on a new computer (firmware, tools, circuit board).
 - `docs/wiring.md`: wiring and DAC jumper settings.
-- `hardware/v1/`: the Aria board, with bare chips and everything on it (design, not built yet).
+- `hardware/s3/`: the Aria board with the ESP32-S3, with bare chips and everything on it (design, not built yet).
 
 ## Build and flash
 

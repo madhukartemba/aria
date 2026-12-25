@@ -74,6 +74,20 @@ static bool stable(double a1, double a2)
     return fabs(a2) < 1 && fabs(a1) < 1 + a2;
 }
 
+// How fast the slowest root dies away, per radian: of c0 + c1 s + c2 s^2 ...
+static double analog_decay(const double *c)
+{
+    double q = c[1] * c[1] - 4 * c[0] * c[2];
+    return q > 0 ? 2 * c[0] / (c[1] + sqrt(q)) : c[1] / (2 * c[2]);
+}
+
+// ... and per sample, of z^2 + a1 z + a2.
+static double decay(double a1, double a2)
+{
+    double q = a1 * a1 / 4 - a2;
+    return -log(q > 0 ? fabs(a1) / 2 + sqrt(q) : sqrt(a2));
+}
+
 static eq_coef_t bilinear(const proto_t *p, double w0)
 {
     double k = 1 / tan(w0 / 2), k2 = k * k;
@@ -105,6 +119,7 @@ typedef struct {
     proto_t pr;
     double w0, p0;                  // band frequency, rad/sample; sin^2(w0/2)
     double min_damp;                // least 1 - r^2 of the zeros: never much sharper than analog
+    double pole_decay, zero_decay;  // least decay(): never ringing much longer than analog
     double p[GRID], want[GRID];     // where the result is compared with the analog curve
 } design_t;
 
@@ -134,14 +149,15 @@ static bool poles(double wp, double z, eq_coef_t *c)
 // close to it that they make a spike between the points compared.
 static bool good_zeros(const design_t *d, const eq_coef_t *c)
 {
-    return stable(c->b1 / c->b0, c->b2 / c->b0) && 1 - c->b2 / c->b0 >= d->min_damp;
+    return stable(c->b1 / c->b0, c->b2 / c->b0) && 1 - c->b2 / c->b0 >= d->min_damp &&
+           decay(c->b1 / c->b0, c->b2 / c->b0) >= d->zero_decay;
 }
 
 // A filter with the given poles whose magnitude is right at DC, at half the sample rate
 // and at `at` x the band frequency (as far as its type allows).
 static bool match(const design_t *d, double wp, double z, double at, eq_coef_t *c)
 {
-    if (at * d->w0 > 0.97 * PI || !poles(wp, z, c)) return false;
+    if (at * d->w0 > 0.97 * PI || !poles(wp, z, c) || decay(c->a1, c->a2) < d->pole_decay) return false;
     double s = 1 + c->a1 + c->a2, n = 1 - c->a1 + c->a2, p = half_sin2(at * d->w0);
     if (d->type == EQ_NOTCH) {   // zeros exactly at the band frequency
         c->b0 = c->b2 = s / (4 * d->p0);
@@ -171,6 +187,14 @@ static bool match_peak(const design_t *d, double wp, double z, eq_coef_t *c)
 
 #define GOOD_ENOUGH 0.005   // 0.02 dB
 
+// Half as fast as the analog filter, or gone within 7 samples. Without this the search can
+// end up with a pole next to 1 and a zero that almost hides it: right in the audible range,
+// but a trace of DC then takes minutes to fade. Asking for more would cost accuracy.
+static double least_decay(const double *c, double w0)
+{
+    return fmin(0.5 * analog_decay(c) * w0, 0.15);
+}
+
 bool eq_design(const eq_band_t *b, double rate, eq_coef_t *out)
 {
     bool has_gain = b->type <= EQ_HIGH_SHELF;
@@ -181,8 +205,10 @@ bool eq_design(const eq_band_t *b, double rate, eq_coef_t *out)
     static design_t d;   // ~1 KB, too much for some callers' stacks; eq.c designs one at a time
     d = (design_t){.type = b->type, .pr = prototype(b->type, fabs(b->gain), b->q), .w0 = 2 * PI * b->freq / rate};
     d.p0 = half_sin2(d.w0);
+    d.pole_decay = least_decay(d.pr.d, d.w0);
     if (has_gain) {
         double wn = d.w0 * sqrt(d.pr.n[0] / d.pr.n[2]), zn = d.pr.n[1] / (2 * sqrt(d.pr.n[0] * d.pr.n[2]));
+        d.zero_decay = least_decay(d.pr.n, d.w0);
         d.min_damp = 0.6 * (1 - exp(-2 * zn * wn));
     }
     double top = fmin(20000, 0.49 * rate), step = pow(top / 20, 1.0 / (GRID_WIDE - 1)), f = 20;

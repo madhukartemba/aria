@@ -170,7 +170,7 @@ static float ease(float v)
 
 // ---- start: the name as on the board, drawn stroke by stroke ------------------
 
-// Points of a letter in units of its height (as wordmark() in hardware/v1/generate.py), up to `part` of its length.
+// Points of a letter in units of its height (as wordmark() in hardware/s3/generate.py), up to `part` of its length.
 static void stroke(const float (*p)[2], int n, float cx, float cy, float h, float half, float part)
 {
     float total = 0;

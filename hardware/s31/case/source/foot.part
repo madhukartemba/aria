@@ -1,0 +1,11 @@
+partdown 2
+part "Rubber foot" {
+  bought
+  designation "Stick-on rubber foot, 8 x 2 mm"
+  material "rubber" (density: 0.0012 g/mm3)
+  color "#8a857c"
+  // z = 0 is the glued side
+  sketch disc_plan on xy { disc = circle(d: 8) }
+  disc = extrude(disc_plan, 2, down: true)
+  frame glue = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

@@ -1,4 +1,4 @@
-// Aria: a network speaker. AirPlay 1, DLNA/UPnP, raw PCM over TCP and USB audio -> ESP32-S3 -> I2S -> PCM5102 DAC.
+// Aria: a network speaker. AirPlay 1, DLNA/UPnP, raw PCM over TCP and USB audio -> ESP32-S3 or S31 -> I2S -> PCM5102 DAC.
 
 #include "airplay.h"
 #include "audio.h"

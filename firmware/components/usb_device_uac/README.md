@@ -11,6 +11,7 @@ Copy of [espressif/usb_device_uac](https://components.espressif.com/components/e
 - Feedback is set by the application (`uac_device_set_feedback()`), so the host follows
   the DAC clock; the format (10.14 for macOS, 16.16 otherwise) follows a guess of the
   host OS made from its descriptor requests (`uac_host_guess()`).
+- High Speed (ESP32-S31): feedback in frames per microframe, descriptors for both speeds.
 - A HID interface with media keys (`uac_device_press_key()`).
 - No dependency on `cmake_utilities`.
 

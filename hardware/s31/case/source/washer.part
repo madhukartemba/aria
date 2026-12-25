@@ -1,0 +1,11 @@
+partdown 2
+part "Touch washer" {
+  bought
+  designation "ISO 7089 M3 washer, 7 mm wide, 0.5 mm thick"
+  material "steel"
+  color "#c3c7ca"
+  // z = 0 is the side against the lid
+  sketch washer_plan on xy { washer = circle(d: 7) - circle(d: 3.2) }
+  washer = extrude(washer_plan, 0.5, down: true)
+  frame lid_top = place(origin: [0, 0, 1.8], z: [0, 0, 1], x: [1, 0, 0])
+}

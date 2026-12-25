@@ -81,7 +81,7 @@ gcc -O2 -Wall -I../main sync_test.c ../main/sync_core.c -lm -o /tmp/sync_test &&
 
 ## 3. Circuit board
 
-To **look at** the board, KiCad alone is enough: open `hardware/v1/aria-v1.kicad_pro`. The scripts need more, and
+To **look at** the board, KiCad alone is enough: open `hardware/s3/aria-s3.kicad_pro`. The scripts need more, and
 **KiCad 9** (made with 9.0.9). Do not run them with KiCad 10: it saves a file format that KiCad 9 cannot open.
 
 **Ubuntu**
@@ -124,14 +124,14 @@ If a Mac refuses to start it because it was downloaded: `xattr -d com.apple.quar
 Then:
 
 ```bash
-cd hardware/v1
+cd hardware/s3
 ./build.sh            # draw, route (up to half an hour), check, export
 ```
 
 - `./build.sh keep` skips the routing and uses the last one again. It is in `out/`, which is not in the repository: on a new machine the
   first run has to route, and the result will not be the same as the board in the repository. To keep that one, do not run the scripts.
 - If KiCad's libraries are somewhere else, set `KICAD9_FOOTPRINT_DIR` and `KICAD9_SYMBOL_DIR`.
-- What the scripts do is in [hardware/v1/README.md](../hardware/v1/README.md).
+- What the scripts do is in [hardware/s3/README.md](../hardware/s3/README.md).
 
 ## Is everything there?
 

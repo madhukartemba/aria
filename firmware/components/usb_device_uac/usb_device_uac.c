@@ -208,7 +208,7 @@ void tud_audio_feedback_params_cb(uint8_t func_id, uint8_t alt_itf, audio_feedba
     // DAC clock), via uac_device_set_feedback(); start at the nominal rate.
     feedback_param->method = AUDIO_FEEDBACK_METHOD_DISABLED;
     feedback_param->sample_freq = s_uac_device->current_sample_rate;
-    tud_audio_n_fb_set(func_id, uac_device_nominal_feedback());
+    uac_device_set_feedback(uac_device_nominal_feedback());
 
     ESP_LOGD(TAG, "Feedback method: %d, sample freq: %"PRIu32"", feedback_param->method, feedback_param->sample_freq);
 }
@@ -540,7 +540,8 @@ uint32_t uac_device_nominal_feedback(void)
 
 void uac_device_set_feedback(uint32_t feedback_16_16)
 {
-    tud_audio_n_fb_set(0, feedback_16_16);
+    // At High Speed the host expects frames per microframe (125 us), whatever the interval.
+    tud_audio_n_fb_set(0, tud_speed_get() == TUSB_SPEED_HIGH ? feedback_16_16 / 8 : feedback_16_16);
 }
 
 // Feedback format on full speed: macOS reads 10.14 (3 bytes), Windows 16.16 (4 bytes),

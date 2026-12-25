@@ -1,0 +1,62 @@
+partdown 2
+part "Base plate" {
+  material "PETG"
+  color "#242528"
+  made by print(walls: 4, infill: 30)
+  or made by print(walls: 4, infill: 30), material "ASA"
+  or made by print(process: "SLS"), material "PA12"
+
+  param gap: length = 0.25 in 0.1..0.5 "Gap round the plate"
+  param recess: length = 0.4 in 0.2..0.4 "How far the plate sits inside the rim"
+  let screws = [[5.75, -20.3], [-23.8, -20.3], [27, 25.1], [-27, 13.5]]
+  // why: right in the corners, about 6.5 from every side, for a steady stand. Two of them lie partly on a screw
+  let feet = [[26.4, -25.1, 0], [-26.4, -25.1, 0], [-26.4, 27.3, 0], [26.4, 27.3, 0]]
+  // The screw heads lie this far below the surface, as deep as the pockets for the feet, so that no foot tilts on a head
+  let sunk = 0.2
+
+  // The plate, a little smaller than the inside of the top
+  sketch plate_plan on xy(recess) { outline = rect(62.6 - 2 * gap, 42.3 - 2 * gap, center: [0, 11.15], corner: 3.8 - gap) + rect(62.6 - 2 * gap, 42.2 - 2 * gap, center: [0, -8.9], corner: 3.8 - gap) }
+  plate = extrude(plate_plan, 2 - recess)
+
+  // A groove along the front edge holds the display's lower edge
+  sketch step_plan on xy(2) { step = rect(38.6, 3, center: [-10.6, -29.4]) }
+  display_step = cut(step_plan, depth: 0.8)
+
+  // The board stands on these, 2.6 above the plate: room for the sockets' pins
+  sketch post_plan on xy(1.5) { posts = repeat(circle(d: 6.6), at: screws) }
+  posts = extrude(post_plan, 3.1)
+
+  // These end 0.1 below the board, under the pillars of the top
+  // why: the slim one stands between the pins of the line-in socket and the USB socket
+  sketch prop_plan on xy(1.5) { props = repeat(circle(d: 4.4), at: [[-9, -17], [9.5, -18.25], [16.75, -18.5], [23.5, -18], [-1.25, -15], [-11.2, 2.7], [-27.3, 22.1], [28, 7.5], [0, 6.5]]) + circle(d: 3.4, center: [0, 28.4]) }
+  props = extrude(prop_plan, 3)
+
+  // Three tabs stand behind the front inserts, so that these can't be pushed in. They end below the lights
+  sketch tab_plan on xy(1.5) { tabs = repeat(rect(2.6, 1.5, center: [0, -30 + gap + 0.75]), at: [[13.15, 0], [19.7, 0], [26.25, 0]]) }
+  tabs = extrude(tab_plan, 4.5)
+
+  // Countersunk M3 screws from below, through plate, post and board
+  screw_holes = hole(plate.bottom, at: [[5.75, -20.3, 0], [-23.8, -20.3, 0], [27, 25.1, 0], [-27, 13.5, 0]], d: 3.4, countersink_d: 6.6 + 2 * sunk)
+  // Rubber feet (8 x 2 mm) sit in shallow pockets; they lift the microphone hole off the table
+  foot_pockets = hole(plate.bottom, at: feet, d: 8.4, depth: sunk)
+
+  // The microphone hears through a short chimney; a ring of soft foam seals it to the board
+  sketch chimney_plan on xy(1.5) { chimney = circle(d: 4.6, center: [-17.7, -16.63]) }
+  chimney = extrude(chimney_plan, 2.4)
+  // why: a narrower hole makes high tones too loud
+  mic_hole = hole(plate.bottom, at: [-17.7, -16.63, 0], d: 2)
+
+  // The owner's logo, traced from the board
+  let u = 1.65
+  // why: 0.9 is the middle of the case, which reaches from -32 to 33.8
+  sketch logo_plan on plate.bottom at [0, 0.9, 0] {
+    letter_m = polygon([[-7.5 * u, 3 * u], [-5.5 * u, 3 * u], [-5.5 * u, 2 * u], [-4.5 * u, 2 * u], [-4.5 * u, 1 * u], [-2.5 * u, 1 * u], [-2.5 * u, 2 * u], [-1.5 * u, 2 * u], [-1.5 * u, 3 * u], [0.5 * u, 3 * u], [0.5 * u, -3 * u], [-1.5 * u, -3 * u], [-1.5 * u, 0], [-2.5 * u, 0], [-2.5 * u, -1 * u], [-4.5 * u, -1 * u], [-4.5 * u, 0], [-5.5 * u, 0], [-5.5 * u, -3 * u], [-7.5 * u, -3 * u]])
+    letter_t = polygon([[1.5 * u, 3 * u], [7.5 * u, 3 * u], [7.5 * u, 2 * u], [5.5 * u, 2 * u], [5.5 * u, -3 * u], [3.5 * u, -3 * u], [3.5 * u, 2 * u], [1.5 * u, 2 * u]])
+  }
+  logo = cut(logo_plan, depth: 0.4)
+
+  frame origin_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  frame print_bed = place(plate.bottom, at: [0, 0])
+  frame screw_seats = axis(screw_holes, at: foot_pockets.floor)
+  frame foot_seats = axis(foot_pockets, at: foot_pockets.floor)
+}

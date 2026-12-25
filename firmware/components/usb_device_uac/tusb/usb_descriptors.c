@@ -95,14 +95,58 @@ uint8_t const *tud_descriptor_device_cb(void)
 // Aria: a consumer control (media keys), which is not a keyboard to the host.
 static uint8_t const desc_hid_report[] = { TUD_HID_REPORT_DESC_CONSUMER() };
 
+// Aria: intervals are in ms at Full Speed, and 2^(n-1) x 125 us at High Speed. Audio comes
+// once per ms at both, so that everything behind it works the same.
+#define UAC_INTERVAL_1MS  1
+#define UAC_INTERVAL_KEYS 10
 uint8_t const desc_configuration[] = {
     // Config number, interface count, string index, total length, attribute, power in mA
     TUD_CONFIG_DESCRIPTOR(1, ITF_NUM_TOTAL, 0, CONFIG_TOTAL_LEN, 0x00, 100),
     // Interface number, string index, EP Out & EP In address, EP size
     TUD_AUDIO_DESCRIPTOR(ITF_NUM_AUDIO_CONTROL, 4, EPNUM_AUDIO_OUT, EPNUM_AUDIO_IN, EPNUM_AUDIO_FB),
     // Interface number, string index, protocol, report descriptor length, EP In, size, interval in ms
-    TUD_HID_DESCRIPTOR(ITF_NUM_HID, 2, HID_ITF_PROTOCOL_NONE, sizeof(desc_hid_report), EPNUM_HID, 8, 10),
+    TUD_HID_DESCRIPTOR(ITF_NUM_HID, 2, HID_ITF_PROTOCOL_NONE, sizeof(desc_hid_report), EPNUM_HID, 8, UAC_INTERVAL_KEYS),
 };
+#undef UAC_INTERVAL_1MS
+#undef UAC_INTERVAL_KEYS
+
+#if CONFIG_USB_HS
+#define UAC_INTERVAL_1MS  4
+#define UAC_INTERVAL_KEYS 7   // 8 ms
+static uint8_t const desc_configuration_hs[] = {
+    // Config number, interface count, string index, total length, attribute, power in mA
+    TUD_CONFIG_DESCRIPTOR(1, ITF_NUM_TOTAL, 0, CONFIG_TOTAL_LEN, 0x00, 100),
+    // Interface number, string index, EP Out & EP In address, EP size
+    TUD_AUDIO_DESCRIPTOR(ITF_NUM_AUDIO_CONTROL, 4, EPNUM_AUDIO_OUT, EPNUM_AUDIO_IN, EPNUM_AUDIO_FB),
+    // Interface number, string index, protocol, report descriptor length, EP In, size, interval in ms
+    TUD_HID_DESCRIPTOR(ITF_NUM_HID, 2, HID_ITF_PROTOCOL_NONE, sizeof(desc_hid_report), EPNUM_HID, 8, UAC_INTERVAL_KEYS),
+};
+
+// A High Speed device behind a Full Speed port or hub: hosts ask what it can do at the other speed.
+uint8_t const *tud_descriptor_device_qualifier_cb(void)
+{
+    static tusb_desc_device_qualifier_t const qualifier = {
+        .bLength            = sizeof(tusb_desc_device_qualifier_t),
+        .bDescriptorType    = TUSB_DESC_DEVICE_QUALIFIER,
+        .bcdUSB             = 0x0200,
+        .bDeviceClass       = TUSB_CLASS_MISC,
+        .bDeviceSubClass    = MISC_SUBCLASS_COMMON,
+        .bDeviceProtocol    = MISC_PROTOCOL_IAD,
+        .bMaxPacketSize0    = CFG_TUD_ENDPOINT0_SIZE,
+        .bNumConfigurations = 0x01,
+    };
+    return (uint8_t const *)&qualifier;
+}
+
+uint8_t const *tud_descriptor_other_speed_configuration_cb(uint8_t index)
+{
+    (void)index;
+    static uint8_t desc[sizeof(desc_configuration)];
+    memcpy(desc, tud_speed_get() == TUSB_SPEED_HIGH ? desc_configuration : desc_configuration_hs, sizeof(desc));
+    desc[1] = TUSB_DESC_OTHER_SPEED_CONFIG;
+    return desc;
+}
+#endif
 
 // Invoked when received GET CONFIGURATION DESCRIPTOR
 // Application return pointer to descriptor
@@ -111,6 +155,11 @@ uint8_t const *tud_descriptor_configuration_cb(uint8_t index)
 {
     (void)index; // for multiple configurations
     host_guess_next(UAC_HOST_OTHER);
+#if CONFIG_USB_HS
+    if (tud_speed_get() == TUSB_SPEED_HIGH) {
+        return desc_configuration_hs;
+    }
+#endif
     return desc_configuration;
 }
 

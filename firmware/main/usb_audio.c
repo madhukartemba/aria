@@ -11,7 +11,9 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "nvs.h"
+#if CONFIG_IDF_TARGET_ESP32S3
 #include "soc/rtc_cntl_reg.h"
+#endif
 #include "tusb.h"
 #include "usb_device_uac.h"
 
@@ -269,11 +271,13 @@ static void set_usb_strings(void)
 esp_err_t usb_audio_start(void)
 {
     if (!usb_audio_enabled()) {
+#if CONFIG_IDF_TARGET_ESP32S3   // the S31 has a USB port of its own for each
         // The PHY switch lives in the RTC domain and survives a software restart: after
         // running as a speaker it would still point at the (now idle) USB-OTG controller
         // and the PROG port would vanish. Hand it back to the USB serial/JTAG unit.
         CLEAR_PERI_REG_MASK(RTC_CNTL_USB_CONF_REG, RTC_CNTL_SW_HW_USB_PHY_SEL);
-        ESP_LOGI(TAG, "off (USB serial/JTAG on the PROG port)");
+#endif
+        ESP_LOGI(TAG, "off");
         return ESP_OK;
     }
     s_lock = xSemaphoreCreateMutex();
