@@ -23,6 +23,8 @@
 #include <string.h>
 #include "driver/gpio.h"
 #include "driver/i2s_std.h"
+#include "esp_rom_gpio.h"
+#include "soc/gpio_sig_map.h"
 #include "esp_attr.h"
 #include "esp_check.h"
 #include "esp_heap_caps.h"
@@ -409,6 +411,24 @@ static bool IRAM_ATTR on_dma_received(i2s_chan_handle_t h, i2s_event_data_t *ev,
 }
 #endif
 
+#if CONFIG_ARIA_LINE_IN
+#if CONFIG_IDF_TARGET_ESP32S31
+#define MCLK_SIGNAL I2S1_MCLK_PAD_OUT_IDX
+#else
+#define MCLK_SIGNAL I2S0_MCLK_OUT_IDX
+#endif
+
+// The ADC's master clock is on its wire only while somebody listens, and never above 48 kHz: at
+// 96 kHz its harmonics (24.576 MHz x 98, 99, 100) fall into Wi-Fi's channels, and with a module on
+// loose wires hardly anything came through any more. Caller holds s_i2s_lock.
+static void mclk_update(void)
+{
+    bool on = s_capture && s_rate <= AUDIO_CAPTURE_MAX_RATE;
+    gpio_set_level(MCLK_PIN, 0);
+    esp_rom_gpio_connect_out_signal(MCLK_PIN, on ? MCLK_SIGNAL : SIG_GPIO_OUT_IDX, false, false);
+}
+#endif
+
 // Callers hold s_i2s_lock.
 static void i2s_stop(void)
 {
@@ -578,6 +598,11 @@ static void set_rate(uint32_t rate)
     if (err == ESP_OK) {
         ESP_LOGI(TAG, "sample rate %" PRIu32 " -> %" PRIu32 " Hz", s_rate, rate);
         s_rate = rate;
+#if CONFIG_ARIA_LINE_IN
+        xSemaphoreTake(s_i2s_lock, portMAX_DELAY);
+        mclk_update();
+        xSemaphoreGive(s_i2s_lock);
+#endif
         eq_set_rate(rate);
     } else {
         ESP_LOGE(TAG, "cannot switch to %" PRIu32 " Hz: %s", rate, esp_err_to_name(err));
@@ -1316,6 +1341,7 @@ static esp_err_t i2s_init(void)
     ESP_RETURN_ON_ERROR(i2s_channel_enable(s_tx), TAG, "enable");
 #if CONFIG_ARIA_LINE_IN
     ESP_RETURN_ON_ERROR(i2s_channel_enable(s_rx), TAG, "enable line-in");
+    mclk_update();
 #endif
     ESP_LOGI(TAG, "I2S: %d Hz 32-bit, BCK=GPIO%d LCK=GPIO%d DIN=GPIO%d", DEFAULT_RATE,
              CONFIG_ARIA_I2S_BCK_GPIO, CONFIG_ARIA_I2S_WS_GPIO, CONFIG_ARIA_I2S_DOUT_GPIO);
@@ -1327,13 +1353,28 @@ _Static_assert(AUDIO_CAPTURE_FRAMES == CHUNK_FRAMES, "one DMA buffer");
 
 void audio_capture_enable(bool on)
 {
+    xSemaphoreTake(s_i2s_lock, portMAX_DELAY);
     s_capture = on;
+    mclk_update();
+    xSemaphoreGive(s_i2s_lock);
     if (on) wake_output();
+}
+
+void audio_capture_listen(void)
+{
+    if (s_rate <= AUDIO_CAPTURE_MAX_RATE || s_state != AUDIO_IDLE || esp_log_timestamp() - s_idle_since < 2000) return;
+    lock_both();
+    if (s_state == AUDIO_IDLE && s_capture) set_rate(48000);
+    unlock_both();
 }
 
 size_t audio_capture_read(int32_t *out, TickType_t timeout)
 {
     dma_slot_t slot;
+    if (s_rate > AUDIO_CAPTURE_MAX_RATE) {   // nothing but zeros
+        vTaskDelay(pdMS_TO_TICKS(20));
+        return 0;
+    }
     if (xQueueReceive(s_rx_q, &slot, timeout) != pdTRUE) return 0;
     xSemaphoreTake(s_i2s_lock, portMAX_DELAY);
     bool ok = slot.run == s_run && !s_asleep;

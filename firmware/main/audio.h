@@ -101,8 +101,10 @@ bool audio_tap_read(uint32_t line, int64_t frame, int32_t *out, size_t frames);
 // While it is on, the clocks run all the time. Reading gives AUDIO_CAPTURE_FRAMES frames at once
 // or 0 (nothing came in time, or the clocks were changed).
 #define AUDIO_CAPTURE_FRAMES 240
+#define AUDIO_CAPTURE_MAX_RATE 48000     // above it the ADC gets no clock: see mclk_update()
 void audio_capture_enable(bool on);
 size_t audio_capture_read(int32_t *out, TickType_t timeout);
+void audio_capture_listen(void);         // nothing plays: back to a rate at which it can hear
 
 void audio_set_volume(int volume, bool persist);   // 0..100; persist: saved 2 s after the last change
 int audio_get_volume(void);
