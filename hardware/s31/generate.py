@@ -609,7 +609,7 @@ def marks(b):
         for i, t in enumerate(names):
             for back in (False, True): text(t, x + 2.54 * i, y + (1.75 if back else 1.98), 0.8, back, 0 if back else 180)
         text({"J9": "KNOB", "DS1": "DISPLAY"}[ref], x + 3.81, y + 3.6, 1.2, True)
-    wordmark(32.9, 8.2, 2.1, 0.35, False)                      # centred below the row of small parts
+    wordmark(37.68, 8.7, 2.1, 0.35, False)                     # in the middle between R12 and C34, and between the rows above and below
     logo("MadhukarTemba_Logo_Small", 41.2, 25.6, False, 0.7)  # between the converters and the springs
     # top: what is used from the back or the side
     x, y = D.PARTS["J8"]["at"][:2]
@@ -623,12 +623,12 @@ def marks(b):
     for label, _, x, y in D.TEST:
         text(label, x, y + 1.75, 1.0, True)
     group("AUDIO", 29.2, 46.5, 7.3); group("SERVICE", 10.2, 35.2, 43.9)
-    bx = 46.5                                                   # name, what it is, where to read more, which one it is; the logo below, all on one axis
+    bx = 46.5                                                   # name, what it is, where to read more, which one it is, all on one axis
     wordmark(bx, 16.4, 4.2, 0.58, True)
     text("HI-FI STREAMER", bx, 20.6, 1.5, True)
     text("aria.madhukartemba.in", bx, 23.9, 1.2, True)
-    text(f"{D.VERSION.upper()}  ·  {D.DATE.upper()}", bx, 26.2, 1.0, True)
-    logo("MadhukarTemba_Logo_Small", bx, 38.0, True)
+    text(f"REV {D.REVISION}  ·  {D.DATE.upper()}", bx, 26.2, 1.0, True)
+    logo("MadhukarTemba_Logo_Small", 16.85, 16.9, True)         # where the owner put it, 2 mm nearer to the front: clear of the cooling holes
     text("5 V  2 A", D.PARTS["J1"]["at"][0], D.H - 3.5, 1.0, True)
     text("MIC", 51.6, 8.0, 1.0, True)
     for x, y, t in ((D.PARTS["J6"]["at"][0] - 5.6, 1.8, "LINE OUT"), (D.PARTS["J7"]["at"][0] - 5.0, 1.8, "LINE IN"), (D.PARTS["J1"]["at"][0], 1.7, "USB-C")):

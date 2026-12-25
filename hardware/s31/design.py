@@ -6,6 +6,7 @@ KiCad's symbol libraries, from which generate.py takes the pin numbers.
 """
 
 VERSION, DATE = "s31", "Dec 2026"
+REVISION = 1                               # printed on the underside; count up when a changed board is ordered
 W, H = 62.0, 56.0
 CORNER = 5.0
 
