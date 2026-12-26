@@ -10,7 +10,7 @@ esp_err_t linein_start(void);
 bool linein_enabled(void);
 esp_err_t linein_set_enabled(bool on);   // at once, and remembered
 // Always mixed: added to whatever plays instead of taking over the speaker, and never interrupted.
-// It then stays on this speaker, also when it leads a group.
+// A group hears it, too, and then it is as late as everything else there.
 bool linein_mix(void);
 esp_err_t linein_set_mix(bool on);
 const char *linein_state(void);          // "off", "waiting", "playing"

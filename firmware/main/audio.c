@@ -208,6 +208,15 @@ static struct {
 } s_line;
 static bool s_tap_join;          // the group was made while playing: carry on without a gap
 
+// Line-in for a group: the ADC's sound with a place in the line, far enough ahead that it is there
+// before the frame is sent to the others. audio_tap_read() and read_line() add the same samples.
+#define TRACK_FRAMES   32768     // 0.68 s at 48 kHz; more than the lead, a power of two
+#define TRACK_AHEAD_MS 30        // beyond the lead
+static int32_t *s_track;         // stereo, in PSRAM
+static uint32_t s_track_line;    // whose
+static int64_t s_track_from, s_track_to;   // frames of the line that are in it
+static bool s_yields;
+
 static volatile bool s_paused, s_muted;
 static volatile uint64_t s_session_frames;   // frames of the current session played
 static volatile int s_volume = 60;
@@ -721,6 +730,21 @@ void audio_tap_get(audio_tap_t *out)
     xSemaphoreGive(s_lock);
 }
 
+// Adds what line-in has for these frames of the line. Caller holds s_lock.
+static void track_add(int32_t *pcm, int64_t frame, size_t frames)
+{
+    if (!s_track || s_track_line != s_line.id || frame >= s_track_to || frame + (int64_t)frames <= s_track_from) return;
+    for (size_t i = 0; i < frames; i++, frame++) {
+        if (frame < s_track_from || frame >= s_track_to) continue;
+        const int32_t *t = s_track + 2 * (frame % TRACK_FRAMES);
+        for (int c = 0; c < 2; c++) {
+            int32_t sum;
+            if (__builtin_add_overflow(pcm[2 * i + c], t[c], &sum)) sum = t[c] < 0 ? INT32_MIN : INT32_MAX;
+            pcm[2 * i + c] = sum;
+        }
+    }
+}
+
 bool audio_tap_read(uint32_t line, int64_t frame, int32_t *out, size_t frames)
 {
     xSemaphoreTake(s_lock, portMAX_DELAY);
@@ -730,6 +754,7 @@ bool audio_tap_read(uint32_t line, int64_t frame, int32_t *out, size_t frames)
     if (ok) {
         ring_copy((atomic_load(&s_tail) + (size_t)ahead * BYTES_PER_FRAME) % (2 * s_capacity),
                   (uint8_t *)out, frames * BYTES_PER_FRAME, false);
+        track_add(out, frame, frames);
     }
     xSemaphoreGive(s_lock);
     return ok;
@@ -759,6 +784,7 @@ uint32_t audio_stream_begin(const audio_stream_cfg_t *cfg)
     if (s_tap_lead_ms && !cfg->render) tap_levels();
     s_drift_correct = cfg->drift_correct;
     s_direct = cfg->direct && !s_tap_lead_ms;
+    s_yields = cfg->yields;
     s_render = cfg->render;
     s_format = cfg->format;
     static const uint8_t fmt_bits[] = {16, 24, 32};
@@ -781,8 +807,9 @@ bool audio_stream_active(uint32_t id)
 
 bool audio_stream_may_resume(uint32_t id)
 {
-    return id && id != s_session && s_state == AUDIO_IDLE &&
-           esp_log_timestamp() - s_idle_since >= (id == s_cut_off ? 1000 : 3000);
+    if (!id || id == s_session) return false;
+    if (s_yields && s_session && id == s_cut_off) return true;
+    return s_state == AUDIO_IDLE && esp_log_timestamp() - s_idle_since >= (id == s_cut_off ? 1000 : 3000);
 }
 
 void audio_stream_end(uint32_t id)
@@ -1057,6 +1084,7 @@ static size_t read_line(int32_t *buf, int64_t heard_us, uint32_t run)
     if (avail >= want || s_eos) {
         memset(buf, 0, pad * BYTES_PER_FRAME);
         size_t n = ring_read(buf + 2 * pad, avail < want ? avail : want);
+        track_add(buf + 2 * pad, s_line.pos, n / BYTES_PER_FRAME);
         s_line.pos += n / BYTES_PER_FRAME;
         s_session_frames += n / BYTES_PER_FRAME;
         if (n) {
@@ -1291,6 +1319,27 @@ static bool next_direct(dma_slot_t *slot, int64_t *heard_us)
     return slot->buf != NULL;
 }
 
+// One of the ADC's buffers for the group. Without a line (nothing plays, or it is just beginning) there is
+// no place for it.
+static void track_write(const int32_t *pcm)
+{
+    if (!s_track && !(s_track = heap_caps_calloc(TRACK_FRAMES, BYTES_PER_FRAME, MALLOC_CAP_SPIRAM))) return;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (s_line.on && s_mix) {
+        int64_t ahead = (int64_t)(s_tap_lead_ms + TRACK_AHEAD_MS) * s_rate / 1000;
+        if (s_track_line != s_line.id || s_track_to < s_line.pos + ahead - CHUNK_FRAMES * 3 || s_track_to > s_line.pos + ahead + CHUNK_FRAMES * 3) {
+            s_track_line = s_line.id;
+            s_track_from = s_track_to = s_line.pos + ahead;   // begins, or somebody was held up
+        }
+        for (int i = 0; i < CHUNK_FRAMES; i++, s_track_to++) {
+            memcpy(s_track + 2 * (s_track_to % TRACK_FRAMES), pcm + 2 * i, BYTES_PER_FRAME);
+        }
+        if (s_track_from < s_track_to - TRACK_FRAMES) s_track_from = s_track_to - TRACK_FRAMES;
+        s_direct_delay = (uint32_t)((s_track_to - s_line.pos) * 1000000 / s_rate) + (DMA_BUFFERS - 1) * CHUNK_FRAMES * 1000000 / s_rate;
+    }
+    xSemaphoreGive(s_lock);
+}
+
 // Adds the ADC's next buffer to the output buffer that is played next. It ends DIRECT_LEAD_US before
 // each buffer of the output, so there is one for every round of the audio task, which needs the time
 // before that for what plays.
@@ -1300,9 +1349,6 @@ static void mix_line(void)
     dma_slot_t in;
     if (xQueueReceive(s_rx_q, &in, pdMS_TO_TICKS(8)) != pdTRUE || in.run != s_run) return;
     xQueueOverwrite(s_monitor_q, &in);
-    int64_t begins;
-    int32_t *out = place_direct(&in, &begins);
-    if (!out) return;
     memcpy(line, in.buf, sizeof(line));
     int peak = 0;
     for (int i = 0; i < CHUNK_FRAMES; i++) {
@@ -1311,6 +1357,14 @@ static void mix_line(void)
     }
     if (peak < 24) memset(s_line_scope, 0, sizeof(s_line_scope));   // the ADC's noise, which the display would amplify
     s_line_scope_new = true;
+    if (s_tap_lead_ms && s_line.on) {   // the others get it, too; equalizer and volume come later, with the rest
+        s_mix_gain = 0;
+        track_write(line);
+        return;
+    }
+    int64_t begins;
+    int32_t *out = place_direct(&in, &begins);
+    if (!out) return;
     apply_volume(line, CHUNK_FRAMES, eq_process(1, line, CHUNK_FRAMES), &s_mix_gain, s_mix ? volume_now() : 0);
     uint32_t clipped = 0;
     xSemaphoreTake(s_i2s_lock, portMAX_DELAY);

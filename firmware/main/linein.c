@@ -23,6 +23,7 @@ static const char *TAG = "linein";
 #define SETTLE_US      1500000LL    // after its clock has started, the ADC first has to calm down
 #define GAP_US         500000LL     // sound with shorter gaps than this is one stretch...
 #define INSIST_US      3000000LL    // ...which has to last this long to interrupt another source
+#define ALONE_US       1000000LL    // mixing in a group: nothing else plays for this long
 #define UNBLOCK_US     2000000LL    // silent for this long after an interruption: a new start
 #define TARGET_MS      20           // ADC and DAC share a clock, so this level stays as it is
 #define EXTRA_MS       30           // more than this on top: the output has skipped something
@@ -61,6 +62,24 @@ static bool other_source_playing(void)
     return st.state == AUDIO_PLAYING && !st.paused && !audio_stream_active(s_sess);
 }
 
+static uint32_t begin(bool yields)
+{
+    const audio_stream_cfg_t cfg = {
+        .source = "linein", .prebuffer_ms = TARGET_MS, .max_fill_ms = 500,
+        .sample_rate = best_rate(), .format = AUDIO_FMT_S32, .bits = 24, .direct = true, .yields = yields,
+    };
+    return audio_stream_begin(&cfg);
+}
+
+// Only for a group; otherwise the audio task takes the ADC's buffers itself.
+static void feed(const int32_t *pcm, size_t frames)
+{
+    if (audio_direct(s_sess)) return;
+    audio_stats_t st;
+    audio_get_stats(&st);
+    if (st.buffered_ms <= st.target_ms + EXTRA_MS) audio_write(s_sess, pcm, frames * 8, 0);
+}
+
 static void linein_task(void *arg)
 {
     static int32_t pcm[2 * AUDIO_CAPTURE_FRAMES];
@@ -70,6 +89,7 @@ static void linein_task(void *arg)
     int64_t since = 0, last = 0;   // of the sound
     int64_t settled = 0;
     bool open = false;             // mixing: there has been sound lately
+    int64_t others = 0;            // mixing: when something else played last
 
     for (;;) {
         if (!s_on) {
@@ -105,13 +125,26 @@ static void linein_task(void *arg)
             last = now;
         }
         if (s_mix) {
-            if (s_sess) {   // it has just been turned on
+            open = now > settled && last && now - last < RELEASE_US;
+            blocked = false;
+            // Mixing is no source, but a group needs one to be sent anything. So with a group line-in
+            // becomes one while nothing else plays; whatever it cut off may go on at any time.
+            const bool group = !audio_direct_possible();
+            if (s_sess && !audio_stream_active(s_sess)) s_sess = 0;   // something else plays, mix from now on
+            if (s_sess && (!group || !open)) {
                 audio_stream_stop(s_sess);
                 s_sess = 0;
             }
-            open = now > settled && last && now - last < RELEASE_US;
-            audio_mix(true, open);
-            blocked = false;
+            audio_stats_t st;
+            audio_get_stats(&st);
+            const bool other = !s_sess && (st.state == AUDIO_PLAYING || st.buffered_ms || st.paused);   // paused: it keeps its place
+            if (other || s_sess) others = now;
+            if (group && open && !s_sess && now - others > ALONE_US) {
+                s_sess = begin(true);
+                ESP_LOGI(TAG, "for the group");
+            }
+            if (s_sess) feed(pcm, frames);
+            audio_mix(true, open && !s_sess);
             continue;
         }
         open = false;
@@ -125,21 +158,11 @@ static void linein_task(void *arg)
         if (blocked && (now - last > UNBLOCK_US || audio_stream_may_resume(cut_off))) blocked = false;
         bool shorten = s_sess && !audio_direct(s_sess) && audio_direct_possible();   // the group has ended
         if (shorten || (!s_sess && sound && !blocked && (now - since > INSIST_US || !other_source_playing()))) {
-            const audio_stream_cfg_t cfg = {
-                .source = "linein", .prebuffer_ms = TARGET_MS, .max_fill_ms = 500,
-                .sample_rate = best_rate(), .format = AUDIO_FMT_S32, .bits = 24, .direct = true,
-            };
-            s_sess = audio_stream_begin(&cfg);
-            ESP_LOGI(TAG, "playing, %" PRIu32 " Hz", cfg.sample_rate);
+            s_sess = begin(false);
+            ESP_LOGI(TAG, "playing");
         }
         if (!s_sess) continue;
-        if (!audio_direct(s_sess)) {   // others play along
-            audio_stats_t st;
-            audio_get_stats(&st);
-            if (st.buffered_ms <= st.target_ms + EXTRA_MS) {
-                audio_write(s_sess, pcm, frames * 8, 0);
-            }
-        }
+        feed(pcm, frames);
         if (now - last > RELEASE_US) {
             audio_stream_end(s_sess);
             s_sess = 0;
