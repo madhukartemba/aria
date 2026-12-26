@@ -184,18 +184,18 @@ def write_schematic():
     grid = lambda v: round(v / G) * G
     # Modules on top, connectors in the middle, small parts below.
     x = 45
-    for ref in ("U1", "U2", "U3", "U4"):
+    for ref in ("U1", "U2", "U3", "U4", "U5"):
         part = D.PARTS[ref]
         name = part["fp"].split(":")[1]
         pads, seen = [], set()
         for num, pin, *_ in D.MODULES[name]["pads"]:
             if num not in seen:
                 seen.add(num); pads.append((num, pin))
-        half = {"S3_PRO": 22, "ESP32_30PIN": 15, "PCM1808_MODULE": 6, "GY_PCM5102": 6}[name]
+        half = {"S3_PRO": 22, "ESP32_30PIN": 15, "PCM1808_MODULE": 6, "GY_PCM5102": 6, "GY_302": 5}[name]
         text, pos, above, below = box_symbol(name, pads[:half], pads[half:])
         libs["aria:" + name] = text
         place(ref, part, "aria:" + name, pos, grid(x), grid(60), above, below)
-        x += 90
+        x += 80
     x = 40
     for ref, part in D.PARTS.items():
         if part["kind"] != "CONN":
@@ -377,7 +377,7 @@ def style_texts(b, f, ref, part):
         add("OPTICAL", x + 1.27, y + 8.2, 0.9)
         add("K", x - 1.6, y, 0.9)
     else:
-        add(f'{part["value"]}', cx, cy, 0.9)
+        add(f'{part["value"]}', cx, cy, 0.9, part["at"][2])
 
 
 def outline(b):

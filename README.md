@@ -21,7 +21,7 @@ Ways to play to it (the newest source takes over the speaker):
 - `docs/setup.md`: what to install on a new computer (firmware, tools, circuit board).
 - `docs/wiring.md`: wiring and DAC jumper settings.
 - `hardware/s3/`: the Aria board with the ESP32-S3, with bare chips and everything on it (design, not built yet).
-- `hardware/s3-modules/`: a board that takes ready-made modules (S3-PRO, ESP32 devkit, DAC, ADC, display, touch), for soldering by hand, and its 3D-printed case (placed, not routed yet).
+- `hardware/s3-modules/`: a board that takes ready-made modules (S3-PRO, ESP32 devkit, DAC, ADC, display, touch, light sensor), for soldering by hand, and its 3D-printed case (placed, not routed yet).
 - `hardware/s31/`: the smaller board with one ESP32-S31, and its 3D-printed case (first boards ordered on 2026-12-25, not built yet).
   The firmware builds for it but has never run on one.
 

@@ -44,6 +44,9 @@ SHAPES = {
     "GY_PCM5102": strips(D.DAC["pads"]) + [
         ("box", PURPLE, *d[:2], GAP, *d[2:], T), ("box", BLACK, 5, -14, T, 9.5, -7.5, T + 1.2),
         ("box", DARK, 5.0, -29.5, T, d[2], -23.3, D.DAC["height"]), ("box", DARK, d[2], -28.9, T + 0.4, d[2] + D.DAC_JACK, -23.9, D.DAC["height"] - 0.2)],
+    "GY_302": strips(D.LIGHT["pads"]) + [
+        ("box", (.1, .25, .65), *D.LIGHT["body"][:2], GAP, *D.LIGHT["body"][2:], T), ("box", BLACK, D.LIGHT_SENSOR[0] - .8, D.LIGHT_SENSOR[1] - 1.5, T, D.LIGHT_SENSOR[0] + .8, D.LIGHT_SENSOR[1] + 1.5, T + 1),
+        ("box", DARK, -5, .5, T, -3.6, 3.4, T + 1.4)],
     "PJ-324M": [("box", BLACK, D.JACK_BODY[0], 0, 0, D.JACK_BODY[2], D.JACK_BODY[3], 6.0),
                 ("cyly", METAL, -3, -D.JACK_BARREL, D.JACK_AXIS - 3, 3, 0, D.JACK_AXIS + 3)],
 }
