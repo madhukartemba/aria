@@ -33,6 +33,7 @@ typedef struct {
     uint8_t bits;            // source resolution shown in /status; 0 = from format
     bool direct;             // line-in: the audio task takes the ADC's buffers itself, without a
                              // stream buffer; see audio_direct()
+    bool yields;             // a source that this one has cut off may go on at any time
     // Instead of audio_write(), for a source that plays at given times (sync.c): the audio
     // task calls this for every buffer. It fills `frames` s32 stereo frames, the first of
     // which is heard at heard_us (esp_timer clock), and returns true; false = nothing yet.
@@ -112,6 +113,7 @@ size_t audio_capture_read(int32_t *out, TickType_t timeout);
 bool audio_direct(uint32_t id);
 bool audio_direct_possible(void);
 uint32_t audio_direct_delay_us(void);    // from the ADC's buffer to the DAC, without their filters
+// In a group it is added to what is sent to the others as well, and is as late as that.
 // Adds the ADC's sound to whatever plays, or to silence, without being a source itself: straight into the
 // output buffer that is played next, as late as a direct session. Not above AUDIO_CAPTURE_MAX_RATE.
 // possible: the setting; on: there is sound.
