@@ -183,6 +183,7 @@ void main() {
     expect(find.text('Strong (-52 dBm)'), findsOneWidget);
     s.setMuted(true);
     await until(t, () => s.status!.muted);
+    await t.scrollUntilVisible(find.text('Play a sound'), 200, scrollable: find.byType(Scrollable).last);
     await t.tap(find.text('Play a sound'));
     await until(t, () => shown(find.text('Garden is muted')));
 
