@@ -1,4 +1,4 @@
-partdown 2
+partdown 3
 part "Sockets and module" {
   bought
   designation ""
@@ -6,25 +6,25 @@ part "Sockets and module" {
   material "steel"
   color "#a9adb1"
   // rough: heights of these parts; their places are from the KiCad file
-  param jack_z: length = 3 in 2.6..3.3 "Middle of the audio sockets above the board"
+  param jack_z: length = 3 mm in 2.6..3.3 mm "Middle of the audio sockets above the board"
 
   // Audio sockets
-  sketch jack_plan on xy(6.2) { bodies = rect(11.5, 13.7, center: [-7.55, 25.1]) + rect(11.5, 13.7, center: [-19.25, 25.1]) }
-  jacks = extrude(jack_plan, 6)
-  sketch barrel_plan on xz(-31.9) { barrels = repeat(circle(d: 5.98), at: [[-7.85, 6.2 + jack_z], [-19.55, 6.2 + jack_z]]) }
-  barrels = extrude(barrel_plan, 3.65, down: true)
+  sketch jack_plan on xy(6.2 mm) { bodies = rect(11.5 mm, 13.7 mm, center: [-7.55 mm, 25.1 mm]) + rect(11.5 mm, 13.7 mm, center: [-19.25 mm, 25.1 mm]) }
+  jacks = extrude(jack_plan, 6 mm)
+  sketch barrel_plan on xz(-31.9 mm) { barrels = repeat(circle(d: 5.98 mm), at: [[-7.85 mm, 6.2 mm + jack_z], [-19.55 mm, 6.2 mm + jack_z]]) }
+  barrels = extrude(barrel_plan, 3.65 mm, down: true)
 
   // USB-C socket
-  sketch usb_plan on xz(-33.45) { shell = slot(from: [14.02, 7.9], to: [19.68, 7.9], width: 3.3) }
-  usb = extrude(usb_plan, 7.4)
+  sketch usb_plan on xz(-33.45 mm) { shell = slot(from: [14.02 mm, 7.9 mm], to: [19.68 mm, 7.9 mm], width: 3.3 mm) }
+  usb = extrude(usb_plan, 7.4 mm)
 
   // The radio module, with its antenna over the gap in the board
-  sketch module_plan on xy(6.2) { module = rect(25.5, 18, center: [18.25, -5.65]) }
-  module = extrude(module_plan, 3.1)
+  sketch module_plan on xy(6.2 mm) { module = rect(25.5 mm, 18 mm, center: [18.25 mm, -5.65 mm]) }
+  module = extrude(module_plan, 3.1 mm)
 
   // Thin strips that only keep these parts together as one body
-  sketch strip_plan on xy(6.2) { strips = rect(38, 0.8, center: [3, 26.4]) + rect(1, 28, center: [21.5, 16.5]) }
-  strips = extrude(strip_plan, 0.3)
+  sketch strip_plan on xy(6.2 mm) { strips = rect(38 mm, 0.8 mm, center: [3 mm, 20.9 mm]) + rect(1 mm, 28 mm, center: [21.5 mm, 16.5 mm]) + rect(5 mm, 0.8 mm, center: [19.5 mm, 29 mm]) }
+  strips = extrude(strip_plan, 0.15 mm)
 
   frame origin_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
 }

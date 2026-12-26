@@ -1,4 +1,4 @@
-partdown 2
+partdown 3
 part "Base plate" {
   material "PETG"
   color "#242528"
@@ -6,54 +6,59 @@ part "Base plate" {
   or made by print(walls: 4, infill: 30), material "ASA"
   or made by print(process: "SLS"), material "PA12"
 
-  param gap: length = 0.25 in 0.1..0.5 "Gap round the plate"
-  param recess: length = 0.4 in 0.2..0.4 "How far the plate sits inside the rim"
-  let screws = [[5.75, -20.3], [-23.8, -20.3], [27, 25.1], [-27, 13.5]]
+  param gap: length = 0.25 mm in 0.1..0.5 mm "Gap round the plate"
+  param recess: length = 0.4 mm in 0.2..0.4 mm "How far the plate sits inside the rim"
+  let screws = [[5.75 mm, -20.3 mm], [-23.8 mm, -20.3 mm], [27 mm, 25.1 mm], [-27 mm, 13.5 mm]]
   // why: right in the corners, about 6.5 from every side, for a steady stand. Two of them lie partly on a screw
-  let feet = [[26.4, -25.1, 0], [-26.4, -25.1, 0], [-26.4, 27.3, 0], [26.4, 27.3, 0]]
+  let feet = [[26.4 mm, -25.1 mm, 0 mm], [-26.4 mm, -25.1 mm, 0 mm], [-26.4 mm, 27.3 mm, 0 mm], [26.4 mm, 27.3 mm, 0 mm]]
   // The screw heads lie this far below the surface, as deep as the pockets for the feet, so that no foot tilts on a head
-  let sunk = 0.2
+  let sunk = 0.2 mm
 
   // The plate, a little smaller than the inside of the top
-  sketch plate_plan on xy(recess) { outline = rect(62.6 - 2 * gap, 42.3 - 2 * gap, center: [0, 11.15], corner: 3.8 - gap) + rect(62.6 - 2 * gap, 42.2 - 2 * gap, center: [0, -8.9], corner: 3.8 - gap) }
-  plate = extrude(plate_plan, 2 - recess)
+  sketch plate_plan on xy(recess) { outline = rect(62.6 mm - 2 * gap, 42.3 mm - 2 * gap, center: [0, 11.15 mm], corner: 3.8 mm - gap) + rect(62.6 mm - 2 * gap, 42.2 mm - 2 * gap, center: [0, -8.9 mm], corner: 3.8 mm - gap) }
+  plate = extrude(plate_plan, 2 mm - recess)
 
   // A groove along the front edge holds the display's lower edge
-  sketch step_plan on xy(2) { step = rect(38.6, 3, center: [-10.6, -29.4]) }
-  display_step = cut(step_plan, depth: 0.8)
+  sketch step_plan on xy(2 mm) { step = rect(38.6 mm, 3 mm, center: [-10.6 mm, -29.4 mm]) }
+  display_step = cut(step_plan, depth: 0.8 mm)
 
   // The board stands on these, 2.6 above the plate: room for the sockets' pins
-  sketch post_plan on xy(1.5) { posts = repeat(circle(d: 6.6), at: screws) }
-  posts = extrude(post_plan, 3.1)
+  sketch post_plan on xy(1.5 mm) { posts = repeat(circle(d: 6.6 mm), at: screws) }
+  posts = extrude(post_plan, 3.1 mm)
 
   // These end 0.1 below the board, under the pillars of the top
   // why: the slim one stands between the pins of the line-in socket and the USB socket
-  sketch prop_plan on xy(1.5) { props = repeat(circle(d: 4.4), at: [[-9, -17], [9.5, -18.25], [16.75, -18.5], [23.5, -18], [-1.25, -15], [-11.2, 2.7], [-27.3, 22.1], [28, 7.5], [0, 6.5]]) + circle(d: 3.4, center: [0, 28.4]) }
-  props = extrude(prop_plan, 3)
+  sketch prop_plan on xy(1.5 mm) { props = repeat(circle(d: 4.4 mm), at: [[-9 mm, -17 mm], [9.5 mm, -18.25 mm], [16.75 mm, -18.5 mm], [23.5 mm, -18 mm], [-1.25 mm, -15 mm], [-11.2 mm, 2.7 mm], [-27.3 mm, 22.1 mm], [28 mm, 7.5 mm], [0, 6.5 mm]]) + circle(d: 3.4 mm, center: [0, 28.4 mm]) }
+  props = extrude(prop_plan, 3 mm)
 
   // Three tabs stand behind the front inserts, so that these can't be pushed in. They end below the lights
-  sketch tab_plan on xy(1.5) { tabs = repeat(rect(2.6, 1.5, center: [0, -30 + gap + 0.75]), at: [[13.15, 0], [19.7, 0], [26.25, 0]]) }
-  tabs = extrude(tab_plan, 4.5)
+  sketch tab_plan on xy(1.5 mm) { tabs = repeat(rect(2.6 mm, 1.5 mm, center: [0, -30 mm + gap + 0.75 mm]), at: [[13.15 mm, 0], [19.7 mm, 0], [26.25 mm, 0]]) }
+  tabs = extrude(tab_plan, 4.5 mm)
+
+  // A sill below the front lights closes their boxes under the edge of the board
+  // why: it ends 0.2 below the top of the board, under the lights' windows
+  sketch sill_plan on xy(1.5 mm) { sill = rect(19.85 mm, 0.9 mm, center: [19.475 mm, -24.85 mm]) }
+  light_sill = extrude(sill_plan, 4.5 mm)
 
   // Countersunk M3 screws from below, through plate, post and board
-  screw_holes = hole(plate.bottom, at: [[5.75, -20.3, 0], [-23.8, -20.3, 0], [27, 25.1, 0], [-27, 13.5, 0]], d: 3.4, countersink_d: 6.6 + 2 * sunk)
+  screw_holes = hole(plate.bottom, at: [[5.75 mm, -20.3 mm, 0], [-23.8 mm, -20.3 mm, 0], [27 mm, 25.1 mm, 0], [-27 mm, 13.5 mm, 0]], d: 3.4 mm, countersink_d: 6.6 mm + 2 * sunk)
   // Rubber feet (8 x 2 mm) sit in shallow pockets; they lift the microphone hole off the table
-  foot_pockets = hole(plate.bottom, at: feet, d: 8.4, depth: sunk)
+  foot_pockets = hole(plate.bottom, at: feet, d: 8.4 mm, depth: sunk)
 
   // The microphone hears through a short chimney; a ring of soft foam seals it to the board
-  sketch chimney_plan on xy(1.5) { chimney = circle(d: 4.6, center: [-17.7, -16.63]) }
-  chimney = extrude(chimney_plan, 2.4)
+  sketch chimney_plan on xy(1.5 mm) { chimney = circle(d: 4.6 mm, center: [-17.7 mm, -16.63 mm]) }
+  chimney = extrude(chimney_plan, 2.4 mm)
   // why: a narrower hole makes high tones too loud
-  mic_hole = hole(plate.bottom, at: [-17.7, -16.63, 0], d: 2)
+  mic_hole = hole(plate.bottom, at: [-17.7 mm, -16.63 mm, 0], d: 2 mm)
 
   // The owner's logo, traced from the board
   let u = 1.65
   // why: 0.9 is the middle of the case, which reaches from -32 to 33.8
-  sketch logo_plan on plate.bottom at [0, 0.9, 0] {
-    letter_m = polygon([[-7.5 * u, 3 * u], [-5.5 * u, 3 * u], [-5.5 * u, 2 * u], [-4.5 * u, 2 * u], [-4.5 * u, 1 * u], [-2.5 * u, 1 * u], [-2.5 * u, 2 * u], [-1.5 * u, 2 * u], [-1.5 * u, 3 * u], [0.5 * u, 3 * u], [0.5 * u, -3 * u], [-1.5 * u, -3 * u], [-1.5 * u, 0], [-2.5 * u, 0], [-2.5 * u, -1 * u], [-4.5 * u, -1 * u], [-4.5 * u, 0], [-5.5 * u, 0], [-5.5 * u, -3 * u], [-7.5 * u, -3 * u]])
-    letter_t = polygon([[1.5 * u, 3 * u], [7.5 * u, 3 * u], [7.5 * u, 2 * u], [5.5 * u, 2 * u], [5.5 * u, -3 * u], [3.5 * u, -3 * u], [3.5 * u, 2 * u], [1.5 * u, 2 * u]])
+  sketch logo_plan on plate.bottom at [0, 0.9 mm, 0] {
+    letter_m = polygon([[-7.5 * u * 1 mm, 3 * u * 1 mm], [-5.5 * u * 1 mm, 3 * u * 1 mm], [-5.5 * u * 1 mm, 2 * u * 1 mm], [-4.5 * u * 1 mm, 2 * u * 1 mm], [-4.5 * u * 1 mm, 1 * u * 1 mm], [-2.5 * u * 1 mm, 1 * u * 1 mm], [-2.5 * u * 1 mm, 2 * u * 1 mm], [-1.5 * u * 1 mm, 2 * u * 1 mm], [-1.5 * u * 1 mm, 3 * u * 1 mm], [0.5 * u * 1 mm, 3 * u * 1 mm], [0.5 * u * 1 mm, -3 * u * 1 mm], [-1.5 * u * 1 mm, -3 * u * 1 mm], [-1.5 * u * 1 mm, 0], [-2.5 * u * 1 mm, 0], [-2.5 * u * 1 mm, -1 * u * 1 mm], [-4.5 * u * 1 mm, -1 * u * 1 mm], [-4.5 * u * 1 mm, 0], [-5.5 * u * 1 mm, 0], [-5.5 * u * 1 mm, -3 * u * 1 mm], [-7.5 * u * 1 mm, -3 * u * 1 mm]])
+    letter_t = polygon([[1.5 * u * 1 mm, 3 * u * 1 mm], [7.5 * u * 1 mm, 3 * u * 1 mm], [7.5 * u * 1 mm, 2 * u * 1 mm], [5.5 * u * 1 mm, 2 * u * 1 mm], [5.5 * u * 1 mm, -3 * u * 1 mm], [3.5 * u * 1 mm, -3 * u * 1 mm], [3.5 * u * 1 mm, 2 * u * 1 mm], [1.5 * u * 1 mm, 2 * u * 1 mm]])
   }
-  logo = cut(logo_plan, depth: 0.4)
+  logo = cut(logo_plan, depth: 0.4 mm)
 
   frame origin_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
   frame print_bed = place(plate.bottom, at: [0, 0])

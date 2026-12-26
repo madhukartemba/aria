@@ -1,0 +1,15 @@
+partdown 3
+part "Test piece" {
+  material "PETG"
+  color "#242528"
+  made by print(walls: 4, infill: 100)
+
+  // The rear right part of the top, cut from the real one: a socket hole, the optical opening with the LED's slot, the USB opening, the power light, a screw hole and a slot for a touch spring
+  // why: it shows in a short print whether the printer's gaps suit, before the whole top is printed
+  whole = import("cup.part")
+  sketch keep_plan on xy(-1 mm) { kept = rect(47 mm, 24 mm, center: [9.9 mm, 23.9 mm]) + rect(9.4 mm, 4 mm, center: [0, 12.2 mm]) }
+  piece = cut(keep_plan, outside: true)
+
+  frame origin_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  frame print_bed = place(origin: [10 mm, 22 mm, 14.6 mm], z: [0, 0, 1], x: [1, 0, 0])
+}

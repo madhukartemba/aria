@@ -1,4 +1,4 @@
-partdown 2
+partdown 3
 assembly "Aria case" {
   // Looks straight up from the table: z = 0 is the lower rim of the top, the front is at -Y
   use top = part("cup.part")
@@ -15,6 +15,9 @@ assembly "Aria case" {
   // Sends the light for the optical output
   use led = part("led.part")
 
+  // Closes the opening for the optical cable while none is plugged in
+  use dust_plug = part("dust_plug.part")
+
   // White inserts for the four lights
   use front_inserts = part("front_insert.part", copies: 3)
   use power_insert = part("back_insert.part")
@@ -27,6 +30,7 @@ assembly "Aria case" {
   joint washer_seats = fixed(top.touch_spots, washers.lid_top, same_way: true)
   joint clip_seats = fixed(top.touch_spots, spring_clips.lid_top, same_way: true)
   joint display_seat = fixed(top.origin_point, display.origin_point, same_way: true)
+  joint dust_plug_seat = fixed(top.origin_point, dust_plug.origin_point, same_way: true)
   joint screw_seats = fixed(base.screw_seats, screws.head)
   joint foot_seats = fixed(base.foot_seats, feet.glue)
   joint front_insert_seats = fixed(top.front_light_seats, front_inserts.face_seat, same_way: true)

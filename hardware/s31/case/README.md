@@ -1,24 +1,30 @@
 # Case for the S31 board
 
-65.8 × 65.8 × 14.6 mm without the feet, two printed parts and small white inserts for the lights. **Not printed yet:** fit and strength are calculated only.
+65.8 × 65.8 × 14.6 mm without the feet, two printed parts, small white inserts for the lights and a dust plug. **Not printed yet:** fit and strength are calculated only.
 
 ![The case from four sides](case.png)
 
 - The top is a cup with the lid, all four walls and ribs inside; the base is a plate that sits inside its rim, held by four screws from below.
-- The display stands behind the front wall, so that only its lit area shows. The light sensor looks out of the left side, the microphone out of the base.
+- The display stands behind the front wall, so that only its lit area shows, with 0.7 to 1 mm of black glass around it. The light sensor looks out of the left side, the microphone out of the base.
 - The board has 0.3 mm of air at the sides and the back. The socket holes are closed all round, so the board goes in tilted, sockets first.
-- The opening between USB-C and line-in is the socket for an optical cable (TOSLINK, square plug, JEITA RC-5720C). It is flush with the back; a guide inside, hanging from the lid, holds the plug. The plug's tip ends 0.1 mm before the red LED on the board. **An experiment:** how firmly the plug sits depends on the printer. If it is too tight or too loose, change "Width of the opening for the optical cable" (6.2 mm). Light and dust get in while no cable is plugged in.
-- The lid is 1.8 mm thick, because the touch springs work through it. Their spots are not marked.
+- The opening between USB-C and line-in is the socket for an optical cable (TOSLINK, square plug, JEITA RC-5720C). It is flush with the back; a guide inside, hanging from the lid and closed towards the board, holds the plug. A slot at its end sets the red LED's place, and the plug's tip ends 0.1 mm before the LED. **An experiment:** how firmly the plug sits depends on the printer. If it is too tight or too loose, change "Width of the opening for the optical cable" (6.2 mm). A dust plug closes the opening while no cable is plugged in, and keeps the red light in.
+- The lid is 1.8 mm thick, but only 1 mm above the touch springs: calculated, a finger adds about 1.9 times the signal that it would through 1.8 mm. The spots are not marked.
+- Every light has black walls of its own down to just above the board, so little of it reaches the next window, the display or the sockets. Some gap has to stay, since the board is tilted in.
 - The four rubber feet stand in the corners. Two of them lie partly on a screw; the screw heads sit 0.2 mm below the surface, so no foot tilts.
 
 ## Print
 
 | File | What | Color |
 | --- | --- | --- |
-| [black.3mf](black.3mf) | Top, base, six clips that hold the springs | black PETG, about 32 g with the inserts |
+| [black.3mf](black.3mf) | Top, base, six clips that hold the springs, dust plug | black PETG |
+| [test.3mf](test.3mf) | Print this first: the rear right part of the top, one clip, the dust plug | black PETG |
 | [white.3mf](white.3mf) | Three inserts for the front lights, one for the power light at the back | white PETG |
 
-Walls and infill are in the files. Print the top first and try a board in it: a printer that is off by more than 0.2 mm may make it too tight at the sides; sand it a little then.
+Walls and infill are in the files. Use PETG, not PLA: PLA goes soft at 55 to 60 °C, and the inside may get that warm in a hot room.
+
+Nothing needs supports, the white inserts neither. The top lies on its lid, and the lower edge of the display window is a bridge of 24 mm: if your printer sags there, paint supports into the window only.
+
+Try in the test piece whether an audio plug, a USB-C plug, the optical cable, the LED and a washer with its clip fit. Then print the top and try a board in it: a printer that is off by more than 0.2 mm may make it too tight at the sides; sand it a little then.
 
 ## Also needed
 
@@ -30,24 +36,26 @@ Walls and infill are in the files. Print the top first and try a board in it: a 
 
 ## Put it together
 
-0. For the optical output, solder the red LED lying on a 1.6 mm scrap of circuit board, its tip 7.8 mm from the rear edge. The shorter leg goes into the square hole.
+0. For the optical output, bend both legs of the red LED down right behind its rim and push them loosely through the board, the shorter one into the square hole. Don't solder it yet; tape holds it.
 1. Lay the top on its lid. Push the white inserts in from inside: the three with feet at the front, the flat one at the back.
 2. In each of the six round slots: a washer, a clip on it, a spring in the clip. Turn the clips' openings towards the audio sockets.
 3. Set the display in its recess, upper edge first. Its wires stay on.
-4. Tilt the board in, parts side down and sockets first, then lay the front edge down. Don't force it: calculated, there are 0.2 mm to spare, and an LED that sits too high or too far back takes them away.
-5. Stick the foam ring on the tube inside the base, set the base in, and drive the screws in slowly by hand.
-6. Stick the feet onto the shallow marks in the corners, last of all: two of them have to come off to open the case.
+4. Tilt the board in, parts side down and sockets first, then lay the front edge down. The LED slides into its slot; take its tape off before the front goes down. Don't force it: calculated, there are 0.2 to 0.4 mm to spare, depending on the height of the audio sockets.
+5. The LED's legs now stick out of the board's underside. Push the LED into the slot as far as it goes and towards the sockets until its rim stops, solder it, and cut the legs to 2 mm at most.
+6. Stick the foam ring on the tube inside the base, set the base in, and drive the screws in slowly by hand.
+7. Push the dust plug in.
+8. Stick the feet onto the shallow marks in the corners, last of all: two of them have to come off to open the case.
 
 ## Checked by calculation
 
 | Load | Result |
 | --- | --- |
-| Thumb (50 N) on the lid | bends 0.26 mm; would take 2.7 times the load |
-| Thumb (50 N) above the display | bends 0.20 mm; 2.8 times |
-| 75 N above the display | bends 0.30 mm; 1.8 times. **Misses the limits** of 0.2 mm and 2 times; the display has 0.4 mm of play in height, so the glass should not be squeezed |
+| Thumb (50 N) on the lid | bends 0.26 mm; would take 2.4 times the load |
+| Thumb (50 N) above the display | bends 0.196 mm; 2.5 times. Just within the limit of 0.2 mm |
+| 75 N above the display | bends 0.30 mm; 1.65 times. **Misses the limits** of 0.2 mm and 2 times; the display has 0.4 mm of play in height, so the glass should not be squeezed |
 
 Calculated for the worst case: the front right screw, halfway between two feet, and most of the board and base carry nothing.
 
-Not checked: a fall, and what the walls do to the antenna. Compare the Wi-Fi signal with and without the lid on the first board.
+Not checked: how much light still gets through, how firmly the dust plug holds, a fall, and what the walls do to the antenna. Compare the Wi-Fi signal with and without the lid on the first board.
 
-`source/` has the shapes in the text format of Claude's 3D Builds, where the case was designed; change them there, then export both files again.
+`source/` has the shapes in the text format of Claude's 3D Builds, where the case was designed; change them there, then export the three print files again.
