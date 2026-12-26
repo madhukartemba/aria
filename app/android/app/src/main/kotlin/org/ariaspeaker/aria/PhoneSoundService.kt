@@ -394,7 +394,7 @@ class PhoneSoundService : Service() {
     /** Android has no slider for notifications without a media session, which would take over the phone's
      *  volume keys. So there is a bar to tap on, and two buttons for small steps. */
     private fun volumeView(layout: Int, level: Int) = RemoteViews(packageName, layout).apply {
-        setTextViewText(R.id.title, "This phone's sound on $name")
+        setTextViewText(R.id.title, if (layout == R.layout.notification_small) "On $name" else "This phone's sound on $name")
         setTextViewText(R.id.level, "$level")
         setOnClickPendingIntent(R.id.minus, volume(1, "by", -2))
         setOnClickPendingIntent(R.id.plus, volume(2, "by", 2))
