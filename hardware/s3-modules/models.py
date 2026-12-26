@@ -58,7 +58,8 @@ SHAPES["LED_FLAT_3MM"] = [("cyly", RED, -0.23, 2.0, OPTICAL_AXIS - 1.5, 2.77, _t
     ("box", METAL, x - .25, 0, OPTICAL_AXIS - .25, x + .25, 1.0, OPTICAL_AXIS + .25) for x in (0, 2.54)]
 for n in (2, 4):
     w = 2 * (n - 1)
-    SHAPES[f"JST_PH_S{n}B"] = [("box", WHITE, -1.95, -1.35, 0, w + 1.95, 6.25, D.JST_HEIGHT), ("box", DARK, -.9, 6.2, 1.2, w + .9, 6.27, 3.9)]
+    SHAPES[f"JST_PH_B{n}B"] = [("box", WHITE, -1.95, -1.7, 0, w + 1.95, 2.8, 6.0), ("box", DARK, -1.4, -1.1, 5.9, w + 1.4, 2.2, 6.02)] + [
+        ("box", METAL, 2 * i - .3, -.3, 6.0, 2 * i + .3, .3, 6.06) for i in range(n)]
 SHAPES["R_Axial"] = [("box", TAN, .7, -1.2, .1, 6.92, 1.2, 2.5), ("box", METAL, -.3, -.3, 0, 7.92, .3, .8)]
 
 

@@ -67,11 +67,11 @@ def picture(name, title, labels):
 jack = lambda ref: (D.PARTS[ref]["at"][0], D.BOARD_H - 5)
 back = D.BOARD_H
 modules = picture("out/top.png", "With the modules", [
-    ("Line-out", jack("J6"), "left", back - 4), ("Line-in", jack("J7"), "left", back - 11), ("DAC\nPCM5102", (75, 61), "left", 61), ("ADC\nPCM1808", (60, 44), "left", 45),
-    ("ESP32\nin sockets\n(Bluetooth)", (76, 24), "left", 30), ("Display", middle("J3"), "left", 8), ("Light sensor\nGY-302", (33.1, 7.5), "left", 16.5),
+    ("Line-out", jack("J6"), "left", back - 4), ("Line-in", jack("J7"), "left", back - 11), ("DAC\nPCM5102", (75, 66), "left", 66), ("ADC\nPCM1808", (60, 50), "left", 50),
+    ("ESP32\nin sockets\n(Bluetooth)", (76, 30), "left", 35), ("Display", middle("J3"), "left", 8.5), ("Light sensor\nGY-302", (8, 8), "right", 16),
     ("USB-C: UART", (22.5, back - 3), "right", back - 3.5), ("USB-C: PROG\n(power, USB sound)", (11, back - 4), "right", back - 9), ("Optical out\n(red LED)", (D.OPTICAL_X, back - 10), "right", back - 18),
-    ("100 Ω", middle("R1"), "right", back - 26), ("S3-PRO", (10, 53), "right", 53), ("100 Ω", middle("R2"), "right", 36.5), ("Touch board,\n2 plugs", middle("J2"), "right", 11), ("", middle("J1"), "right", 11),
-    ("White LED", middle("J4"), "right", 2.5), ("Pad for the\nESP32's GPIO 0", middle("J5"), "left", 0)])
+    ("100 Ω", middle("R1"), "right", back - 26), ("S3-PRO", (10, 53), "right", 53), ("100 Ω", middle("R2"), "right", 42), ("Touch board,\n2 plugs", middle("J2"), "left", 17), ("", middle("J1"), "left", 17),
+    ("White LED", middle("J4"), "right", 2), ("Pad for the\nESP32's GPIO 0", middle("J5"), "left", 0)])
 bare = picture("out/top-bare.png", "Without them", [("Screw holes", D.HOLES[0], "right", 80), ("", D.HOLES[1], "right", 80)])
 both = Image.new("RGB", (modules.width + bare.width, modules.height), "white")
 both.paste(modules, (0, 0)); both.paste(bare, (modules.width, 0))

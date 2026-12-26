@@ -361,17 +361,17 @@ def style_texts(b, f, ref, part):
         b.Add(t)
     f.Reference().SetVisible(False)
     x, y, _ = part["at"]
-    if "JST" in part["fp"]:                        # its name behind it; pin names under the plug and on the underside
+    if "JST" in part["fp"]:                        # its name behind it; pin names in front of it and on the underside
         for p, n in zip(sorted(pads, key=lambda p: int(p.GetNumber())), part["names"]):
             for back in (False, True):
-                add(n, p.GetPosition().x / 1e6, y - 3.0, 0.9, 90, back)
-        add(part["value"], cx, y + 2.35, 0.95)
+                add(n, p.GetPosition().x / 1e6, y - (3.0 if back else 4.7), 0.9, 90, back)
+        add(part["value"], cx, y + 3.1, 0.95)
         add(part["value"], cx, y - 5.4, 1.0, back=True)
     elif "PJ-324M" in part["fp"]:
         add(part["value"], x + 0.5, y - 4.0, 0.9)
         add(part["value"], x, y - 4.2, 1.0, back=True)
     elif part["value"] == "IO0":
-        add("IO0", x, y + 2.35, 0.95)
+        add("IO0", x, y + 3.1, 0.95)
         add("IO0", x, y - 3.0, 0.9, 90, back=True)
     elif part["kind"] == "LED":
         add("OPTICAL", x + 1.27, y + 8.2, 0.9)
