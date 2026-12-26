@@ -24,6 +24,7 @@ print(f"{sys.argv[1]}: OVERLAP {abs(v):.2f} mm3 at", " ".join(f"{a:.1f}..{b:.1f}
 P
   else echo "$1: ok"; fi
 }
+if [ "${1:-}" = parts ]; then try top-and-base check_parts; try display check_display; exit $bad; fi
 if [ $# -gt 0 ]; then for s in "$@"; do try "step-$s" check_top "$s"; done; exit $bad; fi      # only some steps: ./check.sh "s=4.8;down=3"
 for s in 0 1.2 2.4 3.6 4.8; do try "slide-$s" check_top "s=$s"; done
 for d in 3 8 14 20 26; do try "from-below-$d" check_top "s=4.8;down=$d"; done

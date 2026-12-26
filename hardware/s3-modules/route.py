@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""route.py export: board -> Specctra file for the autorouter. route.py import: result -> board, plus ground planes."""
+"""route.py export [order]: board -> Specctra file for the autorouter. route.py import: result -> board, plus ground planes."""
+import random
+import re
 import sys
 import pcbnew
 import design as D
@@ -30,6 +32,33 @@ def stitch(b):
     print(n, "ground vias")
 
 
+def shuffle_nets(file, order):
+    """The router finds another way for every order of the nets, some better than others. 0 is KiCad's own, which changes whenever the board is drawn again."""
+    text = open(file).read()
+
+    def end(i):                                     # of the bracket that opens at i
+        depth = 0
+        while True:
+            depth += (text[i] == "(") - (text[i] == ")"); i += 1
+            if not depth: return i
+    first = i = text.index("(net ", text.index("(network")); nets = []
+    while text.startswith("(net ", i):
+        nets.append(text[i:end(i)]); i = end(i)
+        while text[i].isspace(): i += 1
+    if order: random.Random(order).shuffle(nets)
+    open(file, "w").write(text[:first] + "\n    ".join(nets) + "\n    " + text[i:])
+
+
+def audio_apart(file):
+    """For the router only: other tracks stay 0.55 mm away from the audio lines (and the next pin still fits)."""
+    text = open(file).read()
+    for n in D.AUDIO:
+        text = re.sub(r"(\(class kicad_default[^()]*?)\s/" + n + r"(?=\s)", r"\1", text, count=1)
+    i = text.index("(class ")
+    names = " ".join("/" + n for n in D.AUDIO)
+    open(file, "w").write(text[:i] + f'(class audio {names}\n      (circuit (use_via "Via[0-1]_800:400_um"))\n      (rule (width 300) (clearance 550))\n    )\n    ' + text[i:])
+
+
 b = pcbnew.LoadBoard(N + ".kicad_pcb")
 if sys.argv[1] == "export":
     # The router only knows the outline: show it a smaller one, to keep tracks off the edge.
@@ -44,6 +73,8 @@ if sys.argv[1] == "export":
         s.SetStart(mm(*p)); s.SetEnd(mm(*q)); s.SetLayer(pcbnew.Edge_Cuts)
         b.Add(s)
     assert pcbnew.ExportSpecctraDSN(b, f"out/{N}.dsn")
+    shuffle_nets(f"out/{N}.dsn", int(sys.argv[2]) if len(sys.argv) > 2 else 0)
+    audio_apart(f"out/{N}.dsn")
 else:
     assert pcbnew.ImportSpecctraSES(b, f"out/{N}.ses")
     for layer in (pcbnew.F_Cu, pcbnew.B_Cu):       # ground on both sides, except at the antennas

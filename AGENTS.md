@@ -44,7 +44,7 @@ real network or anything else personal.
 | `docs/s31.md` | Plan for a board with one ESP32-S31: findings, pins, risks, how to work on it |
 | `docs/pcb.md` | Draft that became `hardware/s3/`: reasons for circuits and parts |
 | `hardware/s3/` | The Aria board with the ESP32-S3 (called v1 until 2026-12-25), bare chips: KiCad files and the scripts that generate them |
-| `hardware/s3-modules/` | Board for ready-made parts (S3-PRO, ESP32 devkit, PCM5102, PCM1808, GY-302, TTP224), through-hole only, and its case in OpenSCAD (`case/`). Placed, not routed; `./build.sh place` draws it, `case/build.sh` checks and exports the case. After a change of `design.py` or `models.py` run both |
+| `hardware/s3-modules/` | Board for ready-made parts (S3-PRO, ESP32 devkit, PCM5102, PCM1808, GY-302, TTP224), through-hole only, and its case in OpenSCAD (`case/`). Routed on 2026-12-27 (`routing.ses`), not built; `./build.sh place` draws it without tracks, `./build.sh keep` with them, `./try.sh` looks for a new routing after a move, `case/build.sh` checks and exports the case. After a change of `design.py` or `models.py` run both |
 | `hardware/s31/case/` | 3D-printed case for the S31 board: files to print, how to put it together, source |
 | `hardware/s31/` | The smaller board with one ESP32-S31, same kind of scripts; routed on 2026-12-24; `./build.sh place` draws the placement without routing; `sim/run.sh` simulates crosstalk, supply, audio circuits, USB, heat, tolerances, static discharge and radio noise, and reads the factory files back; run it after a new routing |
 | `website/` | The website https://aria.madhukartemba.in: static files on Cloudflare; how to change and deploy it is in its README |

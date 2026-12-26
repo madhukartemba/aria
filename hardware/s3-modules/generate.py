@@ -6,7 +6,7 @@
 
 Needs KiCad 9 with its Python module (apt: kicad kicad-footprints kicad-symbols).
 """
-import json, os, re, subprocess, sys, uuid
+import json, math, os, re, subprocess, sys, uuid
 import pcbnew
 import design as D
 import models
@@ -63,6 +63,8 @@ def module_footprint(name, m):
         just = {"left": "right", "right": "left"}[just]
         out.append(f'(fp_text user {q(pin)} (at {tx:.3f} {ty:.3f} {rot + 180}) (unlocked yes) (layer "F.SilkS") '
                    f'(effects (font (size 0.8 0.8) (thickness 0.12)) (justify {just})))')
+        out.append(f'(fp_text user {q(pin)} (at {tx:.3f} {ty:.3f} {rot}) (unlocked yes) (layer "B.SilkS") '     # the same on the underside
+                   f'(effects (font (size 0.8 0.8) (thickness 0.12)) (justify {just} mirror)))')
     out.append(")")
     return "\n".join(out)
 
@@ -327,19 +329,61 @@ def write_board():
         z.SetDoNotAllowPads(False); z.SetDoNotAllowFootprints(False)
         z.SetLayer(pcbnew.F_Cu)
         z.SetZoneName("audio")
-    for text, x, y, size in D.TEXTS:
-        t = pcbnew.PCB_TEXT(b)
-        t.SetText(text); t.SetPosition(mm(x, y)); t.SetLayer(pcbnew.F_SilkS); t.SetTextAngleDegrees(180)
-        t.SetTextSize(mm(size, size)); t.SetTextThickness(pcbnew.FromMM(size * 0.15))
-        b.Add(t)
-    f = pcbnew.FootprintLoad("aria.pretty", "MadhukarTemba_Logo")
-    f.SetFPID(pcbnew.LIB_ID("aria", "MadhukarTemba_Logo")); f.SetReference("LOGO1")
-    f.SetAttributes(pcbnew.FP_EXCLUDE_FROM_BOM | pcbnew.FP_EXCLUDE_FROM_POS_FILES | pcbnew.FP_BOARD_ONLY)
-    f.Reference().SetVisible(False); f.Value().SetVisible(False)
-    b.Add(f)
-    f.SetPosition(mm(*D.LOGO)); f.SetOrientationDegrees(180)       # reads the right way up from the front
+    marks(b)
     b.BuildConnectivity()
     pcbnew.SaveBoard(NAME + ".kicad_pcb", b)
+
+
+def marks(b):
+    """Names and lettering, in the style of hardware/s31. On top everything reads the right way up from the front."""
+    def text(t, x, y, size, back=True):
+        s = pcbnew.PCB_TEXT(b)
+        s.SetText(t); s.SetPosition(mm(x, y)); s.SetLayer(pcbnew.B_SilkS if back else pcbnew.F_SilkS)
+        s.SetTextSize(mm(size, size)); s.SetTextThickness(pcbnew.FromMM(size * 0.15)); s.SetMirrored(back); s.SetTextAngleDegrees(0 if back else 180)
+        b.Add(s)
+
+    def logo(name, ref, x, y, back):
+        f = pcbnew.FootprintLoad("aria.pretty", name)
+        f.SetFPID(pcbnew.LIB_ID("aria", name)); f.SetReference(ref)
+        f.SetAttributes(pcbnew.FP_EXCLUDE_FROM_BOM | pcbnew.FP_EXCLUDE_FROM_POS_FILES | pcbnew.FP_BOARD_ONLY)
+        f.Reference().SetVisible(False); f.Value().SetVisible(False)
+        b.Add(f)
+        f.SetPosition(mm(x, y))
+        if back:
+            f.Flip(f.GetPosition(), pcbnew.FLIP_DIRECTION_LEFT_RIGHT)
+        else:
+            f.SetOrientationDegrees(180)
+
+    def wordmark(x, y, h, width, back):
+        """ARIA in thin lines, the A without its bar, as on the display's start screen."""
+        turn = lambda pts: [(x - u * h, y + v * h if back else y - v * h) for u, v in pts]
+        bowl = [(0.37 + 0.29 * math.sin(k * math.pi / 12), -0.21 - 0.29 * math.cos(k * math.pi / 12)) for k in range(13)]
+        a, gap = [(-0.46, 0.5), (0, -0.5), (0.46, 0.5)], 0.62
+        for shift, letter in ((-(0.33 + gap * 1.5 + 0.46), [a]),
+                              (-(0.33 + gap / 2), [[(0, 0.5), (0, -0.5), *bowl, (0, 0.08)], [(0.36, 0.08), (0.68, 0.5)]]),
+                              (0.33 + gap / 2, [[(0, -0.5), (0, 0.5)]]),
+                              (0.33 + gap * 1.5 + 0.46, [a])):
+            for part in letter:
+                points = turn([(u + shift, v) for u, v in part])
+                for p, q in zip(points, points[1:]):
+                    s = pcbnew.PCB_SHAPE(b, pcbnew.SHAPE_T_SEGMENT)
+                    s.SetStart(mm(*p)); s.SetEnd(mm(*q)); s.SetWidth(pcbnew.FromMM(width)); s.SetLayer(pcbnew.B_SilkS if back else pcbnew.F_SilkS)
+                    b.Add(s)
+
+    # top: between the plugs and the ESP32, where no module covers it
+    wordmark(49.5, 13.3, 2.7, 0.42, False)
+    logo("MadhukarTemba_Logo", "LOGO1", *D.LOGO, False)
+    # underside: the name between the ESP32's two rows of pins, all on one axis
+    x = 60.0
+    wordmark(x, 25.2, 5.0, 0.7, True)
+    text("HI-FI STREAMER", x, 30.3, 1.7)
+    text("aria.madhukartemba.in", x, 33.6, 1.35)
+    text(f"S3 + MODULES  \u00b7  REV {D.REVISION}  \u00b7  {D.DATE.upper()}", x, 36.2, 1.0)
+    logo("MadhukarTemba_Logo_Small", "LOGO2", 16.6, 60.5, True)
+    for name, tx, ty, size in (("S3-PRO", 16.6, 68.0, 1.5), ("PCM1808", 48.5, 58.6, 1.5), ("LINE-IN ADC", 48.5, 61.0, 1.0), ("PCM5102", 82.0, 58.6, 1.3), ("DAC", 82.0, 60.8, 1.0),
+                               ("GY-302", 8.6, 9.0, 1.3), ("LIGHT SENSOR", 8.6, 11.2, 0.9), ("ESP32", 41.0, 25.2, 1.3), ("BLUETOOTH", 41.0, 27.4, 0.9),
+                               ("OPTICAL", D.OPTICAL_X, D.BOARD_H - 9.0, 1.1), ("LED", 10.4, 1.7, 0.9), ("USB-C", 16.6, D.BOARD_H - 3.0, 1.3), ("POWER 5 V", 16.6, D.BOARD_H - 5.2, 1.0)):
+        text(name, tx, ty, size)
 
 
 def style_texts(b, f, ref, part):
@@ -374,7 +418,7 @@ def style_texts(b, f, ref, part):
         add("IO0", x, y + 3.1, 0.95)
         add("IO0", x, y - 3.0, 0.9, 90, back=True)
     elif ref == "D2":
-        add("LED", x + 4.6, y + 0.2, 0.9)
+        add("LED", x + 3.6, y, 0.9)
         add("K", x + 1.6, y, 0.9)
     elif part["kind"] == "LED":
         add("OPTICAL", x + 1.27, y + 8.2, 0.9)

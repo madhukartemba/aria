@@ -36,12 +36,13 @@ x0 = -gap - wall;   x1 = board_w + gap + wall;
 y0 = -front_room - wall;  y1 = board_h + gap + wall_back;
 middle = (x0 + x1) / 2;
 front_screws = [[4, -6.5], [board_w - 4, -6.5]];
-display_x = 30;               // on the left, as in the sketch
-display_z = 18;                // high enough for the plugs' cables to pass below it
-feet = [[12, -3], [78, -3], [12, 85.5], [78, 85.5]];
+window = [25.6, 8.2];          // the display's window as seen from outside, with its bevel
+display_x = x0 + (x1 - led_x - led_hole / 2) + window[0] / 2 + 0.15;     // window and LED hole are equally far from the case's ends
+display_z = top_z + led_z - 0.8;   // its window is level with the white LED
+feet = [[12, -3], [78, -3], [12, 87], [78, 87]];
 // posts of the base that carry the board, and what comes down from the lid onto the board above some of them
-pillars = [[63, 13.5], [82, 19]];
-posts = concat(pillars, [[1.7, 7], [50, 29], [30, 29], [40, 59], [73.4, 89], [73.4, 56], [21, 46], [86, 5.5]]);
+pillars = [[63, 13.5], [82, 20]];
+posts = concat(pillars, [[1.7, 7], [50, 29], [30, 29], [40, 59], [73.4, 90], [73.4, 56], [21, 46], [86, 5.5]]);
 
 module rounded(ax, ay, bx, by, r) {                       // rectangle; r: front, back
     hull() for (x = [0, 1]) {
@@ -93,7 +94,7 @@ module display_cuts() {
     translate([display_x - w / 2, y0 + 1.2, -1]) cube([w, 2.75, top + 1]);                                // open below: the display slides up into it
     translate([display_x - 0.2 + 0.05, 0, display_z + 0.8]) {                                           // window: the lit area is a little above the middle
         along_y(y0 - 1, y0 + 2) slot(24.4, 7, 1.6);
-        hull() { along_y(y0 - eps, y0 + eps) slot(25.6, 8.2, 2.2); along_y(y0 + 0.6, y0 + 0.61) slot(24.4, 7, 1.6); }
+        hull() { along_y(y0 - eps, y0 + eps) slot(window[0], window[1], 2.2); along_y(y0 + 0.6, y0 + 0.61) slot(24.4, 7, 1.6); }
     }
 }
 
@@ -130,7 +131,7 @@ module top_part() {
         for (p = concat(holes, front_screws)) translate([p[0], p[1], 0]) cylinder(d = boss_hole, h = top_z + 11, $fn = 24);
         optical_cuts();
         display_cuts();
-        translate([board_w - 8, -3.9, top_z]) cube([8, 1, 6]);           // the light sensor's module passes the screw pillar here while it slides in
+        for (p = front_screws) translate([p[0], p[1], -eps]) cylinder(d = 7.2, h = top_z + 0.3, $fn = 40);      // the base's posts stand here, beside the display's rail
         for (x = jacks_x) along_y(y1 - 5, y1 + 1) translate([x, top_z + jack_z]) circle(d = 7, $fn = 40);
         along_y(y1 - 5, y1 + 1) translate([usb_x, top_z + usb_z]) slot(usb_opening[0], usb_opening[1], 2.5);
         // the S3-PRO's edge may reach a little further than measured
@@ -198,3 +199,4 @@ if (part == "check_top") intersection() { top_part(); translate([0, -s, top_z - 
 if (part == "check_base") intersection() { base_part(); translate([0, 0, top_z]) { translate([0, 0, 0.02]) board(); pin_ends(); } }
 if (part == "check_parts") intersection() { top_part(); translate([0, 0, -0.02]) base_part(); }
 if (part == "check_display") intersection() { union() { top_part(); base_part(); translate([0, -s, top_z]) board(); } union() { display_shape(); touch_shape(); } }
+echo(gap_left = display_x - 0.15 - window[0] / 2 - x0, gap_right = x1 - led_x - led_hole / 2, display_x = display_x);

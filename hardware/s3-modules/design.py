@@ -9,7 +9,7 @@ PITCH = 2.54
 
 # USB, optical output, line-in and line-out at the back (y = BOARD_H), the plugs for display and touch board
 # in a row at the front with nothing above them: the owner wants to reach them easily.
-BOARD_W, BOARD_H = 90.0, 94.0
+BOARD_W, BOARD_H = 90.0, 95.7
 CORNER_FRONT, CORNER_BACK = 4.0, 5.0
 
 
@@ -157,7 +157,7 @@ PARTS = {
     }, (70.0, 77.4, 0)),
     "U5": module("GY_302", "GY-302 (BH1750) light sensor", {
         "VCC": "+3V3", "GND": "GND", "SCL": "SCL", "SDA": "SDA", "ADDR": "GND",      # address 0x23
-    }, (18.2, 3.1, 0)),
+    }, (18.2, 4.67, 0)),
 
     "J6": conn("LINE OUT", "aria:PJ-324M", [("S", "GND"), ("R", "OUT_R"), ("RSW", None), ("TSW", None), ("T", "OUT_L")],
                (79.9, BOARD_H, 180)),
@@ -168,13 +168,13 @@ PARTS = {
     "J5": conn("IO0", "Connector_PinHeader_2.54mm:PinHeader_1x01_P2.54mm_Vertical", [("IO0", "BT_IO0")],
                (54.0, 7.0, 0), "Wire to GPIO 0 of the ESP32 (its BOOT button), so that the S3 can program it"),
     # The only resistors, one for each LED. Everything else has what it needs on its module.
-    "R1": res("100", "OPTICAL", "OPTICAL_A", (35.2, 76.6, 0), "About 12 mA through the red LED"),
-    "R2": res("100", "LIGHT_A", "LIGHT_ON", (21.6, 5.2, 0), "A few mA through the white LED. Same value as R1, 220 is fine too"),
+    "R1": res("100", "OPTICAL", "OPTICAL_A", (35.2, 78.3, 0), "About 12 mA through the red LED"),
+    "R2": res("100", "LIGHT_A", "LIGHT_ON", (22.0, 2.2, 0), "A few mA through the white LED. Same value as R1, 220 is fine too"),
     "D1": dict(kind="LED", value="LED 3 mm red", fp="aria:LED_FLAT_3MM", nets={"1": "GND", "2": "OPTICAL_A"},
                at=(OPTICAL_X - 1.27, BOARD_H - OPTICAL_LEGS, 0),
                note="Optical output (TOSLINK). Clear, about 650 nm, legs bent by 90 degrees. The square pad is the short leg"),
     "D2": dict(kind="LED", value="LED 3 mm white", fp="aria:LED_FLAT_3MM", shape="LED_WHITE", nets={"1": "GND", "2": "LIGHT_A"},
-               at=(23.8, 1.6, 180), note="Looks through a hole in the case's front wall. Legs bent by 90 degrees, its middle 5 mm above the board"),
+               at=(16.07, 1.6, 180), note="Looks through a hole in the case's front wall. Legs bent by 90 degrees, its middle 6.4 mm above the board"),
 }
 
 JST_PINS_Y = 7.0
@@ -194,20 +194,23 @@ jst("J3", "OLED", [("3V3", "+3V3"), ("GND", "GND"), ("SDA", "SDA"), ("SCL", "SCL
 
 # For M3 screws, from below through the case's base. The front edge is held by the case, without screws:
 # there they would stand in front of the antennas.
-HOLES = [(36.2, 89.5), (70.15, 86.5)]
+HOLES = [(36.2, 91.2), (70.15, 88.2)]
 SCREW_HEAD = 6.0
 
 # Track width in mm. 3.3 V only feeds the small parts, about 0.1 A; 0.35 fits between two pins.
 POWER_NETS = {"GND": 0.8, "+5V": 0.8, "+3V3": 0.35}
 
+# Analog lines: short and away from the others
+AUDIO = ["IN_L", "IN_R", "OUT_L", "OUT_R"]
+
 # No copper under and in front of the antennas: (x1, y1, x2, y2)
-KEEPOUT = [(0.5, 15.2, 33.0, 34.0), (5.5, 34.0, 27.7, 38.0), (82.7, 0.5, 89.5, 44.0)]
+KEEPOUT = [(0.5, 17.0, 33.0, 35.7), (5.5, 35.7, 27.7, 39.7), (82.7, 0.5, 89.5, 44.0)]
 
 # Around the jacks the front only has ground, so that no other track passes the audio lines there
-GROUND_ONLY_FRONT = [(54.0, 79.5, 89.5, 93.5)]
+GROUND_ONLY_FRONT = [(54.0, 81.2, 89.5, 95.2)]
 
-TEXTS = [("ARIA", 16.6, 54.0, 2.2), ("S3 + modules, rev A", 16.6, 50.8, 1.0)]
-LOGO = (17.0, 20.5)
+REVISION, DATE = "A", "Dec 2026"           # printed on the underside; count up when a changed board is ordered
+LOGO = (17.0, 22.4)
 
 
 # ---- checks of the placement --------------------------------------------------------------------------

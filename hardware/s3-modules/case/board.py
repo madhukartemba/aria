@@ -16,7 +16,7 @@ out = ["// Made by board.py from ../design.py and ../models.py. Do not edit.",
        f"optical_x = {D.BOARD_W - D.OPTICAL_X}; optical_z = {models.OPTICAL_AXIS};",
        f"usb_x = {D.BOARD_W - D.PARTS['U1']['at'][0] - D.S3_ROW / 2}; usb_z = {models.T + 1.6};",
        f"light = {[round(D.BOARD_W - D.PARTS['U5']['at'][0] - D.LIGHT_SENSOR[0], 2), round(D.PARTS['U5']['at'][1] + D.LIGHT_SENSOR[1], 2)]}; light_z = {models.T + 1};",
-       f"led_x = {round(D.BOARD_W - D.PARTS['D2']['at'][0] + 1.27, 2)}; led_z = {models.OPTICAL_AXIS}; led_tip = {round(D.PARTS['D2']['at'][1] - models._tip, 2)};",
+       f"led_x = {round(D.BOARD_W - D.PARTS['D2']['at'][0] + 1.27, 2)}; led_z = {models.WHITE_AXIS}; led_tip = {round(D.PARTS['D2']['at'][1] - models._tip, 2)};",
        "module parts() {"]
 for ref, part in D.PARTS.items():
     shape = models.shape_of(part)

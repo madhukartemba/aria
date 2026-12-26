@@ -52,11 +52,17 @@ SHAPES = {
 }
 OPTICAL_AXIS = 5.0                         # middle of the red LED and of the optical plug above the board; the case sets it
 _tip = D.OPTICAL_LEGS - 7.83               # the LED's tip, seen from its legs (as in the case for hardware/s31)
-SHAPES["LED_FLAT_3MM"] = [("cyly", RED, -0.23, 2.0, OPTICAL_AXIS - 1.5, 2.77, _tip, OPTICAL_AXIS + 1.5),
-                          ("cyly", RED, -0.63, 1.0, OPTICAL_AXIS - 1.9, 3.17, 2.0, OPTICAL_AXIS + 1.9)] + [
-    ("box", METAL, x - .25, -.25, 0, x + .25, .25, OPTICAL_AXIS + .25) for x in (0, 2.54)] + [
-    ("box", METAL, x - .25, 0, OPTICAL_AXIS - .25, x + .25, 1.0, OPTICAL_AXIS + .25) for x in (0, 2.54)]
-SHAPES["LED_WHITE"] = [(k, WHITE if c == RED else c, *xyz) for k, c, *xyz in SHAPES["LED_FLAT_3MM"]]
+WHITE_AXIS = 6.4                           # the same for the white LED: half the height of the case. The case puts the display level with it
+
+
+def led(color, axis):
+    """Legs bent by 90 degrees, tip along +y."""
+    return [("cyly", color, -0.23, 2.0, axis - 1.5, 2.77, _tip, axis + 1.5), ("cyly", color, -0.63, 1.0, axis - 1.9, 3.17, 2.0, axis + 1.9)] + [
+        ("box", METAL, x - .25, -.25, 0, x + .25, .25, axis + .25) for x in (0, 2.54)] + [
+        ("box", METAL, x - .25, 0, axis - .25, x + .25, 1.0, axis + .25) for x in (0, 2.54)]
+
+
+SHAPES["LED_FLAT_3MM"], SHAPES["LED_WHITE"] = led(RED, OPTICAL_AXIS), led(WHITE, WHITE_AXIS)
 for n in (2, 4):
     w = 2 * (n - 1)
     SHAPES[f"JST_PH_B{n}B"] = [("box", WHITE, -1.95, -1.7, 0, w + 1.95, 2.8, 6.0), ("box", DARK, -1.4, -1.1, 5.9, w + 1.4, 2.2, 6.02)] + [

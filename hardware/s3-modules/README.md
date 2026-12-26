@@ -1,9 +1,13 @@
 # Aria on an S3-PRO and ready-made modules, revision A
 
-A 90 × 94 mm two-layer board that takes ready-made dev boards and modules. Hand-soldered, through-hole only, **two resistors**.
-**Placed, not routed yet, nothing built.** Check it against the real modules before ordering ([below](#before-ordering)).
+A 90 × 95.7 mm two-layer board that takes ready-made dev boards and modules. Hand-soldered, through-hole only, **two resistors**.
+**Routed on 2026-12-27, not ordered or built yet.** Check it against the real modules before ordering ([below](#before-ordering)).
 
 ![Placement](preview/placement.png)
+
+| Top, without the modules | Underside |
+| --- | --- |
+| ![Top](preview/top.png) | ![Underside](preview/bottom.png) |
 
 The front edge is at the bottom: left and right are as seen by somebody in front of the device. A printed case for it: [case/](case/README.md).
 
@@ -96,13 +100,18 @@ Print [preview/print-1to1.pdf](preview/print-1to1.pdf) at 100 %, check the 100 m
 
 Measured in photos means a few tenths of a millimetre, enough to tell 25.4 from the other common distance, 22.86 mm.
 
+## Ordering
+
+Upload [preview/aria-modules-gerbers.zip](preview/aria-modules-gerbers.zip) to the board maker: 2 layers, 90 × 95.7 mm, 1.6 mm thick, any colour, no assembly. The narrowest track is 0.3 mm, the
+smallest hole 0.35 mm, the smallest gap 0.2 mm: standard for every maker.
+
 ## Building
 
 1. Try every module on wires first. Once soldered in, they are very hard to get out.
 2. All pins point **down, away from the components**, with the plastic strip between the module and the board. A PCM5102 whose pins are on the component side needs them moved.
 3. PCM5102: close the SCK bridge on the front, set H1, H2 and H4 to L and **remove the H3 bridge** (see `docs/wiring.md`). H1 to H4 are on its back: out of reach once it is soldered in.
 4. Solder the resistors, the plugs, the jacks, the GY-302 (sensor up) and the ESP32's sockets.
-   White LED: bend both legs down by 90° right behind its rim, the shorter one into the square hole; it points to the front, its middle 5 mm above the board. **Not the red LED yet:** the case sets its place ([case/README.md](case/README.md)).
+   White LED: bend both legs down by 90° right behind its rim, the shorter one into the square hole; it points to the front, its middle 6.4 mm above the board, level with the display. **Not the red LED yet:** the case sets its place ([case/README.md](case/README.md)).
 5. Put in one module, solder two pins at opposite corners, check that it lies flat, then the rest. Trim all pins to 2 mm below the board: the case leaves 3.
 6. Before connecting power, check that 5V, 3V3 and GND are not shorted to each other.
 
@@ -114,7 +123,9 @@ Measured in photos means a few tenths of a millimetre, enough to tell 25.4 from 
 
 ```bash
 ./build.sh place      # draws, checks, makes preview/placement.png; does not route
-FREEROUTING=/path/to/freerouting-cli ./build.sh      # all of it
+./build.sh keep       # everything with the kept routing (routing.ses); only as long as no part moves
+./try.sh 1 2 3 4      # after a move: routes in several ways and compares; then copy the best .ses to routing.ses
+FREEROUTING=/path/to/freerouting-cli ./build.sh      # routes once and exports
 case/build.sh         # checks the case for collisions, makes the files to print
 ```
 
@@ -123,6 +134,7 @@ case/build.sh         # checks the case for collisions, makes the files to print
 | `design.py` | The design as data: module sizes, connections, placement, checks |
 | `models.py` | Simple 3D shapes of the modules, for the pictures and for the case |
 | `generate.py` | Draws schematic, footprints and board, and checks that they agree |
-| `route.py` | Exchange with the autorouter, ground planes and vias |
+| `route.py` | Exchange with the autorouter, ground planes and vias. Keeps other tracks 0.55 mm away from the audio lines |
+| `check.py` | What KiCad does not check: audio lines short and at least 1 mm from digital ones, no vias in pads, width of the power tracks, two layers |
 | `placement.py`, `template.py` | The picture above; the paper template |
 | `aria-modules.*` | The result, for KiCad 9. Changes made in KiCad are lost when `generate.py` runs again |
