@@ -28,6 +28,7 @@ static const char *TAG = "linein";
 #define EXTRA_MS       30           // more than this on top: the output has skipped something
 
 static volatile bool s_on;
+static volatile bool s_mix;         // add it to whatever plays instead of being a source
 static volatile uint32_t s_sess;
 static volatile float s_level;      // mean square
 
@@ -68,10 +69,12 @@ static void linein_task(void *arg)
     int loud = 0;                  // blocks in a row
     int64_t since = 0, last = 0;   // of the sound
     int64_t settled = 0;
+    bool open = false;             // mixing: there has been sound lately
 
     for (;;) {
         if (!s_on) {
             if (s_sess) audio_stream_stop(s_sess);
+            audio_mix(false, false);
             s_sess = cut_off = 0;
             s_level = 0;
             blocked = false;
@@ -86,19 +89,33 @@ static void linein_task(void *arg)
             rate = audio_get_rate();
             settled = now + SETTLE_US;
             loud = 0;
+            open = false;
         }
         if (!frames) {
             s_level = 0;
+            audio_mix(s_mix, false);
             continue;
         }
         float p = power(pcm, frames, rate);
         s_level += (p - s_level) / 8;
         loud = p > START_LEVEL * START_LEVEL ? loud + 1 : 0;
-        bool sound = s_sess ? p > KEEP_LEVEL * KEEP_LEVEL : loud >= START_BLOCKS && now > settled;
+        bool sound = s_sess || open ? p > KEEP_LEVEL * KEEP_LEVEL : loud >= START_BLOCKS && now > settled;
         if (sound) {
             if (now - last > GAP_US) since = now;
             last = now;
         }
+        if (s_mix) {
+            if (s_sess) {   // it has just been turned on
+                audio_stream_stop(s_sess);
+                s_sess = 0;
+            }
+            open = now > settled && last && now - last < RELEASE_US;
+            audio_mix(true, open);
+            blocked = false;
+            continue;
+        }
+        open = false;
+        audio_mix(false, false);
         if (s_sess && !audio_stream_active(s_sess)) {
             cut_off = s_sess;
             s_sess = 0;
@@ -155,15 +172,40 @@ esp_err_t linein_set_enabled(bool on)
     return err;
 }
 
+bool linein_mix(void)
+{
+    return s_mix;
+}
+
+esp_err_t linein_set_mix(bool on)
+{
+    nvs_handle_t h;
+    esp_err_t err = nvs_open("device", NVS_READWRITE, &h);
+    if (err == ESP_OK) {
+        err = nvs_set_u8(h, "line_mix", on);
+        if (err == ESP_OK) err = nvs_commit(h);
+        nvs_close(h);
+    }
+    s_mix = on;
+    return err;
+}
+
+static bool mixing(void)
+{
+    audio_stats_t st;
+    audio_get_stats(&st);
+    return st.mixing;
+}
+
 const char *linein_state(void)
 {
-    return !s_on ? "off" : audio_stream_active(s_sess) ? "playing" : "waiting";
+    return !s_on ? "off" : audio_stream_active(s_sess) || mixing() ? "playing" : "waiting";
 }
 
 float linein_delay_ms(void)
 {
-    if (!audio_stream_active(s_sess)) return 0;
-    if (audio_direct(s_sess)) return audio_direct_delay_us() / 1000.0f;
+    if (!audio_stream_active(s_sess) && !mixing()) return 0;
+    if (mixing() || audio_direct(s_sess)) return audio_direct_delay_us() / 1000.0f;
     audio_stats_t st;
     audio_get_stats(&st);
     return st.buffered_ms + 6 * AUDIO_CAPTURE_FRAMES * 1000.0f / audio_get_rate();   // the ADC's buffer and the output's
@@ -177,14 +219,16 @@ float linein_level(void)
 
 esp_err_t linein_start(void)
 {
-    uint8_t on = 0;
+    uint8_t on = 0, mix = 0;
     nvs_handle_t h;
     if (nvs_open("device", NVS_READONLY, &h) == ESP_OK) {
         nvs_get_u8(h, "line_in", &on);
+        nvs_get_u8(h, "line_mix", &mix);
         nvs_close(h);
     }
     if (on) audio_capture_enable(true);
     s_on = on;
+    s_mix = mix;
     // On the core of the playback task and just below it: 20 ms are all it has in hand.
     if (xTaskCreatePinnedToCore(linein_task, "linein", 3072, NULL, 14, &s_task, 1) != pdPASS) return ESP_ERR_NO_MEM;
     ESP_LOGI(TAG, "%s", on ? "on" : "off");

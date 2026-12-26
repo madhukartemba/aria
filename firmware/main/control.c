@@ -167,6 +167,7 @@ static esp_err_t status_get(httpd_req_t *req)
 {
     audio_stats_t st;
     audio_get_stats(&st);
+    if (st.mixing && !st.source[0]) st.source = "linein", st.state = AUDIO_PLAYING, st.bits = 24;   // nothing else plays
     transport_t tr;
     transport_get(&tr);
     rtp_stats_t rs = {0};
@@ -217,10 +218,10 @@ static esp_err_t status_get(httpd_req_t *req)
 #if CONFIG_ARIA_SYNC
     group = group_count();
 #endif
-    char linein[160] = "";
+    char linein[176] = "";
 #if CONFIG_ARIA_LINE_IN
-    snprintf(linein, sizeof(linein), "\"linein\":{\"enabled\":%s,\"state\":\"%s\",\"level_db\":%.1f,\"delay_ms\":%.1f},",
-             linein_enabled() ? "true" : "false", linein_state(), linein_level(), linein_delay_ms());
+    snprintf(linein, sizeof(linein), "\"linein\":{\"enabled\":%s,\"mix\":%s,\"state\":\"%s\",\"level_db\":%.1f,\"delay_ms\":%.1f},",
+             linein_enabled() ? "true" : "false", linein_mix() ? "true" : "false", linein_state(), linein_level(), linein_delay_ms());
 #endif
 #if CONFIG_ARIA_OPTICAL
     size_t used = strlen(linein);
@@ -620,14 +621,16 @@ static esp_err_t usb_post(httpd_req_t *req)
 }
 
 #if CONFIG_ARIA_LINE_IN
-// POST /api/linein?on=0|1
+// POST /api/linein?on=0|1 and ?mix=0|1 (always added to what plays)
 static esp_err_t linein_post(httpd_req_t *req)
 {
-    int on = query_int(req, "on", -1);
-    if (on < 0 || linein_set_enabled(on != 0) != ESP_OK) {
-        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "on=0 or on=1");
+    int on = query_int(req, "on", -1), mix = query_int(req, "mix", -1);
+    if ((on < 0 && mix < 0) || (mix >= 0 && linein_set_mix(mix != 0) != ESP_OK) || (on >= 0 && linein_set_enabled(on != 0) != ESP_OK)) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "on or mix = 0 or 1");
     }
-    return send_json(req, on ? "{\"enabled\":true}" : "{\"enabled\":false}");
+    char json[48];
+    snprintf(json, sizeof(json), "{\"enabled\":%s,\"mix\":%s}", linein_enabled() ? "true" : "false", linein_mix() ? "true" : "false");
+    return send_json(req, json);
 }
 #endif
 

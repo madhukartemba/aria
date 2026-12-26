@@ -21,6 +21,7 @@ void eq_json(char *out, size_t size);   // needs ~1.3 KB
 
 // Called by the audio core.
 void eq_set_rate(uint32_t rate);
-int eq_process(int32_t *pcm, int frames);   // see eq_run()
-void eq_idle(void);                         // no audio for a while: forget the past
+// `which`: 0 = what plays, 1 = the line-in mixed into it; same settings, each with its own past.
+int eq_process(int which, int32_t *pcm, int frames);   // see eq_run()
+void eq_idle(int which);                               // no audio for a while: forget the past
 void eq_count_clipped(uint32_t samples);

@@ -122,6 +122,7 @@ static void collect(screen_state_t *s, uint32_t now)
     static transport_t tr;
     audio_stats_t st;
     audio_get_stats(&st);
+    if (st.mixing && !st.source[0]) st.source = "linein", st.state = AUDIO_PLAYING, st.bits = 24;   // nothing else plays
 
     if (!looked_up || now - looked_up >= TEXTS_MS || strcmp(source, st.source[0] ? st.source : source)) {
         looked_up = now | 1;

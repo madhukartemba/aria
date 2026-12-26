@@ -35,11 +35,16 @@ static esp_timer_handle_t s_save_timer;
 // Next plan for the audio task.
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 static eq_plan_t s_next;
-static enum { NONE, RAMP, JUMP } s_pending;
+static uint32_t s_version, s_jump_version;   // of s_next; the last one that came with another sample rate
 
-static eq_state_t s_state;           // audio task only
+// One for what plays, one for the line-in that is mixed in. Audio task only.
+static struct {
+    eq_state_t st;
+    uint32_t seen, rate;
+    bool jump;                       // nothing to hear: take effect at once
+    volatile float load;             // share of one core, percent
+} s_eq[2];
 static volatile uint32_t s_clipped;
-static volatile float s_load;        // share of one core, percent
 
 static const char *const TYPES[EQ_TYPES] = {"PK", "LS", "HS", "LP", "HP", "NO"};
 
@@ -51,7 +56,8 @@ static void redesign(bool jump)
     s_preamp_db = plan.preamp_db;
     portENTER_CRITICAL(&s_mux);
     s_next = plan;
-    s_pending = jump || s_pending == JUMP ? JUMP : RAMP;
+    s_version++;
+    if (jump) s_jump_version = s_version;
     portEXIT_CRITICAL(&s_mux);
 }
 
@@ -255,7 +261,7 @@ void eq_json(char *out, size_t size)
     size_t o = snprintf(out, size, "{\"on\":%s,\"auto\":%s,\"preamp\":%.2f,\"active_preamp\":%.2f,"
                         "\"clipped\":%" PRIu32 ",\"load\":%.1f,\"bands\":[",
                         c.on ? "true" : "false", c.auto_preamp ? "true" : "false", c.preamp, preamp,
-                        s_clipped, s_load);
+                        s_clipped, (s_eq[0].load + s_eq[1].load));
     for (int i = 0; i < c.bands && o < size; i++) {
         const eq_band_t *b = &c.band[i];
         o += snprintf(out + o, size - o, "%s{\"type\":\"%s\",\"on\":%s,\"f\":%.7g,\"g\":%.4g,\"q\":%.5g}",
@@ -278,34 +284,36 @@ void eq_set_rate(uint32_t rate)
     xSemaphoreGive(s_lock);
 }
 
-int eq_process(int32_t *pcm, int frames)
+int eq_process(int which, int32_t *pcm, int frames)
 {
     static eq_plan_t plan;
-    static uint32_t rate;
+    typeof(&s_eq[0]) e = &s_eq[which];
     uint32_t t0 = esp_cpu_get_cycle_count();
     portENTER_CRITICAL(&s_mux);
-    int pending = s_pending;
-    if (pending != NONE) plan = s_next;
-    s_pending = NONE;
+    uint32_t version = s_version;
+    bool changed = e->seen != version, jump = e->jump || (int32_t)(s_jump_version - e->seen) > 0;
+    if (changed) plan = s_next;
     portEXIT_CRITICAL(&s_mux);
-    if (pending != NONE) rate = s_rate;
-    if (pending == JUMP) eq_reset(&s_state, &plan);
-    else if (pending == RAMP) eq_ramp_to(&s_state, &plan, rate * RAMP_MS / 1000);
+    if (changed) {
+        e->seen = version;
+        e->rate = s_rate;
+        if (jump) eq_reset(&e->st, &plan);
+        else eq_ramp_to(&e->st, &plan, e->rate * RAMP_MS / 1000);
+    }
+    e->jump = false;
 
-    int shift = eq_run(&s_state, pcm, frames);
+    int shift = eq_run(&e->st, pcm, frames);
     uint32_t cycles = esp_cpu_get_cycle_count() - t0;
-    float load = 100.0f * cycles * rate / (frames * 1e6f * esp_rom_get_cpu_ticks_per_us());
-    s_load += (load - s_load) * 0.02f;
+    float load = 100.0f * cycles * e->rate / (frames * 1e6f * esp_rom_get_cpu_ticks_per_us());
+    e->load += (load - e->load) * 0.02f;
     return shift;
 }
 
-void eq_idle(void)
+void eq_idle(int which)
 {
-    portENTER_CRITICAL(&s_mux);
-    if (s_pending == RAMP) s_pending = JUMP;   // nothing to hear: take effect at once
-    portEXIT_CRITICAL(&s_mux);
-    eq_reset(&s_state, &s_state.plan);
-    s_load = 0;
+    s_eq[which].jump = true;
+    eq_reset(&s_eq[which].st, &s_eq[which].st.plan);
+    s_eq[which].load = 0;
 }
 
 void eq_count_clipped(uint32_t samples)

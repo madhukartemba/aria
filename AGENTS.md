@@ -100,7 +100,11 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 - **Direct** (line-in, `cfg.direct`): the audio task takes each of the ADC's buffers itself and puts it into the output buffer that is played next, instead of the last one of the
   queue. Possible because ADC and DAC share the clocks: `rx_start()` makes the ADC's buffers end 3.5 ms before the output's, and `next_direct()` keeps that order. 9 ms from input to
   output (`linein.delay_ms` in `/status`) instead of 53. If the task is too late, it counts an underrun and stays one buffer further behind until the session ends. With a group
-  the source fills the stream buffer as usual (about 280 ms). The task runs above lwIP's, which had taken up to 8 ms of its core.
+  the source fills the stream buffer as usual (about 280 ms). `place_direct()` finds the output buffer.
+  **Mixing** (NVS `device`/`line_mix`, `audio_mix()`): line-in is no session then. For every buffer of the output the audio task first adds one of the ADC's to the buffer
+  played next (`mix_line()`), with an equalizer state of its own (`eq_process(1, ...)`), then fills the last one of the queue with what plays. It stays on this speaker, also in
+  a group. The optical output then gets the buffer being played, since only that is complete. `/status` calls it source `linein` when nothing else plays.
+  The task runs above lwIP's, which had taken up to 8 ms of its core.
 - Two seconds after the last audio the DAC is muted, then the I2S clocks stop and the
   task sleeps; whatever gives it work calls `wake_output()`.
 - **Sessions:** a source calls `audio_stream_begin(&cfg)` and gets an id. The newest
@@ -219,7 +223,7 @@ group only the leader fades: the others play on until the pause.
   AirPlay and DLNA (SSDP byebye + alive).
 - `control.c`: HTTP server on port 80: the web app and assets, `GET /status` (JSON
   with everything the UI shows), `/volume?level=`, `/mute?on=`, `/tone`, `GET|POST
-  /name`, `GET /api/wifi/scan`, `POST /api/wifi`, `POST /api/usb?on=`, `POST /api/chime?on=`, `POST /api/linein?on=`, `POST /api/optical?on=`, `POST /api/display?brightness=`, `GET|POST /api/touch` (S3 only),
+  /name`, `GET /api/wifi/scan`, `POST /api/wifi`, `POST /api/usb?on=`, `POST /api/chime?on=`, `POST /api/linein?on=` and `?mix=`, `POST /api/optical?on=`, `POST /api/display?brightness=`, `GET|POST /api/touch` (S3 only),
   `GET|POST /api/eq`, `GET|POST /api/group`, `POST /api/control?cmd=`, `POST /api/sleep?minutes=`,
   `POST /api/reboot`, `POST /api/reset` (erases NVS), `POST /ota`. While the setup AP is up,
   unknown URLs redirect to the setup page.

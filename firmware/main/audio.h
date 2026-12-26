@@ -55,6 +55,7 @@ typedef struct {
     uint8_t bits;            // resolution of the playing source (0 when idle)
     const char *last_source; // like source, but kept after it ends; "" before the first
     uint32_t quiet_ms;       // how long the output has been silent
+    bool mixing;             // line-in is added to it (audio_mix())
 } audio_stats_t;
 
 esp_err_t audio_init(void);
@@ -111,6 +112,10 @@ size_t audio_capture_read(int32_t *out, TickType_t timeout);
 bool audio_direct(uint32_t id);
 bool audio_direct_possible(void);
 uint32_t audio_direct_delay_us(void);    // from the ADC's buffer to the DAC, without their filters
+// Adds the ADC's sound to whatever plays, or to silence, without being a source itself: straight into the
+// output buffer that is played next, as late as a direct session. Not above AUDIO_CAPTURE_MAX_RATE.
+// possible: the setting; on: there is sound.
+void audio_mix(bool possible, bool on);
 void audio_capture_listen(void);         // nothing plays: back to a rate at which it can hear
 
 void audio_set_volume(int volume, bool persist);   // 0..100; persist: saved 2 s after the last change

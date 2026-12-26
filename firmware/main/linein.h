@@ -9,6 +9,10 @@
 esp_err_t linein_start(void);
 bool linein_enabled(void);
 esp_err_t linein_set_enabled(bool on);   // at once, and remembered
+// Always mixed: added to whatever plays instead of taking over the speaker, and never interrupted.
+// It then stays on this speaker, also when it leads a group.
+bool linein_mix(void);
+esp_err_t linein_set_mix(bool on);
 const char *linein_state(void);          // "off", "waiting", "playing"
 float linein_delay_ms(void);             // from the input to the output while it plays, without the converters' filters (1 ms)
 float linein_level(void);                // dBFS of the last moment, without hum below 20 Hz; -120 = none

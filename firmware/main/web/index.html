@@ -214,7 +214,9 @@ a{color:var(--ink)}
       <label class="sw"><input type="checkbox" id="chimeOn"><i></i></label></div>
     <div class="row" id="lineRow" hidden><span class="k">Line-in<div class="sub" style="font-size:.8rem">Plays by itself when there is sound on it</div></span>
       <label class="sw"><input type="checkbox" id="lineOn"><i></i></label></div>
-    <div class="row" id="optRow" hidden><span class="k">Optical output<div class="sub" style="font-size:.8rem">Whatever plays, also as light for a receiver</div></span>
+    <div class="row" id="mixRow" hidden><span class="k">Always mix line-in<div class="sub" style="font-size:.8rem">Together with other music</div></span>
+      <label class="sw"><input type="checkbox" id="mixOn"><i></i></label></div>
+    <div class="row" id="optRow" hidden><span class="k">Optical output<div class="sub" style="font-size:.8rem">The same sound, for a receiver</div></span>
       <label class="sw"><input type="checkbox" id="optOn"><i></i></label></div>
     <div class="row" id="dispRow" hidden><span class="k">Display brightness</span>
       <input type="range" id="bright" min="1" max="100" value="90" aria-label="Display brightness" style="max-width:11rem"></div>
@@ -348,7 +350,7 @@ function render(s){
   const d=s.display||{};$('#dispRow').hidden=!d.present;if(d.present&&!brightBusy)setBright(d.brightness);
   if(!chimeBusy&&s.chime!==undefined)$('#chimeOn').checked=s.chime;
   $('#optRow').hidden=s.optical===undefined;if(!optBusy)$('#optOn').checked=!!s.optical;
-  $('#lineRow').hidden=!s.linein;if(s.linein&&!lineBusy)$('#lineOn').checked=s.linein.enabled;
+  $('#lineRow').hidden=!s.linein;$('#mixRow').hidden=!s.linein||!s.linein.enabled;if(s.linein&&!lineBusy){$('#lineOn').checked=s.linein.enabled;$('#mixOn').checked=s.linein.mix}
 }
 const clock=ms=>{const t=Math.round(ms/1000),h=Math.floor(t/3600),m=Math.floor(t/60)%60,x=String(t%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+x:m+':'+x};
 function setSeek(v){const r=$('#seek');r.value=v;r.style.setProperty('--p',v/10+'%');$('#posT').textContent=clock(v/1000*S.control.dur_ms)}
@@ -461,7 +463,7 @@ $$('[data-x]').forEach(b=>b.onclick=()=>{const x=document.getElementById(b.datas
 $('#nameSave').onclick=async()=>{try{await post('/name',$('#nameIn').value.trim());toast('Renamed');$('#nameX').hidden=true;poll()}catch(e){toast(e.message)}};
 $('#nameIn').onkeydown=e=>{if(e.key==='Enter')$('#nameSave').click()};
 $('#optOn').onchange=async e=>{optBusy=1;try{await post('/api/optical?on='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}optBusy=0};
-$('#lineOn').onchange=async e=>{lineBusy=1;try{await post('/api/linein?on='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}lineBusy=0};
+for(const [id,q] of [['lineOn','on'],['mixOn','mix']])$('#'+id).onchange=async e=>{lineBusy=1;try{await post('/api/linein?'+q+'='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}lineBusy=0};
 $('#chimeOn').onchange=async e=>{chimeBusy=1;try{await post('/api/chime?on='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}chimeBusy=0};
 let brightNew;   /* one request at a time, always with the latest value: the display follows the finger */
 $('#bright').addEventListener('input',async e=>{brightNew=+e.target.value;setBright(brightNew);if(brightBusy)return;brightBusy=1;

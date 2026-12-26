@@ -92,6 +92,9 @@ static volatile bool s_capture;     // somebody listens to the ADC: keep the clo
 #define DIRECT_LEAD_US   3500
 #define DIRECT_NEED_US   1800       // for ten bands of equalizer at 48 kHz
 static volatile bool s_direct;
+static volatile bool s_mix;         // add the ADC to what plays
+static int32_t s_mix_gain;          // Q30, gliding; audio task only
+static volatile bool s_mix_optical; // the setting is on, whether there is sound or not
 static const void *s_direct_src;    // the ADC's buffer to play now; audio task only
 static volatile uint32_t s_rate = DEFAULT_RATE;   // current I2S sample rate
 static SemaphoreHandle_t s_i2s_lock;   // playback writes vs. diagnostic reconfigure
@@ -976,6 +979,10 @@ void audio_get_stats(audio_stats_t *out)
     out->bits = s_state == AUDIO_IDLE ? 0 : s_bits;
     out->last_source = s_source;
     out->quiet_ms = esp_log_timestamp() - s_last_loud;
+    out->mixing = false;
+#if CONFIG_ARIA_LINE_IN
+    out->mixing = s_mix && s_rate <= AUDIO_CAPTURE_MAX_RATE;
+#endif
 }
 
 esp_err_t audio_scope_enable(void)
@@ -1169,10 +1176,14 @@ static size_t read_stream(int32_t *buf, int64_t heard_us, uint32_t run)
 
 // Apply the volume to EQ output that is shifted down by `shift` bits. The gain glides
 // to its new value over the chunk, so volume steps and mute do not click.
-static void apply_volume(int32_t *buf, size_t frames, int shift)
+static int32_t volume_now(void)
 {
-    static int32_t gain;
-    int32_t target = s_muted ? 0 : (int32_t)((int64_t)s_gain * s_fade >> 30);
+    return s_muted ? 0 : (int32_t)((int64_t)s_gain * s_fade >> 30);
+}
+
+static void apply_volume(int32_t *buf, size_t frames, int shift, int32_t *glide, int32_t target)
+{
+    int32_t gain = *glide;
     if (gain == target && target == 1 << 30 && shift == 0) {
         return;   // full volume, no EQ: samples pass unchanged
     }
@@ -1190,7 +1201,7 @@ static void apply_volume(int32_t *buf, size_t frames, int shift)
         buf[i] = out;
         if (i & 1) gain += step;
     }
-    gain = target;
+    *glide = target;
     if (clipped) eq_count_clipped(clipped);
 }
 
@@ -1223,14 +1234,18 @@ static bool direct_now(void)
     return s_direct && s_session && !s_eos && !s_paused;
 }
 
-// Waits for the ADC's next buffer and finds the place for it in the output. False: none came.
-static bool next_direct(dma_slot_t *slot, int64_t *heard_us)
+static bool mix_now(void)
 {
-    static uint32_t next, session;   // output buffer, counted like s_sent.count
+    return (s_mix || s_mix_gain) && s_rate <= AUDIO_CAPTURE_MAX_RATE && !direct_now();
+}
+
+// Finds the output buffer that is played next, for one of the ADC's that has just come. Consecutive
+// ones get consecutive places. Sets when it begins to be played.
+static void *place_direct(const dma_slot_t *in, int64_t *begins)
+{
+    static uint32_t next, run;       // output buffer, counted like s_sent.count
     static int late;                 // buffers further ahead, after it was too slow
-    dma_slot_t in;
-    if (xQueueReceive(s_rx_q, &in, pdMS_TO_TICKS(30)) != pdTRUE || in.run != s_run) return false;
-    xQueueOverwrite(s_monitor_q, &in);
+    static int64_t last;
     uint32_t count;
     int index;
     int64_t us, len = (int64_t)CHUNK_FRAMES * 1000000 / s_rate;
@@ -1240,28 +1255,70 @@ static bool next_direct(dma_slot_t *slot, int64_t *heard_us)
         us = s_sent.us;
     } while (count != s_sent.count);
     // Buffer number `count` is being played since `us`, number n begins at us + (n - count) * len.
-    int64_t now = esp_timer_get_time(), begins = us + (int32_t)(next - count) * len;
-    bool fresh = session != s_session;
+    int64_t now = esp_timer_get_time();
+    *begins = us + (int32_t)(next - count) * len;
+    bool fresh = run != in->run || now - last > 100000;
+    last = now;
     if (fresh) late = 0;
-    if (fresh || begins < now + DIRECT_NEED_US / 2 || begins > now + (DMA_BUFFERS - 2) * len) {
+    if (fresh || *begins < now + DIRECT_NEED_US / 2 || *begins > now + (DMA_BUFFERS - 2) * len) {
         if (!fresh) {
             s_underruns++;
             if (late < 2) late++;
         }
-        session = s_session;
+        run = in->run;
         next = count + 1;
         while (us + (int32_t)(next - count) * len < now + DIRECT_NEED_US) next++;
         next += late;
-        begins = us + (int32_t)(next - count) * len;
+        *begins = us + (int32_t)(next - count) * len;
     }
     int ahead = next - count + 1;    // from the last one played
-    *slot = (dma_slot_t){s_dma_bufs[(index + ahead) % DMA_BUFFERS], us, in.run};
     next++;
-    *heard_us = begins + OUTPUT_DELAY_US(s_rate);
-    s_direct_delay = (uint32_t)(*heard_us - (in.us - len));
-    s_direct_start = begins;
+    s_direct_delay = (uint32_t)(*begins + OUTPUT_DELAY_US(s_rate) - (in->us - len));
+    return s_dma_bufs[(index + ahead) % DMA_BUFFERS];
+}
+
+// Waits for the ADC's next buffer, for a direct session. False: none came.
+static bool next_direct(dma_slot_t *slot, int64_t *heard_us)
+{
+    dma_slot_t in;
+    if (xQueueReceive(s_rx_q, &in, pdMS_TO_TICKS(30)) != pdTRUE || in.run != s_run) return false;
+    xQueueOverwrite(s_monitor_q, &in);
+    *slot = (dma_slot_t){place_direct(&in, &s_direct_start), in.us, in.run};
+    *heard_us = s_direct_start + OUTPUT_DELAY_US(s_rate);
     s_direct_src = in.buf;
     return slot->buf != NULL;
+}
+
+// Adds the ADC's next buffer to the output buffer that is played next. It ends DIRECT_LEAD_US before
+// each buffer of the output, so there is one for every round of the audio task, which needs the time
+// before that for what plays.
+static void mix_line(void)
+{
+    static int32_t line[CHUNK_FRAMES * 2];
+    dma_slot_t in;
+    if (xQueueReceive(s_rx_q, &in, pdMS_TO_TICKS(8)) != pdTRUE || in.run != s_run) return;
+    xQueueOverwrite(s_monitor_q, &in);
+    int64_t begins;
+    int32_t *out = place_direct(&in, &begins);
+    if (!out) return;
+    memcpy(line, in.buf, sizeof(line));
+    apply_volume(line, CHUNK_FRAMES, eq_process(1, line, CHUNK_FRAMES), &s_mix_gain, s_mix ? volume_now() : 0);
+    uint32_t clipped = 0;
+    xSemaphoreTake(s_i2s_lock, portMAX_DELAY);
+    if (in.run == s_run) {
+        for (int i = 0; i < 2 * CHUNK_FRAMES; i++) {
+            int32_t sum;
+            if (__builtin_add_overflow(out[i], line[i], &sum)) {
+                sum = line[i] < 0 ? INT32_MIN : INT32_MAX;
+                clipped++;
+            }
+            out[i] = sum;
+        }
+    }
+    xSemaphoreGive(s_i2s_lock);
+    if (clipped) eq_count_clipped(clipped);
+    if (esp_timer_get_time() > begins) s_underruns++;
+    if (!s_mix && !s_mix_gain) eq_idle(1);
 }
 #endif
 
@@ -1290,6 +1347,7 @@ static void playback_task(void *arg)
     float phase = 0;
     int64_t idle_since = 0;
     int eq_tail = 0;   // frames of silence still to run through the EQ
+    int32_t glide = 0; // Q30, the volume
 
     for (;;) {
         size_t got;
@@ -1297,9 +1355,11 @@ static void playback_task(void *arg)
         int64_t heard_us;
 #if CONFIG_ARIA_LINE_IN
         s_direct_src = NULL;
-        bool direct = direct_now() && next_direct(&slot, &heard_us);
+        bool direct = direct_now() && next_direct(&slot, &heard_us), mixing = !direct && mix_now();
+        if (mixing) mix_line();
         if (!direct) next_slot(&slot, &heard_us);
 #else
+        const bool mixing = false;
         next_slot(&slot, &heard_us);
 #endif
 
@@ -1355,7 +1415,7 @@ static void playback_task(void *arg)
         }
 
         // DAC on while audio flows, soft-muted after a while without any, then asleep.
-        if (got) {
+        if (got || mixing) {
             idle_since = 0;
             dac_unmute(true);
         } else {
@@ -1382,9 +1442,9 @@ static void playback_task(void *arg)
             eq_tail = s_rate;   // when the audio ends, let the filters ring out for 1 s
         }
         if (eq_tail > 0) {
-            apply_volume(buf, frames, eq_process(buf, frames));
+            apply_volume(buf, frames, eq_process(0, buf, frames), &glide, volume_now());
             if (!got && (eq_tail -= frames) <= 0) {
-                eq_idle();
+                eq_idle(0);
             }
         }
         xSemaphoreTake(s_i2s_lock, portMAX_DELAY);
@@ -1396,6 +1456,14 @@ static void playback_task(void *arg)
         if (direct && esp_timer_get_time() > s_direct_start) s_underruns++;
 #endif
 #if CONFIG_ARIA_OPTICAL
+#if CONFIG_ARIA_LINE_IN
+        // With line-in mixed in, what is being played now: only that is complete. Decided by the
+        // setting, so that nothing is repeated each time there is sound on the line-in.
+        if (s_mix_optical && !direct && s_rate <= AUDIO_CAPTURE_MAX_RATE) {
+            optical_write(s_dma_bufs[(s_sent.index + 1) % DMA_BUFFERS]);
+            continue;
+        }
+#endif
         optical_write(buf);
 #endif
     }
@@ -1465,6 +1533,13 @@ void audio_capture_enable(bool on)
     if (on) wake_output();
 }
 
+void audio_mix(bool possible, bool on)
+{
+    s_mix_optical = possible;
+    s_mix = on;
+    if (on) wake_output();
+}
+
 bool audio_direct(uint32_t id)
 {
     return s_direct && id == s_session;
@@ -1497,7 +1572,7 @@ size_t audio_capture_read(int32_t *out, TickType_t timeout)
     }
     // While line-in plays directly, the audio task takes the buffers and shows them around.
     TickType_t begin = xTaskGetTickCount();
-    while (xQueueReceive(direct_now() ? s_monitor_q : s_rx_q, &slot, pdMS_TO_TICKS(20)) != pdTRUE) {
+    while (xQueueReceive(direct_now() || mix_now() ? s_monitor_q : s_rx_q, &slot, pdMS_TO_TICKS(20)) != pdTRUE) {
         if (xTaskGetTickCount() - begin >= timeout) return 0;
     }
     xSemaphoreTake(s_i2s_lock, portMAX_DELAY);

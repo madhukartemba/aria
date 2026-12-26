@@ -453,8 +453,8 @@ const uint8_t no_chime_start[4] = {0}, no_chime_end[4] = {0};
 void leds_set_playing(bool on) {}
 void eq_init(uint32_t rate) {}
 void eq_set_rate(uint32_t rate) {}
-int eq_process(int32_t *buf, size_t frames) { return 0; }
-void eq_idle(void) {}
+int eq_process(int which, int32_t *buf, int frames) { return 0; }
+void eq_idle(int which) {}
 void eq_count_clipped(uint32_t n) {}
 
 // A source: "pull" writes as fast as the buffer takes it (DLNA, TCP), "push" by its own clock (AirPlay, USB).
