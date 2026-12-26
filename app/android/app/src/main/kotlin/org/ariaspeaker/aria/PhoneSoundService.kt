@@ -52,8 +52,6 @@ class PhoneSoundService : Service() {
     private var awake: PowerManager.WakeLock? = null
     private var wifi: List<WifiManager.WifiLock> = emptyList()
     private var turnedDown = false
-    @Volatile private var renewed = 0L      // when the recording was, and how long to wait until the next time
-    @Volatile private var renewAfter = 10_000L
     private var volume = 0          // of the phone, before
     private var name = ""
     @Volatile private var ended = false
@@ -75,8 +73,6 @@ class PhoneSoundService : Service() {
         try {
             startForeground(1101, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
             capture(intent)
-            renewed = 0
-            renewAfter = 10_000
             play(intent.getBooleanExtra("low", false))
         } catch (e: Exception) {
             Log.w(TAG, "cannot capture", e)
@@ -200,27 +196,15 @@ class PhoneSoundService : Service() {
             val stamp = AudioTimestamp()
             var frame = 0L
             var known = false
-            var behind = 0          // measurements in a row that were too late
-            var quiet = 0           // packets
             while (from === record) {
                 val n = from.read(packet.array(), HEADER, LOW_FRAMES * FRAME)
                 if (n < 0) throw IOException("record: $n")
-                quiet = if (isQuiet(packet.array(), HEADER, n)) quiet + 1 else 0
                 val now = System.nanoTime()
-                // How long ago it was recorded, now and then: only for showing the delay.
+                // How long ago it was played, now and then: only for showing the delay. About 80 ms, since
+                // Android keeps 59 ms in a queue on purpose (MonoPipe's setpoint in the remote submix).
                 val age = if (frame / LOW_FRAMES % 20 == 0L && from.getTimestamp(stamp, AudioTimestamp.TIMEBASE_MONOTONIC) == AudioRecord.SUCCESS) {
                     now - stamp.nanoTime - (frame - stamp.framePosition) * 1_000_000_000 / LOW_RATE
                 } else 0
-                if (age > 0) behind = if (age > 45_000_000) behind + 1 else 0
-                // Android takes the sound from a queue of 85 ms at exactly the speed it is played. So after
-                // the phone has been held up once, the queue stays full. Only a new recording empties it, with
-                // a short gap: if possible while nothing is heard.
-                if (behind >= 20 && (quiet >= 20 || behind >= 80) && SystemClock.elapsedRealtime() - renewed > renewAfter) {
-                    renewed = SystemClock.elapsedRealtime()
-                    renewAfter = (renewAfter * 2).coerceAtMost(300_000)     // where it does not help
-                    main.post { if (from === record) setLow(true) }
-                    behind = 0
-                }
                 packet.clear()
                 packet.putShort(MAGIC).put(1).put(0).putInt(session).putInt(frame.toInt()).putShort((n / FRAME).toShort())
                 packet.putShort((age / 100_000).coerceIn(0, 9999).toShort()).putShort(answers.trip().toShort()).putShort(0)
@@ -260,11 +244,6 @@ class PhoneSoundService : Service() {
             from.release()
         }
         main.post { if (from === record) why?.let { end(it) } ?: setLow(false) }
-    }
-
-    private fun isQuiet(pcm: ByteArray, from: Int, bytes: Int): Boolean {
-        for (i in from + 1 until from + bytes step 2) if (pcm[i] !in -1..0) return false     // the upper halves
-        return true
     }
 
     /** What the speaker says about a session. */

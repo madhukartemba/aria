@@ -27,7 +27,7 @@ class PhoneSound extends ChangeNotifier {
   /// Whether the user has read what Android is about to ask.
   bool get explained => _prefs.getBool(_key) ?? false;
 
-  /// As soon as possible, for videos and games, instead of half a second late and safe from gaps.
+  /// As soon as possible, for videos, instead of half a second late and safe from gaps.
   /// The service takes the other way for a speaker that cannot do it.
   bool get low => _prefs.getBool(_lowKey) ?? false;
 

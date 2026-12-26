@@ -131,7 +131,7 @@ class _SpeakerPageState extends State<SpeakerPage> {
                 subtitle: Text(switch (by.status?.group) {
                   final n? when n > 0 => 'Not while speakers play together',
                   _ when on && sound.low && delay > 0 => 'About $delay ms behind',
-                  _ => 'For videos and games. Needs good Wi-Fi',
+                  _ => 'For videos. Needs good Wi-Fi',
                 }, style: context.dim),
                 value: sound.low,
                 onChanged: sound.asking || (by.status?.group ?? 0) > 0 ? null : sound.setLow,
