@@ -92,6 +92,12 @@ class Speaker extends ChangeNotifier {
   late final _mixLineIn = Dragged<bool>((v) => client.setMixLineIn(v), _settingChanged);
   late final _optical = Dragged<bool>((v) => client.setOptical(v), _settingChanged);
 
+  late final _autoBrightness = Dragged<bool>((v) => client.setAutoBrightness(v), _settingChanged);
+  late final _bluetooth = Dragged<bool>((v) => client.setBluetooth(v), _settingChanged);
+  late final _playsHere = Dragged<bool>((v) => client.setPlaysHere(v), _settingChanged);
+  late final _followsNoise = Dragged<bool>((v) => client.setFollowsNoise(v), _settingChanged);
+  late final _pairing = Dragged<bool>((v) => client.setPairing(v), _settingChanged);
+
   int get volume => _volume.value ?? status?.volume ?? 0;
   bool get muted => _muted.value ?? status?.muted ?? false;
   int? get brightness => status?.brightness == null ? null : _brightness.value ?? status!.brightness;
@@ -99,6 +105,12 @@ class Speaker extends ChangeNotifier {
   bool? get lineIn => status?.lineIn == null ? null : _lineIn.value ?? status!.lineIn;
   bool? get mixLineIn => status?.mixLineIn == null ? null : _mixLineIn.value ?? status!.mixLineIn;
   bool? get optical => status?.optical == null ? null : _optical.value ?? status!.optical;
+
+  bool? get autoBrightness => status?.autoBrightness == null ? null : _autoBrightness.value ?? status!.autoBrightness;
+  bool? get bluetooth => status?.bluetooth == null ? null : _bluetooth.value ?? status!.bluetooth;
+
+  bool get playsHere => _playsHere.value ?? status?.playsHere ?? false;
+  bool? get followsNoise => status?.followsNoise == null ? null : _followsNoise.value ?? status!.followsNoise;
 
   /// Right after a press, what was asked for: the sender takes a moment.
   bool get playing =>
@@ -113,6 +125,11 @@ class Speaker extends ChangeNotifier {
   void setLineIn(bool v) => unawaited(_lineIn.set(v));
   void setMixLineIn(bool v) => unawaited(_mixLineIn.set(v));
   void setOptical(bool v) => unawaited(_optical.set(v));
+  void setAutoBrightness(bool v) => unawaited(_autoBrightness.set(v));
+  void setBluetooth(bool v) => unawaited(_bluetooth.set(v));
+  void setPlaysHere(bool v) => unawaited(_playsHere.set(v));
+  void setFollowsNoise(bool v) => unawaited(_followsNoise.set(v));
+  void setPairing(bool v) => unawaited(_pairing.set(v));
 
   Future<void> playPause() {
     if (_commanding) return Future.value();
@@ -146,6 +163,11 @@ class Speaker extends ChangeNotifier {
 
   Future<void> setSleep(int minutes) => _try(() => client.setSleep(minutes));
   Future<void> restart() => _try(client.restart);
+  Future<void> searchSinks() => _try(client.searchSinks);
+  Future<void> playOn(String? id, {bool on = true}) => _try(() => client.playOn(id, on: on));
+  Future<void> forgetBluetooth() => _try(client.forgetBluetooth);
+  Future<void> checkSound() => _try(client.checkSound);
+  Future<void> forgetBrightness() => _try(client.forgetBrightness);
 
   /// Two notes, to hear which speaker this is.
   Future<void> playSound() async {
@@ -182,7 +204,21 @@ class Speaker extends ChangeNotifier {
     if (_disposed) return;
     final from = client;
     final caughtUp = [
-      for (final d in [_volume, _muted, _brightness, _chime, _lineIn, _mixLineIn, _optical]) d.catchUp(),
+      for (final d in [
+        _volume,
+        _muted,
+        _brightness,
+        _chime,
+        _lineIn,
+        _mixLineIn,
+        _optical,
+        _autoBrightness,
+        _bluetooth,
+        _pairing,
+        _playsHere,
+        _followsNoise,
+      ])
+        d.catchUp(),
     ];
     try {
       final s = await from.status();
@@ -264,6 +300,11 @@ class Speaker extends ChangeNotifier {
     'dlna' => ('DLNA', s.title.isEmpty ? 'Playing' : s.title, by),
     'usb' when s.usbHost != 'macos' => ('USB', 'Playing over USB', ''),
     'usb' => ('USB', 'Your computer', 'Playing over USB'),
+    'bluetooth' => (
+      'Bluetooth',
+      s.title.isEmpty ? 'Streaming' : s.title,
+      by.isEmpty && s.bluetoothName.isNotEmpty ? 'from ${s.bluetoothName}' : by,
+    ),
     'linein' => ('Line-in', 'What is plugged in', ''),
     'tcp' || 'phone' when speaker.playsPhone => ('This phone', 'Your apps', 'Pick the music in any of them'),
     'phone' => ('Phone', "A phone's sound", ''),

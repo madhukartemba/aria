@@ -14,9 +14,6 @@
 #define PALM_PADS   5          // so many at once: a hand, not a finger
 #define PALM_LEVEL  0.7f       // of the strongest pad
 
-static const float PAD_X[TOUCH_PADS] = {-16.5f, -5.5f, 5.5f, 16.5f, 0, 0};
-static const float PAD_Y[TOUCH_PADS] = {0, 0, 0, 0, 9.8f, -9.8f};
-
 static void restart(gesture_state_t *g)
 {
     memset(g, 0, sizeof(*g));

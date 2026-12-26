@@ -154,21 +154,21 @@ menu "Aria"
             40 is the orange LED of the S3-PRO, for trying it without any parts.
 
     config ARIA_I2C_SDA_GPIO
-        int "I2C SDA GPIO (display)"
+        int "I2C SDA GPIO (display, light sensor)"
         default 57 if IDF_TARGET_ESP32S31
         default 15
 
     config ARIA_I2C_SCL_GPIO
-        int "I2C SCL GPIO (display)"
+        int "I2C SCL GPIO (display, light sensor)"
         default 56 if IDF_TARGET_ESP32S31
         default 16
 
     config ARIA_TOUCH
-        bool "Touch points: tap, swipe and slide (six electrodes on the S3's touch inputs)"
-        depends on IDF_TARGET_ESP32S3
+        bool "Touch points: tap, swipe and slide (six electrodes on the chip's touch inputs)"
+        depends on IDF_TARGET_ESP32S3 || IDF_TARGET_ESP32S31
         default y
         help
-            Has to be turned on at /touch, too. The S31's touch sensor is another one: not written yet.
+            Has to be turned on at /touch, too. Not tried on an S31 yet.
 
     config ARIA_TOUCH_MIN_CHANGE
         int "Touch points: smallest change that counts as a touch, in 1/10000 of the resting level"
@@ -178,18 +178,102 @@ menu "Aria"
         help
             Noise raises it by itself. Smaller for a thick lid; /touch shows the values.
 
+    config ARIA_KNOB
+        bool "Knob with push switch on the wire holes (hardware/s31)"
+        depends on IDF_TARGET_ESP32S31
+        default y
+        help
+            Nothing has to be set when there is none: the pins have pull-ups. Not tried on an S31 yet.
+
+    config ARIA_KNOB_A_GPIO
+        int "Knob, contact A: GPIO"
+        depends on ARIA_KNOB
+        default 22
+
+    config ARIA_KNOB_B_GPIO
+        int "Knob, contact B: GPIO"
+        depends on ARIA_KNOB
+        default 21
+
+    config ARIA_KNOB_PUSH_GPIO
+        int "Knob, push switch: GPIO"
+        depends on ARIA_KNOB
+        default 20
+
+    config ARIA_BLUETOOTH
+        bool "Bluetooth, receiving and sending music (A2DP)"
+        depends on IDF_TARGET_ESP32S31 && BT_A2DP_ENABLE
+        default y
+        help
+            Has to be turned on in the web app, too. Not tried on an S31 yet.
+
+    config ARIA_MIC
+        bool "Microphone (hardware/s31): volume that follows the noise in the room, sound check"
+        depends on IDF_TARGET_ESP32S31
+        default y
+        help
+            Only levels, no sound is kept or sent. Off until it is turned on in the web app. Not tried on an S31 yet.
+
+    config ARIA_MIC_CLK_GPIO
+        int "Microphone clock GPIO"
+        depends on ARIA_MIC
+        default 24
+
+    config ARIA_MIC_DATA_GPIO
+        int "Microphone data GPIO"
+        depends on ARIA_MIC
+        default 23
+
+    config ARIA_PLUGS
+        bool "Board with switched audio sockets and measured supply (hardware/s31)"
+        depends on IDF_TARGET_ESP32S31
+        default y
+
+    config ARIA_PLUG_IN_GPIO
+        int "Line-in socket's switch GPIO (high = plug)"
+        depends on ARIA_PLUGS
+        default 35
+
+    config ARIA_PLUG_OUT_GPIO
+        int "Line-out socket's switch GPIO (high = plug)"
+        depends on ARIA_PLUGS
+        default 6
+
+    config ARIA_SUPPLY_GPIO
+        int "5 V supply through 22k/10k, ADC1 GPIO"
+        depends on ARIA_PLUGS
+        default 47
+
+    config ARIA_CC1_GPIO
+        int "USB-C CC1, ADC1 GPIO"
+        depends on ARIA_PLUGS
+        default 43
+
+    config ARIA_CC2_GPIO
+        int "USB-C CC2, ADC1 GPIO"
+        depends on ARIA_PLUGS
+        default 45
+
+    config ARIA_RGB_LIGHTS
+        bool "Four RGB lights (hardware/s31, leds_rgb.c) instead of two LEDs"
+        depends on IDF_TARGET_ESP32S31
+        default y
+
     config ARIA_LED_WIFI_GPIO
         int "Wi-Fi status LED GPIO (-1 = none)"
+        depends on !ARIA_RGB_LIGHTS
         default 52 if IDF_TARGET_ESP32S31
         default 42
 
     config ARIA_LED_PLAY_GPIO
         int "Playing LED GPIO (-1 = none)"
+        depends on !ARIA_RGB_LIGHTS
         default 54 if IDF_TARGET_ESP32S31
         default 41
 
     config ARIA_LED_ACTIVE_LOW
         bool "LEDs are active low"
+        depends on !ARIA_RGB_LIGHTS
         default y if IDF_TARGET_ESP32S31
         default n
 

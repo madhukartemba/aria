@@ -14,6 +14,18 @@
 
 #define TOUCH_PADS 6
 
+#if __has_include("sdkconfig.h")
+#include "sdkconfig.h"
+#endif
+
+// Where the pads are, in mm from the middle of the row. On the S31 board the rear one is nearer: behind it are the sockets.
+static const float PAD_X[TOUCH_PADS] = {-16.5f, -5.5f, 5.5f, 16.5f, 0, 0};
+#if CONFIG_IDF_TARGET_ESP32S31
+static const float PAD_Y[TOUCH_PADS] = {0, 0, 0, 0, 6.8f, -10.0f};
+#else
+static const float PAD_Y[TOUCH_PADS] = {0, 0, 0, 0, 9.8f, -9.8f};
+#endif
+
 typedef enum {
     GESTURE_NONE = 0,
     GESTURE_TAP,

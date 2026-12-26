@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include "esp_err.h"
 
-// Six touch points in a cross on the S3's own touch inputs: tap = play/pause, swipe left/right = previous/next, swipe up/down
+// Six touch points in a cross on the chip's own touch inputs: tap = play/pause, swipe left/right = previous/next, swipe up/down
 // or hold and slide = volume. Off until turned on (NVS): open pins would pick up all sorts of things.
 esp_err_t touch_start(void);            // at startup; does nothing while it is off
 bool touch_enabled(void);

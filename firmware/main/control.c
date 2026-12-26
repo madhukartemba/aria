@@ -7,6 +7,8 @@
 #include <string.h>
 #include "airplay.h"
 #include "airplay_rtp.h"
+#include "bluetooth.h"
+#include "mic.h"
 #include "display.h"
 #include "dlna.h"
 #include "dlna_player.h"
@@ -27,6 +29,7 @@
 #include "freertos/task.h"
 #include "name.h"
 #include "net.h"
+#include "senses.h"
 #include "sleep.h"
 #include "nvs_flash.h"
 #include "sync.h"
@@ -178,9 +181,9 @@ static esp_err_t status_get(httpd_req_t *req)
 #else
     const char *ap_client = "";
 #endif
-    enum { META = 128, META_JS = 2 * META + 8 };
+    enum { META = 128, META_JS = 2 * META + 8, STATUS_SIZE = 4096 };
     char *m = malloc(3 * META + 4 * META_JS + 2 * (2 * NAME_MAX_LEN + 8));
-    char *json = malloc(3072);
+    char *json = malloc(STATUS_SIZE);
     if (!m || !json) {
         free(m);
         free(json);
@@ -199,6 +202,11 @@ static esp_err_t status_get(httpd_req_t *req)
 #if CONFIG_ARIA_AIRPLAY
     if (!strcmp(st.source, "airplay")) {
         airplay_track(title, artist, album, META);
+    }
+#endif
+#if CONFIG_ARIA_BLUETOOTH
+    if (!strcmp(st.source, "bluetooth") || !strcmp(tr.source, "bluetooth")) {
+        bluetooth_track(title, artist, album, META);
     }
 #endif
     char ap_name[64] = "", ap_name_js[136];
@@ -231,13 +239,27 @@ static esp_err_t status_get(httpd_req_t *req)
     snprintf(linein + used, sizeof(linein) - used, "\"optical\":%s,\"optical_gaps\":%lu,", optical_enabled() ? "true" : "false",
              (unsigned long)optical_gaps());
 #endif
+    char senses[176];
+    senses_json(senses, sizeof(senses));
+    char bluetooth[600] = "";
+#if CONFIG_ARIA_BLUETOOTH
+    char phone[64], phone_js[136];
+    bluetooth_device(phone, sizeof(phone));
+    json_esc(phone_js, sizeof(phone_js), phone);
+    int bt = bluetooth_json(bluetooth, sizeof(bluetooth));
+    snprintf(bluetooth + bt, sizeof(bluetooth) - bt, "\"bluetooth_name\":\"%s\",", phone_js);
+#endif
+#if CONFIG_ARIA_MIC
+    const size_t so_far = strlen(bluetooth);
+    mic_json(bluetooth + so_far, sizeof(bluetooth) - so_far);
+#endif
     char name[NAME_MAX_LEN + 1];
     name_get(name, sizeof(name));
     json_esc(name_js, 2 * NAME_MAX_LEN + 8, name);
     int join_reason;
     net_join_t join = net_join_state(&join_reason);
 
-    snprintf(json, 3072,
+    snprintf(json, STATUS_SIZE,
              "{\"name\":\"%s\",\"id\":\"%s\",\"state\":\"%s\",\"source\":\"%s\",\"volume\":%d,"
              "\"buffered_ms\":%lu,\"target_ms\":%lu,\"underruns\":%lu,"
              "\"drift_drops\":%lu,\"drift_repeats\":%lu,\"bytes_played\":%llu,"
@@ -253,7 +275,7 @@ static esp_err_t status_get(httpd_req_t *req)
              "\"ip\":\"%s\",\"ssid\":\"%s\",\"hostname\":\"%s\",\"setup_ap\":\"%s\","
              "\"join\":\"%s\",\"join_reason\":%d,\"rssi\":%d,\"uptime_s\":%lld,"
              "\"usb\":{\"enabled\":%s,\"state\":\"%s\",\"host\":\"%s\"},"
-             "\"live\":%s,%s\"sleep_s\":%d,\"chime\":%s,\"eq\":%s,\"display\":{\"present\":%s,\"brightness\":%d},"
+             "\"live\":%s,%s%s%s\"sleep_s\":%d,\"chime\":%s,\"eq\":%s,\"display\":{\"present\":%s,\"brightness\":%d},"
              "\"control\":{\"source\":\"%s\",\"playing\":%s,\"next\":%s,\"prev\":%s,\"seek\":%s,"
              "\"pos_ms\":%lu,\"dur_ms\":%lu},"
              "\"free_internal\":%u,\"free_psram\":%u,\"version\":\"%s\"}",
@@ -275,7 +297,7 @@ static esp_err_t status_get(httpd_req_t *req)
              net_ip(), ssid_js, net_hostname(), net_setup_ap(),
              JOIN_NAMES[join], join_reason, net_rssi(), esp_timer_get_time() / 1000000,
              usb_audio_enabled() ? "true" : "false", usb_audio_state(), usb_audio_host(),
-             live, linein, sleep_left_s(), audio_chime_enabled() ? "true" : "false", eq_enabled() ? "true" : "false",
+             live, linein, senses, bluetooth, sleep_left_s(), audio_chime_enabled() ? "true" : "false", eq_enabled() ? "true" : "false",
              display_present() ? "true" : "false", display_get_brightness(),
              tr.source, tr.playing ? "true" : "false", tr.next ? "true" : "false",
              tr.prev ? "true" : "false", tr.seek ? "true" : "false",
@@ -551,7 +573,7 @@ static esp_err_t wifi_post(httpd_req_t *req)
 #if CONFIG_ARIA_TOUCH
 static esp_err_t touch_get(httpd_req_t *req)
 {
-    char out[900];
+    char out[1100];
     touch_status_json(out, sizeof(out));
     return send_json(req, out);
 }
@@ -574,9 +596,19 @@ static esp_err_t touch_post(httpd_req_t *req)
 }
 #endif
 
-// POST /api/display?brightness=1..100
+// POST /api/display?brightness=1..100, ?auto=0|1 (follow the light in the room; a brightness set then is remembered
+// for that light), ?forget=1 (what it has learned)
 static esp_err_t display_post(httpd_req_t *req)
 {
+    if (query_int(req, "forget", -1) == 1) {
+        senses_forget_brightness();
+        return send_json(req, "{\"forgotten\":true}");
+    }
+    int automatic = query_int(req, "auto", -1);
+    if (automatic >= 0) {
+        senses_set_auto_brightness(automatic != 0);
+        return send_json(req, automatic ? "{\"auto\":true}" : "{\"auto\":false}");
+    }
     int percent = query_int(req, "brightness", -1);
     if (percent < 1 || percent > 100) {
         return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "brightness=1 to 100");
@@ -634,6 +666,85 @@ static esp_err_t linein_post(httpd_req_t *req)
     char json[48];
     snprintf(json, sizeof(json), "{\"enabled\":%s,\"mix\":%s}", linein_enabled() ? "true" : "false", linein_mix() ? "true" : "false");
     return send_json(req, json);
+}
+#endif
+
+#if CONFIG_ARIA_BLUETOOTH
+// GET /api/bluetooth: headphones and speakers to send to, the remembered ones first
+static esp_err_t bluetooth_get(httpd_req_t *req)
+{
+    enum { MAX = 20, LINE = 200 };
+    bluetooth_sink_t *sinks = calloc(MAX, sizeof(*sinks));
+    char *json = malloc(MAX * LINE + 16);
+    if (!sinks || !json) {
+        free(sinks);
+        free(json);
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no memory");
+    }
+    const int n = bluetooth_sinks(sinks, MAX);
+    int len = sprintf(json, "{\"sinks\":[");
+    for (int i = 0; i < n; i++) {
+        const uint8_t *a = sinks[i].addr;
+        char name[2 * sizeof(sinks[i].name)];
+        json_esc(name, sizeof(name), sinks[i].name);
+        len += snprintf(json + len, LINE, "%s{\"id\":\"%02x%02x%02x%02x%02x%02x\",\"name\":\"%s\",\"saved\":%s,\"connected\":%s}", i ? "," : "",
+                        a[0], a[1], a[2], a[3], a[4], a[5], name, sinks[i].saved ? "true" : "false", sinks[i].connected ? "true" : "false");
+    }
+    strcpy(json + len, "]}");
+    const esp_err_t err = send_json(req, json);
+    free(sinks);
+    free(json);
+    return err;
+}
+
+// POST /api/bluetooth?on=0|1; ?sends=0|1 (the direction); ?forget=1 (everything paired)
+// Receiving: ?pair=0|1 (open to new phones for three minutes)
+// Sending: ?search=1, ?connect=<id>, ?connect=none, ?here=0|1 (this speaker plays as well)
+static esp_err_t bluetooth_post(httpd_req_t *req)
+{
+    int on = query_int(req, "on", -1), pair = query_int(req, "pair", -1), forget = query_int(req, "forget", -1);
+    int sends = query_int(req, "sends", -1), here = query_int(req, "here", -1), search = query_int(req, "search", -1);
+    char q[96], id[16] = "";
+    uint8_t addr[6];
+    if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK) httpd_query_key_value(q, "connect", id, sizeof(id));
+    const bool leave = !strcmp(id, "none");
+    if (id[0] && !leave && (strlen(id) != 12 || sscanf(id, "%2hhx%2hhx%2hhx%2hhx%2hhx%2hhx", &addr[0], &addr[1], &addr[2], &addr[3], &addr[4], &addr[5]) != 6)) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "connect = an id from GET /api/bluetooth, or none");
+    }
+    if (on < 0 && pair < 0 && forget != 1 && sends < 0 && here < 0 && search != 1 && !id[0]) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "on, sends, pair or here = 0 or 1, search=1, connect=<id>, or forget=1");
+    }
+    if ((sends >= 0 && bluetooth_set_sends(sends != 0) != ESP_OK) || (here >= 0 && bluetooth_set_plays_here(here != 0) != ESP_OK)) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "could not save it");
+    }
+    if (on >= 0 && bluetooth_set_enabled(on != 0) != ESP_OK) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "could not save it");
+    }
+    esp_err_t err = ESP_OK;
+    if (forget == 1) bluetooth_forget();
+    if (search == 1) err = bluetooth_search();
+    if (leave) err = bluetooth_disconnect();
+    else if (id[0]) err = bluetooth_connect(addr);
+    if (pair >= 0 && (pair || bluetooth_enabled())) err = bluetooth_pair(pair != 0);
+    if (err != ESP_OK) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "could not save it");
+    return send_json(req, "{\"ok\":true}");
+}
+#endif
+
+#if CONFIG_ARIA_MIC
+// POST /api/mic?follow=0|1 (the volume follows the noise in the room), ?check=1 (plays a tone and listens for it)
+static esp_err_t mic_post(httpd_req_t *req)
+{
+    const int follow = query_int(req, "follow", -1), check = query_int(req, "check", -1);
+    if (follow < 0 && check != 1) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "follow = 0 or 1, or check=1");
+    if (follow >= 0 && mic_set_follows_noise(follow != 0) != ESP_OK) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "could not save it");
+    }
+    if (check == 1 && mic_check() != ESP_OK) {
+        httpd_resp_set_status(req, "409 Conflict");
+        return httpd_resp_sendstr(req, "Only while nothing plays here");
+    }
+    return send_json(req, "{\"ok\":true}");
 }
 #endif
 
@@ -714,7 +825,7 @@ esp_err_t control_start(void)
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.stack_size = 8192;
     cfg.recv_wait_timeout = 15;
-    cfg.max_uri_handlers = 37;
+    cfg.max_uri_handlers = 40;
     cfg.lru_purge_enable = true;   // phones open many sockets while probing a portal
     httpd_handle_t server;
     esp_err_t err = httpd_start(&server, &cfg);
@@ -748,6 +859,13 @@ esp_err_t control_start(void)
 #endif
 #if CONFIG_ARIA_LINE_IN
         {.uri = "/api/linein", .method = HTTP_POST, .handler = linein_post},
+#endif
+#if CONFIG_ARIA_BLUETOOTH
+        {.uri = "/api/bluetooth", .method = HTTP_GET, .handler = bluetooth_get},
+        {.uri = "/api/bluetooth", .method = HTTP_POST, .handler = bluetooth_post},
+#endif
+#if CONFIG_ARIA_MIC
+        {.uri = "/api/mic", .method = HTTP_POST, .handler = mic_post},
 #endif
         {.uri = "/api/chime", .method = HTTP_POST, .handler = chime_post},
         {.uri = "/api/sleep", .method = HTTP_POST, .handler = sleep_post},

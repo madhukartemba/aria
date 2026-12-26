@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../speaker.dart';
 import '../speakers.dart';
+import 'play_on_page.dart';
 import 'setup_page.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -27,6 +28,21 @@ class SettingsPage extends StatelessWidget {
     if (sure ?? false) await speaker.restart();
   }
 
+  Future<void> _forget(BuildContext context) async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Forget all Bluetooth devices?'),
+        content: const Text('Phones, headphones and speakers have to be connected anew.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Forget')),
+        ],
+      ),
+    );
+    if (sure ?? false) await speaker.forgetBluetooth();
+  }
+
   static String _signal(int rssi) => rssi == 0
       ? ''
       : '${rssi >= -60
@@ -42,6 +58,7 @@ class SettingsPage extends StatelessWidget {
       final s = speaker, status = s.status!;
       final chime = s.chime, brightness = s.brightness;
       final lineIn = s.lineIn, mix = s.mixLineIn, optical = s.optical;
+      final bluetooth = s.bluetooth, autoBrightness = s.autoBrightness, pairing = status.pairing;
       Widget info(String label, String value) => ListTile(
         title: Text(label),
         trailing: ConstrainedBox(
@@ -96,6 +113,29 @@ class SettingsPage extends StatelessWidget {
                         value: optical,
                         onChanged: s.setOptical,
                       ),
+                    if (autoBrightness != null)
+                      SwitchListTile(
+                        title: const Text('Automatic brightness'),
+                        subtitle: Text(
+                          'Follows the light in the room, and remembers how you like it',
+                          style: context.dim,
+                        ),
+                        value: autoBrightness,
+                        onChanged: s.setAutoBrightness,
+                      ),
+                    if (autoBrightness == true && status.learned)
+                      ListTile(title: const Text('Forget the brightness it learned'), onTap: s.forgetBrightness),
+                    if (s.followsNoise case final follows?)
+                      SwitchListTile(
+                        title: const Text('Adjust to room noise'),
+                        subtitle: Text(
+                          'Louder in a noisy room, softer in a quiet one. The microphone only measures; nothing is '
+                          'recorded or sent',
+                          style: context.dim,
+                        ),
+                        value: follows,
+                        onChanged: s.setFollowsNoise,
+                      ),
                     if (brightness != null)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(18, 10, 8, 10),
@@ -127,6 +167,48 @@ class SettingsPage extends StatelessWidget {
                   ],
                 ),
               ),
+              if (bluetooth != null) ...[
+                const Heading('Bluetooth'),
+                Card(
+                  child: Column(
+                    children: [
+                      SwitchListTile(
+                        title: const Text('Bluetooth'),
+                        subtitle: Text(switch (status.bluetoothState) {
+                          'failed' => 'Did not start. Turn it off and on again',
+                          'starting' => 'Starting…',
+                          _ when status.headphones.isNotEmpty => 'Plays on ${status.headphones}',
+                          _ when status.bluetoothName.isNotEmpty => 'Connected to ${status.bluetoothName}',
+                          _ => 'Play from any phone, or on your headphones',
+                        }, style: context.dim),
+                        value: bluetooth,
+                        onChanged: s.setBluetooth,
+                      ),
+                      ListTile(
+                        title: const Text('Connect a phone'),
+                        subtitle: Text(
+                          pairing > Duration.zero
+                              ? 'Choose “${s.name}” in its Bluetooth settings'
+                              : 'So that it can play here',
+                          style: context.dim,
+                        ),
+                        trailing: pairing > Duration.zero ? Text(clock(pairing), style: context.dim) : null,
+                        onTap: () => s.setPairing(pairing == Duration.zero),
+                      ),
+                      ListTile(
+                        title: const Text('Headphones and speakers'),
+                        subtitle: Text('Plays on: ${PlayOnPage.where(s)}', style: context.dim),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => PlayOnPage(s))),
+                      ),
+                      ListTile(
+                        title: Text('Forget all Bluetooth devices', style: TextStyle(color: context.colours.error)),
+                        onTap: () => _forget(context),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const Heading('Wi-Fi'),
               Card(
                 child: Column(
@@ -151,6 +233,19 @@ class SettingsPage extends StatelessWidget {
               Card(
                 child: Column(
                   children: [
+                    if (s.followsNoise != null)
+                      ListTile(
+                        title: const Text('Sound check'),
+                        subtitle: Text(switch (status.soundCheck) {
+                          'listening' => 'Listening…',
+                          'heard' => 'Yes, it sounds',
+                          'silent' => 'No sound came out. Is the amplifier on and plugged in?',
+                          'broken' => 'The microphone does not answer',
+                          _ => 'Plays a short sound and listens for it',
+                        }, style: context.dim),
+                        trailing: const Icon(Icons.hearing_rounded),
+                        onTap: s.checkSound,
+                      ),
                     ListTile(
                       title: const Text('Play a sound'),
                       subtitle: Text('To hear which speaker this is', style: context.dim),

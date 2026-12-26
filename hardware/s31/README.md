@@ -7,7 +7,7 @@ findings: [docs/s31.md](../../docs/s31.md).
 
 The front edge is at the bottom of the picture: left and right are as seen by somebody in front of the device.
 
-A printed case for it: [case/](case/README.md).
+A printed case for it: [case/](case/README.md). Soldering the first board and switching it on: [FIRST_POWER.md](FIRST_POWER.md).
 
 ## What changed from the S3 board
 
@@ -57,7 +57,7 @@ curl -L --create-dirs -o out/ESP32-S31-WROOM-1.step https://raw.githubuserconten
 | DAC mute (XSMT) | 7 |
 | Microphone, I2S0: clock, data | 24, 23 |
 | Display and light sensor: SCL, SDA | 56, 57 |
-| Knob: A, B, SW | 22, 21, 20 |
+| Knob (optional, EC11): A, B, SW. Turning = volume, pressing = play/pause, twice next, three times back, held = pair a phone | 22, 21, 20 |
 | CC1, CC2, 5 V × 0.313 (ADC1, reads up to about 2 V) | 43, 45, 47 |
 | Plug in line-in, line-out | 35, 6 |
 | RGB lights, on when low (red, green, blue): microphone; source; network; power | 46, 44, 42; 51, 54, 50; 53, 52, 55; 4, 3, 2 |
@@ -153,7 +153,7 @@ State on 2026-12-25: ready to order. The plan: 10 boards, green (JLCPCB's Econom
 
 - **Tried on an S3 with modules:** line-in with music, its noise with Wi-Fi (table below), the optical output with an LED, cable and receiver. The firmware with both builds for the S31.
 - **Accepted risk:** nothing has run on an S31 yet, and no dev board is at hand. Solder the first two boards by hand and try them before the rest. Before ordering, look for a newer datasheet and errata of the S31.
-- **Not tried:** touch through the lid with a real spring, the light sensor, Bluetooth, static discharge on USB, the plug's fit in the printed guide.
+- **Not tried:** touch through the lid with a real spring, the light sensor, the knob, the microphone, Bluetooth, static discharge on USB, the plug's fit in the printed guide.
 - **Jacks:** PJ-324M with 5 pins; the slot for the left channel's pin allows for unbranded ones. **Display:** hangs on wires, which can be crossed if its pins are in another order. Read its GND and VCC before the first power-up: swapped, they destroy it.
 
 What Wi-Fi leaves in the line-in was measured on 2026-12-25 and is no reason to wait: a PCM1808 module with loose wires on an S3-PRO, inputs on GND (`firmware/test/linein`), relative to full scale, the worse channel:

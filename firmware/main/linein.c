@@ -11,6 +11,7 @@
 #include "freertos/task.h"
 #include "nvs.h"
 #include "sdkconfig.h"
+#include "senses.h"
 
 #if CONFIG_ARIA_LINE_IN
 
@@ -20,6 +21,7 @@ static const char *TAG = "linein";
 #define KEEP_LEVEL     0.0005f      // -66 dBFS: quiet passages belong to the music
 #define START_BLOCKS   4            // this many in a row (20 ms), so that a click does not count
 #define RELEASE_US     20000000LL   // silent for this long: let go of the speaker
+#define UNPLUGGED_US   1000000LL    // ...or this long, if there is no plug in the socket
 #define SETTLE_US      1500000LL    // after its clock has started, the ADC first has to calm down
 #define GAP_US         500000LL     // sound with shorter gaps than this is one stretch...
 #define INSIST_US      3000000LL    // ...which has to last this long to interrupt another source
@@ -116,7 +118,10 @@ static void linein_task(void *arg)
             audio_mix(s_mix, false);
             continue;
         }
+        const bool empty = senses_line_in_empty();   // what it picks up then is no sound
+        const int64_t release = empty ? UNPLUGGED_US : RELEASE_US;
         float p = power(pcm, frames, rate);
+        if (empty) p = 0;
         s_level += (p - s_level) / 8;
         loud = p > START_LEVEL * START_LEVEL ? loud + 1 : 0;
         bool sound = s_sess || open ? p > KEEP_LEVEL * KEEP_LEVEL : loud >= START_BLOCKS && now > settled;
@@ -125,7 +130,7 @@ static void linein_task(void *arg)
             last = now;
         }
         if (s_mix) {
-            open = now > settled && last && now - last < RELEASE_US;
+            open = now > settled && last && now - last < release;
             blocked = false;
             // Mixing is no source, but a group needs one to be sent anything. So with a group line-in
             // becomes one while nothing else plays; whatever it cut off may go on at any time.
@@ -163,7 +168,7 @@ static void linein_task(void *arg)
         }
         if (!s_sess) continue;
         feed(pcm, frames);
-        if (now - last > RELEASE_US) {
+        if (now - last > release) {
             audio_stream_end(s_sess);
             s_sess = 0;
             ESP_LOGI(TAG, "silent, released the speaker");

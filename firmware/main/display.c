@@ -8,24 +8,24 @@
 
 #include "airplay.h"
 #include "audio.h"
+#include "bluetooth.h"
 #include "dlna.h"
-#include "driver/gpio.h"
-#include "driver/i2c_master.h"
 #include "esp_check.h"
 #include "esp_lcd_io_i2c.h"
 #include "esp_lcd_panel_io.h"
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_panel_ssd1306.h"
 #include "esp_log.h"
-#include "esp_rom_sys.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "i2c_bus.h"
 #include "name.h"
 #include "net.h"
 #include "nvs.h"
 #include "screen/screen.h"
 #include "sdkconfig.h"
+#include "senses.h"
 #include "transport.h"
 
 #define W SCREEN_W
@@ -45,6 +45,8 @@ static esp_lcd_panel_handle_t s_panel;
 #define BRIGHTNESS_DEFAULT 90
 static volatile int s_brightness = BRIGHTNESS_DEFAULT;
 static int s_saved_brightness = BRIGHTNESS_DEFAULT;
+static volatile screen_action_t s_action;
+static volatile uint32_t s_actions, s_volume_shows, s_wakes;
 static esp_timer_handle_t s_save_timer;   // also says that there is a display
 
 static void load_brightness(void)
@@ -72,20 +74,21 @@ bool display_present(void)
 
 int display_get_brightness(void)
 {
-    return s_brightness;
+    return senses_brightness(s_brightness);
 }
 
 void display_set_brightness(int percent)
 {
-    s_brightness = percent < 1 ? 1 : percent > 100 ? 100 : percent;
+    percent = percent < 1 ? 1 : percent > 100 ? 100 : percent;
+    s_wakes++;               // to show it
+    if (senses_learn_brightness(percent)) return;
+    s_brightness = percent;
     if (s_save_timer) {
         esp_timer_stop(s_save_timer);
         esp_timer_start_once(s_save_timer, 2000000);
     }
 }
 
-static volatile screen_action_t s_action;
-static volatile uint32_t s_actions, s_volume_shows, s_wakes;
 
 void display_show_action(display_action_t action)
 {
@@ -107,7 +110,7 @@ void display_wake(void)
 
 static const char *source_name(const char *source)
 {
-    static const char *const names[][2] = {{"airplay", "AirPlay"}, {"dlna", "DLNA"}, {"usb", "USB"}, {"linein", "Line-in"}, {"tcp", "Network"}, {"phone", "Phone"}, {"sync", "Sync"}};
+    static const char *const names[][2] = {{"airplay", "AirPlay"}, {"dlna", "DLNA"}, {"usb", "USB"}, {"linein", "Line-in"}, {"tcp", "Network"}, {"phone", "Phone"}, {"bluetooth", "Bluetooth"}, {"sync", "Sync"}};
     for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
         if (!strcmp(source, names[i][0])) return names[i][1];
     }
@@ -138,6 +141,12 @@ static void collect(screen_state_t *s, uint32_t now)
 #if CONFIG_ARIA_DLNA
         if (!strcmp(source, "dlna")) dlna_track(title, artist, album, sizeof(title));
 #endif
+#if CONFIG_ARIA_BLUETOOTH
+        if (!strcmp(source, "bluetooth")) {
+            bluetooth_track(title, artist, album, sizeof(title));
+            bluetooth_device(detail, sizeof(detail));
+        }
+#endif
         if (!detail[0] && st.bits) {
             char khz[8];
             snprintf(khz, sizeof(khz), st.sample_rate % 1000 ? "%.1f" : "%.0f", st.sample_rate / 1000.0);
@@ -165,7 +174,7 @@ static void collect(screen_state_t *s, uint32_t now)
     s->pos_ms = now_tr.pos_ms + (s->playing ? now - pos_at : 0);
     s->volume = st.volume;
     s->muted = st.muted;
-    s->brightness = s_brightness;
+    s->brightness = display_get_brightness();
     s->actions = s_actions;
     s->action = s_action;
     s->volume_shows = s_volume_shows;
@@ -254,73 +263,12 @@ static void display_task(void *arg)
 
 // ---- start --------------------------------------------------------------------
 
-// A restart can cut a transfer short: the display then waits in the middle of a byte, holds the data line and
-// blocks the bus. Clock it until it lets go, then send a stop.
-static void release_bus(int data, int clock)
-{
-    const int pins[] = {data, clock};
-    for (int i = 0; i < 2; i++) {
-        gpio_reset_pin(pins[i]);
-        gpio_set_level(pins[i], 1);
-        gpio_set_direction(pins[i], GPIO_MODE_INPUT_OUTPUT_OD);
-        gpio_set_pull_mode(pins[i], GPIO_PULLUP_ONLY);
-    }
-    esp_rom_delay_us(20);
-    for (int i = 0; i < 18; i++) {   // at least a whole byte and its acknowledge
-        gpio_set_level(clock, 0);
-        esp_rom_delay_us(5);
-        gpio_set_level(clock, 1);
-        esp_rom_delay_us(5);
-        if (i >= 8 && gpio_get_level(data)) break;
-    }
-    gpio_set_level(clock, 0);
-    esp_rom_delay_us(5);
-    gpio_set_level(data, 0);
-    esp_rom_delay_us(5);
-    gpio_set_level(clock, 1);
-    esp_rom_delay_us(5);
-    gpio_set_level(data, 1);
-    esp_rom_delay_us(20);
-}
-
-// Opens the bus and returns the display's address, or 0 (then the bus is closed again).
-static uint8_t find(int sda, int scl, i2c_master_bus_handle_t *bus)
-{
-    release_bus(sda, scl);
-    const i2c_master_bus_config_t cfg = {
-        .i2c_port = -1,
-        .sda_io_num = sda,
-        .scl_io_num = scl,
-        .clk_source = I2C_CLK_SRC_DEFAULT,
-        .glitch_ignore_cnt = 7,
-        .flags.enable_internal_pullup = true,   // weak; the modules bring their own
-    };
-    if (i2c_new_master_bus(&cfg, bus) != ESP_OK) {
-        return 0;
-    }
-    for (int i = 0; i < 4; i++) {
-        int a = 0x3c + i % 2;
-        if (i2c_master_probe(*bus, a, 20) == ESP_OK) {
-            return a;
-        }
-        i2c_master_bus_reset(*bus);   // after a try with swapped lines the display misses the next one
-    }
-    i2c_del_master_bus(*bus);
-    gpio_reset_pin(sda);
-    gpio_reset_pin(scl);
-    return 0;
-}
-
 esp_err_t display_start(void)
 {
-    const int sda = CONFIG_ARIA_I2C_SDA_GPIO, scl = CONFIG_ARIA_I2C_SCL_GPIO;
-    i2c_master_bus_handle_t bus;
-    uint8_t address = find(sda, scl, &bus);
-    if (!address && (address = find(scl, sda, &bus))) {
-        ESP_LOGW(TAG, "SDA and SCL are swapped: SDA is on GPIO %d, SCL on GPIO %d", scl, sda);
-    }
+    i2c_master_bus_handle_t bus = i2c_bus_get();
+    const uint8_t address = i2c_bus_has(0x3c) ? 0x3c : i2c_bus_has(0x3d) ? 0x3d : 0;
     if (!address) {
-        ESP_LOGW(TAG, "no display on GPIO %d and %d", sda, scl);
+        ESP_LOGW(TAG, "no display");
         return ESP_ERR_NOT_FOUND;
     }
 

@@ -4,6 +4,7 @@ import '../speaker.dart';
 import '../speakers.dart';
 import 'eq_page.dart';
 import 'group_page.dart';
+import 'play_on_page.dart';
 import 'settings_page.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -223,6 +224,26 @@ class _SpeakerPageState extends State<SpeakerPage> {
             ),
             const SizedBox(height: 12),
             ..._phoneSound(),
+            if (_s.status?.bluetooth != null) ...[
+              Card(
+                child: MergeSemantics(
+                  child: ListTile(
+                    enabled: _s.reachable,
+                    leading: const Icon(Icons.headphones_rounded),
+                    title: const Text('Play on'),
+                    subtitle: Text(
+                      PlayOnPage.where(_s),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.dim,
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => _open(PlayOnPage(_s)),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
             if (_s.status?.group != null) ...[_together(), const SizedBox(height: 12)],
             Card(
               child: ListTile(

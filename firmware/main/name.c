@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "airplay.h"
+#include "bluetooth.h"
 #include "dlna.h"
 #include "esp_log.h"
 #include "esp_mac.h"
@@ -91,6 +92,9 @@ esp_err_t name_set(const char *name)
 #endif
 #if CONFIG_ARIA_DLNA
     dlna_name_changed();
+#endif
+#if CONFIG_ARIA_BLUETOOTH
+    bluetooth_name_changed();
 #endif
     return ESP_OK;
 }

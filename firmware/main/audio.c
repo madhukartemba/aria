@@ -40,6 +40,12 @@
 #if CONFIG_ARIA_OPTICAL
 #include "optical.h"
 #endif
+#if CONFIG_ARIA_BLUETOOTH
+#include "bt_send.h"
+#endif
+#if CONFIG_ARIA_MIC
+#include "mic.h"
+#endif
 #include "esp_timer.h"
 #include "nvs.h"
 #if CONFIG_IDF_TARGET_ESP32S31
@@ -225,6 +231,7 @@ static volatile uint64_t s_session_frames;   // frames of the current session pl
 static volatile int s_volume = 60;
 static volatile int32_t s_gain;   // Q30
 static volatile int32_t s_fade = 1 << 30;   // Q30, for the sleep timer
+static volatile int32_t s_lift = 1 << 16;   // Q16, for the noise in the room
 static volatile uint32_t s_underruns, s_drops, s_repeats;
 static volatile uint64_t s_bytes_played;
 static volatile uint32_t s_last_loud;   // ms, when sound was last played
@@ -400,10 +407,21 @@ esp_err_t audio_set_chime_enabled(bool on)
 #define DAC_IDLE_MUTE_MS 2000   // mute after this long without audio
 #define DAC_RAMP_MS      20     // let the soft-mute ramp finish
 
-static volatile bool s_dac_on;
+static volatile bool s_dac_on, s_dac_silent;
+
+void audio_silence_dac(bool silent)      // the playback task does it with its next buffer
+{
+    s_dac_silent = silent;
+}
+
+bool audio_dac_silenced(void)
+{
+    return s_dac_silent;
+}
 
 static void dac_unmute(bool on)
 {
+    on = on && !s_dac_silent;
     if (DAC_MUTE_PIN < 0 || on == s_dac_on) {
         return;
     }
@@ -882,6 +900,11 @@ void audio_set_fade(float factor)
     s_fade = factor >= 1 ? 1 << 30 : factor <= 0 ? 0 : (int32_t)(factor * (1 << 30));
 }
 
+void audio_set_lift(float db)
+{
+    s_lift = db <= 0 ? 1 << 16 : (int32_t)(65536 * powf(10, fminf(db, 20) / 20));
+}
+
 bool audio_clocks_running(void)
 {
     return !s_asleep;
@@ -1212,7 +1235,9 @@ static size_t read_stream(int32_t *buf, int64_t heard_us, uint32_t run)
 // to its new value over the chunk, so volume steps and mute do not click.
 static int32_t volume_now(void)
 {
-    return s_muted ? 0 : (int32_t)((int64_t)s_gain * s_fade >> 30);
+    if (s_muted) return 0;
+    const int64_t gain = ((int64_t)s_gain * s_fade >> 30) * s_lift >> 16;
+    return gain > 1 << 30 ? 1 << 30 : (int32_t)gain;
 }
 
 static void apply_volume(int32_t *buf, size_t frames, int shift, int32_t *glide, int32_t target)
@@ -1550,6 +1575,19 @@ static void playback_task(void *arg)
         xSemaphoreGive(s_i2s_lock);
 #if CONFIG_ARIA_LINE_IN
         if (direct && esp_timer_get_time() > s_direct_start) s_underruns++;
+#endif
+#if CONFIG_ARIA_BLUETOOTH || CONFIG_ARIA_MIC
+        const int32_t *all = buf;
+#if CONFIG_ARIA_LINE_IN
+        // As for the optical output below
+        if (s_mix_optical && !direct && s_rate <= AUDIO_CAPTURE_MAX_RATE) all = s_dma_bufs[(s_sent.index + 1) % DMA_BUFFERS];
+#endif
+#endif
+#if CONFIG_ARIA_BLUETOOTH
+        bt_send_write(all, CHUNK_FRAMES, s_rate);
+#endif
+#if CONFIG_ARIA_MIC
+        mic_played(s_dac_silent ? NULL : all, CHUNK_FRAMES, s_rate);
 #endif
 #if CONFIG_ARIA_OPTICAL
 #if CONFIG_ARIA_LINE_IN

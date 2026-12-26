@@ -42,6 +42,46 @@ void main() {
 
   bool shown(Finder f) => f.evaluate().isNotEmpty;
 
+  testWidgets('play on headphones and back', (t) async {
+    await start(t, ['Garden=dlna']);
+    await t.runAsync(() => speakers.add('127.0.0.1:${fake.ports[0]}'));
+    await t.pumpWidget(await ariaApp(speakers));
+    final s = speakers.all.first;
+    await until(t, () => shown(find.text('Garden')));
+    await t.tap(find.text('Garden'));
+    await until(t, () => shown(find.byTooltip('Settings')));
+    await t.scrollUntilVisible(find.text('Play on'), 100, scrollable: find.byType(Scrollable).last);
+    await t.tap(find.text('Play on'));
+    // Searches without being asked, and goes back to how it was when nothing is chosen
+    await until(t, () => shown(find.text('Looking around…')) && shown(find.text('Fake Buds')));
+    await until(t, () => s.status!.bluetoothSends && s.status!.bluetoothState == 'waiting');
+    await t.pageBack();
+    await until(t, () => !s.status!.bluetooth! && !s.status!.bluetoothSends);
+
+    await until(t, () => shown(find.text('Play on')) && !shown(find.text('Nearby')));
+    await t.tap(find.text('Play on'));
+    await until(t, () => shown(find.text('Fake Buds')));
+    await t.tap(find.text('Fake Buds'));
+    await until(t, () => shown(find.text('Connected')));
+    expect(s.status!.headphones, 'Fake Buds');
+    await t.pageBack();
+    await until(t, () => shown(find.text('Fake Buds')) && !shown(find.text('Nearby')));
+    expect(s.status!.headphones, 'Fake Buds', reason: 'leaving the page keeps what was chosen');
+    await t.tap(find.text('Play on'));
+    await until(t, () => shown(find.text('Here as well')));
+    await t.tap(find.text('This speaker'));
+    await until(t, () => !s.status!.bluetoothSends && !shown(find.text('Here as well')));
+    await t.pageBack();
+    await until(t, () => !shown(find.text('Nearby')));
+    await t.pumpWidget(const SizedBox());
+    speakers.hide();
+    for (var i = 0; i < 5; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await t.pump(); // the last answers
+    }
+    await t.pump(const Duration(seconds: 12)); // until the unused connection is closed
+  });
+
   testWidgets('list, player and equalizer', (t) async {
     t.view
       ..physicalSize = const Size(1080, 2400)
@@ -179,7 +219,12 @@ void main() {
     await until(t, () => s.status!.sleep == Duration.zero && !shown(find.text('Turn off')));
 
     await t.tap(find.byTooltip('Settings'));
-    await until(t, () => shown(find.text('Signal')) && !shown(find.byTooltip('Settings')));
+    await until(t, () => shown(find.text('Name')) && !shown(find.byTooltip('Settings')));
+    await t.scrollUntilVisible(find.text('Bluetooth'), 100, scrollable: find.byType(Scrollable).last);
+    await t.scrollUntilVisible(find.text('Connect a phone'), 100, scrollable: find.byType(Scrollable).last);
+    await t.tap(find.text('Connect a phone'));
+    await until(t, () => shown(find.text('Choose “Garden” in its Bluetooth settings')));
+    await t.scrollUntilVisible(find.text('Signal'), 200, scrollable: find.byType(Scrollable).last);
     expect(find.text('Strong (-52 dBm)'), findsOneWidget);
     s.setMuted(true);
     await until(t, () => s.status!.muted);

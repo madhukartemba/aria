@@ -110,6 +110,74 @@ void main() {
       expect((s.lineIn, s.mixLineIn), (false, true));
     });
 
+    test('Bluetooth, pairing and the light in the room', () async {
+      var s = await idle.status();
+      expect((s.bluetooth, s.pairing, s.autoBrightness), (false, Duration.zero, true));
+      await idle.setPairing(true); // turns it on
+      s = await idle.status();
+      expect(s.bluetooth, isTrue);
+      expect(s.pairing.inSeconds, inInclusiveRange(170, 180));
+      await idle.setPairing(false);
+      await idle.setAutoBrightness(false);
+      s = await idle.status();
+      expect((s.bluetooth, s.pairing, s.autoBrightness), (true, Duration.zero, false));
+      await idle.setBluetooth(false);
+      await idle.setAutoBrightness(true);
+      await idle.forgetBrightness();
+      expect((await idle.status()).learned, isFalse);
+      await idle.setBrightness(35);
+      expect((await idle.status()).learned, isTrue);
+      await idle.forgetBrightness();
+      expect((await idle.status()).learned, isFalse);
+    });
+
+    test('headphones', () async {
+      Future<Status> when(String state) async {
+        for (var i = 0; i < 60; i++) {
+          final s = await idle.status();
+          if (s.bluetoothState == state) return s;
+          await Future<void>.delayed(const Duration(milliseconds: 25));
+        }
+        fail('never $state');
+      }
+
+      expect(await idle.sinks(), isEmpty);
+      await idle.setVolume(70);
+      await idle.searchSinks(); // from off
+      expect((await when('searching')).bluetoothSends, isTrue);
+      await when('waiting');
+      final found = await idle.sinks();
+      expect([for (final x in found) (x.name, x.saved)], contains(('Fake Buds', false)));
+      await idle.playOn(found.first.id);
+      final s = await when('connected');
+      expect((s.headphones, s.volume, s.playsHere), ('Fake Buds', 40, false));
+      expect((await idle.sinks()).first.connected, isTrue);
+      await idle.setPlaysHere(true);
+      expect((await idle.status()).playsHere, isTrue);
+      await idle.setPlaysHere(false);
+      await idle.playOn(found.last.id); // is switched off
+      await when('no answer');
+      await idle.playOn(null, on: false);
+      final after = await idle.status();
+      expect((after.bluetooth, after.bluetoothSends, after.headphones, after.volume), (false, false, '', 70));
+      expect((await idle.sinks()).where((x) => x.saved), hasLength(1));
+      await idle.forgetBluetooth();
+      expect(await idle.sinks(), isEmpty);
+      await expectLater(idle.playOn('rubbish'), throwsA(isA<AriaException>()));
+    });
+
+    test('the microphone', () async {
+      expect((await idle.status()).followsNoise, isFalse);
+      await idle.setFollowsNoise(true);
+      expect((await idle.status()).followsNoise, isTrue);
+      await idle.setFollowsNoise(false);
+      await idle.checkSound();
+      expect((await idle.status()).soundCheck, 'listening');
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      expect((await idle.status()).soundCheck, 'heard');
+      await expectLater(airplay.checkSound(), throwsA(isA<AriaException>()));
+    });
+
     test('sleep timer, tone and restart', () async {
       expect((await airplay.status()).sleep, Duration.zero);
       await airplay.setSleep(30);
@@ -195,6 +263,8 @@ void main() {
       expect(s.controls.available, isFalse);
       expect((s.chime, s.brightness), (null, null));
       expect((s.lineIn, s.mixLineIn, s.optical), (null, null, null));
+      expect((s.bluetooth, s.pairing, s.autoBrightness), (null, Duration.zero, null));
+      expect((s.followsNoise, s.headphones, s.learned), (null, '', false));
     });
 
     test('a title cut inside a character', () async {

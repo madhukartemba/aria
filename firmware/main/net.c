@@ -226,6 +226,12 @@ static void mdns_start(void)
     mdns_service_add(NULL, "_http", "_tcp", 80, NULL, 0);
 }
 
+// Without pauses the Wi-Fi driver ends the program as soon as Bluetooth is on.
+void net_share_antenna(bool with_bluetooth)
+{
+    esp_wifi_set_ps(with_bluetooth ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE);
+}
+
 esp_err_t net_init(void)
 {
     ESP_ERROR_CHECK(esp_netif_init());

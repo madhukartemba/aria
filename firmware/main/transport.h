@@ -2,7 +2,7 @@
 
 // Play/pause and track controls for whatever is playing. DLNA is controlled here; an
 // AirPlay sender is asked over its remote-control service (DACP), and a computer on USB
-// gets media keys. Raw TCP has no controls.
+// gets media keys; a phone on Bluetooth is asked over AVRCP. Raw TCP has no controls.
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -11,10 +11,10 @@
 #include "esp_err.h"
 
 typedef struct {
-    const char *source;     // what the controls act on ("airplay", "dlna", "usb"), "" = nothing
+    const char *source;     // what the controls act on ("airplay", "dlna", "usb", "bluetooth"), "" = nothing
     bool playing;           // sound is coming out (else paused or stopped)
     bool next, prev, seek;  // available besides play/pause
-    uint32_t pos_ms, dur_ms;   // DLNA only; dur_ms 0 = unknown
+    uint32_t pos_ms, dur_ms;   // DLNA and Bluetooth only; dur_ms 0 = unknown
 } transport_t;
 
 typedef enum { TRANSPORT_PLAYPAUSE, TRANSPORT_NEXT, TRANSPORT_PREV, TRANSPORT_SEEK } transport_cmd_t;

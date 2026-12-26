@@ -1,7 +1,9 @@
-// Aria: a network speaker. AirPlay 1, DLNA/UPnP, raw PCM over TCP and USB audio -> ESP32-S3 or S31 -> I2S -> PCM5102 DAC.
+// Aria: a network speaker. AirPlay 1, DLNA/UPnP, raw PCM over TCP, USB audio and (S31) Bluetooth -> ESP32-S3 or S31 -> I2S -> PCM5102 DAC.
 
 #include "airplay.h"
 #include "audio.h"
+#include "bluetooth.h"
+#include "mic.h"
 #include "control.h"
 #include "display.h"
 #include "dlna.h"
@@ -10,12 +12,14 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "group.h"
+#include "knob.h"
 #include "leds.h"
 #include "linein.h"
 #include "live.h"
 #include "name.h"
 #include "net.h"
 #include "nvs_flash.h"
+#include "senses.h"
 #include "sync.h"
 #include "tcp_stream.h"
 #include "touch.h"
@@ -43,6 +47,15 @@ void app_main(void)
     if (display_start() != ESP_OK) {
         ESP_LOGI(TAG, "running without a display");
     }
+    if (senses_start() != ESP_OK) {
+        ESP_LOGE(TAG, "light sensor and plug detection failed to start");
+    }
+
+#if CONFIG_ARIA_KNOB
+    if (knob_start() != ESP_OK) {
+        ESP_LOGE(TAG, "knob failed to start");
+    }
+#endif
 
 #if CONFIG_ARIA_TOUCH
     if (touch_start() != ESP_OK) {
@@ -60,11 +73,22 @@ void app_main(void)
     }
 #endif
 
+#if CONFIG_ARIA_MIC
+    if (mic_start() != ESP_OK) {
+        ESP_LOGE(TAG, "microphone failed to start");
+    }
+#endif
+
     if (net_init() == ESP_OK) {
         ESP_ERROR_CHECK(tcp_stream_start());
         if (live_start() != ESP_OK) {
             ESP_LOGE(TAG, "low-delay sound failed to start");
         }
+#if CONFIG_ARIA_BLUETOOTH
+        if (bluetooth_start() != ESP_OK) {
+            ESP_LOGE(TAG, "Bluetooth failed to start");
+        }
+#endif
         ESP_ERROR_CHECK(control_start());
 #if CONFIG_ARIA_SYNC
         if (sync_start() != ESP_OK) {
@@ -85,6 +109,7 @@ void app_main(void)
         }
 #endif
     }
+    leds_start();
 
     ESP_LOGI(TAG, "running from %s", esp_ota_get_running_partition()->label);
 }

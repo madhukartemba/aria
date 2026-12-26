@@ -28,6 +28,8 @@ bool net_is_neighbour(uint32_t ip);   // another host on our Wi-Fi network; netw
 const char *net_setup_ap(void);   // setup AP's SSID while it is open, else ""
 void net_name_changed(void);   // re-announce the mDNS instance name
 
+void net_share_antenna(bool with_bluetooth);   // Bluetooth needs Wi-Fi to pause now and then
+
 // Try a new network; saved only once it works, otherwise Aria goes back to the old one.
 esp_err_t net_set_wifi(const char *ssid, const char *password);
 net_join_t net_join_state(int *reason);

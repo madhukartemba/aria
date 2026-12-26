@@ -11,6 +11,7 @@ Ways to play to it (the newest source takes over the speaker):
 | **Raw PCM over TCP** (port 7777) | `tools/send.sh` | s16le, 44.1 kHz, stereo |
 | **USB audio** (the port marked "PROG") | Mac, Windows, Linux, iPad, Android: no driver needed | 44.1 or 48 kHz, 24-bit, stereo |
 | **Line-in** (needs a PCM1808 module, [wiring](docs/wiring.md#pcm1808-adc)) | Turntable with preamp, TV, anything with a line or headphone output, up to about 1 V RMS. Turn it on in Settings; it then plays by itself when there is sound. **Always mix line-in** adds it to other music instead of taking turns (up to 48 kHz) | 24-bit, 44.1 or 48 kHz |
+| **Bluetooth** (only on the ESP32-S31 board, never tried yet) | Any phone or computer. Tap **Connect a phone** in Settings: Aria can be found for three minutes. Only phones let in this way can connect | AAC or SBC, 44.1 or 48 kHz |
 | **Synchronized playback** (UDP port 7778, experimental) | Another Aria that leads a group, or `tools/sync.py` on a computer: several Arias playing in time | s16 or s24, 8 to 96 kHz |
 
 - `firmware/`: ESP-IDF v6.1 firmware. I2S out on GPIO 4/5/6 in 32-bit, with the DAC clock following each stream's sample rate. Web app on port 80 (`http://aria.local/`).
@@ -22,7 +23,7 @@ Ways to play to it (the newest source takes over the speaker):
 - `docs/wiring.md`: wiring and DAC jumper settings.
 - `hardware/s3/`: the Aria board with the ESP32-S3, with bare chips and everything on it (design, not built yet).
 - `hardware/s31/`: the smaller board with one ESP32-S31, and its 3D-printed case (first boards ordered on 2026-12-25, not built yet).
-  The firmware builds for it but has never run on one.
+  The firmware builds for it but has never run on one. [First power-up](hardware/s31/FIRST_POWER.md).
 
 ## Build and flash
 
@@ -75,7 +76,10 @@ An Android app (7.0 or newer) that finds every Aria on the Wi-Fi by itself:
   (Android 10 or newer; some apps do not allow it). Its notification has the speaker's volume and Stop, so the app can stay closed
 - rename a speaker: tap its name, or hold it in the list
 - play a sound to hear which speaker is which
-- startup sound, display brightness, another Wi-Fi, signal strength, restart
+- play on Bluetooth headphones or another Bluetooth speaker instead, or as well: one tap, they are remembered (speakers that have Bluetooth)
+- Bluetooth on or off, and connecting a phone
+- volume that adjusts to the noise in the room, and a sound check (speakers with a microphone, which only measures: nothing is recorded or sent)
+- startup sound, display brightness (by hand, or with the light in the room: it remembers how bright you like it in which light), another Wi-Fi, signal strength, restart
 - setup of new speakers
 - updates itself
 - black and white like Aria's display: light, dark, or the same as the phone
@@ -127,12 +131,14 @@ flutter install
 - **API**: `GET /status`, `/volume?level=40`, `/mute?on=1`, `/tone?freq=440&ms=500`,
   `GET /api/wifi/scan`, `POST /api/wifi` (`ssid=...&password=...`), `POST /name` (the
   name as the body), `POST /api/usb?on=0` (USB audio, applies after restart),
-  `POST /api/chime?on=0` (startup sound), `POST /api/display?brightness=60` (1 to 100), `GET|POST /api/eq` (equalizer),
+  `POST /api/chime?on=0` (startup sound), `POST /api/display?brightness=60` (1 to 100) or `?auto=1` (follow the light sensor) or `?forget=1` (what it learned), `GET /api/bluetooth` (headphones),
+  `POST /api/bluetooth?on=1`, `?pair=1`, `?search=1`, `?connect=ID` (or `none`), `?here=1` or `?forget=1` and `POST /api/mic?follow=1` or `?check=1` (ESP32-S31), `GET|POST /api/eq` (equalizer),
   `POST /api/control?cmd=playpause` (or `next`, `prev`, `seek&ms=90000`),
   `POST /api/sleep?minutes=30` (sleep timer, up to 600; 0 turns it off),
   `POST /ota` (firmware), `POST /api/reboot`, `POST /api/reset`.
 - **Display** (optional, 0.91" OLED, `docs/wiring.md`): title and artist, level bars and progress while playing, the volume when it
-  changes, name and IP address when idle. It turns off after a minute without sound. Its brightness is in the web app's Settings.
+  changes, name and IP address when idle. It turns off after a minute without sound. Its brightness is in the web app's Settings. With a VEML7700 light sensor
+  on the same two wires it gets darker with the room, and learns from you: set it brighter or darker, and it remembers that for this light.
 - **Rename**: on the web app, or `curl --data-binary 'Living Room' http://aria.local/name`.
   AirPlay and DLNA pick it up right away (no reboot) and it is kept across reboots.
 

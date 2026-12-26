@@ -130,6 +130,9 @@ void audio_set_fade(float factor);                 // 0..1 on top of the volume,
 bool audio_clocks_running(void);                   // I2S clocks on (they stop 2 s after the last sound)
 uint32_t audio_get_rate(void);
 void audio_play_tone(int freq_hz, int ms);
+void audio_silence_dac(bool silent);   // sound goes on, but only elsewhere: to Bluetooth headphones, the optical output
+bool audio_dac_silenced(void);
+void audio_set_lift(float db);         // on top of the volume, 0 or more; never beyond full volume
 void audio_play_chime(void);                       // the welcome chime
 bool audio_chime_enabled(void);                    // play it at startup (NVS, default from Kconfig)
 esp_err_t audio_set_chime_enabled(bool on);

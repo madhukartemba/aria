@@ -1,5 +1,6 @@
 // Checks the touch gestures (main/touch_gesture.c) on a PC with simulated fingers, noise and drift:
 //   gcc -O2 -Wall -I../main touch_test.c ../main/touch_gesture.c -lm -o /tmp/touch_test && /tmp/touch_test
+// and again with -DCONFIG_IDF_TARGET_ESP32S31=1 for that board's pads
 
 #include <math.h>
 #include <stdio.h>
@@ -11,7 +12,8 @@ static int s_failed;
 #define CHECK(cond, ...) do { bool ok_ = (cond); printf("%s  ", ok_ ? "ok  " : "FAIL"); \
     printf(__VA_ARGS__); printf("\n"); if (!ok_) s_failed++; } while (0)
 
-static const float X[] = {-16.5f, -5.5f, 5.5f, 16.5f, 0, 0}, Y[] = {0, 0, 0, 0, 9.8f, -9.8f};
+#define X PAD_X
+#define Y PAD_Y
 static pad_t s_pad[TOUCH_PADS];
 static gesture_state_t s_g;
 static uint32_t s_now;

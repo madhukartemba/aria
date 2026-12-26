@@ -3,6 +3,7 @@
 #include <string.h>
 #include "airplay.h"
 #include "audio.h"
+#include "bluetooth.h"
 #include "dlna.h"
 #include "sdkconfig.h"
 #include "usb_audio.h"
@@ -49,6 +50,13 @@ void transport_get(transport_t *t)
         t->dur_ms = d.dur_ms;
     }
 #endif
+#if CONFIG_ARIA_BLUETOOTH
+    if (!strcmp(src, "bluetooth") && bluetooth_has_remote(&t->pos_ms, &t->dur_ms)) {
+        t->source = src;
+        t->playing = sounding;
+        t->next = t->prev = true;
+    }
+#endif
     if (!strcmp(src, "usb") && usb_audio_has_keys()) {
         t->source = src;
         t->playing = sounding;
@@ -72,6 +80,14 @@ esp_err_t transport_command(transport_cmd_t cmd, uint32_t seek_ms, char *err, si
         return dlna_control(cmd == TRANSPORT_NEXT ? "Next" : cmd == TRANSPORT_PREV ? "Previous" :
                             cmd == TRANSPORT_SEEK ? "Seek" : t.playing ? "Pause" : "Play",
                             seek_ms, err, err_size);
+    }
+#endif
+#if CONFIG_ARIA_BLUETOOTH
+    if (!strcmp(t.source, "bluetooth") && cmd != TRANSPORT_SEEK) {
+        if (bluetooth_key(cmd == TRANSPORT_NEXT ? BLUETOOTH_NEXT : cmd == TRANSPORT_PREV ? BLUETOOTH_PREV : t.playing ? BLUETOOTH_PAUSE : BLUETOOTH_PLAY)) {
+            return ESP_OK;
+        }
+        strlcpy(err, "The phone did not take the key", err_size);
     }
 #endif
     if (!strcmp(t.source, "usb") && cmd != TRANSPORT_SEEK) {

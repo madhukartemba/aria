@@ -9,3 +9,4 @@ firmware/sdkconfig.secrets
 firmware/test/*/build/
 firmware/test/*/sdkconfig*
 !firmware/test/*/sdkconfig.defaults
+firmware/test/*/managed_components/

@@ -19,3 +19,10 @@ project(aria)
 # nearly every packet: over a thousand a second.
 idf_component_get_property(lwip_lib lwip COMPONENT_LIB)
 target_compile_definitions(${lwip_lib} PUBLIC ARP_TABLE_SIZE=32)
+
+# Espressif builds its Bluetooth stack with -Og; our -O2 finds a warning in it that counts as an error.
+idf_build_get_property(target IDF_TARGET)
+if(target STREQUAL "esp32s31")
+    idf_component_get_property(bt_lib bt COMPONENT_LIB)
+    target_compile_options(${bt_lib} PRIVATE -Wno-error=stringop-truncation)
+endif()

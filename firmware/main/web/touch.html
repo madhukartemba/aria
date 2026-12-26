@@ -18,10 +18,10 @@ p{color:var(--dim);font-size:.9rem}
 <p>Seen from the front of the device. A pad counts as touched when its circle is full. Good is a largest change of at least 15 times the noise (S:N).
 <label><input type="checkbox" id="d"> Only try: do not control the music</label><br><button id="z" style="padding:.2rem .8rem">Reset largest</button></p>
 </main><script>
-const $=i=>document.getElementById(i),X=[-16.5,-5.5,5.5,16.5,0,0],Y=[0,0,0,0,-9.8,9.8];let big=[0,0,0,0,0,0],last=-1,on=false;
-$('s').innerHTML=X.map((x,i)=>`<circle class="pad" cx="${x}" cy="${Y[i]}" r="4.8" stroke-width=".3"/><circle id="c${i}" cx="${x}" cy="${Y[i]}" r="0" fill="var(--on)" fill-opacity=".75"/><text x="${x}" y="${Y[i]+.9}" id="l${i}"></text>`).join('')+'<circle id="f" r="1.6" fill="none" stroke="var(--ink)" stroke-width=".5" visibility="hidden"/>';
+const $=i=>document.getElementById(i);let big=[0,0,0,0,0,0],last=-1,on=false;
+function draw(P){$('s').innerHTML=P.map(({x,y},i)=>`<circle class="pad" cx="${x}" cy="${-y}" r="4.8" stroke-width=".3"/><circle id="c${i}" cx="${x}" cy="${-y}" r="0" fill="var(--on)" fill-opacity=".75"/><text x="${x}" y="${-y+.9}" id="l${i}"></text>`).join('')+'<circle id="f" r="1.6" fill="none" stroke="var(--ink)" stroke-width=".5" visibility="hidden"/>';}
 $('sw').onclick=async()=>{await fetch('/api/touch?on='+(on?0:1),{method:'POST'});big.fill(0)};$('d').onchange=e=>fetch('/api/touch?dry='+(e.target.checked?1:0),{method:'POST'});$('z').onclick=()=>big.fill(0);
-async function go(){try{const d=await(await fetch('/api/touch')).json();on=d.on;$('d').checked=d.dry;$('sw').textContent=on?'Turn off':'Turn on';
+async function go(){try{const d=await(await fetch('/api/touch')).json();on=d.on;if(!$('c0'))draw(d.pads);$('d').checked=d.dry;$('sw').textContent=on?'Turn off':'Turn on';
  const pc=(v,b)=>b?(v/b*100).toFixed(2)+' %':'–';
  $('t').innerHTML=d.pads.map((p,i)=>{const c=p.value-p.base;if(p.base&&c>big[i])big[i]=c;$('l'+i).textContent=p.gpio;$('c'+i).setAttribute('r',Math.min(4.8,Math.max(0,p.strength)*4.8));
   return`<tr><td>GPIO ${p.gpio}</td><td>${pc(c,p.base)}</td><td>${pc(big[i],p.base)}</td><td>${pc(p.noise,p.base)}</td><td>${p.noise?(big[i]/p.noise).toFixed(0):'–'}</td></tr>`}).join('');

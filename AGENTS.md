@@ -18,7 +18,11 @@ real network or anything else personal.
 | `firmware/main/web/` | Web app embedded into the image (`EMBED_FILES`): `index.html` (HTML, CSS and JS in one file), manifest and icons; `make_icons.py` regenerates the PNGs, the app's too |
 | `firmware/test/eq_test.c` | PC test of the equalizer (build command at the top): response, noise, clicks, stability. Run it after any change to `eq_dsp.c` |
 | `firmware/test/screen_preview.c`, `.py` | Runs the display's screens on a PC, checks them and makes a GIF. Run it after any change in `main/screen/` |
-| `firmware/test/touch_test.c` | PC test of the touch gestures. Run it after any change to `touch_gesture.c` |
+| `firmware/test/touch_test.c` | PC test of the touch gestures. Run it after any change to `touch_gesture.c`, for both chips (`-DCONFIG_IDF_TARGET_ESP32S31=1`). "Ten minutes without a finger" fails with some random numbers (on a Mac with the default ones), since before the S31 |
+| `firmware/test/run_all.py` | Runs all the tests on a PC, several at a time: a minute and a half. Names as arguments choose some |
+| `firmware/test/bluetooth_test.py`, `.c`, `bluetooth_sim.h` | Runs the real `bluetooth.c`, `bt_send.c` and `bt_codec.c` with made-up phones, headphones and a made-up Bluetooth stack, in made-up time, also with everything pressed in any order. Run it after any change to these files. Cannot say anything about radio, codecs or how it sounds |
+| `firmware/test/ambient_test.c`, `noise_test.c`, `knob_test.c`, `bt_feed_test.c` | PC tests of what `ambient.h` learns, of the volume that follows the noise (`noise.h`), of the knob (`knob_turn.h`) and of the change of rate for headphones (`bt_feed.h`) |
+| `firmware/test/board/` | Test program for a freshly soldered S31 board: finds bridges and open joints, tries every part, talks over USB-C. `board_check.c` tests its sums on a PC, `check_pins.py` compares its pins and the firmware's with `design.py`: run it after any change of pins |
 | `firmware/test/sync_test.c` | PC simulation of two synchronized speakers. Run it after any change to `sync_core.c` |
 | `firmware/test/linein/` | Test program for an S3 with a PCM1808 module and `run.py`, which loads it, measures the line-in's noise with Wi-Fi off and busy, and brings Aria back |
 | `firmware/test/optical/` | Test program for an S3 with a red LED on GPIO 17: S/PDIF for an optical cable, to try the board's optical output; checks its own signal. `main/spdif.h` is the encoder, `spdif_check.c` its test on a PC |
@@ -29,10 +33,10 @@ real network or anything else personal.
 | `firmware/components/usb_device_uac/` | Espressif's UAC2 device driver 1.3.2 (Apache 2.0), vendored with Aria changes (marked `Aria:`; list in its README) |
 | `firmware/sdkconfig.defaults` | Checked-in config; `sdkconfig` itself is generated and git-ignored |
 | `firmware/sdkconfig.secrets` | Git-ignored, optional: `CONFIG_ARIA_WIFI_SSID` / `CONFIG_ARIA_WIFI_PASSWORD` |
-| `firmware/partitions.csv` | nvs, otadata, two 3 MB OTA app slots |
+| `firmware/partitions.csv` | nvs, otadata, two 3 MB OTA app slots; `partitions.s31.csv` for the S31: 6 MB each, since Bluetooth needs more than 3 |
 | `app/` | Phone app in Flutter, Android so far (see Phone app below) |
 | `app/tool/phone_speaker_test.py` | PC test of the phone as a speaker: a made-up phone with a wrong clock, ten seconds |
-| `app/tool/fake_speaker.py` | Fake Arias with the HTTP API, for the app and its tests. Change it together with `control.c` |
+| `app/tool/fake_speaker.py` | Fake Arias with the HTTP API, for the app and its tests, and the web app at `/`: try a change of `index.html` there, with `--local`. Change it together with `control.c` |
 | `tools/release_app.sh` | Publishes the phone app: tests, builds, signs, checks, GitHub release. See `docs/app-release.md` |
 | `firmware/test/live_test.c` | PC simulation of the buffer for low-delay sound with a bad Wi-Fi. Run it after any change to `live_core.c` |
 | `tools/live.py` | Sends silence or a tone with a low delay, as the app does, and shows delay and gaps |
@@ -44,6 +48,7 @@ real network or anything else personal.
 | `docs/s31.md` | Plan for a board with one ESP32-S31: findings, pins, risks, how to work on it |
 | `docs/pcb.md` | Draft that became `hardware/s3/`: reasons for circuits and parts |
 | `hardware/s3/` | The Aria board with the ESP32-S3 (called v1 until 2026-12-25), bare chips: KiCad files and the scripts that generate them |
+| `hardware/s31/FIRST_POWER.md` | Soldering the first S31 board and switching it on, step by step |
 | `hardware/s31/case/` | 3D-printed case for the S31 board: files to print, how to put it together, source |
 | `hardware/s31/` | The smaller board with one ESP32-S31, same kind of scripts; routed on 2026-12-24; `./build.sh place` draws the placement without routing; `sim/run.sh` simulates crosstalk, supply, audio circuits, USB, heat, tolerances, static discharge and radio noise, and reads the factory files back; run it after a new routing |
 | `website/` | The website https://aria.madhukartemba.in: static files on Cloudflare; how to change and deploy it is in its README |
@@ -76,9 +81,9 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 
 ## Architecture
 
-`main.c` starts, in order: NVS, `name_init`, `leds_init`, `audio_init`, `display_start`, `touch_start`, `usb_audio_start`
-(works without Wi-Fi), `net_init`, then `tcp_stream_start`, `control_start` (web server),
-`sync_start`, `group_start`, `airplay_start` and `dlna_start`.
+`main.c` starts, in order: NVS, `name_init`, `leds_init`, `audio_init`, `display_start`, `senses_start`, `knob_start` (S31), `touch_start`, `usb_audio_start`
+(works without Wi-Fi), `linein_start`, `mic_start` (S31), `net_init`, then `tcp_stream_start`, `bluetooth_start` (S31), `control_start` (web server),
+`sync_start`, `group_start`, `airplay_start`, `dlna_start` and `leds_start`.
 
 ### Audio core (`audio.c`)
 
@@ -160,6 +165,7 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 | `sync.c`, `sync_core.c` | Follower of a leader that plays in time on several speakers, UDP 7778 | `docs/sync.md`; `/status` has `sync.error_us` |
 | `group.c` | Not a source: the leader. Sends what this speaker plays to the others of its group | `docs/sync.md`, `sync_proto.h` |
 | `linein.c` | Line-in: PCM1808 ADC | On I2S0 as well, full duplex, so ADC and DAC share the clocks and never drift. Starts on sound (above -50 dBFS), ends after 20 s below -66; otherwise like USB. Plays without a stream buffer, see Direct below. Uses the rate the clock has, since the ADC starts over after a change. Off by default (NVS `device`/`line_in`); while on, the clocks do not stop when idle. The ADC's master clock is off above 48 kHz: at 96 kHz it breaks Wi-Fi (harmonics), so line-in cannot interrupt such music |
+| `bluetooth.c` | Bluetooth receiver (A2DP, AAC and SBC), S31 only | See below. **Never run on a chip** |
 | `usb_audio.c` | USB Audio Class 2 speaker (`components/usb_device_uac`) | 44.1/48 kHz, 24-bit; see below |
 
 USB specifics: the component's `output_cb` gets what arrived since the last call
@@ -175,6 +181,38 @@ sound must last 3 s to take over, so notifications do not interrupt music. Host 
 is playing. The USB serial number is set to the MAC by patching the component's
 `string_desc_arr` before init. With USB audio off, the code clears
 `RTC_CNTL_SW_HW_USB_PHY_SEL`, because the PHY selection survives a software restart.
+
+### Bluetooth (`bluetooth.c`, `bt_send.c`, `bt_codec.c`, S31 only)
+
+**Never run on a chip.** One direction at a time, since ESP-IDF runs only one: a phone plays here, or Aria sends what it plays to headphones.
+
+- Espressif's Bluedroid with Classic Bluetooth only. Off by default (NVS `device`/`bluetooth`, direction `bt_send`); it starts after Wi-Fi has joined, or 45 s after the start, and is
+  taken down completely when turned off or round. Before the controller starts, Wi-Fi must be allowed to pause (`net_share_antenna()`), or the Wi-Fi driver ends the program.
+- **Whoever chooses something should not have to prepare anything:** `bluetooth_connect()`, `_search()`, `_pair()` and `_disconnect()` turn Bluetooth on and round by themselves, from any state.
+  Such a wish survives the restart of the stack.
+- Who may connect: with "no buttons, no display" the stack says yes to any phone that knows the address. So `on_gap()` removes the pairing of a phone that comes while pairing is
+  closed, and `on_a2dp()` disconnects one that is not in `s_known`. Without a paired phone Aria does not answer at all. Pairing is open for three minutes, one phone at a time. When sending, only
+  chosen headphones get in.
+- Receiving: sessions like USB's. They start on sound, and only 3 s of it interrupt another source, unless the phone says that it plays music. Volume only while it plays.
+- AVRCP both ways: Aria asks for song, position and state, and sends play, pause, next and previous; the phone sets the volume and hears of changes made elsewhere. Headphones' buttons go to `transport.c`.
+- Sending (`bt_send.c`): the audio task hands over what the DAC gets (`bt_send_write()`), `bt_feed.h` keeps 60 ms of it and follows the DAC's clock to the encoder's 44.1 kHz. The DAC is
+  silent meanwhile, unless "here as well" (NVS `bt_here`). When headphones get lost, the music is paused *before* the DAC sounds again. They have a volume of their own (`bt_volume`, at most 40 the
+  first time); the room's waits in NVS (`bt_room`), so that a power cut does not lose it. Remembered headphones (`bt_sinks`) are called at once when there is sound, then once a minute at most.
+- Codecs (`bt_codec.c`): AAC first, SBC for what does not know it, with `esp_audio_codec` through Bluedroid's external codec path (`CONFIG_BT_A2DP_USE_EXTERNAL_CODEC`). One task does both directions.
+  AAC's bit rate follows the size of the packets and falls when a frame does not fit. LC3 and Auracast are Bluetooth LE Audio, another stack.
+- `bluetooth_task` does all that takes long; the stack's callbacks only set flags or take `s_lock` for a moment.
+
+### Senses (`senses.c`, `ambient.h`), microphone (`mic.c`, `noise.h`) and lights (`leds.c`, `leds_rgb.c`)
+
+- `i2c_bus.c` opens the I2C bus for display and light sensor, SDA and SCL either way round. A VEML7700 (0x10) is used on any board that has one.
+- `ambient.h` is a curve from lux to brightness, for the display and the lights, darker more slowly than brighter. **It learns:** moving the slider says how bright it should be in *this* light, and
+  bends the curve there and a little around it (NVS `device`/`bright_curve`, saved 2 s after the last change). `POST /api/display?forget=1` goes back to the first curve, `?auto=0` turns it off (`auto_bright`).
+- The microphone (`CONFIG_ARIA_MIC`) is off unless something needs it, and its light is on whenever it runs. Only levels: no sound is kept or sent. `noise.h` tells the room's noise from Aria's own music by how
+  the level at the microphone goes with what is played, and lifts the volume by half of what the room got louder, 8 dB at most, 0.4 dB a second (NVS `room_noise`, off by default). `POST /api/mic?check=1` plays
+  a tone and listens for it.
+- `CONFIG_ARIA_PLUGS` (S31 board): plugs in the sockets, the 5 V supply and what the USB-C source offers (`plugs` and `supply` in `/status`). Without a plug line-in counts as silent.
+- `CONFIG_ARIA_RGB_LIGHTS` (S31 board): white says that all is well, only what needs somebody has a colour; the table is at the top of `leds_rgb.c`. ESP-IDF's driver reaches 8 of the chip's 16
+  PWM channels, so the power light's green and blue share one, and the microphone's light borrows the power light's. 78 kHz, far above hearing.
 
 ### Transport controls (`transport.c`)
 
@@ -196,7 +234,7 @@ group only the leader fades: the others play on until the pause.
 
 - 0.91" OLED (SSD1306, 128x32, I2C 0x3C, GPIO 15/16, found either way round); without one nothing of this runs.
 - `screen/screen.c` is plain C without ESP-IDF: `screen_render(state, time)` picks the screen (start animation, home,
-  setup, track, source, volume), draws it and does slides, dimming (30 s) and switching off (60 s without sound).
+  setup, track, source, volume), draws it and does slides and switching off (60 s without sound; it does not dim before, brightness is `senses.c`'s).
   A picture is 128 columns of 32 bits. After any change run `test/screen_preview.c`, look at `test/screen_preview.py`'s GIF.
 - `screen/spectrum.c`: FFT for the level bars, from `audio_scope_read()`, a copy of the samples before the volume.
 - `screen/fonts.h` is made by `screen/make_fonts.py` (Outfit, with Inter for Greek and Cyrillic). No other scripts: a title in
@@ -204,9 +242,15 @@ group only the leader fades: the others play on until the pause.
 - `display.c` sends the changed rectangle only. 400 kHz I2C allows a full picture every 12 ms; it runs at 62 per second while
   something moves (about 5 ms each while playing), else at 10. Task priority 1 on core 0, stack in PSRAM.
 
+### Knob (`knob.c`, `knob_turn.h`, S31 only)
+
+- Optional, on the board's wire holes: an EC11 with push switch. Turning = volume, faster = more; pressing once, twice, three times = play/pause, next, previous; held for 1.5 s = a phone can be paired.
+- The pulse counter follows the contacts; a task looks at it every 10 ms and counts from one rest of the knob to the next, so that lost edges do no harm. Turned the wrong way round: swap A and B.
+- `controls.c` does what touch points and knob ask for, without making them wait.
+
 ### Touch (`touch.c`, `touch_gesture.c`)
 
-- For the S3 only (`CONFIG_ARIA_TOUCH`): the S31 has another touch sensor and other pins, `touch.c` is not written for them yet.
+- `CONFIG_ARIA_TOUCH`. Both chips; on the S31 (touch sensor version 3) it was never tried. Where the pads are: `PAD_X`, `PAD_Y` in `touch_gesture.h`; `/touch` draws them from what the speaker sends.
 - Six pads in a cross on the S3's touch inputs (order as seen from the front: GPIO 8, 7, 2, 1 from left to right, 14 behind, 3 in front). Tap = play/pause,
   swipe left/right = previous/next, up/down = volume by 5, hold and slide = volume. Off by default (NVS `device`/`touch`): open pins pick up all sorts of things.
 - `touch_gesture.c` is plain C: `pad_*` turns raw readings into strengths (threshold = 1), `gesture_feed()` those into gestures. After any change run
@@ -227,11 +271,12 @@ group only the leader fades: the others play on until the pause.
   AirPlay and DLNA (SSDP byebye + alive).
 - `control.c`: HTTP server on port 80: the web app and assets, `GET /status` (JSON
   with everything the UI shows), `/volume?level=`, `/mute?on=`, `/tone`, `GET|POST
-  /name`, `GET /api/wifi/scan`, `POST /api/wifi`, `POST /api/usb?on=`, `POST /api/chime?on=`, `POST /api/linein?on=` and `?mix=`, `POST /api/optical?on=`, `POST /api/display?brightness=`, `GET|POST /api/touch` (S3 only),
+  /name`, `GET /api/wifi/scan`, `POST /api/wifi`, `POST /api/usb?on=`, `POST /api/chime?on=`, `POST /api/linein?on=` and `?mix=`, `POST /api/optical?on=`, `POST /api/display?brightness=`, `?auto=` and `?forget=1`,
+  `GET /api/bluetooth` (headphones it remembers or found), `POST /api/bluetooth?on=`, `?pair=`, `?search=1`, `?connect=<id>` or `none`, `?sends=`, `?here=` and `?forget=1`, `POST /api/mic?follow=` and `?check=1` (S31 only), `GET|POST /api/touch`,
   `GET|POST /api/eq`, `GET|POST /api/group`, `POST /api/control?cmd=`, `POST /api/sleep?minutes=`,
   `POST /api/reboot`, `POST /api/reset` (erases NVS), `POST /ota`. While the setup AP is up,
   unknown URLs redirect to the setup page.
-- NVS namespaces: `audio` (volume, chime, eq), `device` (name, usb_audio, brightness), `wifi` (ssid, pass),
+- NVS namespaces: `audio` (volume, chime, eq), `device` (name, usb_audio, brightness, auto_bright, bright_curve, bluetooth, bt_send, bt_sinks, bt_here, bt_volume, bt_room, room_noise, line_in, line_mix, optical, touch), `bt_config.conf` (Bluedroid's paired phones), `wifi` (ssid, pass),
   `group` (members).
 
 ## Phone app (`app/`)
@@ -245,6 +290,8 @@ group only the leader fades: the others play on until the pause.
   `leaderOf()` matches `sync.leader` with the addresses in the list. A follower shows its leader's song and buttons.
   The fakes really group; as they share one address, theirs has the port as well (`10.0.2.2:8081`).
 - `speaker.dart`: one speaker; `Dragged` sends the newest value of a slider and hides older answers.
+- `ui/play_on_page.dart`: this speaker or headphones, like "Play on" in the web app. It looks around by itself, but not when that would cut off a phone, and leaves everything as it was when nothing is
+  chosen. Keep both in step.
 - `phone_speaker.dart` + `PhoneSpeaker.kt`, `PhoneSpeakerService.kt`, `cpp/`: this phone as a member of a group. It is the firmware's
   own `sync.c` and `sync_core.c` with `cpp/phone_speaker.c` (AAudio, resampling instead of a trimmed DAC clock) in the place of
   `audio.c`; run `app/tool/phone_speaker_test.py` after any change to these. With an Aria on the phone's USB port it plays on the phone's own
@@ -311,7 +358,7 @@ group only the leader fades: the others play on until the pause.
 `docs/wiring.md` has the planned full build: PCM1808 ADC (line in), a classic ESP32 as
 Bluetooth bridge, receive or transmit (I2S link with a data line each way, UART control link
 that also updates its firmware), a TTP224 touch module on the S3, a 128×32 I2C OLED
-(SSD1306), a BH1750 light sensor (0x23) and a NeoPixel on GPIO 17. The display, the line-in and the touch points have firmware so far (above). Pins to avoid on the S3-PRO: 9–14 (microSD, left empty in the full build), 19/20 (USB),
+(SSD1306), a BH1750 light sensor (0x23) and a NeoPixel on GPIO 17. The display, the line-in, the touch points and the light sensor of the bare board (VEML7700, not the BH1750) have firmware so far (above). Pins to avoid on the S3-PRO: 9–14 (microSD, left empty in the full build), 19/20 (USB),
 35–37 (PSRAM), 40–42 (LEDs), strapping pins 0/3/45/46.
 
 The plan is to test that on a breadboard and then build `hardware/s3/`, one board with bare chips

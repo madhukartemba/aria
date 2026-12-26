@@ -84,6 +84,39 @@ class AriaClient {
 
   Future<void> setOptical(bool on) => _send('POST', '/api/optical', query: {'on': on ? '1' : '0'});
 
+  Future<void> setAutoBrightness(bool on) => _send('POST', '/api/display', query: {'auto': on ? '1' : '0'});
+
+  Future<void> setBluetooth(bool on) => _send('POST', '/api/bluetooth', query: {'on': on ? '1' : '0'});
+
+  /// Headphones and Bluetooth speakers: the ones it remembers, then those it found.
+  Future<List<Sink>> sinks() async {
+    final list = _object(await _send('GET', '/api/bluetooth'))['sinks'];
+    return [
+      if (list is List)
+        for (final s in list)
+          if (s is Map<String, dynamic>) Sink.fromJson(s),
+    ];
+  }
+
+  /// Looks for headphones for ten seconds. This and [playOn] turn Bluetooth on if needed, and cut off a phone.
+  Future<void> searchSinks() => _send('POST', '/api/bluetooth', query: {'search': '1'});
+
+  /// Plays on these headphones, or with null on the speaker itself again. [on]: whether Bluetooth stays on then.
+  Future<void> playOn(String? id, {bool on = true}) =>
+      _send('POST', '/api/bluetooth', query: {'connect': id ?? 'none', if (id == null && !on) 'on': '0'});
+
+  Future<void> setPlaysHere(bool on) => _send('POST', '/api/bluetooth', query: {'here': on ? '1' : '0'});
+  Future<void> forgetBluetooth() => _send('POST', '/api/bluetooth', query: {'forget': '1'});
+
+  Future<void> setFollowsNoise(bool on) => _send('POST', '/api/mic', query: {'follow': on ? '1' : '0'});
+
+  /// Plays a short sound and listens for it; the status has the result.
+  Future<void> checkSound() => _send('POST', '/api/mic', query: {'check': '1'});
+  Future<void> forgetBrightness() => _send('POST', '/api/display', query: {'forget': '1'});
+
+  /// Lets new phones find and use the speaker for three minutes.
+  Future<void> setPairing(bool open) => _send('POST', '/api/bluetooth', query: {'pair': open ? '1' : '0'});
+
   Future<void> setBrightness(int percent) =>
       _send('POST', '/api/display', query: {'brightness': '${percent.clamp(1, 100)}'});
 

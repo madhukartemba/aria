@@ -150,12 +150,31 @@ a{color:var(--ink)}
       <output id="volv">50</output>
     </div>
   </div>
+  <button class="card link" id="toOut" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="6" rx="1.6"/><rect x="17" y="14" width="4" height="6" rx="1.6"/></svg>
+    <span class="k">Play on</span><span class="v" id="outState"></span>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>
+  </button>
   <button class="card link" id="toEq">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 21v-6M5 11V3M12 21v-9M12 8V3M19 21v-4M19 13V3M2.5 15h5M9.5 8h5M16.5 17h5"/></svg>
     <span class="k">Equalizer</span><span class="v" id="eqState">Off</span>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>
   </button>
   <p class="note" id="hint">Pick <b class="nm">Aria</b> in your AirPlay menu, or as the output in any DLNA app.</p>
+</div>
+
+<!-- ============ where to play ============ -->
+<div id="outv" hidden>
+  <header>
+    <button class="icon" id="outBack" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <h1>Play on</h1>
+  </header>
+  <div class="list" id="outMine"></div>
+  <h2 id="outH">Nearby</h2>
+  <div class="list" id="outNew"></div>
+  <p class="note" id="outNote"></p>
+  <div class="list" id="hereRow" hidden style="margin-top:1rem"><div class="row"><span class="k">Here as well<div class="sub" style="font-size:.8rem;white-space:normal">Headphones are a moment behind this speaker</div></span>
+    <label class="sw"><input type="checkbox" id="hereOn" aria-label="Here as well"><i></i></label></div></div>
 </div>
 
 <!-- ============ equalizer ============ -->
@@ -220,8 +239,24 @@ a{color:var(--ink)}
       <label class="sw"><input type="checkbox" id="optOn"><i></i></label></div>
     <div class="row" id="dispRow" hidden><span class="k">Display brightness</span>
       <input type="range" id="bright" min="1" max="100" value="90" aria-label="Display brightness" style="max-width:11rem"></div>
+    <div class="row" id="autoRow" hidden><span class="k">Automatic brightness<div class="sub" style="font-size:.8rem;white-space:normal">Follows the light in the room, and remembers how you like it</div></span>
+      <label class="sw"><input type="checkbox" id="autoOn"><i></i></label></div>
+    <button class="row" id="unlearn" hidden><span class="k">Forget the brightness it learned</span></button>
+    <div class="row" id="noiseRow" hidden><span class="k">Adjust to room noise<div class="sub" style="font-size:.8rem;white-space:normal">Louder in a noisy room, softer in a quiet one. The microphone only measures; nothing is recorded or sent</div></span>
+      <label class="sw"><input type="checkbox" id="noiseOn"><i></i></label></div>
+    <div class="row" id="powRow" hidden><span class="k">Power</span><span class="v" id="pow"></span></div>
+    <button class="row" id="check" hidden><span class="k">Sound check<div class="sub" style="font-size:.8rem;white-space:normal" id="checkSub"></div></span></button>
     <button class="row" id="tone"><span class="k">Play test tone</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12h3l3-8 4 16 3-8h7"/></svg></button>
   </div>
+
+  <div id="btBox" hidden><h2>Bluetooth</h2>
+  <div class="list">
+    <div class="row"><span class="k">Bluetooth<div class="sub" style="font-size:.8rem;white-space:normal" id="btSub"></div></span>
+      <label class="sw"><input type="checkbox" id="btOn" aria-label="Bluetooth"><i></i></label></div>
+    <button class="row" id="btPair"><span class="k">Connect a phone<div class="sub" style="font-size:.8rem;white-space:normal" id="btHow"></div></span><span class="v" id="btLeft"></span></button>
+    <button class="row" id="btOut"><span class="k">Headphones and speakers</span><span class="v" id="btOutV"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button>
+    <button class="row" id="btForget"><span class="k err">Forget all Bluetooth devices</span></button>
+  </div></div>
 
   <h2>Wi-Fi</h2>
   <div class="list">
@@ -285,7 +320,7 @@ a{color:var(--ink)}
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const el=(t,c,txt)=>{const e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e};
 let want=false,wantUntil=0,seekBusy=0;
-let S={},volBusy=0,chimeBusy=0,lineBusy=0,optBusy=0,brightBusy=0,view='home',setupStep=1,joinTarget='',otaBusy=false;
+let S={},volBusy=0,chimeBusy=0,lineBusy=0,optBusy=0,brightBusy=0,autoBusy=0,btBusy=0,noiseBusy=0,hereBusy=0,view='home',setupStep=1,joinTarget='',otaBusy=false;
 
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2600)}
 async function api(path,opt){const r=await fetch(path,opt);if(!r.ok)throw new Error((await r.text())||r.statusText);const ct=r.headers.get('content-type')||'';return ct.includes('json')?r.json():r.text()}
@@ -302,7 +337,7 @@ const ICON={
 function bars(rssi){const n=rssi>=-55?4:rssi>=-65?3:rssi>=-75?2:1,s=el('span','bars');for(let i=0;i<4;i++)s.append(el('b',i<n?'on':''));return s}
 function setBars(node,rssi){[...node.children].forEach((b,i)=>b.className=rssi&&i<(rssi>=-55?4:rssi>=-65?3:rssi>=-75?2:1)?'on':'')}
 
-function show(v){view=v;$('#home').hidden=v!=='home';$('#settings').hidden=v!=='settings';$('#eqv').hidden=v!=='eq';$('#setup').hidden=v!=='setup';scrollTo(0,0)}
+function show(v){view=v;$('#home').hidden=v!=='home';$('#settings').hidden=v!=='settings';$('#eqv').hidden=v!=='eq';$('#setup').hidden=v!=='setup';$('#outv').hidden=v!=='out';scrollTo(0,0)}
 
 /* ---------- rendering ---------- */
 function render(s){
@@ -324,10 +359,11 @@ function render(s){
   if(has){const b=$('#cPlay'),m=playing?'pause':'play';if(b.dataset.m!==m){b.dataset.m=m;b.innerHTML=ICON[m];b.setAttribute('aria-label',playing?'Pause':'Play')}$('#cPrev').disabled=!c2.prev;$('#cNext').disabled=!c2.next}
   const sk=$('#seekRow');sk.hidden=!has||!c2.dur_ms;
   if(!sk.hidden){$('#durT').textContent=clock(c2.dur_ms);$('#seek').disabled=!c2.seek;if(!seekBusy)setSeek(c2.pos_ms/c2.dur_ms*1000)}
-  const SRC={airplay:'AirPlay',dlna:'DLNA',tcp:'Stream',phone:'Phone',usb:'USB',linein:'Line-in',sync:'Group'};let src='Ready',title='Nothing playing',sub='Waiting for AirPlay, DLNA or USB';
+  const SRC={airplay:'AirPlay',dlna:'DLNA',tcp:'Stream',phone:'Phone',usb:'USB',bluetooth:'Bluetooth',linein:'Line-in',sync:'Group'};let src='Ready',title='Nothing playing',sub='Waiting for AirPlay, DLNA'+(s.bluetooth&&s.bluetooth.enabled&&!s.bluetooth.sends?', Bluetooth':'')+' or USB';
   if(s.source){src=SRC[s.source]||s.source;
     if(s.source==='dlna'&&s.track.title){title=s.track.title;sub=[s.track.artist,s.track.album].filter(Boolean).join(' — ')||'DLNA'}
     else if(s.source==='airplay'){const t=s.track;title=t.title||'Streaming';sub=[t.artist,t.album].filter(Boolean).join(' — ')||(s.airplay_client?'from '+(s.airplay_name||s.airplay_client):'')}
+    else if(s.source==='bluetooth'){const t=s.track;title=t.title||'Streaming';sub=[t.artist,t.album].filter(Boolean).join(' — ')||(s.bluetooth_name?'from '+s.bluetooth_name:'')}
     else if(s.source==='tcp'){title='Raw PCM stream';sub=s.tcp_client?'from '+s.tcp_client:''}
     else if(s.source==='phone'){title="A phone's sound";sub=s.live?'About '+Math.round(s.live.delay_ms)+' ms behind':''}
     else if(s.source==='usb'){title='Your computer';sub='Playing over USB'}
@@ -338,7 +374,7 @@ function render(s){
   $('#src').textContent=src;$('#title').textContent=title;$('#sub').textContent=sub;
   const chips=$('#chips');chips.replaceChildren();
   const add=t=>chips.append(el('span','chip',t));
-  if(s.source){if(s.source==='dlna'&&s.dlna.format)add(s.dlna.format.toUpperCase());if(s.source==='airplay')add('ALAC');add((s.sample_rate/1000).toFixed(1).replace(/\.0$/,'')+' kHz');if(s.bits)add(s.bits+'-bit');add(Math.round(s.buffered_ms)+' ms buffer')}
+  if(s.source){if(s.source==='dlna'&&s.dlna.format)add(s.dlna.format.toUpperCase());if(s.source==='airplay')add('ALAC');if(s.source==='bluetooth'&&s.bluetooth.codec)add(s.bluetooth.codec);add((s.sample_rate/1000).toFixed(1).replace(/\.0$/,'')+' kHz');if(s.bits)add(s.bits+'-bit');add(Math.round(s.buffered_ms)+' ms buffer')}
   chips.hidden=!s.source;
 
   if(!volBusy&&document.activeElement!==$('#vol'))setVol(s.volume);
@@ -349,6 +385,18 @@ function render(s){
   $('#ver').textContent=s.version;
   $('#eqState').textContent=s.eq?'On':'Off';
   const d=s.display||{};$('#dispRow').hidden=!d.present;if(d.present&&!brightBusy)setBright(d.brightness);
+  $('#autoRow').hidden=!s.light;if(s.light&&!autoBusy)$('#autoOn').checked=s.light.auto;$('#unlearn').hidden=!s.light||!s.light.auto||!s.light.learned;
+  const p=s.supply;$('#powRow').hidden=!p||!p.volts;if(p)$('#pow').textContent=p.volts.toFixed(1)+' V'+(p.offers_ma?' · USB-C, '+p.offers_ma/1000+' A':'')+(p.volts<4.3?' · too weak':'');
+  const m=s.mic;$('#noiseRow').hidden=$('#check').hidden=!m;$('#tone').hidden=!!m;
+  if(m){if(!noiseBusy)$('#noiseOn').checked=m.follow;$('#checkSub').textContent=CHECK[m.check]||CHECK['']}
+  const b=s.bluetooth;$('#btBox').hidden=$('#toOut').hidden=!b;if(b){if(!btBusy)$('#btOn').checked=b.enabled;
+    const n=s.bluetooth_name,on=b.enabled&&b.sends&&n;   /* on: headphones have the sound */
+    $('#btSub').textContent=b.state==='failed'?'Did not start. Turn it off and on again':b.state==='starting'?'Starting…':on?'Plays on '+n:n?'Connected to '+n:'Play from any phone, or on your headphones';
+    $('#btHow').textContent=b.pairing_s?'Choose “'+s.name+'” in its Bluetooth settings':'So that it can play here';$('#btLeft').textContent=b.pairing_s?clock(b.pairing_s*1000):'';
+    $('#btForget').hidden=!b.paired&&!sinks.some(x=>x.saved);
+    $('#outState').textContent=$('#btOutV').textContent=on?n+(b.here?' and here':''):b.enabled&&b.state==='connecting'?'Connecting…':'This speaker';
+    if(!hereBusy)$('#hereOn').checked=b.here;
+    if(view==='out')renderOut()}
   if(!chimeBusy&&s.chime!==undefined)$('#chimeOn').checked=s.chime;
   $('#optRow').hidden=s.optical===undefined;if(!optBusy)$('#optOn').checked=!!s.optical;
   $('#lineRow').hidden=!s.linein;$('#mixRow').hidden=!s.linein||!s.linein.enabled;if(s.linein&&!lineBusy){$('#lineOn').checked=s.linein.enabled;$('#mixOn').checked=s.linein.mix}
@@ -359,8 +407,45 @@ function setVol(v){const r=$('#vol');r.value=v;r.style.setProperty('--p',v+'%');
 
 function setBright(v){const r=$('#bright');r.value=v;r.style.setProperty('--p',(v-1)/.99+'%')}
 
+/* ---------- where to play ---------- */
+const CHECK={'':'Plays a short sound and listens for it',listening:'Listening…',heard:'Yes, it sounds',silent:'No sound came out. Is the amplifier on and plugged in?',broken:'The microphone does not answer'};
+const PHONES='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="6" rx="1.6"/><rect x="17" y="14" width="4" height="6" rx="1.6"/></svg>';
+const TICK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" style="color:var(--ink)"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+let sinks=[],picked='',pickedAt=0,before=null,outShown='';
+/* the speaker needs a moment until its answers show what was picked */
+const fresh=()=>picked&&Date.now()-pickedAt<4000;
+async function loadSinks(){try{sinks=(await api('/api/bluetooth')).sinks}catch(e){}}
+async function bt(q){try{await post('/api/bluetooth?'+q)}catch(e){picked='';toast(e.message||'Could not reach Aria')}poll()}
+function pickOut(id){picked=id||'none';pickedAt=Date.now();renderOut();bt('connect='+picked)}
+function searchOut(){outSearch=Date.now();renderOut();bt('search=1')}
+let outSearch=0;
+async function openOut(){const b=S.bluetooth;before={from:view,on:b.enabled,sends:b.sends};picked='';outShown='';await loadSinks();show('out');renderOut();
+  /* looks around by itself, unless that would cut off a phone, disturb headphones, or there is something to choose from already */
+  if(!sinks.length&&!['playing','connected','connecting','searching'].includes(b.state)&&!b.pairing_s)searchOut()}
+function closeOut(){const o=before,b=S.bluetooth;before=null;show(o?o.from:'home');
+  /* nothing came of it: phones can connect again, as before */
+  if(o&&!o.sends&&b.sends&&!['connected','playing','connecting'].includes(b.state)&&!(fresh()&&picked!=='none'))bt('connect=none'+(o.on?'':'&on=0'))}
+function renderOut(){
+  const b=S.bluetooth,sending=b.enabled&&b.sends,now=fresh()?picked:'',link=(sinks.find(x=>x.connected)||{}).id;
+  const busy=now?now!=='none'&&now!==link:sending&&b.state==='connecting',at=now&&now!=='none'?now:now==='none'||!sending?'':link||(busy?picked:'');
+  const search=sending&&b.state==='searching'||Date.now()-outSearch<1500;
+  const row=(id,name,sub,icon)=>({id,name,sub,icon,on:id===at,busy:id&&id===at&&busy});
+  const of=x=>row(x.id,x.name||'Unnamed',x.id===at?(busy?'Connecting…':link===x.id?(S.volume===0?'Connected, turned all the way down':'Connected'):''):b.state==='no answer'&&x.id===picked?'No answer. Is it switched on?':'',PHONES);
+  const mine=[row('',"This speaker",b.here&&at?'As well':'',ICON.spk),...sinks.filter(x=>x.saved).map(of)],found=sinks.filter(x=>!x.saved).map(of);
+  /* drawn anew only when something changed, or a tap could hit a row that is just being replaced */
+  const key=JSON.stringify([mine,found,search]);if(key===outShown)return;outShown=key;
+  const draw=(box,rows)=>box.replaceChildren(...rows.map(r=>{const e=el('button','row');e.insertAdjacentHTML('beforeend',r.icon);const k=el('span','k',r.name);if(r.sub){const d=el('div','sub',r.sub);d.style.fontSize='.8rem';k.append(d)}e.append(k);
+    if(r.busy)e.append(el('div','spin dark'));else if(r.on)e.insertAdjacentHTML('beforeend',TICK);e.setAttribute('aria-pressed',!!r.on);e.onclick=()=>{if(!r.on||(!r.id&&sending))pickOut(r.id)};return e}));
+  draw($('#outMine'),mine);draw($('#outNew'),found);
+  const more=el('button','row');more.append(el('span','k',search?'Looking around…':'Look for headphones and speakers'));if(search)more.append(el('div','spin dark'));more.disabled=search;more.onclick=searchOut;$('#outNew').append(more);
+  $('#outNote').textContent=search||!sinks.length?'Switch your headphones or Bluetooth speaker to pairing: often by holding their Bluetooth button until a light blinks.':'';
+  $('#hereRow').hidden=!at}
+$('#toOut').onclick=$('#btOut').onclick=openOut;$('#outBack').onclick=closeOut;
+$('#hereOn').onchange=async e=>{hereBusy=1;await bt('here='+(e.target.checked?1:0));hereBusy=0};
+
 let pollT;
 async function poll(){clearTimeout(pollT);try{render(await api('/status'))}catch(e){if(view==='setup'&&setupStep===3)lost()}
+  if(view==='out'){await loadSinks();if(S.bluetooth)renderOut()}
   if(view==='eq'&&E&&!eqBusy&&!eqDirty)try{eqMeta(await api('/api/eq'))}catch(e){}
   if(!document.hidden)pollT=setTimeout(poll,1000)}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
@@ -375,7 +460,7 @@ $('#cPlay').onclick=()=>{want=$('#cPlay').dataset.m==='play';wantUntil=Date.now(
 $('#cPrev').onclick=()=>control('cmd=prev');$('#cNext').onclick=()=>control('cmd=next');
 $('#seek').addEventListener('input',e=>{seekBusy=1;setSeek(+e.target.value)});
 $('#seek').addEventListener('change',async e=>{await control('cmd=seek&ms='+Math.round(e.target.value/1000*S.control.dur_ms));setTimeout(()=>seekBusy=0,700)});
-$('#toSettings').onclick=()=>show('settings');$('#back').onclick=()=>show('home');
+$('#toSettings').onclick=()=>{show('settings');if(S.bluetooth)loadSinks()};$('#back').onclick=()=>show('home');
 
 /* ---------- equalizer ---------- */
 let E=null,sel=0,eqBusy=false,eqDirty=false,undo=[],eqT;
@@ -463,6 +548,13 @@ $$('[data-x]').forEach(b=>b.onclick=()=>{const x=document.getElementById(b.datas
   if(!x.hidden&&b.dataset.x==='wifiX')wifiPicker(x.querySelector('.wifipick'),false)});
 $('#nameSave').onclick=async()=>{try{await post('/name',$('#nameIn').value.trim());toast('Renamed');$('#nameX').hidden=true;poll()}catch(e){toast(e.message)}};
 $('#nameIn').onkeydown=e=>{if(e.key==='Enter')$('#nameSave').click()};
+$('#autoOn').onchange=async e=>{autoBusy=1;try{await post('/api/display?auto='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}autoBusy=0};
+$('#btOn').onchange=async e=>{btBusy=1;try{await post('/api/bluetooth?on='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}btBusy=0};
+$('#btPair').onclick=()=>bt('pair='+(S.bluetooth.pairing_s?0:1));
+$('#btForget').onclick=()=>{if(confirm('Forget all phones, headphones and speakers? They have to be connected anew.')){sinks=[];bt('forget=1')}};
+$('#noiseOn').onchange=async e=>{noiseBusy=1;try{await post('/api/mic?follow='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}noiseBusy=0};
+$('#check').onclick=async()=>{try{await post('/api/mic?check=1');$('#checkSub').textContent=CHECK.listening}catch(x){toast(x.message)}};
+$('#unlearn').onclick=async()=>{try{await post('/api/display?forget=1');toast('Forgotten')}catch(x){toast(x.message)}poll()};
 $('#optOn').onchange=async e=>{optBusy=1;try{await post('/api/optical?on='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}optBusy=0};
 for(const [id,q] of [['lineOn','on'],['mixOn','mix']])$('#'+id).onchange=async e=>{lineBusy=1;try{await post('/api/linein?'+q+'='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}lineBusy=0};
 $('#chimeOn').onchange=async e=>{chimeBusy=1;try{await post('/api/chime?on='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}chimeBusy=0};

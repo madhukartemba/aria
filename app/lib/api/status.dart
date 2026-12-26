@@ -26,6 +26,16 @@ class Status {
     this.lineIn,
     this.mixLineIn,
     this.optical,
+    this.autoBrightness,
+    this.bluetooth,
+    this.bluetoothSends = false,
+    this.bluetoothState = '',
+    this.playsHere = false,
+    this.learned = false,
+    this.followsNoise,
+    this.soundCheck = '',
+    this.bluetoothName = '',
+    this.pairing = Duration.zero,
     this.liveDelay,
     this.sleep,
     this.brightness,
@@ -65,6 +75,16 @@ class Status {
       lineIn: _flag(_map(j['linein'])['enabled']),
       mixLineIn: _flag(_map(j['linein'])['mix']),
       optical: _flag(j['optical']),
+      autoBrightness: _flag(_map(j['light'])['auto']),
+      bluetooth: _flag(_map(j['bluetooth'])['enabled']),
+      bluetoothSends: _map(j['bluetooth'])['sends'] == true,
+      bluetoothState: _text(_map(j['bluetooth'])['state']),
+      playsHere: _map(j['bluetooth'])['here'] == true,
+      learned: _map(j['light'])['learned'] == true,
+      followsNoise: _flag(_map(j['mic'])['follow']),
+      soundCheck: _text(_map(j['mic'])['check']),
+      bluetoothName: _text(j['bluetooth_name']),
+      pairing: Duration(seconds: _int(_map(j['bluetooth'])['pairing_s'])),
       liveDelay: _map(j['live'])['active'] is bool ? _int(_map(j['live'])['delay_ms']) : null,
       sleep: j['sleep_s'] is int ? Duration(seconds: j['sleep_s'] as int) : null,
       brightness: display['present'] == true ? _int(display['brightness']).clamp(1, 100) : null,
@@ -86,7 +106,7 @@ class Status {
   /// `idle`, `buffering` or `playing`.
   final String state;
 
-  /// `airplay`, `dlna`, `tcp`, `phone`, `usb`, `linein`, `sync`, or empty when nothing has the speaker.
+  /// `airplay`, `dlna`, `tcp`, `phone`, `usb`, `bluetooth`, `linein`, `sync`, or empty when nothing has the speaker.
   final String source;
   final int volume;
   final bool muted, paused;
@@ -105,6 +125,34 @@ class Status {
   /// Null when the firmware does not have it.
   final bool? chime, optical;
 
+  /// Whether the display gets darker with the room; null without a light sensor.
+  final bool? autoBrightness;
+
+  /// Whether Bluetooth is on; null when the speaker has none.
+  final bool? bluetooth;
+
+  /// Whether Bluetooth sends to headphones instead of receiving from phones, and whether this speaker plays as well
+  /// meanwhile.
+  final bool bluetoothSends, playsHere;
+
+  /// `off`, `starting`, `failed`, `waiting`, `connected`, `playing`; sending also `searching`, `connecting`, `no answer`.
+  final String bluetoothState;
+
+  /// Whether it has remembered how bright the user likes the display.
+  final bool learned;
+
+  /// Whether the volume follows the noise in the room; null without a microphone.
+  final bool? followsNoise;
+
+  /// Whether its microphone hears its own sound: empty, `listening`, `heard`, `silent` or `broken`.
+  final String soundCheck;
+
+  /// The phone or the headphones connected over Bluetooth, or empty.
+  final String bluetoothName;
+
+  /// How much longer new phones can pair, zero when they cannot.
+  final Duration pairing;
+
   /// Whether it listens to its line-in, and adds that to other music instead of taking turns; null
   /// without one.
   final bool? lineIn, mixLineIn;
@@ -112,6 +160,9 @@ class Status {
   /// How late a phone's sound is that comes with a low delay, in milliseconds; 0 when none does, null
   /// when the firmware cannot do that.
   final int? liveDelay;
+
+  /// The headphones or the speaker that have the sound now, or empty.
+  String get headphones => bluetoothSends ? bluetoothName : '';
 
   /// Until the sleep timer pauses the music, zero when it is off; null when the firmware has none.
   final Duration? sleep;
@@ -194,6 +245,17 @@ class GroupMember {
 
   /// `playing`, `ready` (nothing plays, or it plays something of its own) or `away`.
   final String state;
+}
+
+/// Headphones or a Bluetooth speaker that an Aria can play on.
+class Sink {
+  const Sink({this.id = '', this.name = '', this.saved = false, this.connected = false});
+
+  factory Sink.fromJson(Map<String, dynamic> j) =>
+      Sink(id: _text(j['id']), name: _text(j['name']), saved: j['saved'] == true, connected: j['connected'] == true);
+
+  final String id, name;
+  final bool saved, connected;
 }
 
 /// A network the speaker can see.

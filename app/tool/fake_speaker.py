@@ -2,7 +2,7 @@
 """Fake Arias for developing the app: the same HTTP API as firmware/main/control.c, no sound.
 
     tool/fake_speaker.py                        # three speakers on ports 8081 to 8083
-    tool/fake_speaker.py "Living Room=dlna"     # one; what it plays: dlna, airplay, usb or idle
+    tool/fake_speaker.py "Living Room=dlna"     # one; what it plays: dlna, airplay, bluetooth, usb or idle
     tool/fake_speaker.py Aria=setup             # a new one without Wi-Fi, for the setup screens
     tool/fake_speaker.py --local                # for tests and the emulator: this computer only
 
@@ -16,6 +16,7 @@ is "wrong password". Plain Python, nothing to install.
 import argparse
 import json
 import math
+import os
 import re
 import shutil
 import signal
@@ -127,6 +128,10 @@ def parse_eq(text):
     return eq
 
 
+SINKS = {"0a0000000001": "Fake Buds", "0a0000000002": "Kitchen Radio", "0a0000000003": "Old Headphones"}
+OFF_SINK = "0a0000000003"
+
+
 class Speaker:
     join_seconds = 3.0
     kind = "fake"                           # added to the announced name
@@ -146,6 +151,12 @@ class Speaker:
         self.lock = threading.Lock()
         self.volume, self.muted, self.chime, self.brightness = 40, False, True, 90
         self.line_in, self.mix, self.optical = True, False, False
+        self.auto_bright, self.learned, self.bluetooth, self.pair_until = True, False, self.source == "bluetooth", 0
+        self.noise, self.check_until = False, 0
+        self.sends, self.here = False, False
+        self.search_until, self.found, self.saved = 0, [], []   # headphones: ids, the last used one first
+        self.sink, self.calling, self.call_until, self.no_answer = "", "", 0, False
+        self.room_volume = None             # headphones have a volume of their own
         self.eq = {"on": False, "auto": True, "preamp": 0.0, "bands": []}
         self.playing, self.track, self.pos, self.since = self.source != "idle", 0, 30.0, time.time()
         self.started = time.time()
@@ -165,6 +176,41 @@ class Speaker:
                 self.pos -= TRACKS[self.track][3]
                 self.track = (self.track + 1) % len(TRACKS)
         self.since = now
+
+    def bluetooth_tick(self):
+        """Headphones are found after a moment and connect after another one; "Old Headphones" are switched off."""
+        now = time.time()
+        if self.search_until:
+            self.found = [i for n, i in enumerate(SINKS) if now > self.search_until - self.join_seconds * (1 - .3 * n)]
+            if now >= self.search_until:
+                self.search_until = 0
+        if self.calling and now >= self.call_until:
+            if self.calling == OFF_SINK:
+                self.no_answer = True
+            else:
+                self.sink = self.calling
+                self.saved = [self.sink] + [i for i in self.saved if i != self.sink]
+                self.room_volume, self.volume = self.volume, min(self.volume, 40)
+            self.calling = ""
+
+    def leave_sink(self):
+        if self.sink:
+            self.sink, self.volume = "", self.room_volume
+        self.calling, self.no_answer, self.search_until = "", False, 0
+
+    def bluetooth_state(self, src):
+        if not self.bluetooth:
+            return "off"
+        if not self.sends:
+            return "playing" if src == "bluetooth" else "waiting"
+        if self.sink:
+            return "playing" if self.playing else "connected"
+        return "connecting" if self.calling else "searching" if self.search_until else "no answer" if self.no_answer else "waiting"
+
+    def sinks(self):
+        self.bluetooth_tick()
+        return {"sinks": [{"id": i, "name": SINKS[i], "saved": i in self.saved, "connected": i == self.sink}
+                          for i in self.saved + [i for i in self.found if i not in self.saved]]}
 
     def control(self, cmd, ms):
         if cmd not in ("playpause", "next", "prev", "seek") or (cmd == "seek" and ms < 0):
@@ -230,9 +276,10 @@ class Speaker:
     def status(self):
         self.tick()
         self.join_tick()
+        self.bluetooth_tick()
         follows = self.follows()
         src = "sync" if follows else "" if self.source == "idle" else self.source
-        title, artist, album, seconds = TRACKS[self.track] if src in ("dlna", "airplay") else ("", "", "", 0)
+        title, artist, album, seconds = TRACKS[self.track] if src in ("dlna", "airplay", "bluetooth") else ("", "", "", 0)
         dlna, controls = src == "dlna", src not in ("", "sync", "tcp")
         return {
             "name": self.name, "id": self.id, "state": "playing" if src else "idle",
@@ -257,6 +304,14 @@ class Speaker:
             "live": {"active": False, "delay_ms": 0.0},
             "linein": {"enabled": self.line_in, "mix": self.mix, "state": "waiting" if self.line_in else "off", "level_db": -80.0, "delay_ms": 0.0},
             "optical": self.optical, "optical_gaps": 0,
+            "light": {"lux": 42.0, "auto": self.auto_bright, "learned": self.learned},
+            "mic": {"on": self.noise, "follow": self.noise, "room_db": -52, "lift_db": 0.0,
+                    "check": "" if not self.check_until else "listening" if time.time() < self.check_until else "heard"},
+            "bluetooth": {"enabled": self.bluetooth, "sends": self.sends, "state": self.bluetooth_state(src),
+                          "pairing_s": math.ceil(max(self.pair_until - time.time(), 0)) if self.bluetooth and not self.sends else 0,
+                          "paired": int(self.source == "bluetooth"), "here": self.here, "delay_ms": 150 if self.sink else 0, "gaps": 0,
+                          "codec": "AAC" if self.sink or src == "bluetooth" else "", "kbps": 256 if self.sink else 0, "lost": 0},
+            "bluetooth_name": SINKS[self.sink] if self.sink else "Fake phone" if src == "bluetooth" else "",
             "chime": self.chime, "eq": self.eq["on"],
             "display": {"present": True, "brightness": self.brightness},
             "control": {"source": src if controls else "", "playing": self.playing and controls,
@@ -408,10 +463,72 @@ class Handler(BaseHTTPRequestHandler):
             s.optical = integer("on") != 0
             return {"enabled": s.optical}
 
+        def bluetooth():
+            sink = query.get("connect", "")
+            if sink and sink != "none" and not re.fullmatch(r"[0-9a-fA-F]{12}", sink):
+                raise Bad("connect = an id from GET /api/bluetooth, or none")
+            if max(integer(k) for k in ("on", "pair", "sends", "here")) < 0 and integer("forget") != 1 and integer("search") != 1 and not sink:
+                raise Bad("on, sends, pair or here = 0 or 1, search=1, connect=<id>, or forget=1")
+
+            def direction(sends):
+                if not sends:
+                    s.leave_sink()
+                elif s.source == "bluetooth":
+                    s.source, s.playing = "idle", False     # the phone is cut off
+                s.sends = sends
+
+            if integer("sends") >= 0:
+                direction(integer("sends") != 0)
+            if integer("here") >= 0:
+                s.here = integer("here") != 0
+            if integer("on") >= 0:
+                if integer("on") and not s.bluetooth and not s.sends:
+                    s.pair_until = time.time() + 180    # nothing is paired yet
+                s.bluetooth = integer("on") != 0
+                if not s.bluetooth:
+                    s.leave_sink()
+            if integer("forget") == 1:
+                s.leave_sink()
+                s.saved, s.found = [], []
+            if integer("search") == 1:
+                direction(True)
+                s.bluetooth, s.found, s.search_until = True, [], time.time() + s.join_seconds
+            if sink == "none":
+                direction(False)
+                s.pair_until = 0
+            elif sink:
+                direction(True)
+                s.leave_sink()
+                s.bluetooth, s.calling, s.call_until = True, sink.lower(), time.time() + s.join_seconds / 2
+            if integer("pair") == 1:
+                direction(False)
+                s.bluetooth, s.pair_until = True, time.time() + 180
+            elif integer("pair") == 0:
+                s.pair_until = 0
+            return {"ok": True}
+
+        def mic():
+            if integer("follow") < 0 and integer("check") != 1:
+                raise Bad("follow = 0 or 1, or check=1")
+            if integer("follow") >= 0:
+                s.noise = integer("follow") != 0
+            if integer("check") == 1:
+                if s.source != "idle" and s.playing:
+                    raise Bad("Only while nothing plays here", 409)
+                s.check_until = time.time() + s.join_seconds
+            return {"ok": True}
+
         def display():
+            if integer("forget") == 1:
+                s.learned = False
+                return {"forgotten": True}
+            if integer("auto") >= 0:
+                s.auto_bright = integer("auto") != 0
+                return {"auto": s.auto_bright}
             if not 1 <= integer("brightness") <= 100:
                 raise Bad("brightness=1 to 100")
             s.brightness = integer("brightness")
+            s.learned = s.learned or s.auto_bright
             return {"brightness": s.brightness}
 
         def sleep():
@@ -442,11 +559,17 @@ class Handler(BaseHTTPRequestHandler):
             ("GET", "/api/group"): s.group_json, ("POST", "/api/group"): lambda: s.set_group(body, self.headers["Host"]),
             ("POST", "/api/sleep"): sleep, ("GET", "/tone"): tone, ("POST", "/api/reboot"): reboot,
             ("POST", "/api/linein"): linein, ("POST", "/api/optical"): optical,
+            ("GET", "/api/bluetooth"): s.sinks, ("POST", "/api/bluetooth"): bluetooth, ("POST", "/api/mic"): mic,
             ("POST", "/api/chime"): chime, ("POST", "/api/display"): display,
             ("POST", "/api/wifi"): lambda: s.wifi(body),
             ("GET", "/api/wifi/scan"): lambda: [{"ssid": n, "rssi": r, "secure": x} for n, r, x in NETWORKS],
             ("POST", "/api/control"): lambda: s.control(query.get("cmd", ""), integer("ms")),
         }
+        page = {"/": ("index.html", "text/html; charset=utf-8"), "/touch": ("touch.html", "text/html; charset=utf-8"),
+                "/icon.svg": ("icon.svg", "image/svg+xml")}.get(url.path)
+        if page and self.command == "GET":      # the web app, straight from the firmware's folder
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../firmware/main/web", page[0]), "rb") as f:
+                return self.answer(200, f.read(), page[1])
         try:
             route = routes.get((self.command, url.path))
             if not route:
@@ -479,8 +602,8 @@ def main():
     for i, text in enumerate(args.speakers):
         name, _, source = text.partition("=")
         source = source or "idle"
-        if source not in ("dlna", "airplay", "usb", "idle", "setup"):
-            ap.error(f"{source}: can be dlna, airplay, usb, idle or setup")
+        if source not in ("dlna", "airplay", "bluetooth", "usb", "idle", "setup"):
+            ap.error(f"{source}: can be dlna, airplay, bluetooth, usb, idle or setup")
         handler = type("Handler", (Handler,), {})
         server = ThreadingHTTPServer(("127.0.0.1" if args.local else "", args.port + i if args.port else 0), handler)
         server.daemon_threads = True

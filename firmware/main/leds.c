@@ -5,6 +5,8 @@
 #include "driver/gpio.h"
 #include "sdkconfig.h"
 
+#if !CONFIG_ARIA_RGB_LIGHTS      // else leds_rgb.c
+
 #if CONFIG_ARIA_LED_ACTIVE_LOW
 #define LED_LEVEL(on) ((on) ? 0 : 1)
 #else
@@ -43,3 +45,9 @@ void leds_set_playing(bool on)
 {
     led_set(CONFIG_ARIA_LED_PLAY_GPIO, on);
 }
+
+void leds_start(void)
+{
+}
+
+#endif
