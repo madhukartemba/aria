@@ -184,6 +184,7 @@ void main() {
       'usb': {'host': 'other'},
     });
     expect(describe(phone).title, 'Playing over USB');
+    expect(describe(playing({'source': 'linein'})), (source: 'Line-in', title: 'What is plugged in', subtitle: ''));
     expect(describe(playing({'state': 'idle', 'source': ''})).title, 'Nothing playing');
   });
 

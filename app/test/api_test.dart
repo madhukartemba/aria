@@ -98,6 +98,18 @@ void main() {
       expect((s.name, s.chime, s.brightness), ('Küche & Büro', false, 5));
     });
 
+    test('line-in, mixing and optical output', () async {
+      var s = await idle.status();
+      expect((s.lineIn, s.mixLineIn, s.optical), (true, false, false));
+      await idle.setMixLineIn(true);
+      await idle.setOptical(true);
+      s = await idle.status();
+      expect((s.lineIn, s.mixLineIn, s.optical), (true, true, true));
+      await idle.setLineIn(false);
+      s = await idle.status();
+      expect((s.lineIn, s.mixLineIn), (false, true));
+    });
+
     test('sleep timer, tone and restart', () async {
       expect((await airplay.status()).sleep, Duration.zero);
       await airplay.setSleep(30);
@@ -182,6 +194,7 @@ void main() {
       expect(s.playing, isTrue);
       expect(s.controls.available, isFalse);
       expect((s.chime, s.brightness), (null, null));
+      expect((s.lineIn, s.mixLineIn, s.optical), (null, null, null));
     });
 
     test('a title cut inside a character', () async {

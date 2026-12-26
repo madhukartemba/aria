@@ -88,11 +88,17 @@ class Speaker extends ChangeNotifier {
   late final _muted = Dragged<bool>((v) => client.setMute(v), _settingChanged);
   late final _brightness = Dragged<int>((v) => client.setBrightness(v), _settingChanged);
   late final _chime = Dragged<bool>((v) => client.setChime(v), _settingChanged);
+  late final _lineIn = Dragged<bool>((v) => client.setLineIn(v), _settingChanged);
+  late final _mixLineIn = Dragged<bool>((v) => client.setMixLineIn(v), _settingChanged);
+  late final _optical = Dragged<bool>((v) => client.setOptical(v), _settingChanged);
 
   int get volume => _volume.value ?? status?.volume ?? 0;
   bool get muted => _muted.value ?? status?.muted ?? false;
   int? get brightness => status?.brightness == null ? null : _brightness.value ?? status!.brightness;
   bool? get chime => status?.chime == null ? null : _chime.value ?? status!.chime;
+  bool? get lineIn => status?.lineIn == null ? null : _lineIn.value ?? status!.lineIn;
+  bool? get mixLineIn => status?.mixLineIn == null ? null : _mixLineIn.value ?? status!.mixLineIn;
+  bool? get optical => status?.optical == null ? null : _optical.value ?? status!.optical;
 
   /// Right after a press, what was asked for: the sender takes a moment.
   bool get playing =>
@@ -104,6 +110,9 @@ class Speaker extends ChangeNotifier {
   void setMuted(bool v) => unawaited(_muted.set(v));
   void setBrightness(int v) => unawaited(_brightness.set(v.clamp(1, 100)));
   void setChime(bool v) => unawaited(_chime.set(v));
+  void setLineIn(bool v) => unawaited(_lineIn.set(v));
+  void setMixLineIn(bool v) => unawaited(_mixLineIn.set(v));
+  void setOptical(bool v) => unawaited(_optical.set(v));
 
   Future<void> playPause() {
     if (_commanding) return Future.value();
@@ -172,7 +181,9 @@ class Speaker extends ChangeNotifier {
   Future<void> _ask() async {
     if (_disposed) return;
     final from = client;
-    final caughtUp = [_volume.catchUp(), _muted.catchUp(), _brightness.catchUp(), _chime.catchUp()];
+    final caughtUp = [
+      for (final d in [_volume, _muted, _brightness, _chime, _lineIn, _mixLineIn, _optical]) d.catchUp(),
+    ];
     try {
       final s = await from.status();
       if (from == client) {
@@ -253,7 +264,7 @@ class Speaker extends ChangeNotifier {
     'dlna' => ('DLNA', s.title.isEmpty ? 'Playing' : s.title, by),
     'usb' when s.usbHost != 'macos' => ('USB', 'Playing over USB', ''),
     'usb' => ('USB', 'Your computer', 'Playing over USB'),
-    'linein' => ('Line-in', 'Line-in', 'What is plugged in'),
+    'linein' => ('Line-in', 'What is plugged in', ''),
     'tcp' when speaker.playsPhone => ('This phone', 'Your apps', 'Pick the music in any of them'),
     'tcp' => ('Stream', 'Sound from the network', ''),
     'sync' => ('Group', 'Playing together', 'In time with ${s.syncLeader}'),

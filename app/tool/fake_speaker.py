@@ -145,6 +145,7 @@ class Speaker:
         self.join, self.join_reason, self.join_at, self.joining = "idle", 0, 0, None
         self.lock = threading.Lock()
         self.volume, self.muted, self.chime, self.brightness = 40, False, True, 90
+        self.line_in, self.mix, self.optical = True, False, False
         self.eq = {"on": False, "auto": True, "preamp": 0.0, "bands": []}
         self.playing, self.track, self.pos, self.since = self.source != "idle", 0, 30.0, time.time()
         self.started = time.time()
@@ -253,6 +254,8 @@ class Speaker:
             "join_reason": self.join_reason, "rssi": -52 if self.ssid else 0, "uptime_s": int(time.time() - self.started),
             "usb": {"enabled": True, "state": "streaming" if src == "usb" else "idle", "host": "macos" if src == "usb" else ""},
             "sleep_s": math.ceil(max(self.sleep_at - time.time(), 0)) if self.sleep_at else 0,
+            "linein": {"enabled": self.line_in, "mix": self.mix, "state": "waiting" if self.line_in else "off", "level_db": -80.0, "delay_ms": 0.0},
+            "optical": self.optical, "optical_gaps": 0,
             "chime": self.chime, "eq": self.eq["on"],
             "display": {"present": True, "brightness": self.brightness},
             "control": {"source": src if controls else "", "playing": self.playing and controls,
@@ -389,6 +392,21 @@ class Handler(BaseHTTPRequestHandler):
             s.chime = integer("on") != 0
             return {"chime": s.chime}
 
+        def linein():
+            if integer("on") < 0 and integer("mix") < 0:
+                raise Bad("on or mix = 0 or 1")
+            if integer("on") >= 0:
+                s.line_in = integer("on") != 0
+            if integer("mix") >= 0:
+                s.mix = integer("mix") != 0
+            return {"enabled": s.line_in, "mix": s.mix}
+
+        def optical():
+            if integer("on") < 0:
+                raise Bad("on=0 or on=1")
+            s.optical = integer("on") != 0
+            return {"enabled": s.optical}
+
         def display():
             if not 1 <= integer("brightness") <= 100:
                 raise Bad("brightness=1 to 100")
@@ -422,6 +440,7 @@ class Handler(BaseHTTPRequestHandler):
             ("GET", "/api/eq"): s.eq_json, ("POST", "/api/eq"): set_eq,
             ("GET", "/api/group"): s.group_json, ("POST", "/api/group"): lambda: s.set_group(body, self.headers["Host"]),
             ("POST", "/api/sleep"): sleep, ("GET", "/tone"): tone, ("POST", "/api/reboot"): reboot,
+            ("POST", "/api/linein"): linein, ("POST", "/api/optical"): optical,
             ("POST", "/api/chime"): chime, ("POST", "/api/display"): display,
             ("POST", "/api/wifi"): lambda: s.wifi(body),
             ("GET", "/api/wifi/scan"): lambda: [{"ssid": n, "rssi": r, "secure": x} for n, r, x in NETWORKS],

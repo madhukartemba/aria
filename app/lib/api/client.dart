@@ -78,6 +78,12 @@ class AriaClient {
 
   Future<void> setChime(bool on) => _send('POST', '/api/chime', query: {'on': on ? '1' : '0'});
 
+  Future<void> setLineIn(bool on) => _send('POST', '/api/linein', query: {'on': on ? '1' : '0'});
+
+  Future<void> setMixLineIn(bool on) => _send('POST', '/api/linein', query: {'mix': on ? '1' : '0'});
+
+  Future<void> setOptical(bool on) => _send('POST', '/api/optical', query: {'on': on ? '1' : '0'});
+
   Future<void> setBrightness(int percent) =>
       _send('POST', '/api/display', query: {'brightness': '${percent.clamp(1, 100)}'});
 

@@ -41,6 +41,7 @@ class SettingsPage extends StatelessWidget {
     builder: (context, _) {
       final s = speaker, status = s.status!;
       final chime = s.chime, brightness = s.brightness;
+      final lineIn = s.lineIn, mix = s.mixLineIn, optical = s.optical;
       Widget info(String label, String value) => ListTile(
         title: Text(label),
         trailing: ConstrainedBox(
@@ -73,6 +74,27 @@ class SettingsPage extends StatelessWidget {
                         subtitle: Text('Turning it on plays it once', style: context.dim),
                         value: chime,
                         onChanged: s.setChime,
+                      ),
+                    if (lineIn != null)
+                      SwitchListTile(
+                        title: const Text('Line-in'),
+                        subtitle: Text('Plays by itself when there is sound on it', style: context.dim),
+                        value: lineIn,
+                        onChanged: s.setLineIn,
+                      ),
+                    if (lineIn == true && mix != null)
+                      SwitchListTile(
+                        title: const Text('Always mix line-in'),
+                        subtitle: Text('Together with other music, instead of taking turns', style: context.dim),
+                        value: mix,
+                        onChanged: s.setMixLineIn,
+                      ),
+                    if (optical != null)
+                      SwitchListTile(
+                        title: const Text('Optical output'),
+                        subtitle: Text('The same sound, for a receiver', style: context.dim),
+                        value: optical,
+                        onChanged: s.setOptical,
                       ),
                     if (brightness != null)
                       Padding(

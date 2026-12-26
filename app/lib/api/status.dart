@@ -23,6 +23,9 @@ class Status {
     this.controls = const Controls(),
     this.eqOn = false,
     this.chime,
+    this.lineIn,
+    this.mixLineIn,
+    this.optical,
     this.sleep,
     this.brightness,
     this.ip = '',
@@ -57,7 +60,10 @@ class Status {
       bits: _int(j['bits']),
       controls: Controls.fromJson(_map(j['control'])),
       eqOn: j['eq'] == true,
-      chime: j['chime'] is bool ? j['chime'] as bool : null,
+      chime: _flag(j['chime']),
+      lineIn: _flag(_map(j['linein'])['enabled']),
+      mixLineIn: _flag(_map(j['linein'])['mix']),
+      optical: _flag(j['optical']),
       sleep: j['sleep_s'] is int ? Duration(seconds: j['sleep_s'] as int) : null,
       brightness: display['present'] == true ? _int(display['brightness']).clamp(1, 100) : null,
       ip: _text(j['ip']),
@@ -78,7 +84,7 @@ class Status {
   /// `idle`, `buffering` or `playing`.
   final String state;
 
-  /// `airplay`, `dlna`, `tcp`, `usb`, `sync`, or empty when nothing has the speaker.
+  /// `airplay`, `dlna`, `tcp`, `usb`, `linein`, `sync`, or empty when nothing has the speaker.
   final String source;
   final int volume;
   final bool muted, paused;
@@ -95,7 +101,11 @@ class Status {
   final bool eqOn;
 
   /// Null when the firmware does not have it.
-  final bool? chime;
+  final bool? chime, optical;
+
+  /// Whether it listens to its line-in, and adds that to other music instead of taking turns; null
+  /// without one.
+  final bool? lineIn, mixLineIn;
 
   /// Until the sleep timer pauses the music, zero when it is off; null when the firmware has none.
   final Duration? sleep;
@@ -192,6 +202,7 @@ class WifiNetwork {
   final bool secure;
 }
 
+bool? _flag(Object? v) => v is bool ? v : null;
 String _text(Object? v) => v is String ? v : '';
 int _int(Object? v) => v is num && v.isFinite ? v.toInt() : 0;
 Map<String, dynamic> _map(Object? v) => v is Map<String, dynamic> ? v : const {};
