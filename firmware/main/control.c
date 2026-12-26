@@ -167,9 +167,9 @@ static esp_err_t status_get(httpd_req_t *req)
 {
     audio_stats_t st;
     audio_get_stats(&st);
-    if (st.mixing && !st.source[0]) st.source = "linein", st.state = AUDIO_PLAYING, st.bits = 24;   // nothing else plays
     transport_t tr;
     transport_get(&tr);
+    transport_only_line(&st, &tr);
     rtp_stats_t rs = {0};
 #if CONFIG_ARIA_AIRPLAY
     rtp_get_stats(&rs);

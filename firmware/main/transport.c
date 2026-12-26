@@ -9,6 +9,19 @@
 
 #define QUIET_MS 1500   // a sender that keeps streaming silence is paused
 
+bool transport_only_line(audio_stats_t *st, transport_t *t)
+{
+    bool sounding = st->state == AUDIO_BUFFERING || (st->state == AUDIO_PLAYING && st->quiet_ms < QUIET_MS);
+    if (!st->mixing || (!st->paused && (sounding || t->playing))) return false;
+    st->source = "linein";
+    st->state = AUDIO_PLAYING;
+    st->bits = 24;
+    st->paused = false;
+    st->quiet_ms = st->buffered_ms = st->target_ms = 0;
+    *t = (transport_t){.source = ""};
+    return true;
+}
+
 void transport_get(transport_t *t)
 {
     *t = (transport_t){.source = ""};

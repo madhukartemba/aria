@@ -122,7 +122,6 @@ static void collect(screen_state_t *s, uint32_t now)
     static transport_t tr;
     audio_stats_t st;
     audio_get_stats(&st);
-    if (st.mixing && !st.source[0]) st.source = "linein", st.state = AUDIO_PLAYING, st.bits = 24;   // nothing else plays
 
     if (!looked_up || now - looked_up >= TEXTS_MS || strcmp(source, st.source[0] ? st.source : source)) {
         looked_up = now | 1;
@@ -147,15 +146,23 @@ static void collect(screen_state_t *s, uint32_t now)
         name_get(name, sizeof(name));
         s->rssi = net_rssi();
     }
+    transport_t now_tr = tr;
+    const char *now_source = source;
+    static char line_detail[20];
+    bool line = transport_only_line(&st, &now_tr);   // the texts above stay those of what is paused
+    if (line) {
+        now_source = "linein";
+        snprintf(line_detail, sizeof(line_detail), st.sample_rate % 1000 ? "24/%.1f kHz" : "24/%.0f kHz", st.sample_rate / 1000.0);
+    }
     bool sounding = st.state == AUDIO_PLAYING && st.quiet_ms < 1500;
-    s->playing = !st.paused && (st.state == AUDIO_BUFFERING || sounding || (st.state != AUDIO_IDLE && tr.playing));
-    s->paused = !s->playing && (st.state != AUDIO_IDLE || (tr.source[0] && tr.prev));
-    s->source = s->playing || s->paused ? source_name(source) : "";
-    s->title = title;
-    s->artist = artist;
-    s->detail = detail;
-    s->dur_ms = tr.dur_ms;
-    s->pos_ms = tr.pos_ms + (s->playing ? now - pos_at : 0);
+    s->playing = !st.paused && (st.state == AUDIO_BUFFERING || sounding || (st.state != AUDIO_IDLE && now_tr.playing));
+    s->paused = !s->playing && (st.state != AUDIO_IDLE || (now_tr.source[0] && now_tr.prev));
+    s->source = s->playing || s->paused ? source_name(now_source) : "";
+    s->title = line ? "" : title;
+    s->artist = line ? "" : artist;
+    s->detail = line ? line_detail : detail;
+    s->dur_ms = now_tr.dur_ms;
+    s->pos_ms = now_tr.pos_ms + (s->playing ? now - pos_at : 0);
     s->volume = st.volume;
     s->muted = st.muted;
     s->brightness = s_brightness;
