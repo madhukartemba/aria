@@ -102,8 +102,9 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
   output (`linein.delay_ms` in `/status`) instead of 53. If the task is too late, it counts an underrun and stays one buffer further behind until the session ends. With a group
   the source fills the stream buffer as usual (about 280 ms). `place_direct()` finds the output buffer.
   **Mixing** (NVS `device`/`line_mix`, `audio_mix()`): line-in is no session then. For every buffer of the output the audio task first adds one of the ADC's to the buffer
-  played next (`mix_line()`), with an equalizer state of its own (`eq_process(1, ...)`), then fills the last one of the queue with what plays. It stays on this speaker, also in
-  a group. The optical output then gets the buffer being played, since only that is complete. `/status` calls it source `linein` when nothing else plays.
+  played next (`mix_line()`), with an equalizer state of its own (`eq_process(1, ...)`), then fills the last one of the queue with what plays. In a group
+  the ADC's sound gets a place in the line instead, 30 ms beyond the lead (`track_write()`), and `audio_tap_read()` and `read_line()` add the same samples, so all speakers play
+  the same mix. A group needs a source to be sent anything: while nothing else plays, line-in becomes one (`cfg.yields`: what it cut off may go on at any time). The optical output then gets the buffer being played, since only that is complete. `/status` calls it source `linein` when nothing else plays.
   The task runs above lwIP's, which had taken up to 8 ms of its core.
 - Two seconds after the last audio the DAC is muted, then the I2S clocks stop and the
   task sleeps; whatever gives it work calls `wake_output()`.

@@ -70,6 +70,7 @@ An Android app (7.0 or newer) that finds every Aria on the Wi-Fi by itself:
   and one slider for all of them
 - this phone in the group too: it plays along in time, at its own volume, also with the screen off (Android 8 or newer)
 - sleep timer: the music fades out and pauses
+- line-in and optical output: on or off, and whether line-in is mixed into other music
 - playing this phone's sound: what YouTube Music and other apps play is heard on Aria, half a second later
   (Android 10 or newer; some apps do not allow it)
 - rename a speaker: tap its name, or hold it in the list
