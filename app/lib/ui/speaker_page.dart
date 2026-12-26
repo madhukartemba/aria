@@ -115,12 +115,28 @@ class _SpeakerPageState extends State<SpeakerPage> {
     final on = sound.playsOn(by);
     return [
       Card(
-        child: SwitchListTile(
-          secondary: const Icon(Icons.smartphone_rounded),
-          title: const Text("Play this phone's sound"),
-          subtitle: Text(on ? 'The phone itself is turned down' : 'Music from your other apps', style: context.dim),
-          value: on,
-          onChanged: sound.asking || !(by.reachable || on) ? null : (v) => v ? _startSound(by) : sound.stop(),
+        child: Column(
+          children: [
+            SwitchListTile(
+              secondary: const Icon(Icons.smartphone_rounded),
+              title: const Text("Play this phone's sound"),
+              subtitle: Text(on ? 'The phone itself is turned down' : 'Music from your other apps', style: context.dim),
+              value: on,
+              onChanged: sound.asking || !(by.reachable || on) ? null : (v) => v ? _startSound(by) : sound.stop(),
+            ),
+            if (by.status?.liveDelay case final delay?)
+              SwitchListTile(
+                secondary: const Icon(Icons.bolt_rounded),
+                title: const Text('Low delay'),
+                subtitle: Text(switch (by.status?.group) {
+                  final n? when n > 0 => 'Not while speakers play together',
+                  _ when on && sound.low && delay > 0 => 'About $delay ms behind',
+                  _ => 'For videos and games. Needs good Wi-Fi',
+                }, style: context.dim),
+                value: sound.low,
+                onChanged: sound.asking || (by.status?.group ?? 0) > 0 ? null : sound.setLow,
+              ),
+          ],
         ),
       ),
       const SizedBox(height: 12),
@@ -135,7 +151,7 @@ class _SpeakerPageState extends State<SpeakerPage> {
         builder: (context) => AlertDialog(
           title: const Text("Play this phone's sound"),
           content: Text(
-            'What other apps play is heard on ${by.name}, about half a second later, and the phone itself is '
+            'What other apps play is heard on ${by.name}, ${sound.low && by.status?.liveDelay != null ? 'a moment' : 'about half a second'} later, and the phone itself is '
             'turned down.\n\nAndroid now asks whether Aria may record audio and share the screen. Aria takes only '
             'the sound, and sends it only to your speaker.\n\nSome apps do not allow this and stay silent.',
           ),

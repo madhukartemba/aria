@@ -61,7 +61,7 @@ class Speaker extends ChangeNotifier {
   String service = '';
   Status? status;
 
-  /// What it plays as `tcp` is the sound of this phone (PhoneSound).
+  /// What it plays as `tcp` or `phone` is the sound of this phone (PhoneSound).
   bool playsPhone = false;
 
   /// Null until it has answered or failed to.
@@ -265,7 +265,8 @@ class Speaker extends ChangeNotifier {
     'usb' when s.usbHost != 'macos' => ('USB', 'Playing over USB', ''),
     'usb' => ('USB', 'Your computer', 'Playing over USB'),
     'linein' => ('Line-in', 'What is plugged in', ''),
-    'tcp' when speaker.playsPhone => ('This phone', 'Your apps', 'Pick the music in any of them'),
+    'tcp' || 'phone' when speaker.playsPhone => ('This phone', 'Your apps', 'Pick the music in any of them'),
+    'phone' => ('Phone', "A phone's sound", ''),
     'tcp' => ('Stream', 'Sound from the network', ''),
     'sync' => ('Group', 'Playing together', 'In time with ${s.syncLeader}'),
     final other => (other, 'Playing', ''),

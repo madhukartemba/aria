@@ -13,6 +13,7 @@
 #include "eq.h"
 #include "group.h"
 #include "linein.h"
+#include "live.h"
 #include "optical.h"
 #include "audio.h"
 #include "esp_app_desc.h"
@@ -218,6 +219,8 @@ static esp_err_t status_get(httpd_req_t *req)
 #if CONFIG_ARIA_SYNC
     group = group_count();
 #endif
+    char live[256];
+    live_json(live, sizeof(live));
     char linein[176] = "";
 #if CONFIG_ARIA_LINE_IN
     snprintf(linein, sizeof(linein), "\"linein\":{\"enabled\":%s,\"mix\":%s,\"state\":\"%s\",\"level_db\":%.1f,\"delay_ms\":%.1f},",
@@ -250,7 +253,7 @@ static esp_err_t status_get(httpd_req_t *req)
              "\"ip\":\"%s\",\"ssid\":\"%s\",\"hostname\":\"%s\",\"setup_ap\":\"%s\","
              "\"join\":\"%s\",\"join_reason\":%d,\"rssi\":%d,\"uptime_s\":%lld,"
              "\"usb\":{\"enabled\":%s,\"state\":\"%s\",\"host\":\"%s\"},"
-             "%s\"sleep_s\":%d,\"chime\":%s,\"eq\":%s,\"display\":{\"present\":%s,\"brightness\":%d},"
+             "\"live\":%s,%s\"sleep_s\":%d,\"chime\":%s,\"eq\":%s,\"display\":{\"present\":%s,\"brightness\":%d},"
              "\"control\":{\"source\":\"%s\",\"playing\":%s,\"next\":%s,\"prev\":%s,\"seek\":%s,"
              "\"pos_ms\":%lu,\"dur_ms\":%lu},"
              "\"free_internal\":%u,\"free_psram\":%u,\"version\":\"%s\"}",
@@ -272,7 +275,7 @@ static esp_err_t status_get(httpd_req_t *req)
              net_ip(), ssid_js, net_hostname(), net_setup_ap(),
              JOIN_NAMES[join], join_reason, net_rssi(), esp_timer_get_time() / 1000000,
              usb_audio_enabled() ? "true" : "false", usb_audio_state(), usb_audio_host(),
-             linein, sleep_left_s(), audio_chime_enabled() ? "true" : "false", eq_enabled() ? "true" : "false",
+             live, linein, sleep_left_s(), audio_chime_enabled() ? "true" : "false", eq_enabled() ? "true" : "false",
              display_present() ? "true" : "false", display_get_brightness(),
              tr.source, tr.playing ? "true" : "false", tr.next ? "true" : "false",
              tr.prev ? "true" : "false", tr.seek ? "true" : "false",

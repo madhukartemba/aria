@@ -26,6 +26,7 @@ class Status {
     this.lineIn,
     this.mixLineIn,
     this.optical,
+    this.liveDelay,
     this.sleep,
     this.brightness,
     this.ip = '',
@@ -64,6 +65,7 @@ class Status {
       lineIn: _flag(_map(j['linein'])['enabled']),
       mixLineIn: _flag(_map(j['linein'])['mix']),
       optical: _flag(j['optical']),
+      liveDelay: _map(j['live'])['active'] is bool ? _int(_map(j['live'])['delay_ms']) : null,
       sleep: j['sleep_s'] is int ? Duration(seconds: j['sleep_s'] as int) : null,
       brightness: display['present'] == true ? _int(display['brightness']).clamp(1, 100) : null,
       ip: _text(j['ip']),
@@ -84,7 +86,7 @@ class Status {
   /// `idle`, `buffering` or `playing`.
   final String state;
 
-  /// `airplay`, `dlna`, `tcp`, `usb`, `linein`, `sync`, or empty when nothing has the speaker.
+  /// `airplay`, `dlna`, `tcp`, `phone`, `usb`, `linein`, `sync`, or empty when nothing has the speaker.
   final String source;
   final int volume;
   final bool muted, paused;
@@ -106,6 +108,10 @@ class Status {
   /// Whether it listens to its line-in, and adds that to other music instead of taking turns; null
   /// without one.
   final bool? lineIn, mixLineIn;
+
+  /// How late a phone's sound is that comes with a low delay, in milliseconds; 0 when none does, null
+  /// when the firmware cannot do that.
+  final int? liveDelay;
 
   /// Until the sleep timer pauses the music, zero when it is off; null when the firmware has none.
   final Duration? sleep;

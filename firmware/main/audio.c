@@ -65,6 +65,8 @@ static const char *TAG = "audio";
 // before its last sample leaves the chip (measured with CONFIG_ARIA_SYNC_PROBE).
 #define OUTPUT_DELAY_US(rate) (3 * 1000000 / (int)(rate))
 
+#define NEAR_NEED_US    300  // cfg.near: later than this before a buffer begins is too late for it
+
 #define DRIFT_START_MS  20   // start correcting when the average level is this far off
 #define DRIFT_STOP_MS   5    // ...and stop once it is back within this
 
@@ -96,6 +98,7 @@ static volatile bool s_mix;         // add the ADC to what plays
 static int32_t s_mix_gain;          // Q30, gliding; audio task only
 static volatile bool s_mix_optical; // the setting is on, whether there is sound or not
 static const void *s_direct_src;    // the ADC's buffer to play now; audio task only
+static volatile bool s_near;        // the session renders into the buffer that is played next
 static volatile uint32_t s_rate = DEFAULT_RATE;   // current I2S sample rate
 static SemaphoreHandle_t s_i2s_lock;   // playback writes vs. diagnostic reconfigure
 static int s_pin_bck = CONFIG_ARIA_I2S_BCK_GPIO, s_pin_ws = CONFIG_ARIA_I2S_WS_GPIO,
@@ -786,6 +789,7 @@ uint32_t audio_stream_begin(const audio_stream_cfg_t *cfg)
     s_direct = cfg->direct && !s_tap_lead_ms;
     s_yields = cfg->yields;
     s_render = cfg->render;
+    s_near = cfg->near && cfg->render && !s_tap_lead_ms;
     s_format = cfg->format;
     static const uint8_t fmt_bits[] = {16, 24, 32};
     s_bits = cfg->bits ? cfg->bits : fmt_bits[cfg->format];
@@ -1293,7 +1297,7 @@ static void *place_direct(const dma_slot_t *in, int64_t *begins)
     if (fresh || *begins < now + DIRECT_NEED_US / 2 || *begins > now + (DMA_BUFFERS - 2) * len) {
         if (!fresh) {
             s_underruns++;
-            if (late < 2) late++;
+            if (late < 2 && !s_near) late++;   // what is played next is complete only up to there
         }
         run = in->run;
         next = count + 1;
@@ -1385,6 +1389,26 @@ static void mix_line(void)
 }
 #endif
 
+static bool near_now(void)
+{
+    return s_near && s_session && !s_eos && !s_paused;
+}
+
+// For a session with cfg.near: turns the buffer that has just been played into the one after the one being
+// played now, which begins in 5 ms. False: too late for that one.
+static bool near_slot(dma_slot_t *slot, int64_t *heard_us)
+{
+    int64_t len = (int64_t)CHUNK_FRAMES * 1000000 / s_rate, begins = slot->us + len;
+    if (esp_timer_get_time() > begins - NEAR_NEED_US) return false;
+    int at = 0;
+    while (at < DMA_BUFFERS && s_dma_bufs[at] != slot->buf) at++;
+    void *next = at < DMA_BUFFERS ? s_dma_bufs[(at + 2) % DMA_BUFFERS] : NULL;
+    if (!next) return false;   // the first round after the start
+    slot->buf = next;
+    *heard_us = begins + OUTPUT_DELAY_US(s_rate);
+    return true;
+}
+
 // The next DMA buffer to fill, and when its first frame will be heard. It has just been
 // played, so all others come first.
 static void next_slot(dma_slot_t *slot, int64_t *heard_us)
@@ -1392,6 +1416,11 @@ static void next_slot(dma_slot_t *slot, int64_t *heard_us)
     for (;;) {
         if (xQueueReceive(s_dma_q, slot, pdMS_TO_TICKS(200)) != pdTRUE) {
             continue;   // a rate change in progress
+        }
+        if (near_now() && slot->run == s_run) {
+            if (near_slot(slot, heard_us)) return;
+            if (s_state == AUDIO_PLAYING) s_underruns++;
+            continue;
         }
         int64_t len = (int64_t)CHUNK_FRAMES * 1000000 / s_rate;
         *heard_us = slot->us + (DMA_BUFFERS - 1) * len + OUTPUT_DELAY_US(s_rate);

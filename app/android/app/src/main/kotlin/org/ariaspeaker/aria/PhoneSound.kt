@@ -28,10 +28,15 @@ class PhoneSound(private val activity: Activity, messenger: BinaryMessenger) {
                     PhoneSoundService.running?.end(null)
                     result.success(null)
                 }
+                "low" -> {
+                    PhoneSoundService.running?.setLow(call.arguments as Boolean)
+                    result.success(null)
+                }
                 "start" -> if (Build.VERSION.SDK_INT < 29 || waiting != null) result.success(false) else {
                     waiting = result
                     wanted = Intent(activity, PhoneSoundService::class.java)
                     for (key in listOf("address", "host", "name")) wanted!!.putExtra(key, call.argument<String>(key))
+                    wanted!!.putExtra("low", call.argument<Boolean>("low") ?: false)
                     askToRecord()
                 }
                 else -> result.notImplemented()

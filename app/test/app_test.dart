@@ -229,7 +229,8 @@ void main() {
       channel.codec.encodeMethodCall(MethodCall('changed', {'to': to, 'problem': problem})),
       null,
     );
-    bool on() => t.widget<SwitchListTile>(find.byType(SwitchListTile)).value;
+    Finder tile(String text) => find.widgetWithText(SwitchListTile, text);
+    bool on() => t.widget<SwitchListTile>(tile("Play this phone's sound")).value;
 
     await start(t, ['Living Room=idle']);
     final s = (await t.runAsync(() => speakers.add('127.0.0.1:${fake.ports[0]}')))!;
@@ -241,7 +242,7 @@ void main() {
     await t.pump(const Duration(seconds: 1));
     await t.tap(find.text('Continue')); // and "Cancel" in Android's own question
     await until(t, () => calls.last.method == 'start' && !shown(find.byType(AlertDialog)));
-    expect(calls.last.arguments, {'address': s.address, 'host': '127.0.0.1', 'name': 'Living Room'});
+    expect(calls.last.arguments, {'address': s.address, 'host': '127.0.0.1', 'name': 'Living Room', 'low': false});
     expect(on(), isFalse);
 
     answer = true;
@@ -253,6 +254,9 @@ void main() {
     await android(s.address, null);
     await until(t, on);
     expect(s.playsPhone, isTrue);
+    await t.tap(find.text('Low delay')); // while it plays, without asking again
+    await until(t, () => calls.last.method == 'low' && t.widget<SwitchListTile>(tile('Low delay')).value);
+    expect(calls.last.arguments, isTrue);
     await t.tap(find.text("Play this phone's sound"));
     await until(t, () => calls.last.method == 'stop');
 

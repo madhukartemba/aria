@@ -34,6 +34,8 @@ real network or anything else personal.
 | `app/tool/phone_speaker_test.py` | PC test of the phone as a speaker: a made-up phone with a wrong clock, ten seconds |
 | `app/tool/fake_speaker.py` | Fake Arias with the HTTP API, for the app and its tests. Change it together with `control.c` |
 | `tools/release_app.sh` | Publishes the phone app: tests, builds, signs, checks, GitHub release. See `docs/app-release.md` |
+| `firmware/test/live_test.c` | PC simulation of the buffer for low-delay sound with a bad Wi-Fi. Run it after any change to `live_core.c` |
+| `tools/live.py` | Sends silence or a tone with a low delay, as the app does, and shows delay and gaps |
 | `tools/send.sh` | Streams a file, URL or tone to the TCP port with ffmpeg + nc |
 | `tools/sync.py` | Leader for synchronized playback on several speakers (plain Python + ffmpeg), also its test tool |
 | `docs/setup.md` | What to install on a new computer: ESP-IDF, audio tools, KiCad and Freerouting |
@@ -152,6 +154,7 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 | File | Source | Notes |
 |---|---|---|
 | `tcp_stream.c` | Raw s16le/44.1 kHz/stereo on TCP 7777 | Pull-paced; a new client takes over |
+| `live.c`, `live_core.c` | A phone's sound with a low delay, UDP 7776 (`live_proto.h`) | 5 ms packets at 48 kHz, source name `phone`. `live_core.c` keeps a margin that grows by up to 5 ms after a gap (20 at most) and shrinks by 1 ms every 4 s, holds the level with `audio_trim_rate` (up to 1000 ppm), covers gaps up and skips when more than 10 ms too much is waiting. `cfg.near` renders into the output buffer played next. Not in a group: the app then takes TCP. `live` in `/status`: `delay_ms` is estimated from the sender's `phone_ms`, half the round trip, buffer and output |
 | `airplay.c`, `airplay_rtp.c` | AirPlay 1 (RAOP), RTSP 5000 | ALAC 44.1 kHz, RSA key exchange with `airport_express.der`, resend requests, fixed latency. An AirPlay 2 receiver (GPL-3.0) is on the experimental branch `airplay2`: it adds track info from Macs and multi-room. |
 | `dlna.c`, `dlna_player.c`, `dlna_xml.h` | UPnP MediaRenderer on 49152 | SSDP, SOAP for AVTransport / RenderingControl / ConnectionManager, GENA events; the player streams HTTP(S) and decodes with `esp_audio_codec`; seek via HTTP Range |
 | `sync.c`, `sync_core.c` | Follower of a leader that plays in time on several speakers, UDP 7778 | `docs/sync.md`; `/status` has `sync.error_us` |
@@ -251,7 +254,7 @@ group only the leader fades: the others play on until the pause.
   "latest" on GitHub.
 - No media session or notification for the speaker, on purpose: it took over the phone's volume keys and showed a second player.
 - `phone_sound.dart` + `PhoneSound.kt`, `PhoneSoundService.kt`: what other apps play, captured (`AudioPlaybackCapture`) and sent to
-  the TCP port. Never add a virtual display: Android 15 and newer stop the capture at the lock screen if there is one. The captured
+  the TCP port, or with "Low delay" as UDP packets to `live.c`; without an answer in 1.5 s, or with a group, it goes on over TCP by itself. Never add a virtual display: Android 15 and newer stop the capture at the lock screen if there is one. The captured
   level does not depend on the phone's volume, which is 0 meanwhile. `fake_speaker.py --stream FILE` keeps what arrives.
 - `setup_wifi.dart` + `SetupWifi.kt`: joins `Aria-Setup-XXXX` for the app only and binds its sockets to it.
 - Black and white like the display, light and dark (`ui/theme.dart`); keep it in step with the web app's variables. Only errors have a colour.

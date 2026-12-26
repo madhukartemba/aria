@@ -254,6 +254,7 @@ class Speaker:
             "join_reason": self.join_reason, "rssi": -52 if self.ssid else 0, "uptime_s": int(time.time() - self.started),
             "usb": {"enabled": True, "state": "streaming" if src == "usb" else "idle", "host": "macos" if src == "usb" else ""},
             "sleep_s": math.ceil(max(self.sleep_at - time.time(), 0)) if self.sleep_at else 0,
+            "live": {"active": False, "delay_ms": 0.0},
             "linein": {"enabled": self.line_in, "mix": self.mix, "state": "waiting" if self.line_in else "off", "level_db": -80.0, "delay_ms": 0.0},
             "optical": self.optical, "optical_gaps": 0,
             "chime": self.chime, "eq": self.eq["on"],

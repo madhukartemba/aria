@@ -38,6 +38,8 @@ typedef struct {
     // task calls this for every buffer. It fills `frames` s32 stereo frames, the first of
     // which is heard at heard_us (esp_timer clock), and returns true; false = nothing yet.
     bool (*render)(int32_t *out, size_t frames, int64_t heard_us);
+    bool near;               // with render: into the output buffer that is played next instead of the
+                             // last one of the queue, 5 ms ahead instead of 27. Not in a group.
 } audio_stream_cfg_t;
 
 typedef struct {

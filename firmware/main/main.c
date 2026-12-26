@@ -12,6 +12,7 @@
 #include "group.h"
 #include "leds.h"
 #include "linein.h"
+#include "live.h"
 #include "name.h"
 #include "net.h"
 #include "nvs_flash.h"
@@ -61,6 +62,9 @@ void app_main(void)
 
     if (net_init() == ESP_OK) {
         ESP_ERROR_CHECK(tcp_stream_start());
+        if (live_start() != ESP_OK) {
+            ESP_LOGE(TAG, "low-delay sound failed to start");
+        }
         ESP_ERROR_CHECK(control_start());
 #if CONFIG_ARIA_SYNC
         if (sync_start() != ESP_OK) {

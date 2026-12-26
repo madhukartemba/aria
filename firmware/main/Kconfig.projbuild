@@ -20,6 +20,10 @@ menu "Aria"
         int "TCP port for the raw PCM stream"
         default 7777
 
+    config ARIA_LIVE_PORT
+        int "UDP port for sound with a low delay (live.c)"
+        default 7776
+
     config ARIA_SAMPLE_RATE
         int "Sample rate (Hz) of the incoming stream"
         default 44100

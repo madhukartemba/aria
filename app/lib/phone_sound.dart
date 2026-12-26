@@ -11,7 +11,7 @@ class PhoneSound extends ChangeNotifier {
   PhoneSound(this._prefs);
 
   static const _channel = MethodChannel('aria/phone_sound');
-  static const _key = 'phone_sound_explained';
+  static const _key = 'phone_sound_explained', _lowKey = 'phone_sound_low';
   final SharedPreferences _prefs;
 
   /// From Android 10 on.
@@ -26,6 +26,16 @@ class PhoneSound extends ChangeNotifier {
 
   /// Whether the user has read what Android is about to ask.
   bool get explained => _prefs.getBool(_key) ?? false;
+
+  /// As soon as possible, for videos and games, instead of half a second late and safe from gaps.
+  /// The service takes the other way for a speaker that cannot do it.
+  bool get low => _prefs.getBool(_lowKey) ?? false;
+
+  Future<void> setLow(bool on) async {
+    unawaited(_prefs.setBool(_lowKey, on));
+    notifyListeners();
+    if (_to != null) await _channel.invokeMethod('low', on);
+  }
 
   /// It goes on without the app, so it may have started long ago.
   Future<void> look() async {
@@ -49,7 +59,12 @@ class PhoneSound extends ChangeNotifier {
     _asked = s;
     notifyListeners();
     try {
-      final going = await _channel.invokeMethod<bool>('start', {'address': s.address, 'host': s.host, 'name': s.name});
+      final going = await _channel.invokeMethod<bool>('start', {
+        'address': s.address,
+        'host': s.host,
+        'name': s.name,
+        'low': low && s.status?.liveDelay != null,
+      });
       if (going ?? false) unawaited(_prefs.setBool(_key, true));
     } on PlatformException catch (e) {
       s.problem.value = e.message;
