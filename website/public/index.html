@@ -178,5 +178,6 @@ fetch('/display.bin.gz').then(r=>new Response(r.body.pipeThrough(new Decompressi
 }).catch(()=>{document.getElementById('tabs').hidden=true});
 }
 </script>
+<script src="/seen.js" defer></script>
 </body>
 </html>

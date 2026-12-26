@@ -21,3 +21,5 @@ marked as such. Change the marks when that changes.
 | `public/outfit.woff2` | The font Outfit (SIL Open Font License 1.1) |
 | `public/_redirects` | `/app` and `/app.json`: the newest phone app and its manifest on GitHub. Released apps look for updates there, so keep both |
 | `public/preview.png` | The picture that chats show for a link, 1200 x 630 |
+
+`/seen.js` on the page counts visits anonymously. It comes from the separate `website-stats` Worker; the page works without it.
