@@ -220,6 +220,8 @@ static volatile uint32_t s_last_loud;   // ms, when sound was last played
 #define SCOPE_FRAMES 1024               // power of two
 static int16_t *volatile s_scope;       // latest samples for the display; NULL without one
 static volatile uint32_t s_scope_pos;
+static int16_t s_line_scope[CHUNK_FRAMES];   // the same of line-in that is mixed in; audio task only
+static bool s_line_scope_new;
 
 const char *audio_state_name(audio_state_t s)
 {
@@ -1302,6 +1304,13 @@ static void mix_line(void)
     int32_t *out = place_direct(&in, &begins);
     if (!out) return;
     memcpy(line, in.buf, sizeof(line));
+    int peak = 0;
+    for (int i = 0; i < CHUNK_FRAMES; i++) {
+        s_line_scope[i] = (line[2 * i] >> 17) + (line[2 * i + 1] >> 17);
+        if (abs(s_line_scope[i]) > peak) peak = abs(s_line_scope[i]);
+    }
+    if (peak < 24) memset(s_line_scope, 0, sizeof(s_line_scope));   // the ADC's noise, which the display would amplify
+    s_line_scope_new = true;
     apply_volume(line, CHUNK_FRAMES, eq_process(1, line, CHUNK_FRAMES), &s_mix_gain, s_mix ? volume_now() : 0);
     uint32_t clipped = 0;
     xSemaphoreTake(s_i2s_lock, portMAX_DELAY);
@@ -1408,9 +1417,13 @@ static void playback_task(void *arg)
         int16_t *scope = s_scope;
         if (scope) {   // only reads the samples
             uint32_t pos = s_scope_pos;
-            for (size_t i = 0; i < got / BYTES_PER_FRAME; i++) {
-                scope[pos++ % SCOPE_FRAMES] = (buf[2 * i] >> 17) + (buf[2 * i + 1] >> 17);
+            const size_t music = got / BYTES_PER_FRAME, all = s_line_scope_new ? CHUNK_FRAMES : music;
+            for (size_t i = 0; i < all; i++) {
+                int32_t v = i < music ? (buf[2 * i] >> 17) + (buf[2 * i + 1] >> 17) : 0;
+                if (s_line_scope_new) v += s_line_scope[i];
+                scope[pos++ % SCOPE_FRAMES] = v > INT16_MAX ? INT16_MAX : v < INT16_MIN ? INT16_MIN : v;
             }
+            s_line_scope_new = false;
             s_scope_pos = pos;
         }
 
