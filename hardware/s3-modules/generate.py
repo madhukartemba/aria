@@ -373,6 +373,9 @@ def style_texts(b, f, ref, part):
     elif part["value"] == "IO0":
         add("IO0", x, y + 3.1, 0.95)
         add("IO0", x, y - 3.0, 0.9, 90, back=True)
+    elif ref == "D2":
+        add("LED", x + 4.6, y + 0.2, 0.9)
+        add("K", x + 1.6, y, 0.9)
     elif part["kind"] == "LED":
         add("OPTICAL", x + 1.27, y + 8.2, 0.9)
         add("K", x - 1.6, y, 0.9)

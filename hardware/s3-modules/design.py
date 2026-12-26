@@ -7,8 +7,8 @@ y towards the back, seen from the top. Somebody in front of the device has small
 
 PITCH = 2.54
 
-# USB, optical output, line-in and line-out at the back (y = BOARD_H), the plugs for display, touch board and
-# white LED in a row at the front with nothing above them: the owner wants to reach them easily.
+# USB, optical output, line-in and line-out at the back (y = BOARD_H), the plugs for display and touch board
+# in a row at the front with nothing above them: the owner wants to reach them easily.
 BOARD_W, BOARD_H = 90.0, 94.0
 CORNER_FRONT, CORNER_BACK = 4.0, 5.0
 
@@ -169,10 +169,12 @@ PARTS = {
                (54.0, 7.0, 0), "Wire to GPIO 0 of the ESP32 (its BOOT button), so that the S3 can program it"),
     # The only resistors, one for each LED. Everything else has what it needs on its module.
     "R1": res("100", "OPTICAL", "OPTICAL_A", (35.2, 76.6, 0), "About 12 mA through the red LED"),
-    "R2": res("100", "LIGHT_ON", "LIGHT_A", (34.2, 42.2, 90), "A few mA through the white LED. Same value as R1, 220 is fine too"),
+    "R2": res("100", "LIGHT_A", "LIGHT_ON", (21.6, 5.2, 0), "A few mA through the white LED. Same value as R1, 220 is fine too"),
     "D1": dict(kind="LED", value="LED 3 mm red", fp="aria:LED_FLAT_3MM", nets={"1": "GND", "2": "OPTICAL_A"},
                at=(OPTICAL_X - 1.27, BOARD_H - OPTICAL_LEGS, 0),
                note="Optical output (TOSLINK). Clear, about 650 nm, legs bent by 90 degrees. The square pad is the short leg"),
+    "D2": dict(kind="LED", value="LED 3 mm white", fp="aria:LED_FLAT_3MM", shape="LED_WHITE", nets={"1": "GND", "2": "LIGHT_A"},
+               at=(23.8, 1.6, 180), note="Looks through a hole in the case's front wall. Legs bent by 90 degrees, its middle 5 mm above the board"),
 }
 
 JST_PINS_Y = 7.0
@@ -184,9 +186,8 @@ def jst(ref, value, pins, left):
     PARTS[ref] = conn(value, JST % (n, n), pins, (left + 1.95 + 2 * (n - 1), JST_PINS_Y, 180))
 
 
-# A row in front of the ESP32, with nothing above it. From the right to the left as seen from the front: near the white LED,
-# near the touch board, behind the display.
-jst("J4", "LED", [("+", "LIGHT_A"), ("-", "GND")], 23.0)
+# A row in front of the ESP32, with nothing above it. From the right to the left as seen from the front: near the touch board,
+# behind the display.
 jst("J1", "TOUCH A", [("3V3", "+3V3"), ("GND", "GND"), ("T1", "TOUCH1"), ("T2", "TOUCH2")], 31.0)
 jst("J2", "TOUCH B", [("T3", "TOUCH3"), ("T4", "TOUCH4")], 43.0)
 jst("J3", "OLED", [("3V3", "+3V3"), ("GND", "GND"), ("SDA", "SDA"), ("SCL", "SCL")], 60.0)
@@ -257,10 +258,10 @@ def check():
         for b in list(PARTS)[i + 1:]:
             need = 0.4 if "U5" in (a, b) or not (a in modules and b in modules) else 1.9
             assert gap(box(a), box(b)) >= need, (a, b, round(gap(box(a), box(b)), 2))
-    # Everything on the board; jacks, USB and plugs may reach its edge
+    # Everything on the board; jacks and USB may reach its edge, the white LED looks over it
     for r in PARTS:
         x1, y1, x2, y2 = box(r)
-        assert x1 >= 0.5 and y1 >= 0.5 and x2 <= BOARD_W - 0.5 and y2 <= BOARD_H + 0.01, (r, box(r))
+        assert x1 >= 0.5 and (y1 >= 0.5 or r == "D2") and x2 <= BOARD_W - 0.5 and y2 <= BOARD_H + 0.01, (r, box(r))
     assert box("U4")[2] + DAC_JACK <= BOARD_W
     # Nothing of metal within 15 mm in front of the S3's antenna: that is what the board's depth comes from
     for r in PARTS:

@@ -56,6 +56,7 @@ SHAPES["LED_FLAT_3MM"] = [("cyly", RED, -0.23, 2.0, OPTICAL_AXIS - 1.5, 2.77, _t
                           ("cyly", RED, -0.63, 1.0, OPTICAL_AXIS - 1.9, 3.17, 2.0, OPTICAL_AXIS + 1.9)] + [
     ("box", METAL, x - .25, -.25, 0, x + .25, .25, OPTICAL_AXIS + .25) for x in (0, 2.54)] + [
     ("box", METAL, x - .25, 0, OPTICAL_AXIS - .25, x + .25, 1.0, OPTICAL_AXIS + .25) for x in (0, 2.54)]
+SHAPES["LED_WHITE"] = [(k, WHITE if c == RED else c, *xyz) for k, c, *xyz in SHAPES["LED_FLAT_3MM"]]
 for n in (2, 4):
     w = 2 * (n - 1)
     SHAPES[f"JST_PH_B{n}B"] = [("box", WHITE, -1.95, -1.7, 0, w + 1.95, 2.8, 6.0), ("box", DARK, -1.4, -1.1, 5.9, w + 1.4, 2.2, 6.02)] + [
@@ -65,7 +66,7 @@ SHAPES["R_Axial"] = [("box", TAN, .7, -1.2, .1, 6.92, 1.2, 2.5), ("box", METAL, 
 
 def shape_of(part):
     """Name of a part's shape, or None."""
-    name = part["fp"].split(":")[1]
+    name = part.get("shape", part["fp"].split(":")[1])
     return next((k for k in SHAPES if name.startswith(k)), None)
 
 

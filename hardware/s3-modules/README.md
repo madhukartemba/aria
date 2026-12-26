@@ -13,7 +13,7 @@ It follows the carrier board of 2026-12-23 (in the git history: `hardware/carrie
 - **Two resistors instead of four**, one for each LED, both 100 Ω. See [Why so few resistors](#why-so-few-resistors).
 - **Touch:** a TTP224 board with four pads in a row, stuck under the lid.
 - **Light sensor:** a GY-302, soldered in flat like the other modules. It sits in the front right corner and looks up through a hole in the lid.
-- **White LED** at the front right, lit while music plays.
+- **White LED** at the front right, on the board like the red one, lit while music plays.
 - **The S3 can program the ESP32** through a wire to its GPIO 0.
 - The plugs stand in a row at the front with nothing above them, and the cables plug in from above. No screw in front of an antenna any more.
 - No microphone.
@@ -28,12 +28,12 @@ It follows the carrier board of 2026-12-23 (in the git history: `hardware/carrie
 | 1 | PCM1808 module, 34 × 27 mm, purple | Line-in; leave it out if not needed |
 | 2 | PJ-324M jack, 3.5 mm, 5 pins, with nut | Must have all five pins |
 | 1 | Red LED, 3 mm, clear, fast (about 650 nm) | Optical output |
-| 1 | White LED, 3 mm | In the case's front wall, on two wires |
+| 1 | White LED, 3 mm | On the board, looks through a hole in the case's front wall |
 | 2 | R1 and R2, 100 Ω, ordinary (1/4 W) | One for each LED |
 | 1 | 0.91" OLED, 128 × 32, SSD1306, I2C | Behind the front wall |
 | 1 | TTP224 board, four pads in a row | Under the lid, outputs active high (as delivered) |
 | 1 | GY-302 light sensor (BH1750), 13.9 × 18.5 mm, with its straight 5-pin header | For a display that follows the room's brightness. No firmware for this sensor yet |
-| 2 and 2 | JST PH 2.0 mm, top entry (straight), through-hole: 4 pins (B4B-PH-K) and 2 pins (B2B-PH-K) | Or solder the wires straight into the holes |
+| 2 and 1 | JST PH 2.0 mm, top entry (straight), through-hole: 4 pins (B4B-PH-K) and 2 pins (B2B-PH-K) | Or solder the wires straight into the holes |
 | 1 | Female header strip, 2.54 mm, 1 × 40 | Cut to 2 × 15 for the ESP32 |
 
 ## Why so few resistors
@@ -83,7 +83,7 @@ Print [preview/print-1to1.pdf](preview/print-1to1.pdf) at 100 %, check the 100 m
 1. **S3-PRO:** do its USB ports end level with the back edge? This is the least certain size.
 2. **All four modules and the jacks:** does every pin land on its hole?
 3. **Jacks:** with a plug in, beep its tip to pin 5, ring to 2, sleeve to 1. Without a plug, 4 and 5 are connected, and 2 and 3; with one they are not.
-4. **Touch board, display:** which wire is which. The plugs are 3V3, GND, SDA, SCL (display), 3V3, GND, T1, T2 and T3, T4 (touch), + and - (LED) (names are next to them and on the underside). Ready-made JST cables do not all have the same order: check with a meter.
+4. **Touch board, display:** which wire is which. The plugs are 3V3, GND, SDA, SCL (display), 3V3, GND, T1, T2 and T3, T4 (touch) (names are next to them and on the underside). Ready-made JST cables do not all have the same order: check with a meter.
 
 | Module | Pin order | Row distance |
 | --- | --- | --- |
@@ -101,7 +101,8 @@ Measured in photos means a few tenths of a millimetre, enough to tell 25.4 from 
 1. Try every module on wires first. Once soldered in, they are very hard to get out.
 2. All pins point **down, away from the components**, with the plastic strip between the module and the board. A PCM5102 whose pins are on the component side needs them moved.
 3. PCM5102: close the SCK bridge on the front, set H1, H2 and H4 to L and **remove the H3 bridge** (see `docs/wiring.md`). H1 to H4 are on its back: out of reach once it is soldered in.
-4. Solder the resistors, the plugs, the jacks, the GY-302 (sensor up) and the ESP32's sockets. **Not the red LED yet:** the case sets its place ([case/README.md](case/README.md)).
+4. Solder the resistors, the plugs, the jacks, the GY-302 (sensor up) and the ESP32's sockets.
+   White LED: bend both legs down by 90° right behind its rim, the shorter one into the square hole; it points to the front, its middle 5 mm above the board. **Not the red LED yet:** the case sets its place ([case/README.md](case/README.md)).
 5. Put in one module, solder two pins at opposite corners, check that it lies flat, then the rest. Trim all pins to 2 mm below the board: the case leaves 3.
 6. Before connecting power, check that 5V, 3V3 and GND are not shorted to each other.
 
