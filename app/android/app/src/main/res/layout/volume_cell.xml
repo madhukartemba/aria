@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A place on the volume bar that can be tapped (PhoneSoundService). -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/cell" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"/>

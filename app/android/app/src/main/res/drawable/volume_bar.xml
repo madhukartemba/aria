@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/background" android:gravity="center_vertical|fill_horizontal" android:height="8dp">
+        <shape><corners android:radius="4dp"/><solid android:color="@color/notification_off"/></shape>
+    </item>
+    <item android:id="@android:id/progress" android:gravity="center_vertical|fill_horizontal" android:height="8dp">
+        <scale android:scaleWidth="100%">
+            <shape><corners android:radius="4dp"/><solid android:color="@color/notification_on"/></shape>
+        </scale>
+    </item>
+</layer-list>

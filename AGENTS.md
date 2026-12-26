@@ -255,7 +255,8 @@ group only the leader fades: the others play on until the pause.
 - No media session or notification for the speaker, on purpose: it took over the phone's volume keys and showed a second player.
 - `phone_sound.dart` + `PhoneSound.kt`, `PhoneSoundService.kt`: what other apps play, captured (`AudioPlaybackCapture`) and sent to
   the TCP port, or with "Low delay" as UDP packets to `live.c`; without an answer in 1.5 s, or with a group, it goes on over TCP by itself. Of its delay about 80 ms are Android's (`phone_ms` in `/status`): the capture keeps a queue 59 ms full on purpose (`MonoPipe`'s setpoint in the remote submix), at every rate, and a new recording only empties it for some seconds. Never add a virtual display: Android 15 and newer stop the capture at the lock screen if there is one. The captured
-  level does not depend on the phone's volume, which is 0 meanwhile. `fake_speaker.py --stream FILE` keeps what arrives.
+  level does not depend on the phone's volume, which is 0 meanwhile. Its notification has the speaker's volume (`SpeakerVolume.kt`): a bar to tap on
+  and two buttons, since Android gives a slider only to media sessions, see above. `fake_speaker.py --stream FILE` keeps what arrives.
 - `setup_wifi.dart` + `SetupWifi.kt`: joins `Aria-Setup-XXXX` for the app only and binds its sockets to it.
 - Black and white like the display, light and dark (`ui/theme.dart`); keep it in step with the web app's variables. Only errors have a colour.
 - Aria's sign is the lettering of the display's start screen (`draw_boot()`): `ui/lettering.dart`, the same path in `index.html`,

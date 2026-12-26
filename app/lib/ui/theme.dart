@@ -65,7 +65,11 @@ ThemeData ariaTheme(Brightness brightness) {
       overlayShape: const RoundSliderOverlayShape(overlayRadius: 20),
     ),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
-    listTileTheme: const ListTileThemeData(contentPadding: EdgeInsets.symmetric(horizontal: 18)),
+    // Room above and below also when the text wraps; one or two lines have it anyway.
+    listTileTheme: const ListTileThemeData(
+      contentPadding: EdgeInsets.symmetric(horizontal: 18),
+      minVerticalPadding: 14,
+    ),
   );
 }
 

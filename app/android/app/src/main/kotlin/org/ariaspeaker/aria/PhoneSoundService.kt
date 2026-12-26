@@ -25,6 +25,7 @@ import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
+import android.widget.RemoteViews
 import androidx.annotation.RequiresApi
 import java.io.Closeable
 import java.io.IOException
@@ -51,6 +52,7 @@ class PhoneSoundService : Service() {
     private var host = ""
     private var awake: PowerManager.WakeLock? = null
     private var wifi: List<WifiManager.WifiLock> = emptyList()
+    private var speaker: SpeakerVolume? = null
     private var turnedDown = false
     private var volume = 0          // of the phone, before
     private var name = ""
@@ -62,6 +64,12 @@ class PhoneSoundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent == null || intent.action == STOP) {
             end(null)
+            return START_NOT_STICKY
+        }
+        if (intent.action == VOLUME) {
+            val v = speaker
+            if (v == null) stopSelf()       // a notification from before
+            else if (v.level >= 0) v.set(intent.getIntExtra("level", v.level + intent.getIntExtra("by", 0)))
             return START_NOT_STICKY
         }
         // Another speaker than before.
@@ -80,6 +88,11 @@ class PhoneSoundService : Service() {
             return START_NOT_STICKY
         }
         to = intent.getStringExtra("address")
+        val port = to!!.removePrefix(host).removePrefix(":").toIntOrNull() ?: 80
+        val screen = getSystemService(PowerManager::class.java)
+        speaker = SpeakerVolume(host, port, { screen.isInteractive }) {
+            getSystemService(NotificationManager::class.java).notify(1101, notification())
+        }
         changed?.invoke(to, null)
         return START_NOT_STICKY
     }
@@ -306,6 +319,8 @@ class PhoneSoundService : Service() {
     private fun release() {
         main.removeCallbacks(watch)
         turnedDown = false
+        speaker?.close()
+        speaker = null
         val r = record
         val p = projection
         record = null
@@ -351,18 +366,49 @@ class PhoneSoundService : Service() {
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 0,
             Intent(this, PhoneSoundService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
-        return Notification.Builder(this, channel.id)
+        val level = speaker?.level ?: -1
+        val builder = Notification.Builder(this, channel.id)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("This phone's sound plays on $name")
             .setContentIntent(open)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .addAction(Notification.Action.Builder(null, "Stop", stop).build())
-            .build()
+        if (level >= 0) {
+            builder.setStyle(Notification.DecoratedCustomViewStyle())
+                .setCustomContentView(volumeView(R.layout.notification_small, level))
+                .setCustomBigContentView(volumeView(R.layout.notification_big, level).apply {
+                    setProgressBar(R.id.bar, 100, level, false)
+                    removeAllViews(R.id.cells)
+                    for (to in STEP..100 step STEP) {
+                        addView(R.id.cells, RemoteViews(packageName, R.layout.volume_cell).apply {
+                            setOnClickPendingIntent(R.id.cell, volume(100 + to, "level", to))
+                            setContentDescription(R.id.cell, "Volume $to")
+                        })
+                    }
+                })
+        }
+        return builder.build()
     }
+
+    /** Android has no slider for notifications without a media session, which would take over the phone's
+     *  volume keys. So there is a bar to tap on, and two buttons for small steps. */
+    private fun volumeView(layout: Int, level: Int) = RemoteViews(packageName, layout).apply {
+        setTextViewText(R.id.title, "This phone's sound on $name")
+        setTextViewText(R.id.level, "$level")
+        setOnClickPendingIntent(R.id.minus, volume(1, "by", -2))
+        setOnClickPendingIntent(R.id.plus, volume(2, "by", 2))
+    }
+
+    private fun volume(code: Int, key: String, value: Int) = PendingIntent.getService(this, code,
+        Intent(this, PhoneSoundService::class.java).setAction(VOLUME).putExtra(key, value),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
     companion object {
         private const val TAG = "PhoneSound"
         private const val STOP = "stop"
+        private const val VOLUME = "volume"
+        private const val STEP = 5          // of the volume bar
         private const val PORT = 7777
         private const val RATE = 44100
         private const val FRAME = 4         // bytes: 16 bits, two channels
