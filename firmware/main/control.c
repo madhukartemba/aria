@@ -219,7 +219,7 @@ static esp_err_t status_get(httpd_req_t *req)
 #if CONFIG_ARIA_SYNC
     group = group_count();
 #endif
-    char live[256];
+    char live[320];
     live_json(live, sizeof(live));
     char linein[176] = "";
 #if CONFIG_ARIA_LINE_IN

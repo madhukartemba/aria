@@ -35,7 +35,7 @@ static result_t run(const net_t *net, double seconds, uint32_t first)
     static struct { double at; uint32_t frame; } q[4096];
     int head = 0, tail = 0;
     srand(1);
-    live_core_reset(&l, ring, have);
+    live_core_init(&l, ring, have);
     const double send_rate = LIVE_RATE * (1 + net->drift_ppm * 1e-6);
     double now = 0, last_arrival = 0, next_hang = net->hang_every_s, sum = 0, worst = 0;
     uint32_t sent = 0, gaps_before = 0;
@@ -99,6 +99,7 @@ int main(void)
         {"phone records 20 ms",    30,  960, 1,   0,  0,   0},
         {"usual jitter",           30,  480, 2,   0,  0,   0},
         {"hangs 30 ms every 20 s", 30,  480, 1.5, 20, 30,  0},
+        {"hangs 60 ms every 10 s", 30,  480, 1.5, 10, 60,  0},
         {"hangs 150 ms a minute",  30,  480, 1.5, 60, 150, 0},
         {"loses 1 %",              30,  480, 1,   0,  0,   0.01},
     };
@@ -107,12 +108,12 @@ int main(void)
         result_t r = run(&nets[i], 600, i % 2 ? 0xffffff00u : 1000);
         printf("%-24s %5.1f ms %5.1f ms %9.2f %6.2f%% %7.0f %4.1f ms\n", nets[i].name, r.delay_ms, r.worst_ms, r.gaps_min, 100 * r.lost, r.ppm, r.margin_ms);
         const double own = nets[i].chunk * 1000.0 / LIVE_RATE + 2 + 5;   // recording, way, output
-        CHECK(r.step < 12000 * 0.35, "it clicks: a step of %.0f", r.step);
+        CHECK(r.step < 12000 * 0.06, "it clicks: a step of %.0f", r.step);
         CHECK(fabs(r.lost - nets[i].loss) < 0.005, "lost %.3f", r.lost);
         if (!nets[i].hang_every_s) {
             CHECK(r.delay_ms > own && r.delay_ms < own + 12 + 8 * nets[i].jitter_ms, "delay");
-            CHECK(r.gaps_min < 3, "too many gaps");   // the price of a small margin; each is covered up
         }
+        CHECK(r.gaps_min < 1.6, "too many gaps");
     }
     puts(s_failed ? "FAILED" : "all ok");
     return s_failed != 0;

@@ -30,6 +30,26 @@ static uint8_t s_done_why[4];
 static int s_done_at;
 static volatile uint32_t s_age, s_rtt;   // 0.1 ms, smoothed
 
+// Who holds the sound up: the worst of the last ten seconds, in us. Late in sending counts against the
+// sender, and what the way took beyond its quickest against the Wi-Fi.
+typedef struct { int32_t base, worst[10]; bool known; } hold_t;
+static hold_t s_hold_sender, s_hold_net;
+
+static void hold_note(hold_t *h, int32_t value, int second)
+{
+    if (!h->known || value - h->base < 0 || value - h->base > 2000000) h->base = value;
+    h->known = true;
+    int32_t over = value - h->base;
+    if (over > h->worst[second % 10]) h->worst[second % 10] = over;
+}
+
+static double hold_ms(const hold_t *h)
+{
+    int32_t worst = 0;
+    for (int i = 0; i < 10; i++) if (h->worst[i] > worst) worst = h->worst[i];
+    return worst / 1000.0;
+}
+
 static uint32_t delay_us(void)
 {
     float level = s_core->level;
@@ -55,9 +75,11 @@ static void begin(uint32_t sender)
         .format = AUDIO_FMT_S16, .render = render, .near = true,
     };
     portENTER_CRITICAL(&s_mux);
-    live_core_reset(s_core, s_core->ring, s_core->have);
+    live_core_reset(s_core);
     portEXIT_CRITICAL(&s_mux);
     s_age = s_rtt = 0;
+    memset(&s_hold_sender, 0, sizeof(s_hold_sender));
+    memset(&s_hold_net, 0, sizeof(s_hold_net));
     s_sender = sender;
     s_audio = audio_stream_begin(&CFG);
 }
@@ -139,6 +161,15 @@ static void live_task(void *arg)
         }
         if (a.state == LIVE_PLAYING) {
             heard = now;
+            static int second;
+            if (second != (int)(now / 1000000)) {
+                second = (int)(now / 1000000);
+                s_hold_sender.worst[second % 10] = s_hold_net.worst[second % 10] = 0;
+                s_hold_sender.base += 50;   // the clocks differ a little
+                s_hold_net.base += 50;
+            }
+            hold_note(&s_hold_sender, (int32_t)(p.time - (uint32_t)((uint64_t)p.frame * 125 / 6)), second);
+            hold_note(&s_hold_net, (int32_t)((uint32_t)now - p.time), second);
             smooth(&s_age, p.age);
             smooth(&s_rtt, p.rtt);
             portENTER_CRITICAL(&s_mux);
@@ -167,10 +198,10 @@ void live_json(char *out, size_t len)
         return;
     }
     bool on = s_audio && l->running;
-    snprintf(out, len, "{\"active\":%s,\"delay_ms\":%.1f,\"phone_ms\":%.1f,\"rtt_ms\":%.1f,\"buffer_ms\":%.1f,\"margin_ms\":%.1f,\"ppm\":%.0f,"
+    snprintf(out, len, "{\"active\":%s,\"delay_ms\":%.1f,\"phone_ms\":%.1f,\"rtt_ms\":%.1f,\"buffer_ms\":%.1f,\"margin_ms\":%.1f,\"held_phone_ms\":%.0f,\"held_wifi_ms\":%.0f,\"ppm\":%.0f,"
              "\"gaps\":%" PRIu32 ",\"lost\":%" PRIu32 ",\"late\":%" PRIu32 ",\"skips\":%" PRIu32 "}",
              on ? "true" : "false", on ? delay_us() / 1000.0 : 0.0, s_age / 10.0, s_rtt / 10.0, l->level * 1000 / LIVE_RATE,
-             l->margin * 1000.0 / LIVE_RATE, l->ppm, l->gaps, l->lost, l->late, l->skips);
+             l->margin * 1000.0 / LIVE_RATE, hold_ms(&s_hold_sender), hold_ms(&s_hold_net), l->ppm, l->gaps, l->lost, l->late, l->skips);
 }
 
 esp_err_t live_start(void)
@@ -179,7 +210,7 @@ esp_err_t live_start(void)
     int16_t *ring = heap_caps_calloc(LIVE_RING, 4, MALLOC_CAP_SPIRAM);
     uint8_t *have = heap_caps_calloc(LIVE_RING, 1, MALLOC_CAP_SPIRAM);
     if (!l || !ring || !have) return ESP_ERR_NO_MEM;
-    live_core_reset(l, ring, have);
+    live_core_init(l, ring, have);
     s_core = l;
     return xTaskCreatePinnedToCoreWithCaps(live_task, "live", 4096, NULL, 15, NULL, 0, MALLOC_CAP_SPIRAM) == pdPASS   // it never writes flash
         ? ESP_OK : ESP_ERR_NO_MEM;
