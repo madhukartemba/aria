@@ -9,7 +9,7 @@ part = "all";                 // top, base, dust_plug, test, all, open, check, b
 headroom = 17.5;              // from the board to the inside of the lid: the highest part plus at least 0.5
 display = [38, 12];           // board of the 0.91" display
 touch = [35, 29];             // the TTP224 board
-touch_spot = [71.4, 65.5];      // its middle
+touch_spot = [17.7, 41];        // its middle: above the S3-PRO, which is low
 usb_opening = [26, 8.4];      // one opening for both USB-C ports, wide enough for the plugs' grips
 light_window = true;          // hole in the lid above the light sensor, with a tube down to it
 light_rod = 5.2;              // for a clear rod of 5 mm, which brings more light down to the sensor
@@ -39,10 +39,10 @@ front_screws = [[4, -6.5], [board_w - 4, -6.5]];
 window = [25.6, 8.2];          // the display's window as seen from outside, with its bevel
 display_x = x0 + (x1 - led_x - led_hole / 2) + window[0] / 2 + 0.15;     // window and LED hole are equally far from the case's ends
 display_z = top_z + led_z - 0.8;   // its window is level with the white LED
-feet = [[12, -3], [78, -3], [12, 87], [78, 87]];
+feet = [[12.5, -2], [board_w - 12.5, -2], [18, 79.5], [board_w - 18, 79.5]];
 // posts of the base that carry the board, and what comes down from the lid onto the board above some of them
-pillars = [[63, 13.5], [82, 20]];
-posts = concat(pillars, [[1.7, 7], [50, 29], [30, 29], [40, 59], [73.4, 90], [73.4, 56], [21, 46], [86, 5.5]]);
+pillars = [[70, 11], [4.5, 12], [33, 14]];
+posts = concat(pillars, [[16, 45], [16, 84], [48, 20], [48, 45], [82, 50], [96, 30], [96, 71], [63, 72], [94.5, 3.5], [54, 3.3]]);
 
 module rounded(ax, ay, bx, by, r) {                       // rectangle; r: front, back
     hull() for (x = [0, 1]) {
@@ -50,7 +50,7 @@ module rounded(ax, ay, bx, by, r) {                       // rectangle; r: front
         translate([x ? bx - r[1] : ax + r[1], by - r[1]]) circle(r[1], $fn = 64);
     }
 }
-module inside(d = 0) rounded(-gap + d, -front_room + d, board_w + gap - d, board_h + gap - d, [4, 3]);
+module inside(d = 0) rounded(-gap + d, -front_room + d, board_w + gap - d, board_h + gap - d, [4, 2]);
 module slot(w, h, r) { hull() for (x = [-1, 1], z = [-1, 1]) translate([x * (w / 2 - r), z * (h / 2 - r)]) circle(r, $fn = 32); }
 // a shape in the x-z plane, from y = a to y = b
 module along_y(a, b) translate([0, b, 0]) rotate([90, 0, 0]) linear_extrude(b - a) children();
@@ -67,8 +67,8 @@ module pin_ends() for (p = pins) translate([p[0], p[1], -1.6 - 2]) cylinder(d = 
 module shell() {
     difference() {
         hull() {                                          // bevelled round the lid and a little at the rim
-            translate([0, 0, 0.5]) linear_extrude(height - 1.5) rounded(x0, y0, x1, y1, [6, 6]);
-            linear_extrude(height) rounded(x0 + 0.9, y0 + 0.9, x1 - 0.9, y1 - 0.9, [5.1, 5.1]);
+            translate([0, 0, 0.5]) linear_extrude(height - 1.5) rounded(x0, y0, x1, y1, [5, 5]);
+            linear_extrude(height) rounded(x0 + 0.9, y0 + 0.9, x1 - 0.9, y1 - 0.9, [4.1, 4.1]);
         }
         translate([0, 0, -eps]) linear_extrude(ceiling + eps) inside();
     }
@@ -124,8 +124,8 @@ module top_part() {
             for (p = pillars) hang(p, 4, top_z + 0.1);
             translate([-gap - 0.1, 2, top_z + 0.1]) cube([2.3, 10, headroom]);                             // holds down the edge beside the ESP32
             // thin walls that stand between the modules, on the board: they carry the lid
-            translate([20.3, 45, top_z + 0.1]) cube([1.2, 33, headroom]);
-            translate([54.9, 17, top_z + 0.1]) cube([1.6, 10, headroom]);
+            translate([32.15, touch_spot[1] + touch[1] / 2 + 0.5, top_z + 0.1]) cube([1.2, 12, headroom]);
+            translate([62.15, 30, top_z + 0.1]) cube([1.2, 36, headroom]);
             if (light_window) hang(light, light_rod + 2.4, top_z + light_z + 1);
         }
         for (p = concat(holes, front_screws)) translate([p[0], p[1], 0]) cylinder(d = boss_hole, h = top_z + 11, $fn = 24);
@@ -134,8 +134,8 @@ module top_part() {
         for (p = front_screws) translate([p[0], p[1], -eps]) cylinder(d = 7.2, h = top_z + 0.3, $fn = 40);      // the base's posts stand here, beside the display's rail
         for (x = jacks_x) along_y(y1 - 5, y1 + 1) translate([x, top_z + jack_z]) circle(d = 7, $fn = 40);
         along_y(y1 - 5, y1 + 1) translate([usb_x, top_z + usb_z]) slot(usb_opening[0], usb_opening[1], 2.5);
-        // the S3-PRO's edge may reach a little further than measured
-        translate([usb_x - 16.2, board_h, top_z + 1.5]) cube([32.4 - 0.4, gap + 0.6, 12]);
+        // the S3-PRO's edge may reach a little further than measured (not in the round corner, where the wall would get a slit)
+        translate([2.2, board_h, top_z + 1.5]) cube([usb_x + 16 - 2.2, gap + 0.6, 12]);
         // flat spot for the touch board, which is stuck under the lid; the lid is 1.6 thick there
         translate([touch_spot[0] - touch[0] / 2 - 0.3, touch_spot[1] - touch[1] / 2 - 0.3, ceiling - eps]) cube([touch[0] + 0.6, touch[1] + 0.6, 0.8]);
         translate([led_x, 0, top_z + led_z]) {
@@ -188,7 +188,7 @@ if (part == "base") base_part();
 if (part == "dust_plug") dust_plug();
 if (part == "test") translate([0, 0, height]) rotate([180, 0, 0]) intersection() {    // the sockets' corner of the top, to try the fit first
     top_part();
-    translate([25, y1 - 15, 0]) cube([80, 30, 60]);
+    translate([-5, y1 - 15, 0]) cube([110, 30, 60]);
 }
 if (part == "all") { color([.3, .31, .33]) { top_part(); base_part(); } translate([0, 0, top_z]) board(); display_shape(); }
 if (part == "open") { translate([0, 0, 34]) { color([.3, .31, .33]) top_part(); touch_shape(); } inner_low(); color([.3, .31, .33]) translate([0, 0, -14]) base_part(); }

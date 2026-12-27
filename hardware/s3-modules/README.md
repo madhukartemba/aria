@@ -1,6 +1,6 @@
 # Aria on an S3-PRO and ready-made modules, revision A
 
-A 90 × 95.7 mm two-layer board that takes ready-made dev boards and modules. Hand-soldered, through-hole only, **two resistors**.
+A 98 × 88 mm two-layer board that takes ready-made dev boards and modules. Hand-soldered, through-hole only, **two resistors**.
 **Routed on 2026-12-27, not ordered or built yet.** Check it against the real modules before ordering ([below](#before-ordering)).
 
 ![Placement](preview/placement.png)
@@ -9,7 +9,10 @@ A 90 × 95.7 mm two-layer board that takes ready-made dev boards and modules. Ha
 | --- | --- |
 | ![Top](preview/top.png) | ![Underside](preview/bottom.png) |
 
-The front edge is at the bottom: left and right are as seen by somebody in front of the device. A printed case for it: [case/](case/README.md).
+The front edge is at the bottom: left and right are as seen by somebody in front of the device. A printed case for it, together 102.6 × 102.6 mm: [case/](case/README.md).
+
+Three columns make it a square with little empty space: the S3-PRO on the left, the ESP32 in the middle, the audio modules on the right. The depth comes from the S3-PRO and the free space
+its antenna needs in front of it. Along the back the gaps between both jacks, the optical output and the USB ports are equal (`PORT_GAP` in `design.py`).
 
 It follows the carrier board of 2026-12-23 (in the git history: `hardware/carrier`), with these changes:
 
@@ -73,7 +76,7 @@ The board has what today's S3 firmware needs. Still to be written: the light sen
 
 ## Programming the ESP32
 
-Solder a short wire from GPIO 0 (on 30-pin boards only at the BOOT button, the side that is not GND) to the pad **IO0** at the front. The S3 then holds GPIO 0 low, pulses EN and talks to
+Solder a short wire from GPIO 0 (on 30-pin boards only at the BOOT button, the side that is not GND) to the pad **IO0** at the back, between line-in and the optical output. The S3 then holds GPIO 0 low, pulses EN and talks to
 the ESP32's built-in loader, which listens only on RX0 and TX0.
 
 **Check this first:** the devkit's own USB chip may hold RX0 high and drown out the S3; people with other devkits report that. Power the devkit through VIN, without USB, and measure RX0 with 1 kΩ from it to GND.
@@ -102,7 +105,7 @@ Measured in photos means a few tenths of a millimetre, enough to tell 25.4 from 
 
 ## Ordering
 
-Upload [preview/aria-modules-gerbers.zip](preview/aria-modules-gerbers.zip) to the board maker: 2 layers, 90 × 95.7 mm, 1.6 mm thick, any colour, no assembly. The narrowest track is 0.3 mm, the
+Upload [preview/aria-modules-gerbers.zip](preview/aria-modules-gerbers.zip) to the board maker: 2 layers, 98 × 88 mm, 1.6 mm thick, any colour, no assembly. The narrowest track is 0.3 mm, the
 smallest hole 0.35 mm, the smallest gap 0.2 mm: standard for every maker.
 
 ## Building

@@ -50,7 +50,7 @@ SHAPES = {
     "PJ-324M": [("box", BLACK, D.JACK_BODY[0], 0, 0, D.JACK_BODY[2], D.JACK_BODY[3], 6.0),
                 ("cyly", METAL, -3, -D.JACK_BARREL, D.JACK_AXIS - 3, 3, 0, D.JACK_AXIS + 3)],
 }
-OPTICAL_AXIS = 5.0                         # middle of the red LED and of the optical plug above the board; the case sets it
+OPTICAL_AXIS = T + 1.6                     # middle of the red LED and of the optical plug above the board, level with the USB ports; the case sets it
 _tip = D.OPTICAL_LEGS - 7.83               # the LED's tip, seen from its legs (as in the case for hardware/s31)
 WHITE_AXIS = 6.4                           # the same for the white LED: half the height of the case. The case puts the display level with it
 

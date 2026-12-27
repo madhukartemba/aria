@@ -306,6 +306,10 @@ def write_board():
                 box = g.GetBoundingBox()
                 if box.GetTop() < 200000 or box.GetBottom() > (D.BOARD_H - 0.05) * 1e6 and not part["kind"] == "MODULE":
                     g.SetLayer(pcbnew.F_Fab)
+        for g in f.GraphicalItems():               # no lettering upside down on modules that are turned
+            if g.GetClass() == "PCB_TEXT" and part["kind"] == "MODULE" and round(g.GetTextAngleDegrees()) % 360 == (180 if g.GetLayer() == pcbnew.B_SilkS else 0):
+                g.SetTextAngleDegrees(g.GetTextAngleDegrees() + 180)
+                g.SetHorizJustify(-g.GetHorizJustify())
         f.Models().clear()
         if models.shape_of(part):
             m = pcbnew.FP_3DMODEL()
@@ -377,18 +381,18 @@ def marks(b):
                     b.Add(s)
 
     # top: between the plugs and the ESP32, where no module covers it
-    wordmark(49.5, 13.3, 2.7, 0.42, False)
+    wordmark(50.2, 14.5, 2.7, 0.42, False)
     logo("MadhukarTemba_Logo", "LOGO1", *D.LOGO, False)
-    # underside: the name between the ESP32's two rows of pins, all on one axis
-    x = 60.0
-    wordmark(x, 25.2, 5.0, 0.7, True)
-    text("HI-FI STREAMER", x, 30.3, 1.7)
-    text("aria.madhukartemba.in", x, 33.6, 1.35)
-    text(f"S3 + MODULES  \u00b7  REV {D.REVISION}  \u00b7  {D.DATE.upper()}", x, 36.2, 1.0)
-    logo("MadhukarTemba_Logo_Small", "LOGO2", 16.6, 60.5, True)
-    for name, tx, ty, size in (("S3-PRO", 16.6, 68.0, 1.5), ("PCM1808", 48.5, 58.6, 1.5), ("LINE-IN ADC", 48.5, 61.0, 1.0), ("PCM5102", 82.0, 58.6, 1.3), ("DAC", 82.0, 60.8, 1.0),
-                               ("GY-302", 8.6, 9.0, 1.3), ("LIGHT SENSOR", 8.6, 11.2, 0.9), ("ESP32", 41.0, 25.2, 1.3), ("BLUETOOTH", 41.0, 27.4, 0.9),
-                               ("OPTICAL", D.OPTICAL_X, D.BOARD_H - 9.0, 1.1), ("LED", 10.4, 1.7, 0.9), ("USB-C", 16.6, D.BOARD_H - 3.0, 1.3), ("POWER 5 V", 16.6, D.BOARD_H - 5.2, 1.0)):
+    # underside: the name in the empty space in front of the antennas, all on one axis
+    x = 72.0
+    wordmark(x, 14.4, 5.0, 0.7, True)
+    text("HI-FI STREAMER", x, 19.4, 1.7)
+    text("aria.madhukartemba.in", x, 22.6, 1.35)
+    text(f"S3 + MODULES  \u00b7  REV {D.REVISION}  \u00b7  {D.DATE.upper()}", x, 25.1, 1.0)
+    logo("MadhukarTemba_Logo_Small", "LOGO2", 81.9, 52.5, True)
+    for name, tx, ty, size in (("S3-PRO", 81.9, 60.0, 1.5), ("PCM1808", 17.4, 54.8, 1.5), ("LINE-IN ADC", 17.4, 57.2, 1.0), ("PCM5102", 17.4, 30.3, 1.3), ("DAC", 17.4, 32.5, 1.0),
+                               ("GY-302", 8.6, 9.0, 1.3), ("LIGHT SENSOR", 8.6, 11.2, 0.9), ("ESP32", 50.2, 48.0, 1.5), ("BLUETOOTH", 50.2, 50.4, 1.0),
+                               ("OPTICAL", D.OPTICAL_X, D.BOARD_H - 9.0, 1.1), ("LED", 10.4, 1.7, 0.9), ("USB-C", 81.9, D.BOARD_H - 3.0, 1.3), ("POWER 5 V", 81.9, D.BOARD_H - 5.2, 1.0)):
         text(name, tx, ty, size)
 
 

@@ -1,14 +1,14 @@
 # Case for the board with the S3-PRO and modules
 
-94.6 × 110.3 × 27 mm without the feet: a top (lid and walls in one piece) and a base, held by four screws from below. **Not printed yet:** only checked for collisions, with the heights of some modules guessed.
+102.6 × 102.6 × 27 mm without the feet: a top (lid and walls in one piece) and a base, held by four screws from below. **Not printed yet:** only checked for collisions, with the heights of some modules guessed.
 
 ![The case from the front, from behind, open, and the top from inside](case.png)
 
 - **Front:** the display on the left, on the right a 3 mm hole for the white LED, which sits on the board 6 mm behind it. Both are at half the case's height and equally far from the case's ends. A short piece of clear 3 mm rod in the hole makes it an even dot; it also works without.
 - **Lid:** the lettering, and a 5 mm hole for the light sensor in the front right corner (`light_window = false` leaves it out).
-- **Back,** seen from behind, left to right: one opening for both USB-C ports, optical output, line-in, line-out.
+- **Back,** seen from behind, left to right: line-out, line-in, optical output, one opening for both USB-C ports. Three groups with equal gaps of 13.8 mm; the optical output is level with USB, the jacks are 2.7 mm lower because they lie on the board.
 - **Optical output:** the opening holds the usual square plug (TOSLINK), with the same shape as in the case for the S31 board. A guide behind it also sets the red LED's place. How firmly the plug sits depends on the printer: change `optical_width`.
-- **Touch:** the TTP224 board is stuck into a shallow recess under the lid, on the right behind the middle. The lid is 1.6 mm thick there. Nothing marks the spot from outside.
+- **Touch:** the TTP224 board is stuck into a shallow recess under the lid, on the left behind the display, above the S3-PRO. The lid is 1.6 mm thick there. Nothing marks the spot from outside.
 - Plastic only, no metallic filament: both radios are inside.
 
 ## Measure first

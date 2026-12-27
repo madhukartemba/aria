@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """case/parts.scad from design.py: the board with everything on it, for the case's pictures and its collision check.
 
-In the case x runs to the right as seen from the front (90 - the board's x), y to the back, z up from the top of the board.
+In the case x runs to the right as seen from the front (the board's width minus its x), y to the back, z up from the top of the board.
 """
 import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
