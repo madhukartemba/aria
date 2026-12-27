@@ -91,6 +91,7 @@ def main():
         time.sleep(a.n * a.gap / 1e6 + 1)
         tx = ask(a.sender, "/api/link")
         raw = ask(a.receiver, "/api/link?log=1", raw=True)
+        rx = ask(a.receiver, "/api/link")
         recs = list(REC.iter_unpack(raw))
         if not recs or (tx["sending"]):
             print(case, "nothing arrived", tx, before, flush=True); continue
@@ -98,7 +99,7 @@ def main():
         saved.append({"case": case, "size": a.size, "gap": a.gap, "n": a.n, "tx": tx, "recs": recs, "result": r})
         def row(k): return "/".join(f"{r[f'{k}@{b}']:.2f}" for b in (10, 15, 20, 30))
         print(f"{case:6}{r['lost_pct']:8.2f}{r['bursts']:7}{r['longest_ms']:7.0f}ms{r['p50']:9.2f}{r['p99']:7.1f}{r['p999']:7.1f}{r['max']:7.1f}"
-              f"  {row('x1/1')}  {row('x2/2')}  {row('x3/2')}  refused {tx['refused']} failed {tx['failed']} skipped {tx['skipped']} worst call {tx['worst_us']} us, rssi {r['rssi']:.0f}", flush=True)
+              f"  {row('x1/1')}  {row('x2/2')}  {row('x3/2')}  refused {tx['refused']} failed {tx['failed']} skipped {tx['skipped']} worst call {tx['worst_us']} us, rssi {r['rssi']:.0f}, {rx['len']} bytes, {rx['bad']} bad", flush=True)
     if a.save: json.dump(saved, open(a.save, "w"))
 
 

@@ -38,6 +38,8 @@ typedef struct __attribute__((packed)) {
 static rec_t *s_log;                  // what arrived, in PSRAM
 static volatile uint32_t s_n, s_run;
 static bool s_now, s_udp;
+static volatile uint32_t s_bad;       // arrived with other content
+static volatile int s_len;
 
 static struct {
     bool udp;
@@ -59,6 +61,13 @@ static void on_arrival(const uint8_t *data, int len, int rssi)
     if (len < (int)sizeof(p)) return;
     memcpy(&p, data, sizeof(p));
     if (p.magic != MAGIC || !s_log) return;
+    for (int i = sizeof(p); i < len; i++) {
+        if (data[i] != (uint8_t)(i * 31)) {
+            s_bad++;
+            return;
+        }
+    }
+    s_len = len;
     if (p.run != s_run) {
         s_run = p.run;
         s_n = 0;
@@ -116,20 +125,31 @@ static void on_raw_sent(const esp_80211_tx_info_t *info)
     else s_tx_failed++;
 }
 
-// The frame that esp_now_send makes of up to 250 bytes: a vendor's action frame.
+// The frame that esp_now_send makes: a vendor's action frame, with an element for every 250 bytes. All but
+// the last one say that there is more (version 2).
+#define RAW_MAX (1500 - 32 - 6 * 7)
+
 static bool send_raw(const uint8_t *data, int len)
 {
-    static uint8_t f[24 + 8 + 7 + 250] = {0xd0, 0};
+    static uint8_t f[1500] = {0xd0, 0};
     memcpy(f + 4, T.mac, 6);
     esp_wifi_get_mac(WIFI_IF_STA, f + 10);
     memset(f + 16, 0xff, 6);
     uint32_t r = esp_random();
     memcpy(f + 24, "\x7f\x18\xfe\x34", 4);
     memcpy(f + 28, &r, 4);
-    const uint8_t element[] = {0xdd, (uint8_t)(5 + len), 0x18, 0xfe, 0x34, 4, 1};
-    memcpy(f + 32, element, 7);
-    memcpy(f + 39, data, len);
-    return esp_wifi_80211_tx(WIFI_IF_STA, f, 39 + len, true) == ESP_OK;
+    int o = 32;
+    const int version = len > 250 ? 2 : 1;
+    while (len > 0) {
+        int n = len > 250 ? 250 : len;
+        const uint8_t element[] = {0xdd, (uint8_t)(5 + n), 0x18, 0xfe, 0x34, 4, (uint8_t)(version | (len > n ? 0x10 : 0))};
+        memcpy(f + o, element, 7);
+        memcpy(f + o + 7, data, n);
+        o += 7 + n;
+        data += n;
+        len -= n;
+    }
+    return esp_wifi_80211_tx(WIFI_IF_STA, f, o, true) == ESP_OK;
 }
 
 // Sending has been seen to stop for good, together with all other Wi-Fi: say so and start again.
@@ -240,7 +260,7 @@ static esp_err_t link_post(httpd_req_t *req)
             for (int i = 0; i < 6; i++) to[i] = (uint8_t)m[i];
             int rate = query(q, "rate", WIFI_PHY_RATE_24M);
             T.raw = query(q, "raw", 0) != 0;
-            if (T.raw && T.size > 250) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "size");
+            if (T.raw && T.size > RAW_MAX) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "size");
             bool same = !memcmp(to, T.mac, 6) && rate == T.rate && !T.raw && esp_now_is_peer_exist(to);
             memcpy(T.mac, to, 6);
             T.rate = rate;
@@ -287,9 +307,9 @@ static esp_err_t link_get(httpd_req_t *req)
     if (s_now) esp_now_get_version(&version);
     esp_wifi_get_channel(&channel, &second);
     snprintf(json, sizeof(json), "{\"sending\":%s,\"refused\":%lu,\"ok\":%lu,\"failed\":%lu,\"skipped\":%lu,\"late\":%lu,\"worst_us\":%lu,\"arrived\":%lu,"
-             "\"version\":%lu,\"channel\":%d,\"second\":%d}",
+             "\"version\":%lu,\"channel\":%d,\"second\":%d,\"bad\":%lu,\"len\":%d}",
              s_sending ? "true" : "false", (unsigned long)s_tx_refused, (unsigned long)s_tx_ok, (unsigned long)s_tx_failed,
-             (unsigned long)s_skipped, (unsigned long)s_tx_late, (unsigned long)s_tx_worst_us, (unsigned long)s_n, (unsigned long)version, channel, second);
+             (unsigned long)s_skipped, (unsigned long)s_tx_late, (unsigned long)s_tx_worst_us, (unsigned long)s_n, (unsigned long)version, channel, second, (unsigned long)s_bad, s_len);
     httpd_resp_set_type(req, "application/json");
     return httpd_resp_sendstr(req, json);
 }

@@ -27,5 +27,19 @@ not to the router, until a restart; receiving went on. It happened at every rate
 and without `AMPDU_TX`. The same frames built by hand and sent with `esp_wifi_80211_tx()` (`send_raw()`): not once in
 11 runs, 100,000 packets. The receiver can stay with `esp_now_register_recv_cb()`.
 
-Not tested yet: larger packets (four copies of 350 kbit/s need about 900 bytes instead of 250), greater distances,
-walls, more than two speakers.
+## Larger packets
+
+With copies a packet has to be about 950 bytes (4 x 230). `send_raw()` splits them into elements of 250 bytes. While the
+group also played through the router, 19 % of them were lost, with gaps of up to 190 ms; without that traffic, which a
+direct link replaces, 4 to 5 % at 18, 36 and 54 Mbit/s, 99.9 % of the others within 8 to 28 ms. Missing pieces of 5 ms
+per minute, 950 bytes every 5 ms at 54 Mbit/s, two runs of 160 s without the group:
+
+| Copies | within 15 ms | 20 ms | 25 ms | 30 ms | 40 ms |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 535, 599 | 532, 594 | 530, 590 | 529, 588 | 528, 587 |
+| 3 | 15, 26 | 10, 18 | 6, 12 | 5, 8 | 4, 6 |
+| 4 | 15, 26 | 6, 14 | 3, 7 | 1.5, 3.4 | 0.4, 0.4 |
+
+So other traffic on the channel matters most: a large download at home will be heard as gaps, unless the delay is longer.
+
+Not tested yet: greater distances, walls, more than two speakers.
