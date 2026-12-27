@@ -1,0 +1,27 @@
+partdown 3
+part "PCM5102 module" {
+  bought
+  designation "GY-PCM5102 DAC module, soldered straight in"
+  material "FR4"
+  color "#5a2a78"
+  // The plastic of its pins
+  sketch strips_plan on xy(5.9 mm) { strips_shape = rect(2.54 mm, 15.24 mm, center: [16.5 mm, 32.06 mm]) + rect(22.86 mm, 2.54 mm, center: [33.12 mm, 39.25 mm]) }
+  strips = extrude(strips_plan, 2.5 mm)
+  color strips "#17181a"
+  // Its circuit board
+  sketch module_board_plan on xy(8.4 mm) { module_board_shape = rect(31.5 mm, 17 mm, center: [30.75 mm, 32 mm]) }
+  module_board = extrude(module_board_plan, 1.6 mm)
+  // The converter
+  sketch chip_plan on xy(10 mm) { chip_shape = rect(6.5 mm, 4.5 mm, center: [25.75 mm, 33.25 mm]) }
+  chip = extrude(chip_plan, 1.2 mm)
+  color chip "#17181a"
+  // Its own audio socket, not used here
+  sketch socket_plan on xy(10 mm) { socket_shape = rect(6.2 mm, 12 mm, center: [41.4 mm, 29.5 mm]) }
+  socket = extrude(socket_plan, 5.4 mm)
+  color socket "#26282d"
+  // The socket's nose
+  sketch socket_nose_plan on xy(10.4 mm) { socket_nose_shape = rect(5 mm, 2.6 mm, center: [41.4 mm, 22.3 mm]) }
+  socket_nose = extrude(socket_nose_plan, 4.8 mm)
+  color socket_nose "#26282d"
+  frame origin_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

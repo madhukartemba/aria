@@ -9,9 +9,9 @@ A 98 × 88 mm two-layer board that takes ready-made dev boards and modules. Hand
 | --- | --- |
 | ![Top](preview/top.png) | ![Underside](preview/bottom.png) |
 
-The front edge is at the bottom: left and right are as seen by somebody in front of the device. A printed case for it, together 102.6 × 102.6 mm: [case/](case/README.md).
+The front edge is at the bottom: left and right are as seen by somebody in front of the device. A printed case for it, together 102.6 × 91.8 × 19.7 mm: [case/](case/README.md).
 
-Three columns make it a square with little empty space: the S3-PRO on the left, the ESP32 in the middle, the audio modules on the right. The depth comes from the S3-PRO and the free space
+Three columns leave little empty space: the S3-PRO on the left, the ESP32 in the middle, the audio modules on the right. The depth comes from the S3-PRO and the free space
 its antenna needs in front of it. Along the back the gaps between both jacks, the optical output and the USB ports are equal (`PORT_GAP` in `design.py`).
 
 It follows the carrier board of 2026-12-23 (in the git history: `hardware/carrier`), with these changes:
@@ -19,7 +19,7 @@ It follows the carrier board of 2026-12-23 (in the git history: `hardware/carrie
 - **Optical output:** an ordinary red LED, as tried on an S3 on 2026-12-25. The case holds the cable's plug.
 - **Two resistors instead of four**, one for each LED, both 100 Ω. See [Why so few resistors](#why-so-few-resistors).
 - **Touch:** a TTP224 board with four pads in a row, stuck under the lid.
-- **Light sensor:** a GY-302, soldered in flat like the other modules. It sits in the front right corner and looks up through a hole in the lid.
+- **Light sensor:** a GY-302, soldered in flat like the other modules. It sits in the front right corner; the case leads light from the side to it.
 - **White LED** at the front right, on the board like the red one, lit while music plays.
 - **The S3 can program the ESP32** through a wire to its GPIO 0.
 - The plugs stand in a row at the front with nothing above them, and the cables plug in from above. No screw in front of an antenna any more.
@@ -41,7 +41,6 @@ It follows the carrier board of 2026-12-23 (in the git history: `hardware/carrie
 | 1 | TTP224 board, four pads in a row | Under the lid, outputs active high (as delivered) |
 | 1 | GY-302 light sensor (BH1750), 13.9 × 18.5 mm, with its straight 5-pin header | For a display that follows the room's brightness |
 | 2 and 1 | JST PH 2.0 mm, top entry (straight), through-hole: 4 pins (B4B-PH-K) and 2 pins (B2B-PH-K) | Or solder the wires straight into the holes |
-| 1 | Female header strip, 2.54 mm, 1 × 40 | Cut to 2 × 15 for the ESP32 |
 
 ## Why so few resistors
 
@@ -81,7 +80,7 @@ Aria does this by itself when Bluetooth is turned on for the first time, and aft
 
 **Check this first:** the devkit's own USB chip may hold RX0 high and drown out the S3; people with other devkits report that. Power the devkit through VIN, without USB, and measure RX0 with 1 kΩ from it to GND.
 If it stays near 3.3 V, the USB chip drives it: lift the small resistor between that chip's TXD and RX0, if the board has one. After that its own USB cannot program it any more.
-Nothing else depends on this: the program can always go in through the devkit's own USB, **while it is not in its sockets**:
+Nothing else depends on this: the program can always go in through the devkit's own USB, **before it is soldered in**:
 
 ```bash
 cd firmware/radio
@@ -140,8 +139,8 @@ smallest hole 0.3 mm, the smallest gap 0.2 mm, the thinnest copper ring round a 
 1. Try every module on wires first. Once soldered in, they are very hard to get out.
 2. All pins point **down, away from the components**, with the plastic strip between the module and the board. A PCM5102 whose pins are on the component side needs them moved.
 3. PCM5102: close the SCK bridge on the front, set H1, H2 and H4 to L and **remove the H3 bridge** (see `docs/wiring.md`). H1 to H4 are on its back: out of reach once it is soldered in.
-4. Solder the resistors, the plugs, the jacks, the GY-302 (sensor up) and the ESP32's sockets.
-   White LED: bend both legs down by 90° right behind its rim, the shorter one into the square hole; it points to the front, its middle 6.4 mm above the board, level with the display. **Not the red LED yet:** the case sets its place ([case/README.md](case/README.md)).
+4. Solder the resistors, the plugs, the jacks, and the GY-302 (sensor up). The ESP32 is soldered straight in like the other modules: the case has no room for sockets, and the board's lettering "in sockets" is out of date.
+   White LED: straight up, the shorter leg into the square hole, its rim 4.3 mm above the board. (The schematic's note and the pictures still show it bent to the front.) **Not the red LED yet:** the case sets its place ([case/README.md](case/README.md)).
 5. Put in one module, solder two pins at opposite corners, check that it lies flat, then the rest. Trim all pins to 2 mm below the board: the case leaves 3.
 6. Before connecting power, check that 5V, 3V3 and GND are not shorted to each other.
 
@@ -156,13 +155,12 @@ smallest hole 0.3 mm, the smallest gap 0.2 mm, the thinnest copper ring round a 
 ./build.sh keep       # everything with the kept routing (routing.ses); only as long as no part moves
 ./try.sh 1 2 3 4      # after a move: routes in several ways and compares; then copy the best .ses to routing.ses
 FREEROUTING=/path/to/freerouting-cli ./build.sh      # routes once and exports
-case/build.sh         # checks the case for collisions, makes the files to print
 ```
 
 | File | What |
 | --- | --- |
 | `design.py` | The design as data: module sizes, connections, placement, checks |
-| `models.py` | Simple 3D shapes of the modules, for the pictures and for the case |
+| `models.py` | Simple 3D shapes of the modules, for the pictures, with the ESP32 still in sockets. The case has shapes of its own (`case/source/`) |
 | `generate.py` | Draws schematic, footprints and board, and checks that they agree |
 | `route.py` | Exchange with the autorouter, ground planes and vias. Keeps other tracks 0.55 mm away from the audio lines |
 | `check.py` | What KiCad does not check: audio lines short and at least 1 mm from digital ones, no vias in pads, width of the power tracks, two layers |

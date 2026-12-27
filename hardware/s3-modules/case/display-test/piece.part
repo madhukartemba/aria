@@ -1,0 +1,41 @@
+partdown 3
+part "Test piece" {
+  material "PETG"
+  color "#242528"
+  made by print(walls: 2, infill: 15)
+  or made by print(walls: 2, infill: 15), material "ASA"
+
+  param s31_rest: length = 6.3 mm in 5.6..7 mm "Where the display rests, S31 half"
+  param s3_rest: length = 5.9 mm in 5.2..6.6 mm "Where the display rests, S3 half"
+
+  use s31 = part("s31_half.part")
+  use s3 = part("s3_half.part")
+
+  // Left: window and slot of the S31 case. Right: those of the compact case for the board with modules
+  // why: each half is cut from the real top, so change the cases and not this piece
+  left_half = import(s31)
+  right_half = import(s3)
+
+  // A plain front, 1.2 thick as in the cases, in place of their rounded corners and edges
+  // why: it prints on this face, and rounded edges there would hang over the bed
+  sketch face_plan on xz(1.1 mm) { face = rect(85 mm, 15.7 mm, center: [0.3 mm, 12.35 mm]) - rect(28 mm, 8.6 mm, center: [-21.3 mm, 13.3 mm]) - rect(28 mm, 10 mm, center: [21.9 mm, 11.2 mm]) }
+  face = extrude(face_plan, 1.2 mm)
+
+  // Frames round the slots. Their lower sides are where the displays rest: the S31 case's base, and the compact case's circuit board
+  // why: as wide as the cases' slots (38.6 and 38.7), and above the display they stay clear of what comes from the cases
+  sketch s31_frame_plan on xz(-1.75 mm) { s31_frame = rect(42.3 mm, 15.7 mm, center: [-21.05 mm, 12.35 mm]) - rect(38.6 mm, 18.9 mm - s31_rest, center: [-21.15 mm, (18.9 mm + s31_rest) / 2]) }
+  s31_frame = extrude(s31_frame_plan, 4.05 mm)
+  sketch s3_frame_plan on xz(-1.9 mm) { s3_frame = rect(42.8 mm, 15.7 mm, center: [21.4 mm, 12.35 mm]) - rect(38.7 mm, 18.5 mm - s3_rest, center: [21.7 mm, (18.5 mm + s3_rest) / 2]) }
+  s3_frame = extrude(s3_frame_plan, 4.2 mm)
+  sketch size_plan on xz { size = rect(85 mm, 15.7 mm, center: [0.3 mm, 12.35 mm]) }
+  trim = cut(size_plan, outside: true)
+
+  // Which half is which, and at which end the display's wires are
+  sketch label_plan on xz(2.3 mm) { labels = text("S31  WIRES LEFT", height: 2.8 mm, font: bold, at: [-21.3 mm, 5.5 mm], align: center) + text("S3  WIRES RIGHT", height: 2.8 mm, font: bold, at: [21.9 mm, 16.3 mm], align: center) }
+  labels = cut(label_plan, depth: 0.4 mm)
+
+  frame origin_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  // Prints flat on its front
+  // why: the user wants it quick and without supports
+  frame print_bed = place(origin: [0.3 mm, -2.3 mm, 12.35 mm], z: [0, -1, 0], x: [1, 0, 0])
+}

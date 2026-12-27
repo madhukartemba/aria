@@ -1,0 +1,27 @@
+partdown 3
+part "S3-PRO" {
+  bought
+  designation "Edgehax ESP32-S3 S3-PRO N16R8, soldered straight in"
+  material "FR4"
+  color "#1c7a45"
+  // The plastic of its pins
+  sketch strips_plan on xy(5.9 mm) { strips_shape = rect(2.54 mm, 55.88 mm, center: [-20.2 mm, 58.13 mm]) + rect(2.54 mm, 55.88 mm, center: [-45.6 mm, 58.13 mm]) }
+  strips = extrude(strips_plan, 2.5 mm)
+  color strips "#17181a"
+  // Its circuit board. rough: 87.1 at the back, from photos
+  sketch module_board_plan on xy(8.4 mm) { module_board_shape = rect(31.2 mm, 57.24 mm, center: [-32.9 mm, 58.48 mm]) }
+  module_board = extrude(module_board_plan, 1.6 mm)
+  // The radio module, its antenna towards the front
+  sketch radio_plan on xy(10 mm) { radio_shape = rect(18 mm, 25.5 mm, center: [-32.9 mm, 37.01 mm]) }
+  radio = extrude(radio_plan, 0.8 mm)
+  color radio "#202226"
+  // Its metal can
+  sketch can_plan on xy(10.8 mm) { can_shape = rect(16 mm, 18 mm, center: [-32.9 mm, 39.46 mm]) }
+  can = extrude(can_plan, 2.3 mm)
+  color can "#b9bcc2"
+  // The two USB-C ports. rough: they end level with the board's edge, 5.7 above it; measure both
+  sketch port_plan on xz(-80.7 mm) { ports_shape = repeat(slot(from: [-2.9 mm, 11.6 mm], to: [2.9 mm, 11.6 mm], width: 3.2 mm), at: [[-38.6 mm, 0], [-27.2 mm, 0]]) }
+  ports = extrude(port_plan, 7.3 mm, down: true)
+  color ports "#b9bcc2"
+  frame origin_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

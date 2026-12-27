@@ -1,0 +1,16 @@
+partdown 3
+part "Cable socket" {
+  bought
+  designation "JST PH, 2 mm, upright, {pins} pins, with its cable plug"
+  material "ABS"
+  color "#ece9df"
+  param pins: count = 4 in 2..4 "Number of pins"
+  let width = 1.9 mm + pins * 2 mm
+  sketch socket_plan on xy { socket = rect(width, 4.5 mm, center: [width / 2, 2.25 mm]) }
+  socket = extrude(socket_plan, 6 mm)
+  // The cable's plug, whose wires leave upwards
+  sketch plug_plan on socket.top { plug = rect(width - 1.4 mm, 3.3 mm, center: [width / 2, 2.25 mm]) }
+  plug = extrude(plug_plan, 2 mm)
+  color plug "#cfcabc"
+  frame corner_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

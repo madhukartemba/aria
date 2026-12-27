@@ -1,0 +1,26 @@
+partdown 3
+part "PCM1808 module" {
+  bought
+  designation "PCM1808 ADC module, soldered straight in"
+  material "FR4"
+  color "#5a2a78"
+  // The plastic of its pins
+  sketch strips_plan on xy(5.9 mm) { strips_shape = rect(15.24 mm, 2.54 mm, center: [31.65 mm, 68.7 mm]) + rect(15.24 mm, 2.54 mm, center: [31.65 mm, 43.3 mm]) + rect(2.54 mm, 7.62 mm, center: [15.77 mm, 55.61 mm]) }
+  strips = extrude(strips_plan, 2.5 mm)
+  color strips "#17181a"
+  // Its circuit board
+  sketch module_board_plan on xy(8.4 mm) { module_board_shape = rect(33.8 mm, 26.9 mm, center: [31.6 mm, 55.95 mm]) }
+  module_board = extrude(module_board_plan, 1.6 mm)
+  // The converter
+  sketch chip_plan on xy(10 mm) { chip_shape = rect(5.5 mm, 6 mm, center: [33.55 mm, 56 mm]) }
+  chip = extrude(chip_plan, 1.2 mm)
+  color chip "#17181a"
+  // Five capacitors, the tallest parts on the board
+  // rough: measured in a photo, to about 0.5: 7.7 above the module's board, 6.3 across
+  sketch foot_plan on xy(10 mm) { feet_shape = repeat(rect(6.6 mm, 6.6 mm, corner: 0.8 mm), at: [[21.3 mm, 51.5 mm], [21.4 mm, 59.9 mm], [33.3 mm, 51.3 mm], [45.0 mm, 51.5 mm], [45.0 mm, 59.7 mm]]) }
+  feet = extrude(foot_plan, 1 mm)
+  sketch capacitor_plan on xy(11 mm) { cans = repeat(circle(d: 6.3 mm), at: [[21.3 mm, 51.5 mm], [21.4 mm, 59.9 mm], [33.3 mm, 51.3 mm], [45.0 mm, 51.5 mm], [45.0 mm, 59.7 mm]]) }
+  capacitors = extrude(capacitor_plan, 6.7 mm)
+  color capacitors "#c3c6ca"
+  frame origin_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

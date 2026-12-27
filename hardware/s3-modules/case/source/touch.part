@@ -1,0 +1,13 @@
+partdown 3
+part "Touch board" {
+  bought
+  designation "TTP224, 4 touch pads, 35 x 29 mm"
+  material "FR4"
+  color "#1c3f8f"
+  // Stuck to the lid from inside. rough: its thickness with the small parts below
+  sketch board_plan on xy(18.1 mm) { board = rect(35 mm, 29 mm, center: [-2 mm, 47 mm]) }
+  board = extrude(board_plan, 1.6 mm, down: true)
+  sketch part_plan on xy(16.5 mm) { small_parts = rect(8 mm, 4 mm, center: [-2 mm, 50 mm]) + rect(20 mm, 2.5 mm, center: [-2 mm, 34.5 mm]) }
+  small_parts = extrude(part_plan, 1.6 mm, down: true)
+  frame origin_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

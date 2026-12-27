@@ -1,0 +1,27 @@
+partdown 3
+part "ESP32 devkit" {
+  bought
+  designation "ESP32 devkit, 30 pins, soldered straight in"
+  material "FR4"
+  color "#222428"
+  // The plastic of its pins. why: no sockets, the user solders all modules straight in
+  sketch strips_plan on xy(5.9 mm) { strips_shape = rect(2.54 mm, 38.1 mm, center: [11.5 mm, 45.48 mm]) + rect(2.54 mm, 38.1 mm, center: [-13.9 mm, 45.48 mm]) }
+  strips = extrude(strips_plan, 2.5 mm)
+  color strips "#17181a"
+  // Its circuit board
+  sketch module_board_plan on xy(8.4 mm) { module_board_shape = rect(28 mm, 50.3 mm, center: [-1.2 mm, 47.55 mm]) }
+  module_board = extrude(module_board_plan, 1.6 mm)
+  // The radio module
+  sketch radio_plan on xy(10 mm) { radio_shape = rect(18 mm, 25.5 mm, center: [-1.2 mm, 34.65 mm]) }
+  radio = extrude(radio_plan, 0.8 mm)
+  color radio "#2b2e33"
+  // Its metal can
+  sketch can_plan on xy(10.8 mm) { can_shape = rect(16 mm, 17 mm, center: [-1.2 mm, 37.7 mm]) }
+  can = extrude(can_plan, 2.3 mm)
+  color can "#b9bcc2"
+  // Its own USB port, not used here
+  sketch port_plan on xy(10 mm) { port_shape = rect(9 mm, 7.3 mm, center: [-1.2 mm, 69.05 mm]) }
+  port = extrude(port_plan, 3.2 mm)
+  color port "#b9bcc2"
+  frame origin_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

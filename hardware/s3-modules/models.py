@@ -1,4 +1,4 @@
-"""Simple 3D shapes of the modules and parts: for KiCad's pictures (aria.3dshapes/*.wrl) and for the case (case/parts.scad).
+"""Simple 3D shapes of the modules and parts: for KiCad's pictures (aria.3dshapes/*.wrl). The case has its own (case/source/).
 
 Good enough to see what goes where and to find collisions, no more. Heights marked MEASURE in design.py are guesses from photos.
 A shape is (kind, colour, x1, y1, z1, x2, y2, z2) in the footprint's own coordinates, z up from the top of the board.

@@ -1,6 +1,6 @@
 """Aria on an S3-PRO and ready-made modules, as data: modules, parts, connections and placement.
 
-generate.py turns this into the KiCad schematic and board, case/board.py hands the sizes to the case.
+generate.py turns this into the KiCad schematic and board. The case has sizes of its own, in case/source/: change both.
 "MEASURE" marks what must be checked against the real modules. All sizes in mm; x to the right,
 y towards the back, seen from the top. Somebody in front of the device has small x on the right.
 """
@@ -9,7 +9,7 @@ PITCH = 2.54
 
 # USB, optical output, line-in and line-out at the back (y = BOARD_H), the plugs for display and touch board
 # in a row at the front with nothing above them: the owner wants to reach them easily.
-# The case adds 4.6 to the width and 14.6 to the depth (the display stands in front of the board): together they are a square.
+# The case adds 4.6 to the width and 3.8 to the depth.
 BOARD_W, BOARD_H = 98.0, 88.0
 CORNER_FRONT, CORNER_BACK = 4.0, 3.0
 CASE_SIDE = 2.3                            # from the board's side to the outside of the case
@@ -20,7 +20,7 @@ def column(x, y0, names, first, pitch=PITCH):
     return [(str(first + i), n, x, y0 + i * pitch) for i, n in enumerate(names)]
 
 
-# "height": from the board to the highest part of the module, as it is mounted here. For the case.
+# "height": from the board to the highest part of the module, for the pictures only: the case's are in case/source/.
 
 # ---- Edgehax S3-PRO, antenna to the front, USB to the back. Pin 1 (front left) is the origin -----
 # Pin order from Edgehax's pinout PDF. Sizes measured in a photo of the real board, with the pin pitch
@@ -37,7 +37,8 @@ S3 = dict(
     notes=[("ANTENNA", 12.7, -4.5), ("Edgehax", 12.7, 45.0), ("S3-PRO", 12.7, 43.0), ("USB", 12.7, 54.6)],
 )
 
-# ---- ESP32 30-pin devkit (Techtonics, CP2102, USB-C), antenna to the right, in sockets ------------
+# ---- ESP32 30-pin devkit (Techtonics, CP2102, USB-C), antenna to the right ------------------------
+# To be soldered straight in, since the case has no room for sockets; the shapes and the lettering still have them.
 # Origin: EN, the pin at the antenna end of the row towards the front.
 # Pin order from the shop's photos; measured there like the S3-PRO: rows 25.75 mm apart, so 25.4.
 ESP_ROW = 25.4
@@ -93,7 +94,7 @@ JACK_AXIS = 3.0                            # above the board
 
 # ---- GY-302 (BH1750 light sensor), flat on its own straight header, its pins to the left -------------
 # 13.9 x 18.5 mm (shop), pin order and sensor side from AZ-Delivery's datasheet, positions measured in the shop's photo.
-# Origin: VCC. MEASURE: the sensor's distance from the pins, the case has a hole above it.
+# Origin: VCC. MEASURE: the sensor's distance from the pins, the case has its white slope above it.
 LIGHT = dict(
     pads=column(0, 0, "VCC GND SCL SDA ADDR".split(), 1),
     body=(-17.0, -1.87, 1.5, 12.03), height=5.6,

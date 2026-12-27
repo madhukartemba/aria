@@ -1,0 +1,15 @@
+partdown 3
+part "Audio socket" {
+  bought
+  designation "PJ-324M, 3.5 mm"
+  material "ABS"
+  color "#17181a"
+  // Drawn at the place of the line-out
+  sketch body_plan on xy(5.9 mm) { body_shape = rect(11.5 mm, 14.2 mm, center: [33.72 mm, 80.9 mm]) }
+  body = extrude(body_plan, 6 mm)
+  // Its threaded nose, 3 above the board
+  sketch barrel_plan on xz(-88 mm) { nose = circle(d: 6 mm, center: [33.47 mm, 8.9 mm]) - circle(d: 3.6 mm, center: [33.47 mm, 8.9 mm]) }
+  barrel = extrude(barrel_plan, 3.55 mm, down: true)
+  color barrel "#b9bcc2"
+  frame origin_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

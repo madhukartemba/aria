@@ -1,0 +1,252 @@
+partdown 3
+part "S31 case top" {
+  material "PETG"
+  color "#242528"
+  made by print(walls: 4, infill: 100)
+  or made by print(walls: 4, infill: 100), material "ASA"
+  or made by print(process: "SLS"), material "PA12"
+
+  param height: length = 14.6 mm in 14.6..20 mm "Height without the feet"
+  param lid: length = 1.8 mm in 1.4..2 mm "Thickness of the lid (touch works through it)"
+  param touch_lid: length = 1 mm in 0.8..1.8 mm "Thickness of the lid above the touch springs"
+  param boss_hole: length = 2.7 mm in 2.4..2.9 mm "Holes that the M3 screws bite into"
+  param jack_z: length = 3 mm in 2.6..3.3 mm "Middle of the audio sockets above the board"
+  param screen_up: length = 0.8 mm in -1..1 mm "Middle of the lit area above the middle of the display"
+  param window_width: length = 24.4 mm in 23..26 mm "Width of the display window"
+  param window_height: length = 7 mm in 6..7.4 mm "Height of the display window"
+  param jack_hole: length = 7.2 mm in 6.6..7.6 mm "Holes for the audio sockets"
+  param optical_width: length = 6.2 mm in 6..6.5 mm "Width of the opening for the optical cable"
+
+  // Board: its top is 6.2 above the rim. X = 31 - board x, Y = board y - 24.
+  let board_top = 6.2 mm
+  let ceiling = height - lid
+  let screws = [[5.75 mm, -20.3 mm], [-23.8 mm, -20.3 mm], [27 mm, 25.1 mm], [-27 mm, 13.5 mm]]
+  // The middle of the display
+  let display_z = 7.4 mm
+  // The middle of all four lights
+  let light_z = board_top + 0.9 mm
+
+  // The outside of the box
+  // why: exactly square, 65.8 x 65.8. The front corners are a little sharper than the rear ones, so that the outermost light still has a flat wall
+  sketch box_plan on xy { outline = rect(65.8 mm, 44 mm, center: [0, 11.8 mm], corner: 6 mm) + rect(65.8 mm, 44 mm, center: [0, -10 mm], corner: 5.4 mm) }
+  box = extrude(box_plan, height)
+  // A crisp bevel round the lid, which prints without supports
+  // why: no larger, because the display's upper edge lies close behind it
+  bevel = chamfer(edges(box.top, box.sides), 0.6 mm)
+  // Softens the step from the bevel to the walls
+  soft_shoulder = fillet(edges(bevel, box.sides), 2 mm)
+  // Keeps the rim from chipping
+  rim = chamfer(edges(box.bottom, box.sides), 0.5 mm)
+
+  // why: 0.3 from the board on both sides and at the back. The back wall is only 1.5 thick, so that a USB plug reaches its socket fully
+  sketch inside_plan on xy(ceiling) { inside = rect(62.6 mm, 42.3 mm, center: [0, 11.15 mm], corner: 3.8 mm) + rect(62.6 mm, 42.2 mm, center: [0, -8.9 mm], corner: 3.8 mm) }
+  inside = cut(inside_plan, depth: ceiling)
+
+  // Four pillars hold the board from above and take the screws. The rear two are tied to the side walls
+  // why: the board goes in tilted by about 20 degrees, sockets first, because the socket holes are closed all round.
+  // The two notches let the line-out socket and the small parts beside the other pillar pass
+  sketch boss_plan on xy(board_top) {
+    front_pair = repeat(circle(d: 6.2 mm), at: [screws[0], screws[1]])
+    right_rear = circle(d: 6.2 mm, center: screws[2]) + rect(5.3 mm, 6.2 mm, center: [29.65 mm, 25.1 mm])
+    left_rear = circle(d: 6.2 mm, center: screws[3]) + rect(5.3 mm, 6.2 mm, center: [-29.65 mm, 13.5 mm])
+  }
+  bosses = extrude(boss_plan, ceiling - board_top + 0.3 mm)
+  sketch left_notch_plan on xy(9.2 mm) { left_notch = rect(5 mm, 2 mm, center: [-25.1 mm, 16.5 mm]) }
+  left_notch = cut(left_notch_plan, depth: 3.1 mm)
+  sketch right_notch_plan on xy(7.6 mm) { right_notch = rect(3 mm, 3 mm, center: [24.9 mm, 27.7 mm]) }
+  right_notch = cut(right_notch_plan, depth: 1.5 mm)
+  // Each touch spring has a round slot, a collar that joins the ribs. An M3 washer lies in it against the lid, and a clip under the washer
+  // keeps the spring upright and on its pad
+  // why: the washer doubles what a finger adds to the touch signal
+  param spring_pocket: length = 7.6 mm in 7.4..8 mm "Width of the slots for the washers"
+  let spring_spots = [[-16.5 mm, 7.8 mm], [-5.5 mm, 7.8 mm], [5.5 mm, 7.8 mm], [16.5 mm, 7.8 mm], [0 mm, -2.2 mm], [0 mm, 14.6 mm]]
+  sketch collar_plan on xy(10 mm) { collars_drawn = repeat(circle(d: 11.4 mm), at: spring_spots) }
+  collars = extrude(collar_plan, ceiling - 10 mm + 0.3 mm)
+  // why: the line-in socket swings forward while the board tilts in, so the rearmost collar runs out in a ramp there. A sharp step would
+  // also make the thin lid crack sooner
+  sketch swing_plan on xy(ceiling) { swing = rect(6 mm, 6.0 mm, center: [-4.5 mm, 21.00 mm]) }
+  socket_swing = cut(swing_plan, depth: ceiling - 9.9 mm, draft: -45 deg)
+
+  // Ribs under the lid keep it stiff although it is thin. They stay clear of the springs, the sockets and the display
+  // why: they end 10 above the rim, over the radio module, and none runs over the audio sockets, which come close to the lid
+  sketch rib_plan on xy(10 mm) {
+    long_ribs = rect(1.8 mm, 42.2 mm, center: [-11.5 mm, -4.2 mm]) + rect(1.8 mm, 57.8 mm, center: [11 mm, 3.6 mm]) + rect(1.4 mm, 20.5 mm, center: [4.9 mm, 21.9 mm]) + rect(1.8 mm, 36 mm, center: [21 mm, -4.85 mm]) + rect(1.8 mm, 36 mm, center: [-22 mm, -4.85 mm])
+    boss_ribs = rect(1.8 mm, 8 mm, center: [-23.8 mm, -21.6 mm]) + rect(1.8 mm, 11 mm, center: [5.75 mm, -20 mm]) + rect(1.8 mm, 9 mm, center: [-2 mm, -20.6 mm])
+    cross_ribs = rect(64.4 mm, 3.1 mm, center: [0, -20.95 mm]) + rect(64.4 mm, 1.8 mm, center: [0, -15 mm]) + rect(64.4 mm, 1.4 mm, center: [0, -8 mm]) + rect(64.4 mm, 1.8 mm, center: [0, 2.6 mm]) + rect(27.8 mm, 1.4 mm, center: [18.2 mm, -2.6 mm])
+    rear_ribs = rect(22 mm, 1.8 mm, center: [-15.2 mm, 12.2 mm]) + rect(17.5 mm, 1.4 mm, center: [13.2 mm, 12.4 mm]) + rect(22 mm, 1.8 mm, center: [15.5 mm, 25.1 mm]) + rect(12 mm, 1.8 mm, center: [26.2 mm, 7.5 mm]) + rect(3.4 mm, 9.4 mm, center: [-0.2 mm, 6.7 mm]) + rect(1.8 mm, 9.6 mm, center: [-2 mm, -19.7 mm])
+    // why: these stand on both sides of the audio sockets, since no rib fits above them
+    socket_ribs = rect(1.8 mm, 14.6 mm, center: [0.4 mm, 25 mm]) + rect(4.8 mm, 1.8 mm, center: [2.6 mm, 22 mm]) + rect(1.8 mm, 16.4 mm, center: [-27.3 mm, 24.2 mm]) + rect(6 mm, 1.6 mm, center: [-29.3 mm, 22.1 mm])
+    // Spreads the load where the rib meets the rear left pillar
+    rear_gusset = rect(5.5 mm, 3.6 mm, center: [-23.2 mm, 11.5 mm])
+  }
+  ribs = extrude(rib_plan, ceiling - 10 mm + 0.3 mm)
+  // why: they go into the lid, which is thinner only here. 1.0 instead of 1.8 nearly doubles what a finger adds, and the lid stays stiff
+  sketch spring_pocket_plan on xy(height - touch_lid) { pockets = repeat(circle(d: spring_pocket), at: spring_spots) }
+  spring_pockets = cut(spring_pocket_plan, depth: height - touch_lid - 9 mm)
+  // A sloped edge guides each clip into its slot
+  sketch spring_lead_plan on xy(10.3 mm) { leads = repeat(circle(d: spring_pocket), at: spring_spots) }
+  spring_leads = cut(spring_lead_plan, depth: 0.5 mm, draft: -45 deg)
+  // A strong beam behind the display carries the lid over the window, and runs from side wall to side wall
+  // why: it leaves 1.2 behind the display, where some modules have small parts, and room for the wires below it
+  // why: its rear strip keeps the lid from pressing on the display with the larger window
+  sketch beam_plan on xy(8 mm) { beam = rect(63.6 mm, 5.5 mm, center: [0, -24.2 mm]) - rect(6 mm, 1.4 mm, center: [-30 mm, -21.6 mm]) + rect(57.8 mm, 3.4 mm, center: [2.9 mm, -20.35 mm]) }
+  front_beam = extrude(beam_plan, ceiling - 8 mm + 0.3 mm)
+  sketch shelf_plan on xy(11.2 mm) { shelf = rect(35.5 mm, 1.4 mm, center: [-8 mm, -27.25 mm]) }
+  beam_shelf = extrude(shelf_plan, ceiling - 11.2 mm + 0.3 mm)
+  // Pillars lead a push on the lid into the circuit board, at empty spots; the base has posts below the same spots
+  let pillars = [[-9 mm, -17 mm], [9.5 mm, -18.25 mm], [16.75 mm, -18.5 mm], [23.5 mm, -18 mm], [-1.25 mm, -15 mm], [-11.2 mm, 2.7 mm], [28 mm, 7.5 mm]]
+  // why: the third stands between the line-in socket and the red LED
+  let slim_pillars = [[0 mm, 6.5 mm], [-27.3 mm, 22.1 mm], [0 mm, 28.4 mm]]
+  sketch pillar_plan on xy(board_top + 0.1 mm) { pillars_drawn = repeat(circle(d: 3.6 mm), at: pillars) + repeat(circle(d: 2.6 mm), at: slim_pillars) }
+  pillars_down = extrude(pillar_plan, ceiling - board_top + 0.2 mm)
+
+  sketch boss_hole_plan on xy(board_top + 6.6 mm) { holes = repeat(circle(d: boss_hole), at: screws) }
+  boss_holes = cut(boss_hole_plan, depth: 6.6 mm)
+
+  // The display's place: a stepped recess, so that the glass sits 1.2 behind the outside and only its lit area shows
+  // rough: the glass is 30 x 11.5 x 1.45 on a 38 x 12 board, as on the usual module
+  sketch glass_plan on xz(30.8 mm) { glass = rect(31.4 mm, 12 mm, center: [-10.4 mm, display_z]) }
+  glass_recess = cut(glass_plan, depth: 1.6 mm)
+  sketch module_plan on xz(29.35 mm) { module = rect(38.6 mm, ceiling - 1 mm, center: [-10.6 mm, ceiling / 2 + 0.6 mm]) }
+  module_recess = cut(module_plan, depth: 1.4 mm)
+  // A groove in the lid holds the display's upper edge; one in the base holds the lower edge
+  sketch groove_plan on xy(ceiling + 0.8 mm) { groove = rect(38.6 mm, 2.05 mm, center: [-10.6 mm, -28.975 mm]) }
+  display_groove = cut(groove_plan, depth: 1 mm)
+  // Each front light stands in a black box of its own: walls beside it, a curtain behind it, and a sill on the base below the board's edge
+  // why: no light may reach the next window, the display, the light sensor or the sockets
+  let light_walls_x = [[10.05 mm, 0], [16.4 mm, 0], [23 mm, 0], [28.9 mm, 0]]
+  // In front of the board they reach down to the base
+  sketch light_wall_plan on xy(2.3 mm) { walls = repeat(rect(1 mm, 4.7 mm, center: [0, -27.95 mm]), at: light_walls_x) }
+  light_walls = extrude(light_wall_plan, ceiling - 2.3 mm + 0.3 mm)
+  // Above the board and the base's sill they end 0.3 higher
+  sketch light_wall_high_plan on xy(board_top + 0.3 mm) { walls = repeat(rect(1 mm, 4.7 mm, center: [0, -23.75 mm]), at: light_walls_x) }
+  light_walls_high = extrude(light_wall_high_plan, ceiling - board_top)
+  // why: it ends 0.65 above the board, over the resistors behind the lights
+  sketch curtain_plan on xy(board_top + 0.65 mm) { curtain = rect(19.85 mm, 1 mm, center: [19.475 mm, -21.4 mm]) }
+  light_curtain = extrude(curtain_plan, ceiling - board_top - 0.35 mm)
+
+  // The window: the lit area with 0.7 to 1 of black glass all round
+  // why: so that it shows fully from 45 degrees above, and if the display sits a little off or the window's edge sags while printing
+  let window_x = -10.55 mm - 0.25 * screen_up
+  sketch window_plan on xz(32.8 mm) { window = rect(window_width, window_height, center: [window_x, display_z + screen_up], corner: 1.6 mm) }
+  window = cut(window_plan, depth: 2.4 mm)
+  window_flare = chamfer(edges(box.front, window.walls), 0.5 mm)
+  // The three status lights
+  sketch light_plan on xz(32.8 mm) { lights = repeat(slot(from: [-0.9 mm, 0], to: [0.9 mm, 0], width: 1.6 mm), at: [[13.15 mm, light_z], [19.7 mm, light_z], [26.25 mm, light_z]]) }
+  lights = cut(light_plan, depth: 3.4 mm)
+  // Behind each light hole is a taller pocket for the shoulder of a white insert, pushed in from inside
+  let insert_nose = 0.8 mm
+  sketch front_pocket_plan on xz(32 mm - insert_nose) { pockets = repeat(rect(3.4 mm, 4.1 mm, center: [0, light_z]), at: [[13.15 mm, 0], [19.7 mm, 0], [26.25 mm, 0]]) }
+  front_pockets = cut(front_pocket_plan, depth: 1.3 mm)
+
+  // The light sensor sees out of the left side through a pill like those of the lights, which is wider on the inside
+  // why: its middle is level with the sensor's sensitive spot, 1.95 above the board
+  sketch sensor_plan on yz(-31.2 mm) { pill = slot(from: [-18.65 mm, board_top + 2 mm], to: [-16.85 mm, board_top + 2 mm], width: 1.6 mm) }
+  sensor_hole = cut(sensor_plan, depth: 3.6 mm)
+  sketch sensor_inside_plan on yz(-31.2 mm) { funnel = slot(from: [-18.65 mm, board_top + 2 mm], to: [-16.85 mm, board_top + 2 mm], width: 4.4 mm) }
+  sensor_funnel = cut(sensor_inside_plan, depth: 0.9 mm)
+  // A shield round the light sensor, hanging from the lid: the sensor sees only its own hole, not the display or the lights
+  // why: it ends 0.3 above the board, and 0.4 above the capacitors behind the sensor.
+  sketch shield_plan on xy(board_top + 1.3 mm) { shield = rect(5.7 mm, 0.95 mm, center: [-29.45 mm, -22.35 mm]) + rect(0.8 mm, 9.75 mm, center: [-27.1 mm, -17.925 mm]) + rect(5.7 mm, 0.9 mm, center: [-29.45 mm, -13.5 mm]) }
+  shield = extrude(shield_plan, ceiling - board_top - 1 mm)
+  sketch shield_low_plan on xy(board_top + 0.3 mm) { low = rect(2.9 mm, 0.95 mm, center: [-30.85 mm, -22.35 mm]) + rect(0.8 mm, 8.4 mm, center: [-27.1 mm, -18.6 mm]) }
+  shield_low = extrude(shield_low_plan, 1.2 mm)
+
+  // Closed holes: this wall is all one piece with the lid
+  // rough: height of the audio sockets' middle, from their usual 6 mm body
+  sketch socket_plan on xz(-31 mm) {
+    usb = slot(from: [16.85 mm - 2.85 mm, board_top + 1.7 mm], to: [16.85 mm + 2.85 mm, board_top + 1.7 mm], width: 4 mm)
+    jacks = repeat(circle(d: jack_hole), at: [[-7.85 mm, board_top + jack_z], [-19.55 mm, board_top + jack_z]])
+  }
+  sockets = cut(socket_plan, depth: 5 mm)
+  // why: bevelled on the inside, so that the sockets can enter at a tilt
+  sketch lead_plan on xz(-32.3 mm) {
+    usb_lead = slot(from: [16.85 mm - 2.85 mm, board_top + 1.7 mm], to: [16.85 mm + 2.85 mm, board_top + 1.7 mm], width: 5.6 mm)
+    jack_leads = repeat(circle(d: jack_hole + 1.6 mm), at: [[-7.85 mm, board_top + jack_z], [-19.55 mm, board_top + jack_z]])
+  }
+  socket_leads = cut(lead_plan, depth: 0.7 mm, draft: 45 deg)
+
+  // Opening for an optical cable with the usual square plug (TOSLINK, JEITA RC-5720C). Its light comes from a red LED on the board
+  // why: the plug stops at the wall, and its tip ends 0.1 before the LED. The wall alone is too thin to hold the plug, so a guide hangs from the lid behind it.
+  // It is closed all round: a floor 0.55 thick lies between the plug and the board. So the opening sits as high as the lid allows
+  let optical_x = 3.75 mm
+  let optical_z = board_top + 3.85 mm
+  let half = optical_width / 2
+  let guide_floor = board_top + 0.2 mm
+  sketch guide_plan on xz(-32.5 mm) { guide = rect(10 mm, ceiling + 0.3 mm - guide_floor, center: [optical_x, (ceiling + 0.3 mm + guide_floor) / 2]) }
+  optical_guide = extrude(guide_plan, 4.7 mm)
+  // The tube goes on, closed all round, to the tip of the LED
+  // why: its lower corners slope, since a capacitor stands beside the right one
+  let tube = half + 0.8 mm
+  let corner = optical_z - half + 1.2 mm
+  sketch tube_plan on xz(-28 mm) { tube_shape = polygon([[optical_x - tube, ceiling + 0.3 mm], [optical_x - tube, corner], [optical_x - tube + corner - guide_floor, guide_floor], [optical_x + tube - corner + guide_floor, guide_floor], [optical_x + tube, corner], [optical_x + tube, ceiling + 0.3 mm]]) }
+  optical_tube = extrude(tube_plan, 3.1 mm)
+  // A gusset leads the rib beside the tube softly into it
+  // why: without it the lid would first crack there
+  sketch tube_gusset_plan on xy(10 mm) { tube_gusset = polygon([[6.2 mm, 22.4 mm], [7.6 mm, 22.4 mm], [12 mm, 24.3 mm], [12 mm, 25.9 mm], [8 mm, 28.2 mm], [6.2 mm, 28.2 mm]]) }
+  tube_gusset = extrude(tube_gusset_plan, ceiling - 10 mm + 0.3 mm)
+  // The block with the slot for the LED. It is open towards the board, so that the LED can come in with it
+  // why: its right wall ends higher, over a resistor
+  sketch led_block_plan on xz(-25.5 mm) { block = polygon([[optical_x - 2.9 mm, board_top + 0.3 mm], [optical_x, board_top + 0.3 mm], [optical_x, board_top + 0.9 mm], [optical_x + 2.9 mm, board_top + 0.9 mm], [optical_x + 2.9 mm, ceiling + 0.3 mm], [optical_x - 2.9 mm, ceiling + 0.3 mm]]) }
+  led_block = extrude(led_block_plan, 5.5 mm)
+  // why: 8.3 deep, since the square nose of some plugs is longer than of others
+  sketch optical_plan on xz(-25.5 mm) { plug = polygon([[optical_x - half, optical_z + half], [optical_x + half, optical_z + half], [optical_x + half, optical_z - half + 1.25 mm], [optical_x + half - 1.25 mm, optical_z - half], [optical_x - half + 1.25 mm, optical_z - half], [optical_x - half, optical_z - half + 1.25 mm]]) }
+  optical_opening = cut(optical_plan, depth: 8.8 mm)
+  sketch ear_plan on xz(-28.4 mm) { ears = slot(from: [optical_x - half + 0.085 mm, optical_z], to: [optical_x + half - 0.085 mm, optical_z], width: 1.65 mm) }
+  optical_ears = cut(ear_plan, depth: 5.9 mm)
+  // The two small bumps of the plug click in here
+  sketch latch_plan on xz(-30.1 mm) { latches = rect(optical_width + 0.7 mm, 2.8 mm, center: [optical_x, optical_z]) }
+  latches = cut(latch_plan, depth: 1.2 mm)
+  // Room for the plug's round tip
+  sketch tip_plan on xz(-24.4 mm) { tip = circle(d: 4.4 mm, center: [optical_x, optical_z]) }
+  tip_room = cut(tip_plan, depth: 1.3 mm)
+  // The slot for the LED: its round end sets the height and the side, and its front face stops the LED's rim, which sets the distance to the plug
+  param led_slot: length = 3.3 mm in 3.1..3.6 mm "Width of the slot for the red LED (3 mm)"
+  sketch led_slot_plan on xz(-19.5 mm) { led_slot_shape = circle(d: led_slot, center: [optical_x, optical_z]) + rect(led_slot, 4 mm, center: [optical_x, optical_z - 2 mm]) }
+  led_slot_cut = cut(led_slot_plan, depth: 5.1 mm)
+  // Room for the LED's rim and its legs in front of the slot
+  // why: it begins 1.9 in front of the LED, which comes from there while the board tilts in
+  sketch led_room_plan on xy(optical_z + 2.3 mm) { led_room = rect(4.6 mm, 3 mm, center: [optical_x, 18.5 mm]) }
+  led_room = cut(led_room_plan, depth: 6 mm)
+
+  // One light at the back: power, in the rounded corner
+  // why: exactly behind the outermost light of the front; its hole faces straight back, where the curve begins, so that a flat insert lies flush
+  // It stands in a black box too: a wall on each side and a curtain in front
+  sketch power_box_plan on xy(board_top + 0.3 mm) { sides = rect(0.8 mm, 2.9 mm, center: [23.8 mm, 31.3 mm]) + rect(0.8 mm, 4 mm, center: [28.8 mm, 30.75 mm]) }
+  power_box = extrude(power_box_plan, ceiling - board_top)
+  // why: it ends 1.6 above the board, because this light passes below it while the board tilts in. The screw's pillar behind it goes down to the board
+  sketch power_curtain_plan on xy(board_top + 1.6 mm) { curtain = rect(5.8 mm, 0.9 mm, center: [26.3 mm, 29.2 mm]) }
+  power_curtain = extrude(power_curtain_plan, ceiling - board_top - 1.3 mm)
+  // Closes the left side as far as the pillar, over the resistors
+  sketch power_side_plan on xy(board_top + 0.75 mm) { side = rect(0.8 mm, 3.4 mm, center: [23.8 mm, 28.3 mm]) }
+  power_side = extrude(power_side_plan, ceiling - board_top - 0.45 mm)
+  let lean = 0
+  let upright = 1
+  frame power_out = place(origin: [26.25 mm + 8.7 * lean, 27.8 mm + 6.7 * upright * 1 mm, light_z], z: [lean, upright, 0], x: [upright, -lean, 0])
+  sketch power_light_plan on power_out { light = slot(from: [-0.9 mm, 0], to: [0.9 mm, 0], width: 1.6 mm) }
+  power_light = cut(power_light_plan, depth: 3 mm)
+  frame power_ledge = place(origin: [26.25 mm + 7.06 * lean, 27.8 mm + 5.06 * upright * 1 mm, light_z], z: [lean, upright, 0], x: [upright, -lean, 0])
+  sketch power_pocket_plan on power_ledge { pocket = rect(3.4 mm, 4.1 mm) }
+  power_pocket = cut(power_pocket_plan, depth: 1.2 mm)
+
+  // The wordmark, in the same thin lines as on the board
+  let k = 7 mm
+  sketch wordmark_plan on box.top {
+    first_a = stroke([[-2.18 * k, -15.8 mm - k / 2], [-1.72 * k, -15.8 mm + k / 2], [-1.26 * k, -15.8 mm - k / 2]], width: 0.14 * k)
+    r_bowl = stroke([-0.64 * k, -15.8 mm - k / 2], line([-0.64 * k, -15.8 mm + k / 2]), line([-0.27 * k, -15.8 mm + k / 2]), arc([-0.27 * k, -15.8 mm - 0.08 * k], through: [0.02 * k, -15.8 mm + 0.21 * k]), line([-0.64 * k, -15.8 mm - 0.08 * k]), width: 0.14 * k)
+    r_leg = stroke([[-0.28 * k, -15.8 mm - 0.08 * k], [0.04 * k, -15.8 mm - k / 2]], width: 0.14 * k)
+    letter_i = stroke([[0.64 * k, -15.8 mm - k / 2], [0.64 * k, -15.8 mm + k / 2]], width: 0.14 * k)
+    last_a = stroke([[1.26 * k, -15.8 mm - k / 2], [1.72 * k, -15.8 mm + k / 2], [2.18 * k, -15.8 mm - k / 2]], width: 0.14 * k)
+  }
+  // why: shallow, since deep letters weaken the thin lid
+  wordmark = cut(wordmark_plan, depth: 0.4 mm)
+  // why: the user wants no lettering on the back wall, and nothing on the lid that marks the touch springs
+
+  // Where the faces of the white inserts lie
+  frame front_light_seats = place(box.front, at: [[13.15 mm, -32 mm, light_z], [19.7 mm, -32 mm, light_z], [26.25 mm, -32 mm, light_z]])
+  frame power_light_seat = place(origin: [26.25 mm + 7.86 * lean, 27.8 mm + 5.86 * upright * 1 mm, light_z], z: [lean, upright, 0], x: [upright, -lean, 0])
+
+  frame touch_spots = place(box.top, at: [[-16.5 mm, 7.8 mm, 14.6 mm], [-5.5 mm, 7.8 mm, 14.6 mm], [5.5 mm, 7.8 mm, 14.6 mm], [16.5 mm, 7.8 mm, 14.6 mm], [0, -2.2 mm, 14.6 mm], [0, 14.6 mm, 14.6 mm]])
+  frame origin_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  frame print_bed = place(box.top, at: [0, 0])
+}

@@ -1,0 +1,23 @@
+partdown 3
+part "Light sensor" {
+  bought
+  designation "GY-302 with BH1750, soldered straight in, sensor up"
+  material "FR4"
+  color "#2350a8"
+  // The plastic of its pins
+  sketch strips_plan on xy(5.9 mm) { strips_shape = rect(2.54 mm, 12.7 mm, center: [30.8 mm, 9.75 mm]) }
+  strips = extrude(strips_plan, 2.5 mm)
+  color strips "#17181a"
+  // Its circuit board
+  sketch module_board_plan on xy(8.4 mm) { module_board_shape = rect(18.5 mm, 13.9 mm, center: [38.55 mm, 9.75 mm]) }
+  module_board = extrude(module_board_plan, 1.6 mm)
+  // The sensor, which looks up
+  sketch sensor_plan on xy(10 mm) { sensor_shape = rect(1.6 mm, 3 mm, center: [41 mm, 9.75 mm]) }
+  sensor = extrude(sensor_plan, 1 mm)
+  color sensor "#f0efe8"
+  // A small chip
+  sketch chip_plan on xy(10 mm) { chip_shape = rect(1.4 mm, 2.9 mm, center: [35.1 mm, 6.62 mm]) }
+  chip = extrude(chip_plan, 1.4 mm)
+  color chip "#17181a"
+  frame origin_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

@@ -1,0 +1,22 @@
+partdown 3
+part "Aria circuit board" {
+  bought
+  designation "Aria S3 modules board, 98 x 88 mm"
+  material "FR4"
+  color "#1f5a40"
+  // Outline, holes and pins are from its KiCad file. Front corners are 4 round, rear ones 3
+  sketch board_plan on xy(4.3 mm) { outline = rect(98 mm, 88 mm, center: [0, 44 mm], corner: [4 mm, 4 mm, 3 mm, 3 mm]) }
+  board = extrude(board_plan, 1.6 mm)
+  mount_holes = hole(board.top, at: [[44 mm, 82 mm], [-12 mm, 83 mm]], d: 3.2 mm)
+  // Soldered pins below, cut to 2 mm
+  sketch pin_plan on xy(4.3 mm) { pins = repeat(circle(d: 1.8 mm), at: [[-20.2 mm, 31.46 mm], [-20.2 mm, 34 mm], [-20.2 mm, 36.54 mm], [-20.2 mm, 39.08 mm], [-20.2 mm, 41.62 mm], [-20.2 mm, 44.16 mm], [-20.2 mm, 46.7 mm], [-20.2 mm, 49.24 mm], [-20.2 mm, 51.78 mm], [-20.2 mm, 54.32 mm], [-20.2 mm, 56.86 mm], [-20.2 mm, 59.4 mm], [-20.2 mm, 61.94 mm], [-20.2 mm, 64.48 mm], [-20.2 mm, 67.02 mm], [-20.2 mm, 69.56 mm], [-20.2 mm, 72.1 mm], [-20.2 mm, 74.64 mm], [-20.2 mm, 77.18 mm], [-20.2 mm, 79.72 mm], [-20.2 mm, 82.26 mm], [-20.2 mm, 84.8 mm], [-45.6 mm, 31.46 mm], [-45.6 mm, 34 mm], [-45.6 mm, 36.54 mm], [-45.6 mm, 39.08 mm], [-45.6 mm, 41.62 mm], [-45.6 mm, 44.16 mm], [-45.6 mm, 46.7 mm], [-45.6 mm, 49.24 mm], [-45.6 mm, 51.78 mm], [-45.6 mm, 54.32 mm], [-45.6 mm, 56.86 mm], [-45.6 mm, 59.4 mm], [-45.6 mm, 61.94 mm], [-45.6 mm, 64.48 mm], [-45.6 mm, 67.02 mm], [-45.6 mm, 69.56 mm], [-45.6 mm, 72.1 mm], [-45.6 mm, 74.64 mm], [-45.6 mm, 77.18 mm], [-45.6 mm, 79.72 mm], [-45.6 mm, 82.26 mm], [-45.6 mm, 84.8 mm], [11.5 mm, 27.7 mm], [11.5 mm, 30.24 mm], [11.5 mm, 32.78 mm], [11.5 mm, 35.32 mm], [11.5 mm, 37.86 mm], [11.5 mm, 40.4 mm], [11.5 mm, 42.94 mm], [11.5 mm, 45.48 mm], [11.5 mm, 48.02 mm], [11.5 mm, 50.56 mm], [11.5 mm, 53.1 mm], [11.5 mm, 55.64 mm], [11.5 mm, 58.18 mm], [11.5 mm, 60.72 mm], [11.5 mm, 63.26 mm], [-13.9 mm, 27.7 mm], [-13.9 mm, 30.24 mm], [-13.9 mm, 32.78 mm], [-13.9 mm, 35.32 mm], [-13.9 mm, 37.86 mm], [-13.9 mm, 40.4 mm], [-13.9 mm, 42.94 mm], [-13.9 mm, 45.48 mm], [-13.9 mm, 48.02 mm], [-13.9 mm, 50.56 mm], [-13.9 mm, 53.1 mm], [-13.9 mm, 55.64 mm], [-13.9 mm, 58.18 mm], [-13.9 mm, 60.72 mm], [-13.9 mm, 63.26 mm], [25.3 mm, 68.7 mm], [27.84 mm, 68.7 mm], [30.38 mm, 68.7 mm], [32.92 mm, 68.7 mm], [35.46 mm, 68.7 mm], [38 mm, 68.7 mm], [25.3 mm, 43.3 mm], [27.84 mm, 43.3 mm], [30.38 mm, 43.3 mm], [32.92 mm, 43.3 mm], [35.46 mm, 43.3 mm], [38 mm, 43.3 mm], [15.77 mm, 58.15 mm], [15.77 mm, 55.61 mm], [15.77 mm, 53.07 mm], [16.5 mm, 38.41 mm], [16.5 mm, 35.87 mm], [16.5 mm, 33.33 mm], [16.5 mm, 30.79 mm], [16.5 mm, 28.25 mm], [16.5 mm, 25.71 mm], [22.96 mm, 39.25 mm], [25.5 mm, 39.25 mm], [28.04 mm, 39.25 mm], [30.58 mm, 39.25 mm], [33.12 mm, 39.25 mm], [35.66 mm, 39.25 mm], [38.2 mm, 39.25 mm], [40.74 mm, 39.25 mm], [43.28 mm, 39.25 mm], [30.8 mm, 4.67 mm], [30.8 mm, 7.21 mm], [30.8 mm, 9.75 mm], [30.8 mm, 12.29 mm], [30.8 mm, 14.83 mm], [33.47 mm, 86.35 mm], [38.67 mm, 78.4 mm], [36.02 mm, 79.4 mm], [29.42 mm, 75 mm], [28.92 mm, 82 mm], [19.47 mm, 86.35 mm], [24.67 mm, 78.4 mm], [22.02 mm, 79.4 mm], [15.42 mm, 75 mm], [14.92 mm, 82 mm], [8.5 mm, 77 mm], [-14.2 mm, 74.4 mm], [-6.58 mm, 74.4 mm], [27 mm, 2.2 mm], [19.38 mm, 2.2 mm], [-0.95 mm, 73.9 mm], [-3.49 mm, 73.9 mm], [32.93 mm, 1.6 mm], [35.47 mm, 1.6 mm], [3.05 mm, 7 mm], [5.05 mm, 7 mm], [7.05 mm, 7 mm], [9.05 mm, 7 mm], [-7.85 mm, 7 mm], [-5.85 mm, 7 mm], [-22.75 mm, 7 mm], [-20.75 mm, 7 mm], [-18.75 mm, 7 mm], [-16.75 mm, 7 mm]]) }
+  pins = extrude(pin_plan, 2 mm, down: true)
+  color pins "#c9ccd0"
+  // Two resistors, lying on the board
+  sketch resistor_plan on xy(6 mm) { resistors = rect(6.22 mm, 2.4 mm, center: [-10.39 mm, 74.4 mm]) + rect(6.22 mm, 2.4 mm, center: [23.19 mm, 2.2 mm]) }
+  resistors = extrude(resistor_plan, 2.4 mm)
+  sketch lead_plan on xy(5.9 mm) { leads = rect(8.22 mm, 0.6 mm, center: [-10.39 mm, 74.4 mm]) + rect(8.22 mm, 0.6 mm, center: [23.19 mm, 2.2 mm]) }
+  leads = extrude(lead_plan, 0.8 mm)
+  color resistors "#cdae7a"
+  frame origin_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

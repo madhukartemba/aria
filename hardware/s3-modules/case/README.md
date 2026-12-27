@@ -1,62 +1,87 @@
 # Case for the board with the S3-PRO and modules
 
-102.6 × 102.6 × 27 mm without the feet: a top (lid and walls in one piece) and a base, held by four screws from below. **Not printed yet:** only checked for collisions, with the heights of some modules guessed.
+102.6 × 91.8 × 19.7 mm without the feet: a top (lid and walls in one piece) and a base, held by three tabs at the front and two screws at the back, small white parts for the lights and a dust plug.
+**Not printed yet:** fit, light and strength are calculated only, with the sizes of some modules taken from photos.
 
-![The case from the front, from behind, open, and the top from inside](case.png)
+![The case from the front and from behind, the board on its base, and the top from inside](case.png)
 
-- **Front:** the display on the left, on the right a 3 mm hole for the white LED, which sits on the board 6 mm behind it. Both are at half the case's height and equally far from the case's ends. A short piece of clear 3 mm rod in the hole makes it an even dot; it also works without.
-- **Lid:** the lettering, and a 5 mm hole for the light sensor in the front right corner (`light_window = false` leaves it out).
-- **Back,** seen from behind, left to right: line-out, line-in, optical output, one opening for both USB-C ports. Three groups with equal gaps of 13.8 mm; the optical output is level with USB, the jacks are 2.7 mm lower because they lie on the board.
-- **Optical output:** the opening holds the usual square plug (TOSLINK), with the same shape as in the case for the S31 board. A guide behind it also sets the red LED's place. How firmly the plug sits depends on the printer: change `optical_width`.
-- **Touch:** the TTP224 board is stuck into a shallow recess under the lid, on the left behind the display, above the S3-PRO. The lid is 1.6 mm thick there. Nothing marks the spot from outside.
-- Plastic only, no metallic filament: both radios are inside.
+- **All modules are soldered straight in** with their pin headers. There is no room for sockets.
+- **Front:** the display on the left, a small white light on the right, level with it. The display stands **upside down**, which puts its lit area 1.35 mm above the middle of the front. Turn on "Turn the display round" in Aria's settings.
+- **Right side:** a 5 × 2 mm opening for the light sensor. The sensor looks up, so a white slope above it catches the light from the side.
+- **Back,** seen from behind, left to right: line-out, line-in, optical output, two holes for the USB-C ports in a shallow field. One plug's grip may be up to 12.3 × 6.5 mm; for both at once, 11 mm wide at most.
+- **Optical output:** the opening holds the usual square plug (TOSLINK), with the same shape as in the case for the S31 board, and a guide sets the red LED's place. How firmly the plug sits depends on the printer: change `optical_width`.
+- **Touch:** the TTP224 board is taped under the lid, which is 1.6 mm thick there. Nothing marks the spot from outside.
+- **Lights:** black walls stand round the white LED, the light sensor, the red LED and the USB ports, down to 0.3 or 0.4 mm above the board. Lights on the S3-PRO may still show faintly round the USB ports.
+- Every fit has about 0.3 mm of air, for a printer that is off by up to 0.25 mm (`air` in `source/top.part`). The dust plug has less, since it has to click in.
+- Plastic only, no metallic or carbon filament: both radios are inside.
 
 ## Measure first
 
-These are guesses from photos. They are at the top of `case.scad`; change them, then run `./build.sh`.
+Change these in `source/` if yours differ, then export the files again. Heights are from the board's top to the part, with the module's plastic pin strip lying on the board.
 
 | What | Assumed | Setting |
 | --- | --- | --- |
-| Highest part above the board: the PCM1808's capacitors, the ESP32 in its sockets | 16 and 15.8 mm; there is room for 17.5 | `headroom` |
-| Both USB-C ports: middle above the board | 5.7 mm, S3-PRO soldered in with its own pins. In sockets they sit 8.5 mm higher and no longer fit the opening | `usb_z` in `parts.scad`, from `../models.py` |
-| Touch board | 35 × 29 mm | `touch` |
-| Display board | 38 × 12 mm | `display` |
-| Light sensor: distance from its pins to the sensor's middle | 10.2 mm | `LIGHT_SENSOR` in `../design.py` |
+| Highest part: the PCM1808 module's capacitors | 11.8 mm; there is 1 mm of air above | `tallest` in `top.part` |
+| Middle of both USB-C ports | 5.7 mm, their ends level with the board's edge | `usb_z`, `usb_end` in `top.part` |
+| Display board | 38 × 12 mm | `display.part` |
+| Display's lit area, off the middle of its board | 0.8 mm | `screen_up` in `top.part` |
+| Touch board | 35 × 29 mm | `touch.part` |
 
 ## Print
 
-| File | What |
-| --- | --- |
-| [test.3mf](test.3mf) | Print this first: the back of the top with all sockets |
-| [top.3mf](top.3mf) | Lid and walls, lying on the lid |
-| [base.3mf](base.3mf) | Base |
-| [dust_plug.3mf](dust_plug.3mf) | Closes the optical output while no cable is in |
+| File | What | Color |
+| --- | --- | --- |
+| [display-test/display-test.3mf](display-test/display-test.3mf) | Print this first, see below: 3 g | any |
+| [top.3mf](top.3mf) | Lid and walls, lying on the lid | black PETG |
+| [base.3mf](base.3mf) | Base | black PETG |
+| [dust_plug.3mf](dust_plug.3mf) | Closes the optical output while no cable is in | black PETG |
+| [light_insert.3mf](light_insert.3mf) | The small white light at the front | white PETG |
+| [light_slope.3mf](light_slope.3mf) | Leads light to the light sensor | white PETG |
 
-PETG, 4 walls, 0.2 mm layers, no supports. Not PLA: it goes soft at 55 to 60 °C. The holes in the walls are short bridges; the longest are the display window (24 mm) and the USB opening (26 mm).
+0.2 mm layers, no supports; walls and infill are in the files. Not PLA: it goes soft at 55 to 60 °C.
 
-Try in the test piece whether both USB plugs, an audio plug's nut, the optical cable and the LED fit.
+### Test of the display
+
+One flat piece, 85 × 15.7 × 4.2 mm, with the display's window and place from the S31 board's case (left half) and from this one (right half). It prints on its front.
+Lay the display in from behind, glass towards the window and its wires at the end that the lettering names, stand the piece upright, light the whole display and look straight at it.
+
+| Black border | S31 | This case |
+| --- | --- | --- |
+| Left and right | 1.0 mm | 1.0 mm |
+| Top | 0.9 mm | 0.8 mm |
+| Bottom | 0.5 mm | 0.6 mm |
+
+The display can move 0.3 mm sideways. Should top and bottom be off, change `screen_up` by half of the difference (lower if the top is too thick), here in `top.part`, for the S31 board in `cup.part`.
+The piece cannot show whether the window's lower edge, a bridge of 24 mm in the real case, sags.
 
 ## Also needed
 
-- 4 countersunk screws M3 × 16 (ISO 10642), which cut their own thread
+- 2 countersunk screws M3 × 12 (ISO 10642), which cut their own thread
 - 4 stick-on rubber feet, 8 × 2 mm
-- Thin double-sided tape for the touch board
-- Recommended: 13 mm of clear 5 mm acrylic rod for the light sensor. The hole is a narrow tube 13 mm deep; without a rod only a few percent of the room's light reach the sensor
+- Thin double-sided tape for the touch board, two drops of super glue for the white slope
 
 ## Put it together
 
-1. Solder everything but the red LED ([../README.md](../README.md#building)). Bend both of its legs down right behind its rim and push them loosely through the board, the shorter one into the square hole. Tape holds it for now.
-2. Lay the top on its lid. Stick the touch board into its recess, pads towards the lid. If it has parts on that side, it needs thicker tape around them.
-3. Slide the display down into its rails, glass towards the window, the lit area nearer to the lid.
-4. Plug the cables in at the front of the board while it still stands beside the top: they need about 10 cm of length. Fold them into the space in front of the ESP32.
-5. Lay the board in, parts down and **5 mm towards the front**, then slide it back: the jacks go through their holes, the LED into its guide. Take the LED's tape off just before.
-6. The LED's legs stick out of the board's underside. Push the LED back until its rim stops, solder it, and cut the legs to 2 mm.
-7. Screw the nuts onto the jacks. Set the base in and drive the four screws in slowly by hand.
-8. Stick the feet into the round marks. Push the dust plug in, and the clear rod into the lid's hole until it stops, level with the lid.
+1. Solder everything but the red LED ([../README.md](../README.md#building)) and try the board outside the case. Bend both of the red LED's legs down right behind its rim and push them loosely through the board, the shorter one into the square hole. Tape holds it for now.
+2. Lay the top on its lid. Lower the white light in behind the front wall, then push it forward until it is level with the outside. Glue the white slope into the black frame beside the side opening, its open side towards the opening.
+3. Tape the touch board into its recess, pads towards the lid, wires towards the front.
+4. Slide the display into its rails, glass towards the window, the lit area farther from the lid. Its wires are then at the right, seen from the front.
+5. Plug the cables in while the board stands beside the top: they need about 10 cm. Fold them into the space in front of the ESP32, clear of the black walls.
+6. Tilt the board in by about 15°, parts down, jacks and USB first. Take the LED's tape off, then lay the front edge down. It should go in without force.
+7. Push the red LED into its slot and back until its rim stops, solder it, and cut the legs to 2 mm.
+8. Hook the base's three tabs into the front wall, lay the back down, and drive the two screws in slowly by hand.
+9. Stick the feet into the round marks and push the dust plug in.
 
-The plugs open towards the lid: to change a cable, take off the base and the jacks' nuts and lift the board out.
+## Checked by calculation
 
-## Checked
+| What | Result |
+| --- | --- |
+| Way in | the board tilted in, in small steps: 0.25 to 0.3 mm to spare nearly everywhere, 0.2 mm in the last degree |
+| Thumb (50 N) on the middle of the lid | would take 2.06 times the load; the target is 2. A poor print could crack earlier |
+| The same above the capacitors, and at the left | 2.4 and 2.9 times |
+| Light for the sensor | about 29 % of what a 5 mm hole above it would let in: a dim room of 20 lux reads as 0.4 |
+| Light from the white LED that reaches the sensor | about 0.2 millionths |
 
-`./check.sh` takes the board with simple shapes of all modules through the way in: from below, 5 mm to the front, then five steps back. It also checks the finished device, the soldered pins against the base, the display, and the touch board.
-Not checked: strength, how much light the LED's guide lets out, and what the walls do to Wi-Fi.
+Not checked: a real print, how firmly the dust plug holds, a fall, and what the walls do to Wi-Fi.
+
+`source/` has the shapes in the text format of Claude's 3D Builds, where the case was designed, `display-test/` those of the test piece. Change them there, then export the files again.

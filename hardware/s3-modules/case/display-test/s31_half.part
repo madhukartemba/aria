@@ -1,0 +1,12 @@
+partdown 3
+part "S31 half" {
+  material "PETG"
+  color "#242528"
+  made by print(walls: 2, infill: 15)
+  use top = part("s31_top.part")
+  // The display's place, cut from the real top of the S31 case, as deep as its slot and no deeper
+  // why: it moves so that front faces and lids of both halves are level; this case is 5.1 lower
+  whole = import(top, origin: [10.55 mm, -29.7 mm, -5.1 mm])
+  sketch keep_plan on xy { kept = rect(42.2 mm, 4.1 mm, center: [-21.1 mm, -0.3 mm]) }
+  corner = cut(keep_plan, outside: true)
+}
