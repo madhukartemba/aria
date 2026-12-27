@@ -1,5 +1,5 @@
 partdown 3
-part "Compact case top" {
+part "S3 case top" {
   material "PETG"
   color "#242528"
   made by print(walls: 4, infill: 40)
@@ -201,11 +201,11 @@ part "Compact case top" {
   sketch led_block_plan on xy(optical_z - 3 mm) { led_block = rect(6 mm, 4.9 mm, center: [optical_x, 78.45 mm]) }
   led_block = extrude(led_block_plan, ceiling + 3.3 mm - optical_z)
   // Black walls round the red LED, from the lid to 0.3 above the board: one on each side, one behind it, and a curtain above its legs
-  sketch red_wall_plan on xy(low_z) { red_walls = rect(0.9 mm, 15.4 mm, center: [optical_x - 2.85 mm, 80.8 mm]) + rect(0.9 mm, 15.4 mm, center: [optical_x + 2.85 mm, 80.8 mm]) }
+  sketch red_wall_plan on xy(low_z) { red_walls = rect(0.9 mm, 15.5 mm, center: [optical_x - 2.85 mm, 80.75 mm]) + rect(0.9 mm, 15.5 mm, center: [optical_x + 2.85 mm, 80.75 mm]) }
   red_walls = extrude(red_wall_plan, ceiling - low_z + 0.3 mm)
   sketch red_back_plan on xy(low_z) { red_back = rect(5.6 mm, 1 mm, center: [optical_x, 81.5 mm]) }
   red_back = extrude(red_back_plan, 2.6 mm)
-  sketch red_curtain_plan on xy(12.3 mm) { red_curtain = rect(5.6 mm, 0.7 mm, center: [optical_x, 73.35 mm]) }
+  sketch red_curtain_plan on xy(12.3 mm) { red_curtain = rect(6.6 mm, 0.7 mm, center: [optical_x, 73.35 mm]) }
   red_curtain = extrude(red_curtain_plan, ceiling - 12 mm)
   sketch optical_plan on xz(0 - rear + 8.3 mm) { plug = polygon([[optical_x - half, optical_z + half], [optical_x + half, optical_z + half], [optical_x + half, optical_z - half + 1.25 mm], [optical_x + half - 1.25 mm, optical_z - half], [optical_x - half + 1.25 mm, optical_z - half], [optical_x - half, optical_z - half + 1.25 mm]]) }
   optical_opening = cut(optical_plan, depth: 9 mm)

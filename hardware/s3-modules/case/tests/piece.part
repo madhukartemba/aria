@@ -1,5 +1,5 @@
 partdown 3
-part "Test piece" {
+part "Display test piece" {
   material "PETG"
   color "#242528"
   made by print(walls: 2, infill: 15)

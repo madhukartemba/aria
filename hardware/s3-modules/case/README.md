@@ -31,7 +31,7 @@ Change these in `source/` if yours differ, then export the files again. Heights 
 
 | File | What | Color |
 | --- | --- | --- |
-| [display-test/display-test.3mf](display-test/display-test.3mf) | Print this first, see below: 3 g | any |
+| [tests/all-tests.3mf](tests/all-tests.3mf) | Print this first, see below: ten small pieces, about 15 g | black PETG |
 | [top.3mf](top.3mf) | Lid and walls, lying on the lid | black PETG |
 | [base.3mf](base.3mf) | Base | black PETG |
 | [dust_plug.3mf](dust_plug.3mf) | Closes the optical output while no cable is in | black PETG |
@@ -40,10 +40,24 @@ Change these in `source/` if yours differ, then export the files again. Heights 
 
 0.2 mm layers, no supports; walls and infill are in the files. Not PLA: it goes soft at 55 to 60 °C.
 
-### Test of the display
+### Tests
 
-One flat piece, 85 × 15.7 × 4.2 mm, with the display's window and place from the S31 board's case (left half) and from this one (right half). It prints on its front.
-Lay the display in from behind, glass towards the window and its wires at the end that the lettering names, stand the piece upright, light the whole display and look straight at it.
+One print with the fits that calculation cannot judge, for this case and for the [S31 board's](../../s31/case/README.md) (the same pieces as in its `test.3mf`). It is 209 mm wide; on a smaller bed let the slicer arrange the pieces.
+
+| Piece | Try | Good | Otherwise change |
+| --- | --- | --- | --- |
+| S3 back wall | The S3-PRO's ports from inside, one and two USB-C plugs from outside | Ports do not touch, plugs go in fully | `usb_width`, `usb_height`, `usb_z` |
+| | PJ-324M jack | Slides through freely | `jack_hole` |
+| | Optical cable | Goes in by hand, clicks, holds | `optical_width` |
+| | Dust plug marked S3 | Clicks in, comes out with a fingernail | `width`, `bump` in `dust_plug.part` |
+| | Red LED in the slot behind the optical opening | Slides in, does not wobble sideways | `led_slot` |
+| | M3 × 12 through the screw seat into the pillar | Cuts its thread by hand, holds | `boss_hole`: larger if the pillar cracks, smaller if it strips |
+| S3 front corner | Base tab into its slot; light insert from above, then forward; white LED behind it | All without force, little play | `air`, which changes nearly every fit |
+| S31 back wall | Audio plug, USB-C plug, optical cable, unmarked dust plug, red LED, M3 screw, spring clip with washer | As above | `cup.part`, `dust_plug.part`, `spring_clip.part` of that case. Its fits are tighter, from before the 0.3 mm |
+| Display | See below | | |
+
+**Display:** the flat piece has the display's window and place from the S31 board's case (left half) and from this one (right half). Lay the display in from behind, glass towards the window and its wires at the end that the
+lettering names, stand the piece upright, light the whole display and look straight at it.
 
 | Black border | S31 | This case |
 | --- | --- | --- |
@@ -52,7 +66,8 @@ Lay the display in from behind, glass towards the window and its wires at the en
 | Bottom | 0.5 mm | 0.6 mm |
 
 The display can move 0.3 mm sideways. Should top and bottom be off, change `screen_up` by half of the difference (lower if the top is too thick), here in `top.part`, for the S31 board in `cup.part`.
-The piece cannot show whether the window's lower edge, a bridge of 24 mm in the real case, sags.
+
+The pieces cannot show how the whole board tilts in, the lid's strength, light that leaks, or whether the window's lower edge, a bridge of 24 mm in the real case, sags.
 
 ## Also needed
 
@@ -84,4 +99,4 @@ The piece cannot show whether the window's lower edge, a bridge of 24 mm in the 
 
 Not checked: a real print, how firmly the dust plug holds, a fall, and what the walls do to Wi-Fi.
 
-`source/` has the shapes in the text format of Claude's 3D Builds, where the case was designed, `display-test/` those of the test piece. Change them there, then export the files again.
+`source/` has the shapes in the text format of Claude's 3D Builds, where the case was designed, `tests/` those of the test pieces. Change them there, then export the files again.

@@ -1,0 +1,22 @@
+partdown 3
+part "S3 back wall" {
+  material "PETG"
+  color "#242528"
+  made by print(walls: 4, infill: 40)
+
+  // The back wall of the compact case, cut from its real top: both USB holes, the optical opening with its guide and the red LED's slot, one audio socket hole, and a pillar that a screw bites into
+  // why: it lies on its lid like the real top, so every hole prints as it will there
+  whole = import("s3_top.part")
+  sketch keep_plan on xy(4.2 mm) { kept = rect(72.4 mm, 6 mm, center: [-11 mm, 87.5 mm]) + rect(19.6 mm, 18 mm, center: [-6.3 mm, 81.9 mm]) }
+  piece = cut(keep_plan, outside: true)
+  // Nothing below the holes is needed
+  // why: the shorter it is, the sooner it is printed
+  sketch low_plan on xy(4.2 mm) { low = rect(110 mm, 100 mm, center: [0, 44 mm]) }
+  low = cut(low_plan, depth: 10 mm)
+  // Which case it belongs to, where the lid lies on the bed
+  sketch label_plan on xy(19.7 mm) { label = text("S3", height: 5 mm, font: bold, at: [-6.3 mm, 78 mm], align: center) }
+  label = cut(label_plan, depth: 0.4 mm)
+
+  frame origin_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  frame print_bed = place(origin: [-11 mm, 82 mm, 19.7 mm], z: [0, 0, 1], x: [1, 0, 0])
+}

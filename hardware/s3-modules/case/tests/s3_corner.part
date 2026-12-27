@@ -1,0 +1,16 @@
+partdown 3
+part "S3 front corner" {
+  material "PETG"
+  color "#242528"
+  made by print(walls: 4, infill: 40)
+
+  // The front right of the compact case, cut from its real top: the slot for a tab of the base, and the box for the white LED with its insert
+  whole = import("s3_top.part")
+  sketch keep_plan on xy(-1 mm) { kept = rect(16.4 mm, 8 mm, center: [37.8 mm, 1.2 mm]) }
+  piece = cut(keep_plan, outside: true)
+  sketch label_plan on xy(19.7 mm) { label = text("S3", height: 3.4 mm, font: bold, at: [39.4 mm, 0 mm], align: center) }
+  label = cut(label_plan, depth: 0.4 mm)
+
+  frame origin_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  frame print_bed = place(origin: [37.8 mm, 1.2 mm, 19.7 mm], z: [0, 0, 1], x: [1, 0, 0])
+}

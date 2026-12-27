@@ -1,0 +1,15 @@
+partdown 3
+part "S31 back wall" {
+  material "PETG"
+  color "#242528"
+  made by print(walls: 4, infill: 100)
+
+  // The rear right part of the S31 case's top, the same piece as in that case's own test print
+  // why: a socket hole, the optical opening with the LED's slot, the USB opening, the power light, a screw hole and a slot for a touch spring
+  whole = import("s31_top.part")
+  sketch keep_plan on xy(-1 mm) { kept = rect(47 mm, 24 mm, center: [9.9 mm, 23.9 mm]) + rect(9.4 mm, 4 mm, center: [0, 12.2 mm]) }
+  piece = cut(keep_plan, outside: true)
+
+  frame origin_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  frame print_bed = place(origin: [10 mm, 22 mm, 14.6 mm], z: [0, 0, 1], x: [1, 0, 0])
+}

@@ -1,0 +1,14 @@
+partdown 3
+part "S3 base tab" {
+  material "PETG"
+  color "#242528"
+  made by print(walls: 4, infill: 30)
+
+  // The front right of the compact case's base: a tab and the small tongue below the front light
+  whole = import("s3_base.part")
+  sketch keep_plan on xy(-1 mm) { kept = rect(18.4 mm, 17 mm, center: [38.8 mm, 7 mm]) }
+  piece = cut(keep_plan, outside: true)
+
+  frame origin_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  frame print_bed = place(origin: [38.8 mm, 7 mm, 0.4 mm], z: [0, 0, -1], x: [1, 0, 0])
+}

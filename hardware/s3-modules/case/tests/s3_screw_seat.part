@@ -1,0 +1,18 @@
+partdown 3
+part "S3 screw seat" {
+  material "PETG"
+  color "#242528"
+  made by print(walls: 4, infill: 30)
+
+  // A piece of the compact case's base round one screw: the countersink and the post
+  whole = import("s3_base.part")
+  sketch keep_plan on xy(-1 mm) { kept = circle(d: 11 mm, center: [-12 mm, 82.4 mm]) }
+  piece = cut(keep_plan, outside: true)
+  // The post is 1.6 taller here, in place of the circuit board
+  // why: so that the screw goes into the pillar as deep as in the real case
+  sketch board_plan on xy(4.2 mm) { ring = circle(d: 6.6 mm, center: [-12 mm, 83 mm]) - circle(d: 3.8 mm, center: [-12 mm, 83 mm]) }
+  board_ring = extrude(board_plan, 1.7 mm)
+
+  frame origin_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  frame print_bed = place(origin: [-12 mm, 82.4 mm, 0.4 mm], z: [0, 0, -1], x: [1, 0, 0])
+}
