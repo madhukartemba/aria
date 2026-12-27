@@ -13,7 +13,7 @@
 - **Optical output:** the opening holds the usual square plug (TOSLINK), with the same shape as in the case for the S31 board, and a guide sets the red LED's place. How firmly the plug sits depends on the printer: change `optical_width`.
 - **Touch:** the TTP224 board is taped under the lid, which is 1.6 mm thick there. Nothing marks the spot from outside.
 - **Lights:** black walls stand round the white LED, the light sensor, the red LED and the USB ports, down to 0.3 or 0.4 mm above the board. Lights on the S3-PRO may still show faintly round the USB ports.
-- Every fit has about 0.3 mm of air, for a printer that is off by up to 0.25 mm (`air` in `source/top.part`). The dust plug has less, since it has to click in.
+- Every fit has about 0.3 mm of air, for a printer that is off by up to 0.25 mm (`air` in `source/top.part`). The dust plug is a solid block; two small ribs hold it by friction, and the first push presses them flat.
 - Plastic only, no metallic or carbon filament: both radios are inside.
 
 ## Measure first
@@ -33,7 +33,7 @@ Change these in `source/` if yours differ, then export the files again. Heights 
 | File | What | Color |
 | --- | --- | --- |
 | [tests/all-tests.3mf](tests/all-tests.3mf) | All fits of both cases, see below: 16 small pieces | black PETG |
-| [tests/second-tests.3mf](tests/second-tests.3mf) | Only what changed after the first test print: display and lights, 9 small pieces, about 6 g | black PETG |
+| [tests/second-tests.3mf](tests/second-tests.3mf) | Only what changed after the first test print: display, lights and dust plugs, 13 small pieces, about 8 g | black PETG |
 | [top.3mf](top.3mf) | Lid and walls, lying on the lid | black PETG |
 | [base.3mf](base.3mf) | Base | black PETG |
 | [dust_plug.3mf](dust_plug.3mf) | Closes the optical output while no cable is in | black PETG |
@@ -51,11 +51,11 @@ One print with the fits that calculation cannot judge, for this case and for the
 | S3 back wall | The S3-PRO's ports from inside, one and two USB-C plugs from outside | Ports do not touch, plugs go in fully | `usb_width`, `usb_height`, `usb_z` |
 | | PJ-324M jack | Slides through freely | `jack_hole` |
 | | Optical cable | Goes in by hand, clicks, holds | `optical_width` |
-| | Dust plug marked S3 | Clicks in, comes out with a fingernail | `width`, `bump` in `dust_plug.part` |
+| | Dust plugs marked S3 and S3+ (tighter) | Goes in with a firm push, stays, comes out with a fingernail under its left or right edge | `grip` in `dust_plug.part`: 0.1 mm is S3, 0.2 mm is S3+ |
 | | Red LED in the slot behind the optical opening | Slides in, does not wobble sideways | `led_slot` |
 | | M3 × 12 through the screw seat into the pillar | Cuts its thread by hand, holds | `boss_hole`: larger if the pillar cracks, smaller if it strips |
 | S3 front corner | Base tab into its slot; light insert from above, open side to the inside, then forward; white LED in its hood | All without force, little play | `air`, which changes nearly every fit |
-| S31 back wall | Audio plug, USB-C plug, optical cable, unmarked dust plug, red LED, M3 screw, spring clip with washer | As above | `cup.part`, `dust_plug.part`, `spring_clip.part` of that case. Its fits are tighter, from before the 0.3 mm |
+| S31 back wall | Audio plug, USB-C plug, optical cable, dust plug (unmarked, or S31 and S31+ in the second print), red LED, M3 screw, spring clip with washer | As above | `cup.part`, `dust_plug.part`, `spring_clip.part` of that case. Its fits are tighter, from before the 0.3 mm |
 | S31 front lights, S31 back light | White inserts, pushed in from inside | Slide in without force, end level with the outside | `fit` in `front_insert.part`, `back_insert.part` of that case |
 | Display | See below | | |
 

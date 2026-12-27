@@ -44,7 +44,7 @@ The display's place and the lights are in the [test print for both cases](../../
 4. Tilt the board in, parts side down and sockets first, then lay the front edge down. The LED slides into its slot; take its tape off before the front goes down. Don't force it: calculated, there are 0.2 to 0.4 mm to spare, depending on the height of the audio sockets.
 5. The LED's legs now stick out of the board's underside. Push the LED into the slot as far as it goes and towards the sockets until its rim stops, solder it, and cut the legs to 2 mm at most.
 6. Stick the foam ring on the tube inside the base, set the base in, and drive the screws in slowly by hand.
-7. Push the dust plug in.
+7. Push the dust plug in. It is a solid block, held by two small ribs that the first push presses flat; a fingernail under its left or right edge pulls it out. Too loose or too tight: `grip` in `source/dust_plug.part`.
 8. Stick the feet onto the shallow marks in the corners, last of all: two of them have to come off to open the case.
 
 ## Checked by calculation

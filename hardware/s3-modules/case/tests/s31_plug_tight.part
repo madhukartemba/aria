@@ -1,0 +1,14 @@
+partdown 3
+part "S31 dust plug, tighter, marked" {
+  material "PETG"
+  color "#242528"
+  made by print(walls: 4, infill: 100)
+
+  // The real dust plug, marked, since the others look almost the same
+  whole = import("s31_dust_plug_tight.part")
+  sketch label_plan on whole.back at [3.75 mm, 35.8 mm, 8.95 mm] { label = text("S31+", height: 2.2 mm, font: bold, at: [0, 0], align: center) }
+  label = cut(label_plan, depth: 0.3 mm)
+
+  frame origin_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  frame print_bed = place(origin: [3.75 mm, 35.8 mm, 10.05 mm], z: [0, 1, 0], x: [1, 0, 0])
+}

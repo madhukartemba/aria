@@ -27,4 +27,18 @@ assembly "Aria second test prints" {
   frame s31_rear_place = place(origin: [-88 mm, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
   joint s31_rear_seat = fixed(s31_rear_place, s31_rear.origin_point, same_way: true)
   joint s31_power_seat = fixed(s31_rear.back_seat, s31_power.face_seat, same_way: true)
+
+  // The covers of the optical opening, each once as drawn and once tighter (+), to try in the back walls of the first print
+  use s31_plug = part("s31_plug.part")
+  frame s31_plug_place = place(origin: [-33.75 mm, 9.20 mm, -5.05 mm], z: [0, 0, 1], x: [1, 0, 0])
+  joint s31_plug_seat = fixed(s31_plug_place, s31_plug.origin_point, same_way: true)
+  use s31_plug_tight = part("s31_plug_tight.part")
+  frame s31_plug_tight_place = place(origin: [-13.75 mm, 9.20 mm, -5.05 mm], z: [0, 0, 1], x: [1, 0, 0])
+  joint s31_plug_tight_seat = fixed(s31_plug_tight_place, s31_plug_tight.origin_point, same_way: true)
+  use s3_plug = part("s3_plug.part")
+  frame s3_plug_place = place(origin: [12.22 mm, -46.50 mm, -6.60 mm], z: [0, 0, 1], x: [1, 0, 0])
+  joint s3_plug_seat = fixed(s3_plug_place, s3_plug.origin_point, same_way: true)
+  use s3_plug_tight = part("s3_plug_tight.part")
+  frame s3_plug_tight_place = place(origin: [32.22 mm, -46.50 mm, -6.60 mm], z: [0, 0, 1], x: [1, 0, 0])
+  joint s3_plug_tight_seat = fixed(s3_plug_tight_place, s3_plug_tight.origin_point, same_way: true)
 }

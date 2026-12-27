@@ -37,5 +37,7 @@ assembly "Aria case" {
   joint power_insert_seat = fixed(top.power_light_seat, power_insert.face_seat, same_way: true)
   fit threads = threaded(screws, top)
 
+  // The two ribs of the dust plug press into the sides of its opening
+  fit cover_grip = pinched(dust_plug, top, by: 0.26 mm)
   check no_collisions(sweep: [])
 }

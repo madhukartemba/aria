@@ -1,14 +1,14 @@
 partdown 3
-part "S3 dust plug" {
+part "S3 dust plug, marked" {
   material "PETG"
   color "#242528"
-  made by print(walls: 2, infill: 100)
+  made by print(walls: 4, infill: 100)
 
-  // The real dust plug of the compact case, marked, since the S31 case's looks almost the same
+  // The real dust plug, marked, since the others look almost the same
   whole = import("s3_dust_plug.part")
-  sketch label_plan on whole.back at [-2.22 mm, 90.9 mm, 10.2 mm] { label = text("S3", height: 2.8 mm, font: bold, at: [0, 0], align: center) }
+  sketch label_plan on whole.back at [-2.22 mm, 91.5 mm, 10.50 mm] { label = text("S3", height: 2.2 mm, font: bold, at: [0, 0], align: center) }
   label = cut(label_plan, depth: 0.3 mm)
 
   frame origin_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
-  frame print_bed = place(origin: [-2.22 mm, 90.9 mm, 11.6 mm], z: [0, 1, 0], x: [1, 0, 0])
+  frame print_bed = place(origin: [-2.22 mm, 91.5 mm, 11.6 mm], z: [0, 1, 0], x: [1, 0, 0])
 }

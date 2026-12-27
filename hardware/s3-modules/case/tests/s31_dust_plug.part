@@ -2,35 +2,48 @@ partdown 3
 part "S31 dust plug" {
   material "PETG"
   color "#242528"
-  made by print(walls: 2, infill: 100)
+  made by print(walls: 4, infill: 100)
   or made by print(process: "SLS"), material "PA12"
 
   // Closes the opening for the optical cable while none is plugged in: keeps dust out and the red light in
-  param width: length = 5.9 mm in 5.6..6.1 mm "Width of the plug (its opening is 6.2 wide)"
-  param bump: length = 0.25 mm in 0..0.45 mm "How far the two bumps stand out"
-  // The middle of the opening, as in the top
+  // why: one solid block without springy arms. Such arms stand upright in the printer, and bending pulls their layers apart
+  param width: length = 5.8 mm in 5.5..6.0 mm "Width of the block (its opening is 6.2 wide)"
+  param grip: length = 0.1 mm in 0..0.25 mm "How far each of the two ribs presses into the opening's side"
+  // The middle of the opening, and the outside of the back wall, as in the top
   let mid_x = 3.75 mm
   let mid_z = 10.05 mm
+  let rear = 33.8 mm
   let half = width / 2
-  let arm = 0.9 mm
+  let reach = 3.10 mm + grip
 
-  sketch head_plan on xz(-33.8 mm) { head_shape = rect(8.4 mm, 7.6 mm, center: [mid_x, mid_z], corner: 1.4 mm) }
-  head = extrude(head_plan, 1.4 mm, down: true)
-  soft_edge = chamfer(edges(head.end, head.sides), 0.4 mm)
-  // Two springy arms with the outline of a cable's plug
-  // why: they start right at the head, since a longer arm bends without cracking
-  sketch arm_plan on xz(-34 mm) { arms = polygon([[mid_x - half, mid_z + half], [mid_x + half, mid_z + half], [mid_x + half, mid_z - half + 1.25 mm], [mid_x + half - 1.25 mm, mid_z - half], [mid_x - half + 1.25 mm, mid_z - half], [mid_x - half, mid_z - half + 1.25 mm]]) - rect(width - 2 * arm, width + 2 mm, center: [mid_x, mid_z]) }
-  arms = extrude(arm_plan, 5.4 mm)
-  // The bumps click into the notches for the bumps of a cable's plug, 3.1 behind the wall
-  sketch bump_plan on xy(mid_z - 1.1 mm) {
-    left_bump = polygon([[mid_x - half + 0.2 mm, 31.4 mm], [mid_x - half - bump, 30.85 mm], [mid_x - half - bump, 30.55 mm], [mid_x - half + 0.2 mm, 29.6 mm]])
-    right_bump = polygon([[mid_x + half - 0.2 mm, 31.4 mm], [mid_x + half + bump, 30.85 mm], [mid_x + half + bump, 30.55 mm], [mid_x + half - 0.2 mm, 29.6 mm]])
+  // The cap covers the opening with its two round ears
+  sketch cap_plan on xz(0 - rear) { cap_shape = rect(9.6 mm, 7.6 mm, center: [mid_x, mid_z], corner: 1.4 mm) }
+  cap = extrude(cap_plan, 2 mm, down: true)
+  soft_edge = chamfer(edges(cap.end, cap.sides), 0.4 mm)
+  // The block has the outline of a cable's plug
+  sketch block_plan on xz(0 - rear - 0.2 mm) { block_shape = polygon([[mid_x - half, mid_z + half], [mid_x + half, mid_z + half], [mid_x + half, mid_z - half + 1.25 mm], [mid_x + half - 1.25 mm, mid_z - half], [mid_x - half + 1.25 mm, mid_z - half], [mid_x - half, mid_z - half + 1.25 mm]]) }
+  block = extrude(block_plan, 5.6 mm)
+  lead_in = chamfer(edges(block.end, block.sides), 0.5 mm)
+  // Two pointed ribs hold it. Pushing it in for the first time presses their edges flat, which makes up for the printer
+  // why: above the ears and the notches of the opening, where its sides are plain
+  sketch rib_plan on xz(0 - rear - 0.2 mm) {
+    left_rib = polygon([[mid_x - half + 0.2 mm, mid_z + 1.45 mm], [mid_x - half, mid_z + 1.6 mm], [mid_x - reach, mid_z + 2 mm], [mid_x - half, mid_z + 2.4 mm], [mid_x - half + 0.2 mm, mid_z + 2.55 mm]])
+    right_rib = polygon([[mid_x + half - 0.2 mm, mid_z + 1.45 mm], [mid_x + half, mid_z + 1.6 mm], [mid_x + reach, mid_z + 2 mm], [mid_x + half, mid_z + 2.4 mm], [mid_x + half - 0.2 mm, mid_z + 2.55 mm]])
   }
-  bumps = extrude(bump_plan, 2.2 mm)
-  // A notch for a fingernail
-  sketch nail_plan on xz(-33.8 mm) { nail = rect(3 mm, 1.4 mm, center: [mid_x, mid_z + 3.8 mm]) }
-  nail = cut(nail_plan, depth: 0.5 mm)
+  ribs = extrude(rib_plan, 3.2 mm)
+  // Their front ends slope, so that they start by themselves
+  sketch slope_plan on xy(mid_z + 2.8 mm) {
+    left_slope = polygon([[mid_x - half, rear - 3.2 mm], [mid_x - half - 1 mm, rear - 1.2 mm], [mid_x - half - 1 mm, rear - 3.2 mm]])
+    right_slope = polygon([[mid_x + half, rear - 3.2 mm], [mid_x + half + 1 mm, rear - 1.2 mm], [mid_x + half + 1 mm, rear - 3.2 mm]])
+  }
+  slopes = cut(slope_plan, depth: 1.6 mm)
+  // Fingernails go under the cap at its left and right edge
+  sketch nail_plan on xy(mid_z + 4 mm) {
+    left_nail = polygon([[mid_x - 4.8 mm, rear], [mid_x - 4 mm, rear], [mid_x - 4.8 mm, rear + 1 mm]])
+    right_nail = polygon([[mid_x + 4.8 mm, rear], [mid_x + 4 mm, rear], [mid_x + 4.8 mm, rear + 1 mm]])
+  }
+  nails = cut(nail_plan, depth: 8 mm)
 
   frame origin_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
-  frame print_bed = place(origin: [mid_x, 35.2 mm, mid_z], z: [0, 1, 0], x: [1, 0, 0])
+  frame print_bed = place(origin: [mid_x, rear + 2 mm, mid_z], z: [0, 1, 0], x: [1, 0, 0])
 }
