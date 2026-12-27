@@ -91,6 +91,7 @@ class Speaker extends ChangeNotifier {
   late final _lineIn = Dragged<bool>((v) => client.setLineIn(v), _settingChanged);
   late final _mixLineIn = Dragged<bool>((v) => client.setMixLineIn(v), _settingChanged);
   late final _optical = Dragged<bool>((v) => client.setOptical(v), _settingChanged);
+  late final _outputDelay = Dragged<int>((v) => client.setOutputDelay(v), _settingChanged);
 
   int get volume => _volume.value ?? status?.volume ?? 0;
   bool get muted => _muted.value ?? status?.muted ?? false;
@@ -99,6 +100,7 @@ class Speaker extends ChangeNotifier {
   bool? get lineIn => status?.lineIn == null ? null : _lineIn.value ?? status!.lineIn;
   bool? get mixLineIn => status?.mixLineIn == null ? null : _mixLineIn.value ?? status!.mixLineIn;
   bool? get optical => status?.optical == null ? null : _optical.value ?? status!.optical;
+  int? get outputDelay => status?.outputDelay == null ? null : _outputDelay.value ?? status!.outputDelay;
 
   /// Right after a press, what was asked for: the sender takes a moment.
   bool get playing =>
@@ -113,6 +115,7 @@ class Speaker extends ChangeNotifier {
   void setLineIn(bool v) => unawaited(_lineIn.set(v));
   void setMixLineIn(bool v) => unawaited(_mixLineIn.set(v));
   void setOptical(bool v) => unawaited(_optical.set(v));
+  void setOutputDelay(int v) => unawaited(_outputDelay.set(v.clamp(0, 500)));
 
   Future<void> playPause() {
     if (_commanding) return Future.value();
@@ -182,7 +185,7 @@ class Speaker extends ChangeNotifier {
     if (_disposed) return;
     final from = client;
     final caughtUp = [
-      for (final d in [_volume, _muted, _brightness, _chime, _lineIn, _mixLineIn, _optical]) d.catchUp(),
+      for (final d in [_volume, _muted, _brightness, _chime, _lineIn, _mixLineIn, _optical, _outputDelay]) d.catchUp(),
     ];
     try {
       final s = await from.status();

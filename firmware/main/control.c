@@ -15,6 +15,7 @@
 #include "linein.h"
 #include "live.h"
 #include "optical.h"
+#include "output_delay.h"
 #include "audio.h"
 #include "esp_app_desc.h"
 #include "esp_heap_caps.h"
@@ -247,7 +248,7 @@ static esp_err_t status_get(httpd_req_t *req)
              "\"dlna\":{\"state\":\"%s\",\"format\":\"%s\"},"
              "\"sync\":{\"leader\":\"%s\",\"error_us\":%ld,\"ppm\":%.2f,\"clock_error_us\":%lu,"
              "\"received\":%lu,\"recovered\":%lu,\"lost\":%lu,\"resyncs\":%lu},"
-             "\"group\":%d,"
+             "\"group\":%d,\"delay_ms\":%d,"
              "\"track\":{\"title\":\"%s\",\"artist\":\"%s\",\"album\":\"%s\"},"
              "\"sample_rate\":%lu,\"bits\":%u,\"paused\":%s,\"muted\":%s,"
              "\"ip\":\"%s\",\"ssid\":\"%s\",\"hostname\":\"%s\",\"setup_ap\":\"%s\","
@@ -268,7 +269,7 @@ static esp_err_t status_get(httpd_req_t *req)
              dlna, dlna_fmt,
              sy.leader, (long)sy.error_us, sy.ppm, (unsigned long)sy.clock_error_us,
              (unsigned long)sy.received, (unsigned long)sy.recovered, (unsigned long)sy.lost,
-             (unsigned long)sy.resyncs, group,
+             (unsigned long)sy.resyncs, group, output_delay_ms(),
              title_js, artist_js, album_js,
              (unsigned long)st.sample_rate, (unsigned)st.bits,
              st.paused ? "true" : "false", st.muted ? "true" : "false",
@@ -650,6 +651,19 @@ static esp_err_t optical_post(httpd_req_t *req)
 }
 #endif
 
+#if CONFIG_ARIA_SYNC
+// POST /api/delay?ms=0 to 500: what is connected to this speaker is that late; a group makes up for it
+static esp_err_t delay_post(httpd_req_t *req)
+{
+    if (output_delay_set(query_int(req, "ms", -1)) != ESP_OK) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "ms=0 to 500");
+    }
+    char json[32];
+    snprintf(json, sizeof(json), "{\"delay_ms\":%d}", output_delay_ms());
+    return send_json(req, json);
+}
+#endif
+
 static esp_err_t reboot_post(httpd_req_t *req)
 {
     httpd_resp_sendstr(req, "restarting\n");
@@ -714,7 +728,7 @@ esp_err_t control_start(void)
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.stack_size = 8192;
     cfg.recv_wait_timeout = 15;
-    cfg.max_uri_handlers = 37;
+    cfg.max_uri_handlers = 38;
     cfg.lru_purge_enable = true;   // phones open many sockets while probing a portal
     httpd_handle_t server;
     esp_err_t err = httpd_start(&server, &cfg);
@@ -757,6 +771,7 @@ esp_err_t control_start(void)
 #if CONFIG_ARIA_SYNC
         {.uri = "/api/group", .method = HTTP_GET, .handler = group_get},
         {.uri = "/api/group", .method = HTTP_POST, .handler = group_post},
+        {.uri = "/api/delay", .method = HTTP_POST, .handler = delay_post},
 #endif
 #if CONFIG_FREERTOS_USE_TRACE_FACILITY && CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS
         {.uri = "/api/tasks", .method = HTTP_GET, .handler = tasks_get},

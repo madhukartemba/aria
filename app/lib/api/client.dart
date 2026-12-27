@@ -84,6 +84,9 @@ class AriaClient {
 
   Future<void> setOptical(bool on) => _send('POST', '/api/optical', query: {'on': on ? '1' : '0'});
 
+  /// How late the sound of what is connected to the speaker's output is, 0 to 500 ms.
+  Future<void> setOutputDelay(int ms) => _send('POST', '/api/delay', query: {'ms': '${ms.clamp(0, 500)}'});
+
   Future<void> setBrightness(int percent) =>
       _send('POST', '/api/display', query: {'brightness': '${percent.clamp(1, 100)}'});
 

@@ -179,7 +179,11 @@ void main() {
     await until(t, () => s.status!.sleep == Duration.zero && !shown(find.text('Turn off')));
 
     await t.tap(find.byTooltip('Settings'));
-    await until(t, () => shown(find.text('Signal')) && !shown(find.byTooltip('Settings')));
+    await until(t, () => shown(find.text('Output delay')) && !shown(find.byTooltip('Settings')));
+    await t.tap(find.byType(Slider).first); // in the middle
+    await until(t, () => s.status!.outputDelay == 250);
+    expect(find.text('250 ms'), findsOneWidget);
+    await t.scrollUntilVisible(find.text('Signal'), 200, scrollable: find.byType(Scrollable).last);
     expect(find.text('Strong (-52 dBm)'), findsOneWidget);
     s.setMuted(true);
     await until(t, () => s.status!.muted);
@@ -187,6 +191,8 @@ void main() {
     await t.tap(find.text('Play a sound'));
     await until(t, () => shown(find.text('Garden is muted')));
 
+    await t.ensureVisible(find.text('Network'));
+    await t.pump();
     await t.tap(find.text('Network'));
     await until(t, () => shown(find.text('Café Guest')) && !shown(find.text('Signal')));
     await t.tap(find.text('Fake Wi-Fi'));

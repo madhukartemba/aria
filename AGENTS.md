@@ -96,7 +96,7 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
   briefly runs the clock far too fast).
 - The stream buffer is our own ring: a reset of FreeRTOS's clears all 3 MB with interrupts off.
 - **Group:** with `audio_tap_enable()` playback goes through `read_line()`: it starts at a set time, 200 ms
-  later than otherwise, and follows the source's clock with `audio_trim_rate` instead of
+  later than otherwise (more if a speaker has an output delay: `output_delay.c`, `fit_lead()` in `group.c`), and follows the source's clock with `audio_trim_rate` instead of
   `drift_correct`. A "line" is a stretch without a break; `audio_tap_get/read` give `group.c` the frames
   ahead of the output and their times. A source's real target level is `target_ms`, not its `prebuffer_ms`.
 - **Direct** (line-in, `cfg.direct`): the audio task takes each of the ADC's buffers itself and puts it into the output buffer that is played next, instead of the last one of the
@@ -222,16 +222,17 @@ group only the leader fades: the others play on until the pause.
   After 45 s offline it opens an open AP `Aria-Setup-XXXX` (APSTA) with a captive DNS
   (`captive.c`) and the web app's setup wizard; it closes 60 s after connecting.
   `net_set_wifi` tries a new network and reverts to the previous one on failure, saving
-  only on success. mDNS: `<hostname>.local`, `_aria._tcp` (TCP port) and `_http._tcp`.
+  only on success. mDNS: `<hostname>.local`, where the hostname follows the speaker's name
+  (`hostname_from()`: "Living Room" is `living-room.local`), `_aria._tcp` (TCP port) and `_http._tcp`.
 - `name.c`: the fixed ID (`name_id`, the MAC; in `/status`, mDNS TXT) and the speaker name in NVS (`device`/`name`); `name_set` pushes it live to mDNS,
   AirPlay and DLNA (SSDP byebye + alive).
 - `control.c`: HTTP server on port 80: the web app and assets, `GET /status` (JSON
   with everything the UI shows), `/volume?level=`, `/mute?on=`, `/tone`, `GET|POST
-  /name`, `GET /api/wifi/scan`, `POST /api/wifi`, `POST /api/usb?on=`, `POST /api/chime?on=`, `POST /api/linein?on=` and `?mix=`, `POST /api/optical?on=`, `POST /api/display?brightness=`, `GET|POST /api/touch` (S3 only),
+  /name`, `GET /api/wifi/scan`, `POST /api/wifi`, `POST /api/usb?on=`, `POST /api/chime?on=`, `POST /api/linein?on=` and `?mix=`, `POST /api/optical?on=`, `POST /api/delay?ms=`, `POST /api/display?brightness=`, `GET|POST /api/touch` (S3 only),
   `GET|POST /api/eq`, `GET|POST /api/group`, `POST /api/control?cmd=`, `POST /api/sleep?minutes=`,
   `POST /api/reboot`, `POST /api/reset` (erases NVS), `POST /ota`. While the setup AP is up,
   unknown URLs redirect to the setup page.
-- NVS namespaces: `audio` (volume, chime, eq), `device` (name, usb_audio, brightness), `wifi` (ssid, pass),
+- NVS namespaces: `audio` (volume, chime, eq), `device` (name, usb_audio, brightness, delay_ms), `wifi` (ssid, pass),
   `group` (members).
 
 ## Phone app (`app/`)

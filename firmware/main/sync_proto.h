@@ -2,6 +2,7 @@
 // Packets between the leader and the followers of a group; docs/sync.md describes them.
 // Little-endian.
 
+#include <stddef.h>
 #include <stdint.h>
 
 enum { P_HELLO = 1, P_AUDIO, P_END, P_TIME_REQ, P_TIME_RESP, P_RESEND, P_REPORT, P_PROBE };
@@ -46,6 +47,8 @@ typedef struct __attribute__((packed)) {
     uint32_t clock_error_us, rtt_min_us;
     uint32_t received, recovered, lost, late, resend_requests, resyncs;
     uint32_t buffered_ms;
-    char id[12];        // the speaker's fixed ID (name.h); older firmware leaves this out
+    char id[12];        // the speaker's fixed ID (name.h); older firmware leaves this and the rest out
+    uint16_t delay_ms;  // it plays everything this much before its time (output_delay.h)
 } report_t;
-#define REPORT_MIN (sizeof(report_t) - 12)
+#define REPORT_MIN offsetof(report_t, id)
+#define REPORT_WITH_ID offsetof(report_t, delay_ms)

@@ -22,6 +22,9 @@ curl -X POST http://192.168.0.50/api/group                # each on its own agai
   `mac_speaker.py 192.168.0.60 192.168.0.61`.
 - The Android app can make the phone a member as well (**This phone**): it runs the same `sync.c`. A Bluetooth
   headphone on it is later than the 200 ms sent ahead allow; it then plays that much after the others.
+- What is connected to a speaker may add a delay of its own: an Echo's or a TV's line-in, a Bluetooth sender.
+  `POST /api/delay?ms=200` on that speaker (**Output delay** in the settings of both apps, up to 500 ms) makes
+  it play that much before the others. Set it by ear. The leader then starts later by as much as it has to.
 - USB is heard about 0.25 s later than without a group, too late for the picture of a film.
   The other sources have that much buffered anyway.
 - The group is kept over a restart. A member that has got another IP address is found again
@@ -77,6 +80,12 @@ interrupted either; the follower joins once it is free.
 5. **After the end of a group** the leader goes on reading its socket. Followers that missed the
    goodbye ask for 3 s more, and packets that nobody reads keep the Wi-Fi driver's receive
    buffers: once 64 waited, the leader was off the network until it was restarted.
+
+6. **Output delays** (`output_delay.c`). A follower whose sound is heard later than it leaves the DAC plays
+   everything that much before `play_at` and says so in its REPORT. The leader sends 200 ms ahead plus the largest
+   of these delays, in steps of 100 ms. A longer lead is set at once, which breaks off the music for as long
+   if the source has too little buffered (USB, line-in); a shorter one waits for the next pause. The
+   leader's own delay is added to every `play_at` instead, as the others have to wait for it.
 
 ## Measured with an Aria as leader
 
@@ -137,11 +146,11 @@ each stream).
 | 4 TIME_REQ | to leader | t1 i64 |
 | 5 TIME_RESP | to follower | t1, t2 (request received), t3 (answer sent), i64 each; speed f32: how many ppm faster than `rate` the leader plays right now (may be left out: 0) |
 | 6 RESEND | to leader | seq u32, mask u64: bit n asks for seq + n |
-| 7 REPORT | to leader | state and statistics once a second and the speaker's ID, see `report_t` in `sync_proto.h` |
+| 7 REPORT | to leader | state and statistics once a second, the speaker's ID and its output delay, see `report_t` in `sync_proto.h` |
 | 8 PROBE | to leader | at i64: when a click left the chip (development builds) |
 
 - Times are microseconds on the leader's clock, which may start anywhere but must not jump.
 - `frames` is the same for the whole session (at least 64) and the samples are at most
   1440 bytes: 352 frames for s16, 240 for s24. Rates from 8 to 96 kHz.
-- Send 200 ms ahead. A follower holds 512 packets, 1.3 s at 96 kHz/24-bit.
+- Send 200 ms ahead, plus the largest `delay_ms` in the reports. A follower holds 512 packets, 1.3 s at 96 kHz/24-bit.
 - A new session replaces the old one. A follower gives up 3 s after the last packet.

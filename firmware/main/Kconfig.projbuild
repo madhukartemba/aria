@@ -13,8 +13,11 @@ menu "Aria"
         default "Aria"
 
     config ARIA_HOSTNAME
-        string "Hostname (DHCP and mDNS, <name>.local)"
+        string "Hostname if the speaker's name has no usable letters"
         default "aria"
+        help
+            The hostname (DHCP and mDNS, <hostname>.local) follows the speaker's name: "Living Room" is
+            living-room.local.
 
     config ARIA_STREAM_PORT
         int "TCP port for the raw PCM stream"

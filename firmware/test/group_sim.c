@@ -17,6 +17,7 @@
 #include <unistd.h>
 #include "audio.h"
 #include "group.h"
+#include "output_delay.h"
 #include "sync.h"
 #include "sync_core.h"
 #ifdef SIM_MAC_OUT
@@ -445,6 +446,9 @@ esp_err_t mdns_query_ptr(const char *type, const char *proto, uint32_t ms, size_
     return ESP_OK;
 }
 
+static volatile int s_delay_ms;
+int output_delay_ms(void) { return s_delay_ms; }
+
 // ---- the rest of the firmware -------------------------------------------------------------------------
 
 extern const uint8_t no_chime_start[] __asm("_binary_chime_raw_start");
@@ -577,6 +581,8 @@ int main(int argc, char **argv)
             audio_play_tone(440, 100);
         } else if (!strcmp(what, "cut")) {
             s_cut = atoi(rest);
+        } else if (!strcmp(what, "delay")) {
+            s_delay_ms = atoi(rest);
         } else if (!strcmp(what, "volume")) {
             audio_set_volume(atoi(rest), false);
         } else if (!strcmp(what, "mute")) {

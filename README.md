@@ -52,7 +52,8 @@ With no Wi-Fi set up (or if it can't reach its network for 45 s), Aria opens an 
 Wi-Fi network called **Aria-Setup-XXXX**. Join it with a phone: the setup page opens on
 its own (or go to `http://192.168.4.1/`). Name the speaker, pick your Wi-Fi, enter the
 password. Aria saves the network once it has joined, and the setup network closes a
-minute later. Then open `http://aria.local/` on your own Wi-Fi.
+minute later. Then open `http://aria.local/` on your own Wi-Fi. The address follows the
+name: a speaker called "Living Room" is at `http://living-room.local/`.
 
 A network Aria can't join is never saved: it goes back to the one that worked.
 Settings → Reset to factory settings forgets the network, name and volume.
@@ -70,6 +71,7 @@ An Android app (7.0 or newer) that finds every Aria on the Wi-Fi by itself:
   and one slider for all of them
 - this phone in the group too: it plays along in time, at its own volume, also with the screen off (Android 8 or newer)
 - sleep timer: the music fades out and pauses
+- output delay: for a speaker that is late in a group because of what is connected to it (an Echo's line-in, a TV)
 - line-in and optical output: on or off, and whether line-in is mixed into other music
 - playing this phone's sound: what YouTube Music and other apps play is heard on Aria, half a second later, or with "Low delay" about 0.15 s later (for videos; a Wi-Fi that hangs is heard then)
   (Android 10 or newer; some apps do not allow it). Its notification has the speaker's volume and Stop, so the app can stay closed
@@ -120,7 +122,7 @@ flutter install
   `curl --data-binary @ParametricEQ.txt http://aria.local/api/eq`. "Automatic level"
   lowers the volume just enough that boosts don't distort. When off, audio passes through
   untouched.
-- **Web app**: `http://aria.local/` (or the speaker's IP). Now playing (with track
+- **Web app**: `http://aria.local/` (its name with `.local`, or the speaker's IP). Now playing (with track
   details, if the sender shares them; a Mac sending all its sound over AirPlay does not), volume and mute; Settings has rename, the startup sound, Wi-Fi, firmware update
   from a `.bin` file, restart and factory reset. On a phone, "Add to Home
   Screen" makes it an app icon.
@@ -129,12 +131,14 @@ flutter install
   name as the body), `POST /api/usb?on=0` (USB audio, applies after restart),
   `POST /api/chime?on=0` (startup sound), `POST /api/display?brightness=60` (1 to 100), `GET|POST /api/eq` (equalizer),
   `POST /api/control?cmd=playpause` (or `next`, `prev`, `seek&ms=90000`),
+  `POST /api/delay?ms=200` (what is connected to the output is that late, up to 500: a group makes up for it),
   `POST /api/sleep?minutes=30` (sleep timer, up to 600; 0 turns it off),
   `POST /ota` (firmware), `POST /api/reboot`, `POST /api/reset`.
 - **Display** (optional, 0.91" OLED, `docs/wiring.md`): title and artist, level bars and progress while playing, the volume when it
   changes, name and IP address when idle. It turns off after a minute without sound. Its brightness is in the web app's Settings.
 - **Rename**: on the web app, or `curl --data-binary 'Living Room' http://aria.local/name`.
-  AirPlay and DLNA pick it up right away (no reboot) and it is kept across reboots.
+  AirPlay and DLNA pick it up right away (no reboot) and it is kept across reboots. Its address
+  changes with it: `http://living-room.local/`.
 
 ## DLNA notes
 

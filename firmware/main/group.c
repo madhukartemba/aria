@@ -1,7 +1,8 @@
 // Leader side of synchronized playback: sends what this speaker is about to play to the
 // other speakers of its group, with the time at which it will be heard here (docs/sync.md).
 //
-// The audio core plays as always, only LEAD_MS later. One task reads ahead in its buffer
+// The audio core plays as always, only some time later: LEAD_MS, or more
+// if one of the others has to play early (output_delay.h). One task reads ahead in its buffer
 // (audio_tap_*), sends the packets, and answers questions about our clock and requests for
 // lost packets. While nothing plays it keeps a session without audio open, so the followers
 // know our clock when the music starts.
@@ -26,6 +27,7 @@
 #include "name.h"
 #include "net.h"
 #include "nvs.h"
+#include "output_delay.h"
 #include "sdkconfig.h"
 #include "sync_proto.h"
 
@@ -37,11 +39,11 @@ static const char *TAG = "group";
 #error "lwIP needs room for the addresses of the whole group: see firmware/CMakeLists.txt"
 #endif
 
-#define LEAD_MS        200
-#define LEAD_US        (LEAD_MS * 1000LL)
+#define LEAD_MS        200        // from sending a packet until it is due at the speaker that plays first
+#define LEAD_STEP_MS   100        // a longer lead costs a break, so not for every step of a slider
 #define LATE_US        40000      // less time than this is not enough for a new packet...
 #define JOIN_US        150000     // ...so go on with one that is due in this time
-#define SENT           256        // packets kept for sending again (0.6 s at 96 kHz)
+#define SENT           320        // packets kept for sending again (0.8 s at 96 kHz), more than the longest lead
 #define BURST          4          // new packets at once: the Wi-Fi driver's queue is short
 #define TICK_MS        4
 #define IDLE_MS        50         // without a group
@@ -67,6 +69,7 @@ typedef struct {
 static SemaphoreHandle_t s_mx;    // the members
 static member_t s_m[GROUP_MAX];
 static int s_n;
+static uint32_t s_lead_ms = LEAD_MS;   // how far ahead of our own output we send
 static uint32_t s_gone[2 * GROUP_MAX];   // addresses that have just left: tell them to stop
 static int s_n_gone;
 static TaskHandle_t s_task;
@@ -207,9 +210,10 @@ esp_err_t group_set(const char *list, char *err, size_t err_size)
     }
     memcpy(s_m, want, sizeof(s_m));
     s_n = n;
+    if (!n) s_lead_ms = LEAD_MS;
+    audio_tap_enable(n ? s_lead_ms : 0);
     xSemaphoreGive(s_mx);
     ESP_LOGI(TAG, "%d other speakers", n);
-    audio_tap_enable(n ? LEAD_MS : 0);
     save_soon();
     return ESP_OK;
 }
@@ -290,6 +294,25 @@ static void search_if_needed(int64_t now)
                                         MALLOC_CAP_SPIRAM) != pdPASS) {
         s_searching = false;
     }
+}
+
+// A speaker that plays early needs its packets earlier. A longer lead is set at once, which may break
+// off what plays for a moment; a shorter one waits for the next pause.
+static void fit_lead(bool plays, int64_t now)
+{
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    int early = 0;
+    for (int i = 0; i < s_n; i++) {
+        if (s_m[i].confirmed && alive(&s_m[i], now) && s_m[i].r.delay_ms > early) early = s_m[i].r.delay_ms;
+    }
+    early -= output_delay_ms();   // the others get our own delay on top (send_audio)
+    uint32_t lead = LEAD_MS + (early > 0 ? (early + LEAD_STEP_MS - 1) / LEAD_STEP_MS * LEAD_STEP_MS : 0);
+    if (s_n && (lead > s_lead_ms || (lead < s_lead_ms && !plays))) {
+        ESP_LOGI(TAG, "sending %" PRIu32 " ms ahead", lead);
+        s_lead_ms = lead;
+        audio_tap_enable(lead);
+    }
+    xSemaphoreGive(s_mx);
 }
 
 // ---- sending ------------------------------------------------------------------------------
@@ -382,15 +405,16 @@ static void pack(uint8_t *out, const int32_t *in, int samples)
 static void send_audio(const audio_tap_t *t, int64_t now)
 {
     static int32_t pcm[352 * 2];
+    const int64_t lead = s_lead_ms * 1000LL, own_delay = output_delay_ms() * 1000LL;
     int64_t frame = (int64_t)L.seq * L.frames;
     int64_t at = sync_line_time(&t->time, frame);
     if (at < now + LATE_US) {   // the group was made in the middle, or we were held up
-        L.seq += (uint32_t)ceil((double)(now + JOIN_US - at) * t->rate / 1e6 / L.frames);
+        L.seq += (uint32_t)ceil((double)(now + JOIN_US + lead - LEAD_MS * 1000 - at) * t->rate / 1e6 / L.frames);
     }
     for (int i = 0; i < BURST && !L.ended; i++) {
         frame = (int64_t)L.seq * L.frames;
         at = sync_line_time(&t->time, frame);
-        if (at > now + LEAD_US + 30000) return;   // 30 ms are in the output's own buffers
+        if (at > now + lead + 30000) return;   // 30 ms are in the output's own buffers
         int64_t there = t->end - frame;
         int frames = there >= L.frames ? L.frames : there > 0 && t->last ? (int)there : 0;
         if (frames) {
@@ -404,13 +428,13 @@ static void send_audio(const audio_tap_t *t, int64_t now)
             p->frames = L.frames;
             p->format = L.format;
             p->flags = 0;
-            p->play_at = at;
+            p->play_at = at + own_delay;   // that is when it is really heard here
             pack(p->pcm, pcm, 2 * L.frames);
             s->seq = L.seq;
             s->len = sizeof(audio_pkt_t) + L.frames * (L.format == FMT_S24 ? 6 : 4);
             tell_all(p, s->len, true);
             L.seq++;
-            L.over_at = at + (int64_t)L.frames * 1000000 / L.rate;
+            L.over_at = at + own_delay + (int64_t)L.frames * 1000000 / L.rate;
         }
         if (t->last && t->end <= (int64_t)L.seq * L.frames) {
             L.ended = true;
@@ -434,7 +458,7 @@ static void send_ends(int64_t now)
 static void on_report(member_t *m, const report_t *r, int len)
 {
     char id[13] = "";
-    if (len >= (int)sizeof(*r)) {
+    if (len >= (int)REPORT_WITH_ID) {
         memcpy(id, r->id, 12);
         for (char *c = id; *c; c++) {   // it ends up in JSON
             if (!((*c >= '0' && *c <= '9') || (*c >= 'A' && *c <= 'F'))) return;
@@ -454,6 +478,7 @@ static void on_report(member_t *m, const report_t *r, int len)
     m->confirmed = true;
     memset(&m->r, 0, sizeof(m->r));
     memcpy(&m->r, r, len < (int)sizeof(m->r) ? len : sizeof(m->r));
+    if (m->r.delay_ms > OUTPUT_DELAY_MAX_MS) m->r.delay_ms = OUTPUT_DELAY_MAX_MS;
 }
 
 static void on_packet(const uint8_t *buf, int n, const struct sockaddr_in *from, int64_t now)
@@ -524,6 +549,7 @@ static void group_task(void *arg)
 
         audio_tap_t t;
         audio_tap_get(&t);
+        fit_lead(t.line, now);
         if (t.line && (t.rate < 8000 || t.rate > 96000)) t.line = 0;
         L.ppm = t.line ? t.ppm : 0;
         if (!L.id) {
@@ -557,7 +583,7 @@ esp_err_t group_start(void)
     esp_err_t err = esp_timer_create(&ta, &s_save_timer);
     if (err != ESP_OK) return err;
     load();
-    if (s_n) audio_tap_enable(LEAD_MS);
+    if (s_n) audio_tap_enable(s_lead_ms);
     TaskHandle_t task;
     if (xTaskCreatePinnedToCoreWithCaps(group_task, "group", 5120, NULL, 13, &task, 0,
                                         MALLOC_CAP_SPIRAM) != pdPASS) {   // it never writes flash

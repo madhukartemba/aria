@@ -21,6 +21,7 @@
 #include "lwip/sockets.h"
 #include "sdkconfig.h"
 #include "name.h"
+#include "output_delay.h"
 #include "sync_core.h"
 #include "sync_proto.h"
 #if CONFIG_ARIA_SYNC_PROBE
@@ -135,24 +136,36 @@ static bool render(int32_t *out, size_t frames, int64_t heard_us)
         xSemaphoreGive(s_mx);
         return false;
     }
-    double now = (double)sync_clock_to_leader(&S.clock, heard_us);
+    // What is connected to this speaker may add a delay of its own: play that much earlier.
+    double now = (double)sync_clock_to_leader(&S.clock, heard_us) + output_delay_ms() * 1000.0;
     double err = now - due(S.pos);   // > 0: late
+    int hold = 0;                    // frames of silence before S.pos
     if (!S.aligned || fabs(err) > REALIGN_US) {
-        S.pos += llround(err * S.rate / 1e6);
+        int64_t before = S.pos, jump = llround(err * S.rate / 1e6);
+        S.pos += jump;
         if (S.pos < -(int64_t)S.rate * EARLY_US / 1000000) {   // not yet
             S.aligned = false;
             xSemaphoreGive(s_mx);
             return false;
         }
-        if (S.aligned) {
+        if (S.aligned && jump < 0 && fabs(now - due(S.pos)) > REALIGN_US) {
+            // The leader's times have a step here (its own output delay was changed), and what comes
+            // before it is due at the old ones: wait.
+            S.pos = before;
+            hold = -jump < (int64_t)frames ? (int)-jump : (int)frames;
+        }
+        if (S.aligned && S.gain) {   // else it is still waiting
             S.st.resyncs++;
             ESP_LOGW(TAG, "%.1f ms off after %" PRIu32 " packets: realigning", err / 1000, S.st.received);
         }
         S.aligned = true;
         S.gain = 0;
         S.err_sum = S.err_n = 0;
-        err = now - due(S.pos);
+        err = hold ? 0 : now - due(S.pos);
     }
+    memset(out, 0, hold * 8);
+    out += 2 * hold;
+    frames -= hold;
     for (int i = 0; i < (int)frames;) {
         int64_t p = S.pos + i;
         int n = (int)frames - i;
@@ -378,6 +391,8 @@ void sync_get_stats(sync_stats_t *out)
     xSemaphoreGive(s_mx);
 }
 
+static int s_told_delay;         // to the leader
+
 static void send_report(void)
 {
     sync_stats_t st;
@@ -388,6 +403,7 @@ static void send_report(void)
         .clock_error_us = st.clock_error_us, .rtt_min_us = st.rtt_min_us,
         .received = st.received, .recovered = st.recovered, .lost = st.lost, .late = st.late,
         .resend_requests = st.resend_requests, .resyncs = st.resyncs, .buffered_ms = st.buffered_ms,
+        .delay_ms = s_told_delay = output_delay_ms(),
     };
     memcpy(r.id, name_id(), sizeof(r.id));
     send_leader(&r, sizeof(r), P_REPORT);
@@ -485,7 +501,7 @@ static void sync_task(void *arg)
             send_leader(&t, sizeof(t), P_TIME_REQ);
         }
         request_missing((uint32_t)(now / 1000));
-        if (now >= next_report) {
+        if (now >= next_report || output_delay_ms() != s_told_delay) {   // the leader may have to send earlier
             next_report = now + 1000000;
             send_report();
         }

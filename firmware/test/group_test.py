@@ -18,7 +18,7 @@ lwip/sockets.h mdns.h name.h net.h nvs.h sdkconfig.h soc/i2s_struct.h""".split()
 def build(tmp, *extra):
     src = os.path.join(tmp, "src")     # copies, so that "name.h" and "net.h" can be stubs as well
     os.makedirs(src)
-    for f in "audio.c audio.h sync.c sync.h sync_core.c sync_core.h sync_proto.h group.c group.h eq.h leds.h".split():
+    for f in "audio.c audio.h sync.c sync.h sync_core.c sync_core.h sync_proto.h group.c group.h eq.h leds.h output_delay.h".split():
         shutil.copy(os.path.join(MAIN, f), src)
     for s in STUBS:
         path = os.path.join(src, s)
@@ -86,9 +86,10 @@ class Test:
             self.check(s[0].ask("group " + " ".join(x.ip for x in s[1:])) == "ok", "group made")
         return s
 
-    def compare(self, leader, other, first, last, limit_us, what, holes=0, skip_s=0.0, bits=16):
+    def compare(self, leader, other, first, last, limit_us, what, holes=0, skip_s=0.0, bits=16, early_ms=0):
         """The other speaker plays frames first..last when the leader does. Where the leader breaks
-        off, the other one may play some ms more, which the leader plays later on ("extra")."""
+        off, the other one may play some ms more, which the leader plays later on ("extra").
+        early_ms: it is to play that much before the leader."""
         lead = [r for r in leader.played() if r[1] + r[2] > first and r[1] < last]
         mine = [r for r in other.played() if r[1] + r[2] > first and r[1] < last]
         if not lead or not mine:
@@ -101,7 +102,7 @@ class Test:
             mid = frame + count // 2
             k = bisect.bisect_right(starts, mid) - 1
             if k >= 0 and mid < lead[k][1] + lead[k][2] and at - begins >= skip_s * 1e6:
-                e = at + (mid - frame) * 1e6 / rate - lead[k][0] - (mid - lead[k][1]) * 1e6 / lead[k][3]
+                e = at + (mid - frame) * 1e6 / rate - lead[k][0] - (mid - lead[k][1]) * 1e6 / lead[k][3] + early_ms * 1000
                 if e < -100000 and holes:
                     extra += count
                 else:
@@ -312,7 +313,45 @@ def unread(t):
     for x in t.speakers: x.quit()
 
 
-TESTS = [airplay, hires, seek, usb, join, restart, resume, unread]
+def delay(t):
+    """Something slow is connected to a speaker's output: it plays that much before the others."""
+    a, b, c = t.group([15, -20, 10])
+    b.tell("delay 350")
+    time.sleep(1.5)   # they learn the clock, and the leader the delay
+    a.tell("play 44100 16 pull 0 1000 8 1000")
+    time.sleep(10)
+    st = b.stats()
+    t.check(st["lost"] == 0 and st["resyncs"] == 0 and a.stats()["underruns"] == 0, f"350 ms: {st}")
+    # Little buffered, set while it plays; then the leader's own output is late as well.
+    b.tell("delay 0")
+    time.sleep(1.5)
+    a.tell("play 48000 24 push 40 50 22 5000000")
+    time.sleep(5)
+    before = a.stats()["target_ms"]
+    b.tell("delay 480")
+    time.sleep(6)
+    s, lost = a.stats(), b.stats()["lost"]
+    t.check(before == 250 and s["target_ms"] == 750 and 600 < s["buffered_ms"] < 850 and s["underruns"] == 0,
+            f"buffered {before} ms before, then {s}")
+    a.tell("delay 120")
+    time.sleep(8)
+    st = c.stats()
+    t.check(b.stats()["lost"] == lost and st["lost"] == 0 and st["resyncs"] == 1, f"nothing lost afterwards, one step: {b.stats()}, {st}")
+    time.sleep(6)
+    for x in t.speakers: x.quit()
+    t.whole(b, 1000, 1000 + 44100 * 8, "speaker 2")
+    t.compare(a, b, 1000, 1000 + 44100 * 8, 300, "350 ms early", early_ms=350)
+    t.compare(a, c, 1000, 1000 + 44100 * 8, 300, "the third one")
+    first = 5000000
+    t.compare(a, b, first, first + 48000 * 4, 300, "no delay", bits=24)
+    t.compare(a, b, first + 48000 * 7, first + 48000 * 10, 300, "480 ms early", early_ms=480, bits=24)
+    t.compare(a, c, first + 48000 * 7, first + 48000 * 10, 300, "the third one meanwhile", bits=24)
+    t.compare(a, b, first + 48000 * 13, first + 48000 * 22, 300, "against a leader that is 120 ms late", early_ms=360, bits=24)
+    t.compare(a, c, first + 48000 * 13, first + 48000 * 22, 300, "the third one after the leader", early_ms=-120, bits=24)
+    t.whole(c, first + 48000 * 13, first + 48000 * 22, "the third one to its end")
+
+
+TESTS = [airplay, hires, seek, usb, join, restart, resume, unread, delay]
 
 
 def main():

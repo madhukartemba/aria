@@ -26,6 +26,7 @@ class Status {
     this.lineIn,
     this.mixLineIn,
     this.optical,
+    this.outputDelay,
     this.liveDelay,
     this.sleep,
     this.brightness,
@@ -65,6 +66,7 @@ class Status {
       lineIn: _flag(_map(j['linein'])['enabled']),
       mixLineIn: _flag(_map(j['linein'])['mix']),
       optical: _flag(j['optical']),
+      outputDelay: j['delay_ms'] is int ? j['delay_ms'] as int : null,
       liveDelay: _map(j['live'])['active'] is bool ? _int(_map(j['live'])['delay_ms']) : null,
       sleep: j['sleep_s'] is int ? Duration(seconds: j['sleep_s'] as int) : null,
       brightness: display['present'] == true ? _int(display['brightness']).clamp(1, 100) : null,
@@ -104,6 +106,10 @@ class Status {
 
   /// Null when the firmware does not have it.
   final bool? chime, optical;
+
+  /// How much later its sound is heard because of what is connected to its output, in milliseconds: a
+  /// group makes up for it. Null when the firmware cannot do that.
+  final int? outputDelay;
 
   /// Whether it listens to its line-in, and adds that to other music instead of taking turns; null
   /// without one.

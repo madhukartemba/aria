@@ -23,10 +23,10 @@ bool net_is_connected(void);
 int net_rssi(void);            // dBm, 0 when not connected
 const char *net_ip(void);      // "" when not connected
 const char *net_ssid(void);    // network Aria uses or is trying, "" if none
-const char *net_hostname(void);
+const char *net_hostname(void);   // <this>.local; follows the speaker's name
 bool net_is_neighbour(uint32_t ip);   // another host on our Wi-Fi network; network byte order
 const char *net_setup_ap(void);   // setup AP's SSID while it is open, else ""
-void net_name_changed(void);   // re-announce the mDNS instance name
+void net_name_changed(void);   // re-announce under the new name and address (mDNS)
 
 // Try a new network; saved only once it works, otherwise Aria goes back to the old one.
 esp_err_t net_set_wifi(const char *ssid, const char *password);

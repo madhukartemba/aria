@@ -213,7 +213,7 @@ static bool s_tap_join;          // the group was made while playing: carry on w
 
 // Line-in for a group: the ADC's sound with a place in the line, far enough ahead that it is there
 // before the frame is sent to the others. audio_tap_read() and read_line() add the same samples.
-#define TRACK_FRAMES   32768     // 0.68 s at 48 kHz; more than the lead, a power of two
+#define TRACK_FRAMES   65536     // 1.37 s at 48 kHz; more than the lead, a power of two
 #define TRACK_AHEAD_MS 30        // beyond the lead
 static int32_t *s_track;         // stereo, in PSRAM
 static uint32_t s_track_line;    // whose
@@ -697,18 +697,22 @@ static void tap_levels(void)
 void audio_tap_enable(uint32_t lead_ms)
 {
     lock_both();
-    bool was = s_tap_lead_ms != 0;
+    uint32_t was = s_tap_lead_ms;
     s_tap_lead_ms = lead_ms;
     if (lead_ms) s_direct = false;   // the source sees it and fills the buffer from now on
     if (!lead_ms) {
         line_end(false);
         if (was && !s_render) untrim();
-    } else if (!was && s_session && !s_render) {
+    } else if (lead_ms > was && s_session && !s_render) {
         tap_levels();
         if (s_state == AUDIO_PLAYING && !s_paused) {
             if (ring_used() >= MS_TO_BYTES(lead_ms + TAP_MARGIN_MS)) {
-                s_tap_join = true;
+                if (!was) s_tap_join = true;   // else the line goes on
             } else if (!s_eos) {
+                if (was) {   // start over: what is there has waited for the old lead already
+                    line_end(false);
+                    ring_reset();
+                }
                 set_state(AUDIO_BUFFERING);
             }
         }

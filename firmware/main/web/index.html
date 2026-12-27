@@ -218,6 +218,8 @@ a{color:var(--ink)}
       <label class="sw"><input type="checkbox" id="mixOn"><i></i></label></div>
     <div class="row" id="optRow" hidden><span class="k">Optical output<div class="sub" style="font-size:.8rem">The same sound, for a receiver</div></span>
       <label class="sw"><input type="checkbox" id="optOn"><i></i></label></div>
+    <div class="row" id="dlyRow" style="flex-wrap:wrap" hidden><span class="k" style="flex:1 0 100%;white-space:normal">Output delay<div class="sub" style="font-size:.8rem;white-space:normal">Raise it if this speaker is behind the others in a group, for example through an Echo's line-in</div></span>
+      <input type="range" id="dly" min="0" max="500" step="5" value="0" aria-label="Output delay in milliseconds"><span class="v" id="dlyV" style="min-width:3.6rem;text-align:right">0 ms</span></div>
     <div class="row" id="dispRow" hidden><span class="k">Display brightness</span>
       <input type="range" id="bright" min="1" max="100" value="90" aria-label="Display brightness" style="max-width:11rem"></div>
     <button class="row" id="tone"><span class="k">Play test tone</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12h3l3-8 4 16 3-8h7"/></svg></button>
@@ -285,7 +287,7 @@ a{color:var(--ink)}
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const el=(t,c,txt)=>{const e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e};
 let want=false,wantUntil=0,seekBusy=0;
-let S={},volBusy=0,chimeBusy=0,lineBusy=0,optBusy=0,brightBusy=0,view='home',setupStep=1,joinTarget='',otaBusy=false;
+let S={},volBusy=0,chimeBusy=0,lineBusy=0,optBusy=0,brightBusy=0,dlyBusy=0,view='home',setupStep=1,joinTarget='',otaBusy=false;
 
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2600)}
 async function api(path,opt){const r=await fetch(path,opt);if(!r.ok)throw new Error((await r.text())||r.statusText);const ct=r.headers.get('content-type')||'';return ct.includes('json')?r.json():r.text()}
@@ -349,6 +351,7 @@ function render(s){
   $('#ver').textContent=s.version;
   $('#eqState').textContent=s.eq?'On':'Off';
   const d=s.display||{};$('#dispRow').hidden=!d.present;if(d.present&&!brightBusy)setBright(d.brightness);
+  $('#dlyRow').hidden=s.delay_ms===undefined;if(s.delay_ms!==undefined&&!dlyBusy)setDly(s.delay_ms);
   if(!chimeBusy&&s.chime!==undefined)$('#chimeOn').checked=s.chime;
   $('#optRow').hidden=s.optical===undefined;if(!optBusy)$('#optOn').checked=!!s.optical;
   $('#lineRow').hidden=!s.linein;$('#mixRow').hidden=!s.linein||!s.linein.enabled;if(s.linein&&!lineBusy){$('#lineOn').checked=s.linein.enabled;$('#mixOn').checked=s.linein.mix}
@@ -359,6 +362,7 @@ function setVol(v){const r=$('#vol');r.value=v;r.style.setProperty('--p',v+'%');
 
 function setBright(v){const r=$('#bright');r.value=v;r.style.setProperty('--p',(v-1)/.99+'%')}
 
+function setDly(v){const r=$('#dly');r.value=v;r.style.setProperty('--p',v/5+'%');$('#dlyV').textContent=v+' ms'}
 let pollT;
 async function poll(){clearTimeout(pollT);try{render(await api('/status'))}catch(e){if(view==='setup'&&setupStep===3)lost()}
   if(view==='eq'&&E&&!eqBusy&&!eqDirty)try{eqMeta(await api('/api/eq'))}catch(e){}
@@ -461,7 +465,9 @@ $('#eqImport').onclick=async()=>{const m=$('#eqMsg');try{const r=await post('/ap
 /* ---------- settings ---------- */
 $$('[data-x]').forEach(b=>b.onclick=()=>{const x=document.getElementById(b.dataset.x);x.hidden=!x.hidden;
   if(!x.hidden&&b.dataset.x==='wifiX')wifiPicker(x.querySelector('.wifipick'),false)});
-$('#nameSave').onclick=async()=>{try{await post('/name',$('#nameIn').value.trim());toast('Renamed');$('#nameX').hidden=true;poll()}catch(e){toast(e.message)}};
+$('#nameSave').onclick=async()=>{try{await post('/name',$('#nameIn').value.trim());toast('Renamed');$('#nameX').hidden=true;const s=await api('/status');render(s);moved(s)}catch(e){toast(e.message)}};
+/* its address follows its name: go there if this page was opened by the old one */
+function moved(s){const h=s.hostname+'.local';if(/\.local$/.test(location.hostname)&&location.hostname!==h){toast('Now at '+h);setTimeout(()=>location.host=h,2500)}}
 $('#nameIn').onkeydown=e=>{if(e.key==='Enter')$('#nameSave').click()};
 $('#optOn').onchange=async e=>{optBusy=1;try{await post('/api/optical?on='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}optBusy=0};
 for(const [id,q] of [['lineOn','on'],['mixOn','mix']])$('#'+id).onchange=async e=>{lineBusy=1;try{await post('/api/linein?'+q+'='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}lineBusy=0};
@@ -469,6 +475,9 @@ $('#chimeOn').onchange=async e=>{chimeBusy=1;try{await post('/api/chime?on='+(e.
 let brightNew;   /* one request at a time, always with the latest value: the display follows the finger */
 $('#bright').addEventListener('input',async e=>{brightNew=+e.target.value;setBright(brightNew);if(brightBusy)return;brightBusy=1;
   try{while(brightNew){const v=brightNew;brightNew=0;await post('/api/display?brightness='+v)}}catch(x){brightNew=0;toast(x.message||'Could not reach Aria')}brightBusy=0});
+let dlyNew=-1;
+$('#dly').addEventListener('input',async e=>{dlyNew=+e.target.value;setDly(dlyNew);if(dlyBusy)return;dlyBusy=1;
+  try{while(dlyNew>=0){const v=dlyNew;dlyNew=-1;await post('/api/delay?ms='+v)}}catch(x){dlyNew=-1;toast(x.message||'Could not reach Aria')}dlyBusy=0});
 $('#tone').onclick=()=>{api('/tone?freq=440&ms=800').catch(()=>{});toast('Playing a 440 Hz tone')};
 $('#reboot').onclick=async()=>{if(!confirm('Restart Aria?'))return;try{await post('/api/reboot')}catch(e){}toast('Restarting…')};
 $('#reset').onclick=async()=>{if(!confirm('Forget Wi-Fi, name, volume and equalizer, and restart?'))return;

@@ -23,6 +23,7 @@ import socket
 import subprocess
 import threading
 import time
+import unicodedata
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -127,6 +128,12 @@ def parse_eq(text):
     return eq
 
 
+def hostname(name):
+    """hostname_from() in firmware/main/net.c"""
+    plain = unicodedata.normalize("NFD", name.lower()).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "-", plain.replace("'", "")).strip("-") or "aria"
+
+
 class Speaker:
     join_seconds = 3.0
     kind = "fake"                           # added to the announced name
@@ -146,6 +153,7 @@ class Speaker:
         self.lock = threading.Lock()
         self.volume, self.muted, self.chime, self.brightness = 40, False, True, 90
         self.line_in, self.mix, self.optical = True, False, False
+        self.delay = 0
         self.eq = {"on": False, "auto": True, "preamp": 0.0, "bands": []}
         self.playing, self.track, self.pos, self.since = self.source != "idle", 0, 30.0, time.time()
         self.started = time.time()
@@ -245,11 +253,11 @@ class Speaker:
                      "format": "flac" if dlna else ""},
             "sync": {"leader": self.leader[1] if self.leader else "", "error_us": 0, "ppm": 0.0, "clock_error_us": 0, "received": 0,
                      "recovered": 0, "lost": 0, "resyncs": 0},
-            "group": len(self.group),
+            "group": len(self.group), "delay_ms": self.delay,
             "track": {"title": title, "artist": artist, "album": album},
             "sample_rate": 48000 if src == "usb" else 44100, "bits": 24 if src == "usb" else 16,
             "paused": bool(src) and not self.playing, "muted": self.muted,
-            "ip": "192.0.2.1" if self.ssid else "", "ssid": self.ssid, "hostname": "aria",
+            "ip": "192.0.2.1" if self.ssid else "", "ssid": self.ssid, "hostname": hostname(self.name),
             "setup_ap": "Aria-Setup-FA4E" if self.new else "", "join": self.join,
             "join_reason": self.join_reason, "rssi": -52 if self.ssid else 0, "uptime_s": int(time.time() - self.started),
             "usb": {"enabled": True, "state": "streaming" if src == "usb" else "idle", "host": "macos" if src == "usb" else ""},
@@ -408,6 +416,12 @@ class Handler(BaseHTTPRequestHandler):
             s.optical = integer("on") != 0
             return {"enabled": s.optical}
 
+        def delay():
+            if not 0 <= integer("ms") <= 500:
+                raise Bad("ms=0 to 500")
+            s.delay = integer("ms")
+            return {"delay_ms": s.delay}
+
         def display():
             if not 1 <= integer("brightness") <= 100:
                 raise Bad("brightness=1 to 100")
@@ -441,7 +455,7 @@ class Handler(BaseHTTPRequestHandler):
             ("GET", "/api/eq"): s.eq_json, ("POST", "/api/eq"): set_eq,
             ("GET", "/api/group"): s.group_json, ("POST", "/api/group"): lambda: s.set_group(body, self.headers["Host"]),
             ("POST", "/api/sleep"): sleep, ("GET", "/tone"): tone, ("POST", "/api/reboot"): reboot,
-            ("POST", "/api/linein"): linein, ("POST", "/api/optical"): optical,
+            ("POST", "/api/linein"): linein, ("POST", "/api/optical"): optical, ("POST", "/api/delay"): delay,
             ("POST", "/api/chime"): chime, ("POST", "/api/display"): display,
             ("POST", "/api/wifi"): lambda: s.wifi(body),
             ("GET", "/api/wifi/scan"): lambda: [{"ssid": n, "rssi": r, "secure": x} for n, r, x in NETWORKS],
