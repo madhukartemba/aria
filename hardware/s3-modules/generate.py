@@ -36,6 +36,7 @@ def module_footprint(name, m):
         out.append(f'(property {q(prop)} {q("REF**" if prop == "Reference" else name)} (at {(x1 + x2) / 2:.3f} {y:.3f} 0) '
                    f'(layer {q(layer)}) (effects (font (size 1 1) (thickness 0.15))))')
     for layer, w in (("F.SilkS", 0.15), ("F.Fab", 0.1)):
+        y2 = m["body"][3] - (0.2 if name == "S3_PRO" and layer == "F.SilkS" else 0)      # its USB end is level with the board's edge
         out.append(f'(fp_rect (start {x1} {y1}) (end {x2} {y2}) (stroke (width {w}) (type {"dash" if layer == "F.SilkS" else "solid"})) '
                    f'(fill no) (layer {q(layer)}))')
     for text, x, y, *turn in m["notes"]:           # all lettering reads the right way up from the front
@@ -300,6 +301,11 @@ def write_board():
             if net:
                 p.SetNet(codes[net])
         style_texts(b, f, ref, part)
+        for g in list(f.GraphicalItems()):         # nothing printed beyond the edge: board makers would take the board for larger
+            if g.GetLayer() == pcbnew.F_SilkS and g.GetClass() == "PCB_SHAPE":
+                box = g.GetBoundingBox()
+                if box.GetTop() < 200000 or box.GetBottom() > (D.BOARD_H - 0.05) * 1e6 and not part["kind"] == "MODULE":
+                    g.SetLayer(pcbnew.F_Fab)
         f.Models().clear()
         if models.shape_of(part):
             m = pcbnew.FP_3DMODEL()
