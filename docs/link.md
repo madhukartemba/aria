@@ -43,3 +43,22 @@ per minute, 950 bytes every 5 ms at 54 Mbit/s, two runs of 160 s without the gro
 So other traffic on the channel matters most: a large download at home will be heard as gaps, unless the delay is longer.
 
 Not tested yet: greater distances, walls, more than two speakers.
+
+## The codec
+
+`firmware/main/link_codec.c`: 5 ms of stereo at 48 kHz in 230 bytes (about 370 kbit/s), so that four copies of every
+piece fit into packets of 950 bytes. Plain C, float, tested on a PC with `firmware/test/codec_test.c`.
+
+- MDCT of 240 samples with 120 samples of overlap: 5 ms plus 2.5 ms of delay. At 44.1 kHz a packet is 5.4 ms.
+- Every packet stands alone. A lost one is replaced by going on with the most similar stretch of the last 25 ms, and all is
+  as before 7.5 ms later. That is why nothing is predicted from the packet before, which would save bits.
+- 24 bands with a step size each, left/right or middle/side per band, a range coder whose tables follow from the neighbours'
+  sizes. The encoder looks for the finest steps that fit, starting from the last packet's. Nothing above 20 kHz is sent.
+
+Time on an S3 (one core, while it follows a group), per 5 ms: encoding 0.8 ms at best, 1.1 on average; decoding 0.5 and
+0.6; filling a gap 1.2 to 2.3. The code is in internal RAM (10 KB), else it takes 40 % longer.
+
+Compared with Opus (libopus, 5 ms, low delay, the same 230 bytes) in the noise by frequency, on 13 pieces of 15 to 20 s:
+total noise 27 to 53 dB below the music, Opus 25 to 32. On eight pieces from a line-in it is lower in nearly every band by 0 to 10 dB. On dense, loud
+music it is lower at the bottom, but 1 to 5 dB higher than Opus's from 500 Hz up in the worst piece. These are measurements, not a
+listening test.

@@ -1,4 +1,6 @@
 #include "link_test.h"
+#include "link_codec.h"
+#include <math.h>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -233,6 +235,80 @@ static int query(const char *q, const char *key, int def)
 // POST /api/link?do=listen            on every speaker first
 // POST /api/link?do=send&mac=ffffffffffff&rate=9&size=250&gap=5000&n=4000     directly
 // POST /api/link?do=send&ip=192.0.2.5&size=250&gap=5000&n=4000                 through the router
+// How long the codec takes, on something between music and noise
+static struct { volatile bool done; int enc, enc_most, dec, dec_most, gap, bytes, stack, enc_least, dec_least, mdct; } C;
+
+static void codec_task(void *arg)
+{
+    enum { PACKETS = 300 };
+    link_enc_t *e = heap_caps_malloc(sizeof(*e), MALLOC_CAP_INTERNAL);
+    link_dec_t *d = heap_caps_malloc(sizeof(*d), MALLOC_CAP_INTERNAL);
+    float *pcm = heap_caps_malloc(2 * LINK_CODEC_FRAMES * sizeof(float), MALLOC_CAP_INTERNAL);
+    if (e && d && pcm) {
+        link_enc_init(e, 48000);
+        link_dec_init(d);
+        int64_t enc = 0, dec = 0;
+        float noise[2] = {0};
+        for (int p = 0; p < PACKETS; p++) {
+            for (int i = 0; i < LINK_CODEC_FRAMES; i++) {
+                int t = p * LINK_CODEC_FRAMES + i;
+                float tone = 0.2f * sinf(t * 0.03f) + 0.1f * sinf(t * 0.171f) + 0.05f * sinf(t * 0.52f);
+                for (int ch = 0; ch < 2; ch++) {
+                    noise[ch] += 0.2f * ((int32_t)esp_random() * (0.2f / 2147483648.0f) - noise[ch]);
+                    pcm[2 * i + ch] = tone + noise[ch];
+                }
+            }
+            uint8_t packet[230];
+            int64_t t0 = esp_timer_get_time();
+            int n = link_encode(e, pcm, packet, sizeof(packet));
+            int64_t t1 = esp_timer_get_time();
+            bool lost = p == PACKETS - 1;
+            link_decode(d, lost ? NULL : packet, n, pcm);
+            int64_t t2 = esp_timer_get_time();
+            enc += t1 - t0;
+            if (!C.enc_least || t1 - t0 < C.enc_least) C.enc_least = t1 - t0;
+            if (!lost && (!C.dec_least || t2 - t1 < C.dec_least)) C.dec_least = t2 - t1;
+            if (t1 - t0 > C.enc_most) C.enc_most = t1 - t0;
+            if (lost) {
+                C.gap = t2 - t1;
+            } else {
+                dec += t2 - t1;
+                if (t2 - t1 > C.dec_most) C.dec_most = t2 - t1;
+            }
+            C.bytes = n;
+            if (p % 4 == 3) vTaskDelay(1);
+        }
+        for (int i = 0; i < 20; i++) {          // silence: the transform only
+            uint8_t nothing = 0;
+            int64_t t0 = esp_timer_get_time();
+            link_decode(d, &nothing, 1, pcm);
+            int t = esp_timer_get_time() - t0;
+            if (!i || t < C.mdct) C.mdct = t;
+        }
+        C.enc = enc / PACKETS;
+        C.dec = dec / (PACKETS - 1);
+        C.stack = uxTaskGetStackHighWaterMark(NULL);
+    }
+    free(e);
+    free(d);
+    free(pcm);
+    C.done = true;
+    vTaskDelete(NULL);
+}
+
+static esp_err_t codec_get(httpd_req_t *req)
+{
+    char out[200];
+    memset(&C, 0, sizeof(C));
+    if (xTaskCreatePinnedToCore(codec_task, "codec", 14336, NULL, 6, NULL, 0) != pdPASS) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no memory");
+    }
+    while (!C.done) vTaskDelay(10);
+    snprintf(out, sizeof(out), "encode %d us (%d to %d), decode %d (%d to %d), its transform %d, fill a gap %d; %d bytes, stack left %d\n",
+             C.enc, C.enc_least, C.enc_most, C.dec, C.dec_least, C.dec_most, C.mdct, C.gap, C.bytes, C.stack);
+    return httpd_resp_sendstr(req, out);
+}
+
 static esp_err_t link_post(httpd_req_t *req)
 {
     char q[160] = "", what[8] = "", mac[16] = "", ip[16] = "";
@@ -320,6 +396,8 @@ void link_test_register(httpd_handle_t server)
     const httpd_uri_t post = {.uri = "/api/link", .method = HTTP_POST, .handler = link_post};
     ESP_ERROR_CHECK(httpd_register_uri_handler(server, &get));
     ESP_ERROR_CHECK(httpd_register_uri_handler(server, &post));
+    const httpd_uri_t codec = {.uri = "/api/codec", .method = HTTP_GET, .handler = codec_get};
+    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &codec));
 }
 
 #else

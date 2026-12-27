@@ -24,6 +24,7 @@ real network or anything else personal.
 | `firmware/test/optical/` | Test program for an S3 with a red LED on GPIO 17: S/PDIF for an optical cable, to try the board's optical output; checks its own signal. `main/spdif.h` is the encoder, `spdif_check.c` its test on a PC |
 | `firmware/test/group_test.py`, `group_sim.*` | Runs the real `audio.c`, `sync.c` and `group.c` as several speakers on a PC and compares what they play when (a minute; not on a busy computer). Run it after any change to these files |
 | `firmware/test/mac_speaker.py`, `mac_out.*` | Makes a Mac a speaker of a real Aria's group, heard on its built-in speakers and found by the app: `group_sim` with a sound output and the fake speaker's HTTP API |
+| `firmware/test/codec_test.c` | PC test of the direct link's codec, also codes and compares files. Run it after any change to `link_codec.c`; see `docs/link.md` |
 | `firmware/test/spdif_test.c` | PC test of the optical output's encoder. Run it after any change to `spdif.h` |
 | `firmware/components/alac/` | Apple's ALAC decoder (Apache 2.0), vendored; bounds checks and a fast `lead()` added (marked `Aria`) |
 | `firmware/components/usb_device_uac/` | Espressif's UAC2 device driver 1.3.2 (Apache 2.0), vendored with Aria changes (marked `Aria:`; list in its README) |
