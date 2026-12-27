@@ -4,13 +4,14 @@ part "Display" {
   designation "0.91 inch OLED, 128 x 32, I2C"
   material "FR4"
   color "#20252b"
+  // why: it is turned over by 180 degrees, wires at its right end, so that its lit area comes near the middle of the front
   // rough: height (12) and thickness of the display, from the usual 0.91 inch module
-  sketch board_plan on xz(28.15 mm) { board = rect(38 mm, 12 mm, center: [-10.55 mm, 7.4 mm]) }
+  sketch board_plan on xz(28.6 mm) { board = rect(38 mm, 12 mm, center: [-10.55 mm, 7.6 mm]) }
   board = extrude(board_plan, 1.1 mm)
-  sketch glass_plan on xz(29.25 mm) { glass = rect(30 mm, 11.5 mm, center: [-10.4 mm, 7.4 mm]) }
+  sketch glass_plan on xz(29.7 mm) { glass = rect(30 mm, 11.5 mm, center: [-10.7 mm, 7.6 mm]) }
   glass = extrude(glass_plan, 1.45 mm)
   // The lit area
-  sketch lit_plan on xz(30.7 mm) { lit = rect(22.4 mm, 5.6 mm, center: [-10.75 mm, 8.2 mm]) }
+  sketch lit_plan on xz(31.15 mm) { lit = rect(22.4 mm, 5.6 mm, center: [-10.35 mm, 6.8 mm]) }
   lit = cut(lit_plan, depth: 0.02 mm)
   color lit.floor "#0b1a26"
   frame origin_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])

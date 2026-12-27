@@ -19,8 +19,11 @@ part "Base plate" {
   plate = extrude(plate_plan, 2 mm - recess)
 
   // A groove along the front edge holds the display's lower edge
-  sketch step_plan on xy(2 mm) { step = rect(38.6 mm, 3 mm, center: [-10.6 mm, -29.4 mm]) }
-  display_step = cut(step_plan, depth: 0.8 mm)
+  sketch step_plan on xy(2 mm) { step = rect(38.6 mm, 2.6 mm, center: [-10.6 mm, -29.6 mm]) }
+  display_step = cut(step_plan, depth: 0.4 mm)
+  // A low ridge behind it keeps the display's lower edge forward, 0.3 behind its board
+  sketch ridge_plan on xy(1.8 mm) { ridge = rect(38.6 mm, 1.2 mm, center: [-10.6 mm, -27.7 mm]) }
+  display_ridge = extrude(ridge_plan, 0.8 mm)
 
   // The board stands on these, 2.6 above the plate: room for the sockets' pins
   sketch post_plan on xy(1.5 mm) { posts = repeat(circle(d: 6.6 mm), at: screws) }

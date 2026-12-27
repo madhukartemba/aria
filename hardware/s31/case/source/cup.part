@@ -11,9 +11,9 @@ part "Top" {
   param touch_lid: length = 1 mm in 0.8..1.8 mm "Thickness of the lid above the touch springs"
   param boss_hole: length = 2.7 mm in 2.4..2.9 mm "Holes that the M3 screws bite into"
   param jack_z: length = 3 mm in 2.6..3.3 mm "Middle of the audio sockets above the board"
-  param screen_up: length = 0.8 mm in -1..1 mm "Middle of the lit area above the middle of the display"
-  param window_width: length = 24.4 mm in 23..26 mm "Width of the display window"
-  param window_height: length = 7 mm in 6..7.4 mm "Height of the display window"
+  param screen_up: length = -0.8 mm in -1..1 mm "Middle of the lit area above the middle of the display (turned over: below)"
+  param window_width: length = 25 mm in 23..27 mm "Width of the display window"
+  param window_height: length = 8 mm in 6..9 mm "Height of the display window"
   param jack_hole: length = 7.2 mm in 6.6..7.6 mm "Holes for the audio sockets"
   param optical_width: length = 6.2 mm in 6..6.5 mm "Width of the opening for the optical cable"
 
@@ -21,8 +21,9 @@ part "Top" {
   let board_top = 6.2 mm
   let ceiling = height - lid
   let screws = [[5.75 mm, -20.3 mm], [-23.8 mm, -20.3 mm], [27 mm, 25.1 mm], [-27 mm, 13.5 mm]]
-  // The middle of the display
-  let display_z = 7.4 mm
+  // The middle of the display. It is turned over, wires at its right end, and sits as high as the lid allows
+  // why: its lit area is off its middle. So it comes 0.5 below the middle of the front and nearly level with the lights, instead of 0.7 above it
+  let display_z = 7.6 mm
   // The middle of all four lights
   let light_z = board_top + 0.9 mm
 
@@ -91,7 +92,7 @@ part "Top" {
   // why: its rear strip keeps the lid from pressing on the display with the larger window
   sketch beam_plan on xy(8 mm) { beam = rect(63.6 mm, 5.5 mm, center: [0, -24.2 mm]) - rect(6 mm, 1.4 mm, center: [-30 mm, -21.6 mm]) + rect(57.8 mm, 3.4 mm, center: [2.9 mm, -20.35 mm]) }
   front_beam = extrude(beam_plan, ceiling - 8 mm + 0.3 mm)
-  sketch shelf_plan on xy(11.2 mm) { shelf = rect(35.5 mm, 1.4 mm, center: [-8 mm, -27.25 mm]) }
+  sketch shelf_plan on xy(11.2 mm) { shelf = rect(34.7 mm, 1.75 mm, center: [-12.15 mm, -27.425 mm]) }
   beam_shelf = extrude(shelf_plan, ceiling - 11.2 mm + 0.3 mm)
   // Pillars lead a push on the lid into the circuit board, at empty spots; the base has posts below the same spots
   let pillars = [[-9 mm, -17 mm], [9.5 mm, -18.25 mm], [16.75 mm, -18.5 mm], [23.5 mm, -18 mm], [-1.25 mm, -15 mm], [-11.2 mm, 2.7 mm], [28 mm, 7.5 mm]]
@@ -103,15 +104,17 @@ part "Top" {
   sketch boss_hole_plan on xy(board_top + 6.6 mm) { holes = repeat(circle(d: boss_hole), at: screws) }
   boss_holes = cut(boss_hole_plan, depth: 6.6 mm)
 
-  // The display's place: a stepped recess, so that the glass sits 1.2 behind the outside and only its lit area shows
+  // The display's place: it lies against the front wall, which is only 0.8 thick here. The recess has no narrower step for the glass
+  // why: the user tried a print, and wants the display closer to the outside. At the left the recess ends before the case's round corner
   // rough: the glass is 30 x 11.5 x 1.45 on a 38 x 12 board, as on the usual module
-  sketch glass_plan on xz(30.8 mm) { glass = rect(31.4 mm, 12 mm, center: [-10.4 mm, display_z]) }
-  glass_recess = cut(glass_plan, depth: 1.6 mm)
-  sketch module_plan on xz(29.35 mm) { module = rect(38.6 mm, ceiling - 1 mm, center: [-10.6 mm, ceiling / 2 + 0.6 mm]) }
-  module_recess = cut(module_plan, depth: 1.4 mm)
+  param window_wall: length = 0.8 mm in 0.6..1.2 mm "Thickness of the front wall round the display window"
+  sketch glass_plan on xz(32 mm - window_wall) { glass = rect(36.3 mm, 12.2 mm, center: [-9.45 mm, display_z]) }
+  glass_recess = cut(glass_plan, depth: 2.4 mm - window_wall)
+  sketch module_plan on xz(29.75 mm) { module = rect(38.6 mm, ceiling - 1 mm, center: [-10.6 mm, ceiling / 2 + 0.6 mm]) }
+  module_recess = cut(module_plan, depth: 1.45 mm)
   // A groove in the lid holds the display's upper edge; one in the base holds the lower edge
-  sketch groove_plan on xy(ceiling + 0.8 mm) { groove = rect(38.6 mm, 2.05 mm, center: [-10.6 mm, -28.975 mm]) }
-  display_groove = cut(groove_plan, depth: 1 mm)
+  sketch groove_plan on xy(ceiling + 1.1 mm) { groove = rect(38.6 mm, 1.7 mm, center: [-10.6 mm, -29.15 mm]) }
+  display_groove = cut(groove_plan, depth: 1.3 mm)
   // Each front light stands in a black box of its own: walls beside it, a curtain behind it, and a sill on the base below the board's edge
   // why: no light may reach the next window, the display, the light sensor or the sockets
   let light_walls_x = [[10.05 mm, 0], [16.4 mm, 0], [23 mm, 0], [28.9 mm, 0]]
@@ -125,18 +128,18 @@ part "Top" {
   sketch curtain_plan on xy(board_top + 0.65 mm) { curtain = rect(19.85 mm, 1 mm, center: [19.475 mm, -21.4 mm]) }
   light_curtain = extrude(curtain_plan, ceiling - board_top - 0.35 mm)
 
-  // The window: the lit area with 0.7 to 1 of black glass all round
+  // The window: the lit area with about 1.2 of black glass all round
   // why: so that it shows fully from 45 degrees above, and if the display sits a little off or the window's edge sags while printing
   let window_x = -10.55 mm - 0.25 * screen_up
   sketch window_plan on xz(32.8 mm) { window = rect(window_width, window_height, center: [window_x, display_z + screen_up], corner: 1.6 mm) }
   window = cut(window_plan, depth: 2.4 mm)
-  window_flare = chamfer(edges(box.front, window.walls), 0.5 mm)
+  window_flare = chamfer(edges(box.front, window.walls), 0.3 mm)
   // The three status lights
-  sketch light_plan on xz(32.8 mm) { lights = repeat(slot(from: [-0.9 mm, 0], to: [0.9 mm, 0], width: 1.6 mm), at: [[13.15 mm, light_z], [19.7 mm, light_z], [26.25 mm, light_z]]) }
+  sketch light_plan on xz(32.8 mm) { lights = repeat(slot(from: [-0.8 mm, 0], to: [0.8 mm, 0], width: 2.6 mm), at: [[13.15 mm, light_z], [19.7 mm, light_z], [26.25 mm, light_z]]) }
   lights = cut(light_plan, depth: 3.4 mm)
   // Behind each light hole is a taller pocket for the shoulder of a white insert, pushed in from inside
   let insert_nose = 0.8 mm
-  sketch front_pocket_plan on xz(32 mm - insert_nose) { pockets = repeat(rect(3.4 mm, 4.1 mm, center: [0, light_z]), at: [[13.15 mm, 0], [19.7 mm, 0], [26.25 mm, 0]]) }
+  sketch front_pocket_plan on xz(32 mm - insert_nose) { pockets = repeat(rect(4.2 mm, 5 mm, center: [0, light_z]), at: [[13.15 mm, 0], [19.7 mm, 0], [26.25 mm, 0]]) }
   front_pockets = cut(front_pocket_plan, depth: 1.3 mm)
 
   // The light sensor sees out of the left side through a pill like those of the lights, which is wider on the inside
@@ -223,10 +226,10 @@ part "Top" {
   let lean = 0
   let upright = 1
   frame power_out = place(origin: [26.25 mm + 8.7 * lean, 27.8 mm + 6.7 * upright * 1 mm, light_z], z: [lean, upright, 0], x: [upright, -lean, 0])
-  sketch power_light_plan on power_out { light = slot(from: [-0.9 mm, 0], to: [0.9 mm, 0], width: 1.6 mm) }
+  sketch power_light_plan on power_out { light = slot(from: [-0.8 mm, 0], to: [0.8 mm, 0], width: 2.6 mm) }
   power_light = cut(power_light_plan, depth: 3 mm)
   frame power_ledge = place(origin: [26.25 mm + 7.06 * lean, 27.8 mm + 5.06 * upright * 1 mm, light_z], z: [lean, upright, 0], x: [upright, -lean, 0])
-  sketch power_pocket_plan on power_ledge { pocket = rect(3.4 mm, 4.1 mm) }
+  sketch power_pocket_plan on power_ledge { pocket = rect(4.2 mm, 5 mm) }
   power_pocket = cut(power_pocket_plan, depth: 1.2 mm)
 
   // The wordmark, in the same thin lines as on the board

@@ -1,0 +1,15 @@
+partdown 3
+part "S31 back light" {
+  material "PETG"
+  color "#242528"
+  made by print(walls: 4, infill: 100)
+
+  // The rear corner of the S31 case, cut from its real top: the hole of the power light
+  whole = import("s31_top.part")
+  sketch keep_plan on xy(-1 mm) { kept = rect(11 mm, 6 mm, center: [28 mm, 31.4 mm]) }
+  piece = cut(keep_plan, outside: true)
+
+  frame origin_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  frame back_seat = place(origin: [26.25 mm, 33.66 mm, 7.1 mm], z: [0, 1, 0], x: [1, 0, 0])
+  frame print_bed = place(origin: [28 mm, 31.4 mm, 14.6 mm], z: [0, 0, 1], x: [1, 0, 0])
+}

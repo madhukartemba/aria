@@ -257,7 +257,7 @@ group only the leader fades: the others play on until the pause.
   one of them gives way to the source's name.
 - `display.c` sends the changed rectangle only. 400 kHz I2C allows a full picture every 12 ms; it runs at 62 per second while
   something moves (about 5 ms each while playing), else at 10. Task priority 1 on core 0, stack in PSRAM.
-- Mounted upside down (NVS `device`/`disp_turned`, `POST /api/display?turned=1`, off by default): `screen_turn()` turns the finished picture just before it is sent.
+- Mounted upside down (NVS `device`/`disp_turned`, `POST /api/display?turned=1`; the first setting is `CONFIG_ARIA_DISPLAY_TURNED`, on for the S31 and modules boards, whose cases hold the display that way): `screen_turn()` turns the finished picture just before it is sent.
 
 ### Knob (`knob.c`, `knob_turn.h`, S31 only)
 

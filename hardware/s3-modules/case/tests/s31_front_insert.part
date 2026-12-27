@@ -1,0 +1,23 @@
+partdown 3
+part "S31 front light insert" {
+  material "PETG"
+  color "#f7f7f4"
+  made by print(walls: 2, infill: 100)
+  or made by print(process: "SLS"), material "PA12"
+
+  param fit: length = 0.3 mm in 0.1..0.4 mm "Gap round the insert's face"
+  // z = 0 is the face that shows; the insert is pushed out from inside until its shoulder stops
+  let nose = 0.8 mm
+  let shoulder = 1.1 mm
+
+  // The part that shows, a pill
+  sketch nose_plan on xy(0 - nose - 0.2 mm) { face = slot(from: [-0.8 mm, 0], to: [0.8 mm, 0], width: 2.6 mm - 2 * fit) }
+  nose_body = extrude(nose_plan, nose + 0.2 mm)
+  // The shoulder is taller than the hole, so it can't fall out. It is one solid block that reaches back to the base's tabs
+  // why: a hollow back broke too easily
+  // why: it is no wider than the pill, because a light wall stands close beside the left light
+  sketch shoulder_plan on xy(0 - nose - shoulder) { shoulder_shape = rect(4.2 mm - 2 * fit, 4.4 mm, corner: 0.3 mm) }
+  shoulder_body = extrude(shoulder_plan, shoulder)
+  frame face_seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  frame print_bed = place(origin: [0, 0, 0 - nose - shoulder], z: [0, 0, -1], x: [1, 0, 0])
+}

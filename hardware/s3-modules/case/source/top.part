@@ -11,8 +11,8 @@ part "Top" {
   param headroom: length = 1 mm in 0.5..3 mm "Air above the tallest part"
   param lid: length = 1.8 mm in 1.6..2.4 mm "Thickness of the lid"
   param touch_lid: length = 1.6 mm in 0.8..1.8 mm "Thickness of the lid above the touch board"
-  param window_width: length = 24.4 mm in 23..26 mm "Width of the display window"
-  param window_height: length = 7 mm in 6..7.4 mm "Height of the display window"
+  param window_width: length = 25 mm in 23..27 mm "Width of the display window"
+  param window_height: length = 8 mm in 6..9 mm "Height of the display window"
   param screen_up: length = -0.8 mm in -1..1 mm "Middle of the lit area above the middle of the display (turned over: below)"
   param usb_end: length = 88 mm in 87..89 mm "Where the USB ports end (the board ends at 88)"
   param usb_z: length = 5.7 mm in 5..7 mm "Middle of the USB ports above the board"
@@ -78,7 +78,7 @@ part "Top" {
   sketch gap_wall_plan on xy(board_top + 0.2 mm) { gap_walls = repeat(rect(1 mm, 9 mm, center: [0, 27.5 mm]), at: [[-16.25 mm, 0], [13.75 mm, 0]]) + repeat(rect(1 mm, 8 mm, center: [0, 66 mm]), at: [[-16.25 mm, 0], [13.75 mm, 0]]) + rect(1.5 mm, 9 mm, center: [26.72 mm, 75.2 mm]) + rect(12 mm, 1.4 mm, center: [-41 mm, 22.4 mm]) + rect(2.6 mm, 10 mm, center: [48.35 mm, 31 mm]) + rect(3.2 mm, 5 mm, center: [48.05 mm, 73.6 mm]) }
   gap_walls = extrude(gap_wall_plan, ceiling - board_top + 0.1 mm)
   // The front ones end in a small crosspiece below the lid, which spreads the pull there
-  sketch cross_plan on xy(15.4 mm) { crosses = repeat(rect(7 mm, 1.6 mm, center: [0, 23.2 mm]), at: [[-16.2 mm, 0], [13.75 mm, 0]]) }
+  sketch cross_plan on xy(15.4 mm) { crosses = repeat(rect(8 mm, 2.4 mm, center: [0, 23.2 mm]), at: [[-16.2 mm, 0], [13.75 mm, 0]]) }
   crosses = extrude(cross_plan, ceiling - 15.1 mm)
   // Two ribs from side wall to side wall keep the lid stiff in front of the touch board and behind it
   // why: the front one is lower at the right, over the DAC's own audio socket
@@ -107,43 +107,48 @@ part "Top" {
 
   // The display's place: two rails at its ends, a groove in the lid for its upper edge, and a strip behind that edge
   // why: the lower edge rests on the circuit board. The display is 12 high, so it limits the height of the case as much as the capacitors do
-  sketch rail_plan on xy(6.3 mm) { rails = rect(2 mm, 3.4 mm, center: [display_x - 20.35 mm, 1.2 mm]) + rect(2 mm, 3.4 mm, center: [display_x + 20.35 mm, 1.2 mm]) + rect(1.5 mm, 1 mm, center: [display_x - 18.95 mm, 2.4 mm]) + rect(1.5 mm, 1 mm, center: [display_x + 18.95 mm, 2.4 mm]) }
+  sketch rail_plan on xy(6.3 mm) { rails = rect(2 mm, 3.4 mm, center: [display_x - 20.35 mm, 1.2 mm]) + rect(2 mm, 3.4 mm, center: [display_x + 20.35 mm, 1.2 mm]) + rect(1.5 mm, 1 mm, center: [display_x - 18.95 mm, 2 mm]) + rect(1.5 mm, 1 mm, center: [display_x + 18.95 mm, 2 mm]) }
   rails = extrude(rail_plan, ceiling - 6 mm)
-  sketch strip_plan on xy(17.1 mm) { strip = rect(42 mm, 1.6 mm, center: [display_x, 2.7 mm]) }
+  sketch strip_plan on xy(17.1 mm) { strip = rect(42 mm, 1.6 mm, center: [display_x, 2.3 mm]) }
   strip = extrude(strip_plan, ceiling - 16.8 mm)
-  sketch groove_plan on xy(18.3 mm) { groove = rect(38.7 mm, 2.2 mm, center: [display_x, 0.8 mm]) }
+  sketch groove_plan on xy(18.3 mm) { groove = rect(38.7 mm, 1.8 mm, center: [display_x, 0.6 mm]) }
   display_groove = cut(groove_plan, depth: 2 mm)
   // Room for the display's four wires, at its right end
-  sketch wire_plan on xz(-1.6 mm) { wires = rect(1.8 mm, 9.3 mm, center: [display_x + 18.4 mm, 11.7 mm]) }
+  sketch wire_plan on xz(-1.2 mm) { wires = rect(1.8 mm, 9.3 mm, center: [display_x + 18.4 mm, 11.7 mm]) }
   wire_room = cut(wire_plan, depth: 1.5 mm)
-  // The glass lies in the wall, 1.2 behind the outside, so that only the lit area shows
-  sketch glass_plan on xz(1.1 mm) { glass = rect(31.4 mm, 18.25 mm, center: [display_x - 0.15 mm, 9.125 mm]) }
-  glass_recess = cut(glass_plan, depth: 0.9 mm)
-  // The window: the lit area with 0.7 to 1 of black glass all round
+  // The display lies against the front wall, which is only 0.8 thick here. The recess is as wide as its whole circuit board
+  // why: the user tried a print, and wants no narrower step for the glass and the display closer to the outside. The solder on its pins has room there too
+  param window_wall: length = 0.8 mm in 0.6..1.2 mm "Thickness of the front wall round the display window"
+  sketch glass_plan on xz(0 - front - window_wall) { glass = rect(38.7 mm, 12.8 mm, center: [display_x, 11.9 mm]) }
+  glass_recess = cut(glass_plan, depth: 2 mm - window_wall)
+  // Below it, the glass slides in from the rim through this channel
+  sketch slide_plan on xz(0 - front - window_wall) { slide_shape = rect(31.4 mm, 6 mm, center: [display_x - 0.15 mm, 2.9 mm]) }
+  glass_slide = cut(slide_plan, depth: 2 mm - window_wall)
+  // The window: the lit area with about 1.2 of black glass all round
   sketch window_plan on xz(0 - front + 0.1 mm) { window = rect(window_width, window_height, center: [display_x + 0.2 mm, eye_z], corner: 1.6 mm) }
   window = cut(window_plan, depth: 1.8 mm)
-  window_flare = chamfer(edges(box.front, window.walls), 0.5 mm)
+  window_flare = chamfer(edges(box.front, window.walls), 0.3 mm)
 
   // The front light is a black box round the upright white LED, with a white insert that shows as a small pill
   let light_x = 34.2 mm
-  sketch light_box_plan on xy(10.5 mm) { light_box = rect(6.4 mm, 5.2 mm, center: [light_x, 2.2 mm]) }
+  sketch light_box_plan on xy(10.5 mm) { light_box = rect(9 mm, 5 mm, center: [light_x, 2.1 mm]) }
   light_box = extrude(light_box_plan, ceiling - 10.2 mm)
-  sketch light_room_plan on xy(17.5 mm) { light_room = rect(4 mm + 2 * air, 5.4 mm, center: [light_x, 1.2 mm]) }
-  light_room = cut(light_room_plan, depth: 7.2 mm)
+  sketch light_room_plan on xy(ceiling) { light_room = rect(6.6 mm + 2 * air, 5.4 mm, center: [light_x, 1.2 mm]) }
+  light_room = cut(light_room_plan, depth: ceiling - 10.3 mm)
   // The box goes on down beside the LED's legs, to 0.3 above the board; behind them stands the light sensor's module
   // why: the user wants every light walled off, as in the case for the S31 board
-  sketch light_low_plan on xy(low_z) { light_low = rect(0.9 mm, 2.6 mm, center: [light_x - 2.75 mm, 1.1 mm]) + rect(0.9 mm, 2.6 mm, center: [light_x + 2.75 mm, 1.1 mm]) }
+  sketch light_low_plan on xy(low_z) { light_low = rect(0.9 mm, 2.6 mm, center: [light_x - 4.05 mm, 1.1 mm]) + rect(0.9 mm, 2.6 mm, center: [light_x + 4.05 mm, 1.1 mm]) }
   light_low = extrude(light_low_plan, ceiling - low_z - 2 mm)
-  sketch light_back_plan on xy(10.3 mm) { light_back = rect(6.4 mm, 0.9 mm, center: [light_x, 4.35 mm]) }
+  sketch light_back_plan on xy(10.3 mm) { light_back = rect(9 mm, 0.7 mm, center: [light_x, 4.25 mm]) }
   light_back = extrude(light_back_plan, 1 mm)
   // The insert goes in through this channel, straight, and is then pushed forward. The LED on the board swings through it too
-  sketch channel_plan on xy(10.4 mm) { channel = rect(4 mm + 2 * air, 1.4 mm, center: [light_x, -0.8 mm]) }
+  sketch channel_plan on xy(10.4 mm) { channel = rect(6.6 mm + 2 * air, 1.4 mm, center: [light_x, -0.8 mm]) }
   light_channel = cut(channel_plan, depth: 8.1 mm)
   // A shallower notch in the rim below the channel
   // why: the LED's edge would catch on the rim while the board tilts in. A tongue on the base fills most of the notch
   sketch notch_plan on xy(2.4 mm) { notch = rect(4 mm + 2 * air, 0.95 mm, center: [light_x, -0.575 mm]) }
   light_notch = cut(notch_plan, depth: 3 mm)
-  sketch light_pill_plan on xz(0 - front + 0.1 mm) { pill = slot(from: [light_x - 0.9 mm, eye_z], to: [light_x + 0.9 mm, eye_z], width: 1.4 mm + 2 * air) }
+  sketch light_pill_plan on xz(0 - front + 0.1 mm) { pill = slot(from: [light_x - 1.1 mm, eye_z], to: [light_x + 1.1 mm, eye_z], width: 2.2 mm + 2 * air) }
   light_pill = cut(light_pill_plan, depth: 2.4 mm)
 
   // The light sensor looks up, so light from the side comes in through a pill in the right wall and falls on a white slope
@@ -157,7 +162,7 @@ part "Top" {
   shield_low = extrude(shield_low_plan, 1 mm)
   // A second, black wall round the whole module reaches down to the board
   // why: light must not reach the sensor from below its module either
-  sketch module_wall_plan on xy(low_z) { module_walls = rect(13 mm, 0.9 mm, center: [43.1 mm, 1.65 mm]) + rect(3.9 mm, 0.9 mm, center: [29.95 mm, 1.65 mm]) + rect(0.9 mm, 16.85 mm, center: [28.45 mm, 9.625 mm]) + rect(21.6 mm, 0.9 mm, center: [38.8 mm, 17.6 mm]) }
+  sketch module_wall_plan on xy(low_z) { module_walls = rect(11.8 mm, 0.9 mm, center: [43.7 mm, 1.65 mm]) + rect(2.6 mm, 0.9 mm, center: [29.3 mm, 1.65 mm]) + rect(0.9 mm, 16.85 mm, center: [28.45 mm, 9.625 mm]) + rect(21.6 mm, 0.9 mm, center: [38.8 mm, 17.6 mm]) }
   module_walls = extrude(module_wall_plan, ceiling - low_z + 0.3 mm)
   param side_hole: length = 2 mm in 1.6..4 mm "Height of the light sensor's opening"
   sketch side_plan on yz(51.4 mm) { side_pill = slot(from: [8.25 mm, side_z], to: [11.25 mm, side_z], width: side_hole) }

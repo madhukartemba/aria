@@ -45,7 +45,11 @@ static esp_lcd_panel_handle_t s_panel;
 #define BRIGHTNESS_DEFAULT 90
 static volatile int s_brightness = BRIGHTNESS_DEFAULT;
 static int s_saved_brightness = BRIGHTNESS_DEFAULT;
-static volatile bool s_turned;    // mounted upside down
+#ifdef CONFIG_ARIA_DISPLAY_TURNED
+static volatile bool s_turned = true;     // mounted upside down, as in the cases of hardware/s31 and hardware/s3-modules
+#else
+static volatile bool s_turned;            // mounted upside down
+#endif
 static volatile screen_action_t s_action;
 static volatile uint32_t s_actions, s_volume_shows, s_wakes;
 static esp_timer_handle_t s_save_timer;   // also says that there is a display

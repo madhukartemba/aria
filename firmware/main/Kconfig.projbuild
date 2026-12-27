@@ -169,6 +169,14 @@ menu "Aria"
             Compared with a 5 mm hole right above the sensor, which the first brightness curve is made for. 29 is calculated for the
             small opening at the side of hardware/s3-modules/case, never measured.
 
+    config ARIA_DISPLAY_TURNED
+        bool "The display is mounted upside down"
+        default y if ARIA_BOARD_MODULES || IDF_TARGET_ESP32S31
+        default n
+        help
+            Only the first setting: the web app and the phone app change it. In the cases of both boards the display is turned over,
+            which puts its picture near the middle of the front.
+
     config ARIA_I2C_SDA_GPIO
         int "I2C SDA GPIO (display, light sensor)"
         default 57 if IDF_TARGET_ESP32S31

@@ -39,6 +39,14 @@ part "S3 case base" {
   sketch tongue_plan on xy(recess + 0.4 mm) { tongue = rect(3.9 mm, 1.6 mm, center: [34.2 mm, 0.15 mm]) }
   tongue = extrude(tongue_plan, 1.2 mm)
 
+  // A low wall fills the channel through which the display's glass slid in
+  // why: without it, a wide gap would show below the display, and the front wall is only 0.8 thick there
+  sketch filler_plan on xy(recess + 0.4 mm) { filler_shape = rect(30.7 mm, 2.1 mm, center: [-23.55 mm, -0.1 mm]) }
+  filler = extrude(filler_plan, 1.2 mm)
+  // why: it ends below the display, and stays 0.45 in front of the circuit board
+  sketch filler_wall_plan on xy(1.8 mm) { filler_wall_shape = rect(30.7 mm, 0.7 mm, center: [-23.55 mm, -0.8 mm]) }
+  filler_wall = extrude(filler_wall_plan, 2.2 mm)
+
   // Countersunk M3 screws from below, through plate, post and board
   screw_holes = hole(plate.bottom, at: [[44 mm, 82 mm, 0], [-12 mm, 83 mm, 0]], d: 3.8 mm, countersink_d: 6.6 mm + 2 * sunk)
   // Rubber feet (8 x 2 mm) sit in shallow pockets

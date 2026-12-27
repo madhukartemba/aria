@@ -1,0 +1,17 @@
+partdown 3
+part "S31 front lights" {
+  material "PETG"
+  color "#242528"
+  made by print(walls: 4, infill: 100)
+
+  // The front right of the S31 case, cut from its real top: three light holes with their pockets
+  whole = import("s31_top.part")
+  sketch keep_plan on xy(-1 mm) { kept = rect(24 mm, 7.2 mm, center: [21.4 mm, -28.7 mm]) }
+  piece = cut(keep_plan, outside: true)
+
+  frame origin_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  frame seat_0 = place(origin: [13.15 mm, -32 mm, 7.1 mm], z: [0, -1, 0], x: [1, 0, 0])
+  frame seat_1 = place(origin: [19.7 mm, -32 mm, 7.1 mm], z: [0, -1, 0], x: [1, 0, 0])
+  frame seat_2 = place(origin: [26.25 mm, -32 mm, 7.1 mm], z: [0, -1, 0], x: [1, 0, 0])
+  frame print_bed = place(origin: [21.4 mm, -28.7 mm, 14.6 mm], z: [0, 0, 1], x: [1, 0, 0])
+}

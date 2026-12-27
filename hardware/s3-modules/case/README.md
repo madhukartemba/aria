@@ -1,12 +1,13 @@
 # Case for the board with the S3-PRO and modules
 
 102.6 × 91.8 × 19.7 mm without the feet: a top (lid and walls in one piece) and a base, held by three tabs at the front and two screws at the back, small white parts for the lights and a dust plug.
-**Not printed yet:** fit, light and strength are calculated only, with the sizes of some modules taken from photos.
+**The whole case is not printed yet,** only test pieces: the display, the USB ports and the optical cable fitted. The rest of the fits, light and strength are calculated only, with the sizes of some modules taken from photos.
 
 ![The case from the front and from behind, the board on its base, and the top from inside](case.png)
 
 - **All modules are soldered straight in** with their pin headers. There is no room for sockets.
-- **Front:** the display on the left, a small white light on the right, level with it. The display stands **upside down**, which puts its lit area 1.35 mm above the middle of the front. Turn on "Turn the display round" in Aria's settings.
+- **Front:** the display on the left, a small white light on the right, level with it. The display stands **upside down**, which puts its lit area 1.3 mm above the middle of the front, as low as it can go: it stands on the circuit board's edge. The firmware for this board turns the picture by itself ("Turn the display round" in Aria's settings).
+  The front wall is only 0.8 mm thick around the display, so its glass sits close to the outside.
 - **Right side:** a 5 × 2 mm opening for the light sensor. The sensor looks up, so a white slope above it catches the light from the side.
 - **Back,** seen from behind, left to right: line-out, line-in, optical output, two holes for the USB-C ports in a shallow field. One plug's grip may be up to 12.3 × 6.5 mm; for both at once, 11 mm wide at most.
 - **Optical output:** the opening holds the usual square plug (TOSLINK), with the same shape as in the case for the S31 board, and a guide sets the red LED's place. How firmly the plug sits depends on the printer: change `optical_width`.
@@ -31,7 +32,8 @@ Change these in `source/` if yours differ, then export the files again. Heights 
 
 | File | What | Color |
 | --- | --- | --- |
-| [tests/all-tests.3mf](tests/all-tests.3mf) | Print this first, see below: ten small pieces, about 15 g | black PETG |
+| [tests/all-tests.3mf](tests/all-tests.3mf) | All fits of both cases, see below: 16 small pieces | black PETG |
+| [tests/second-tests.3mf](tests/second-tests.3mf) | Only what changed after the first test print: display and lights, 9 small pieces, about 6 g | black PETG |
 | [top.3mf](top.3mf) | Lid and walls, lying on the lid | black PETG |
 | [base.3mf](base.3mf) | Base | black PETG |
 | [dust_plug.3mf](dust_plug.3mf) | Closes the optical output while no cable is in | black PETG |
@@ -42,7 +44,7 @@ Change these in `source/` if yours differ, then export the files again. Heights 
 
 ### Tests
 
-One print with the fits that calculation cannot judge, for this case and for the [S31 board's](../../s31/case/README.md) (the same pieces as in its `test.3mf`). It is 209 mm wide; on a smaller bed let the slicer arrange the pieces.
+One print with the fits that calculation cannot judge, for this case and for the [S31 board's](../../s31/case/README.md) (the same pieces as in its `test.3mf`). It is 218 mm wide; on a smaller bed let the slicer arrange the pieces.
 
 | Piece | Try | Good | Otherwise change |
 | --- | --- | --- | --- |
@@ -52,33 +54,33 @@ One print with the fits that calculation cannot judge, for this case and for the
 | | Dust plug marked S3 | Clicks in, comes out with a fingernail | `width`, `bump` in `dust_plug.part` |
 | | Red LED in the slot behind the optical opening | Slides in, does not wobble sideways | `led_slot` |
 | | M3 × 12 through the screw seat into the pillar | Cuts its thread by hand, holds | `boss_hole`: larger if the pillar cracks, smaller if it strips |
-| S3 front corner | Base tab into its slot; light insert from above, then forward; white LED behind it | All without force, little play | `air`, which changes nearly every fit |
+| S3 front corner | Base tab into its slot; light insert from above, open side to the inside, then forward; white LED in its hood | All without force, little play | `air`, which changes nearly every fit |
 | S31 back wall | Audio plug, USB-C plug, optical cable, unmarked dust plug, red LED, M3 screw, spring clip with washer | As above | `cup.part`, `dust_plug.part`, `spring_clip.part` of that case. Its fits are tighter, from before the 0.3 mm |
+| S31 front lights, S31 back light | White inserts, pushed in from inside | Slide in without force, end level with the outside | `fit` in `front_insert.part`, `back_insert.part` of that case |
 | Display | See below | | |
 
-**Display:** the flat piece has the display's window and place from the S31 board's case (left half) and from this one (right half). Lay the display in from behind, glass towards the window and its wires at the end that the
-lettering names, stand the piece upright, light the whole display and look straight at it.
+**Display:** the flat piece has the display's window and place from the S31 board's case (left half) and from this one (right half). Lay the display in from behind, glass against the front and its wires at the right, seen from the front, stand the piece upright, light the whole display and look straight at it.
 
 | Black border | S31 | This case |
 | --- | --- | --- |
-| Left and right | 1.0 mm | 1.0 mm |
-| Top | 0.9 mm | 0.8 mm |
-| Bottom | 0.5 mm | 0.6 mm |
+| Left and right | 1.3 mm | 1.3 mm |
+| Top | 1.2 mm | 1.3 mm |
+| Bottom | 1.2 mm | 1.1 mm |
 
 The display can move 0.3 mm sideways. Should top and bottom be off, change `screen_up` by half of the difference (lower if the top is too thick), here in `top.part`, for the S31 board in `cup.part`.
 
-The pieces cannot show how the whole board tilts in, the lid's strength, light that leaks, or whether the window's lower edge, a bridge of 24 mm in the real case, sags.
+The pieces cannot show how the whole board tilts in, the lid's strength, light that leaks, or whether the window's lower edge, a bridge of 25 mm in the real case, sags.
 
 ## Also needed
 
 - 2 countersunk screws M3 × 12 (ISO 10642), which cut their own thread
 - 4 stick-on rubber feet, 8 × 2 mm
-- Thin double-sided tape for the touch board, two drops of super glue for the white slope
+- Thin double-sided tape for the touch board, three drops of super glue for the white slope and the front light
 
 ## Put it together
 
 1. Solder everything but the red LED ([../README.md](../README.md#building)) and try the board outside the case. Bend both of the red LED's legs down right behind its rim and push them loosely through the board, the shorter one into the square hole. Tape holds it for now.
-2. Lay the top on its lid. Lower the white light in behind the front wall, then push it forward until it is level with the outside. Glue the white slope into the black frame beside the side opening, its open side towards the opening.
+2. Lay the top on its lid. The front light is a small white hood. Lower it in behind the front wall, its open side towards the inside, then push it forward until its pill is level with the outside. A tiny drop of glue holds it. Glue the white slope into the black frame beside the side opening, its open side towards the opening.
 3. Tape the touch board into its recess, pads towards the lid, wires towards the front.
 4. Slide the display into its rails, glass towards the window, the lit area farther from the lid. Its wires are then at the right, seen from the front.
 5. Plug the cables in while the board stands beside the top: they need about 10 cm. Fold them into the space in front of the ESP32, clear of the black walls.
@@ -92,8 +94,8 @@ The pieces cannot show how the whole board tilts in, the lid's strength, light t
 | What | Result |
 | --- | --- |
 | Way in | the board tilted in, in small steps: 0.25 to 0.3 mm to spare nearly everywhere, 0.2 mm in the last degree |
-| Thumb (50 N) on the middle of the lid | would take 2.06 times the load; the target is 2. A poor print could crack earlier |
-| The same above the capacitors, and at the left | 2.4 and 2.9 times |
+| Thumb (50 N) on the middle of the lid | would take 2.05 times the load; the target is 2. A poor print could crack earlier |
+| The same above the capacitors, and at the left | 2.5 and 2.9 times |
 | Light for the sensor | about 29 % of what a 5 mm hole above it would let in: a dim room of 20 lux reads as 0.4. The firmware for this board makes up for it (`CONFIG_ARIA_LIGHT_SHARE`): change both together |
 | Light from the white LED that reaches the sensor | about 0.2 millionths |
 
