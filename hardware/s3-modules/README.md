@@ -1,7 +1,7 @@
 # Aria on an S3-PRO and ready-made modules, revision A
 
 A 98 × 88 mm two-layer board that takes ready-made dev boards and modules. Hand-soldered, through-hole only, **two resistors**.
-**Routed on 2026-12-27, not ordered or built yet.** Check it against the real modules before ordering ([below](#before-ordering)).
+**Routed on 2026-12-27, not ordered or built yet.** The placement was tested the same day, before ordering ([how](#before-ordering)).
 
 ![Placement](preview/placement.png)
 
