@@ -18,7 +18,8 @@ static inline float ambient_x(float lux)
     return x < AMBIENT_POINTS - 1 ? x : AMBIENT_POINTS - 1;
 }
 
-// Before anybody has corrected it: 11 % in the dark, 90 % by day (150 lux behind the hole in the case)
+// Before anybody has corrected it: 11 % in the dark, 90 % by day (150 lux behind a 5 mm hole above the sensor;
+// CONFIG_ARIA_LIGHT_SHARE is for cases that let in less)
 static inline void ambient_default(ambient_curve_t *c)
 {
     for (int i = 0; i < AMBIENT_POINTS; i++) c->at[i] = fminf(90, 11 + 79 * i / 5.8f);
@@ -57,6 +58,13 @@ static inline void ambient_learn(ambient_curve_t *c, float lux, float percent)
         for (int i = near - 1; i >= 0; i--) c->at[i] = fminf(c->at[i], c->at[i + 1]);
         for (int i = near + 1; i < AMBIENT_POINTS; i++) c->at[i] = fmaxf(c->at[i], c->at[i - 1]);
     }
+}
+
+// Behind a small hole the sensor's single counts are steps one can see, and at the edge between two of them it jumps to and
+// fro. So changes of about one count (`count`, in lux) are averaged over some seconds; all others count at once.
+static inline float ambient_smooth(float before, float lux, float count, float dt)
+{
+    return fabsf(lux - before) > 1.5f * count ? lux : before + (lux - before) * (1 - expf(-dt / 8));
 }
 
 // One step from the brightness shown now to the wanted one, dt seconds later. Small changes are ignored, or a passing cloud

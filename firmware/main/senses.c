@@ -58,6 +58,8 @@ static bool light_start(void)
     return true;
 }
 
+#define SHARE       (CONFIG_ARIA_LIGHT_SHARE / 100.0f)       // of the light the first curve expects, what this case lets in
+
 static bool read_lux(float *lux)
 {
     uint8_t v[2];
@@ -77,7 +79,7 @@ static void light_step(float dt)
 {
     float lux;
     if (!read_lux(&lux)) return;          // the next one will do
-    s_lux = lux;
+    s_lux = ambient_smooth(s_lux, lux / SHARE, (s_kind == BH1750 ? BH_LUX : VEML_LUX) / SHARE, dt);
     if (s_chosen) return;
     xSemaphoreTake(s_lock, portMAX_DELAY);
     s_percent = ambient_step(&s_shown, ambient_brightness(&s_curve, s_lux), dt);

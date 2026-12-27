@@ -54,6 +54,27 @@ int main(void)
     float most = 0;
     for (int i = 0; i < 6000; i++) most = fmaxf(most, fabsf(ambient_step(&a, 50 + rnd(8) - 4, 0.1f) - was));
     CHECK(most == 0, "flicker in the light: brightness moves by %.1f %%", most);
+
+    // The case of hardware/s3-modules: 29 % of the light, so one count of the BH1750 is 0.39 lux on the curve's scale
+    ambient_default(&c);
+    const float count = 69.0f / 254 / 1.2f / 2 / 0.29f;
+    for (int counts = 0; counts < 4; counts++) {
+        float lux = (counts + 0.5f) * count, low = 100, high = 0;
+        a = (ambient_t){0};
+        for (int i = 0; i < 12000; i++) {
+            lux = ambient_smooth(lux, (counts + (rnd(1) < 0.5f)) * count, count, 0.1f);
+            const float shown = ambient_step(&a, ambient_brightness(&c, lux), 0.1f);
+            if (i > 600) low = fminf(low, shown), high = fmaxf(high, shown);
+        }
+        CHECK(high - low < 1, "a dark room between %d and %d counts: brightness from %.1f to %.1f %%", counts, counts + 1, low, high);
+    }
+    CHECK(ambient_smooth(0.2f, 40, count, 0.1f) == 40, "a lamp switched on counts at once");
+    float slow = 0;
+    for (int i = 0; i < 400; i++) slow = ambient_smooth(slow, count, count, 0.1f);
+    CHECK(fabsf(slow - count) < 0.02f, "and one count more after a while: %.2f of %.2f lux", slow, count);
+    printf("      in that case: %.0f %% at 20 lux in the room, %.0f %% at 100, %.0f %% at 500; without the correction %.0f, %.0f and %.0f %%\n",
+           ambient_brightness(&c, 0.4f / 0.29f), ambient_brightness(&c, 2 / 0.29f), ambient_brightness(&c, 10 / 0.29f),
+           ambient_brightness(&c, 0.4f), ambient_brightness(&c, 2), ambient_brightness(&c, 10));
     puts(s_failed ? "FAILED" : "all passed");
     return s_failed != 0;
 }

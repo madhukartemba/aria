@@ -221,7 +221,7 @@ is playing. The USB serial number is set to the MAC by patching the component's
 ### Senses (`senses.c`, `ambient.h`), microphone (`mic.c`, `noise.h`) and lights (`leds.c`, `leds_rgb.c`)
 
 - `i2c_bus.c` opens the I2C bus for display and light sensor, SDA and SCL either way round. A VEML7700 (0x10) or BH1750 (0x23) is used on any board that has one.
-- `ambient.h` is a curve from lux to brightness, for the display and the lights, darker more slowly than brighter. **It learns:** moving the slider says how bright it should be in *this* light, and
+- `ambient.h` is a curve from lux to brightness, for the display and the lights, darker more slowly than brighter. `CONFIG_ARIA_LIGHT_SHARE` makes up for a case that lets in less light (29 % for `hardware/s3-modules/case`). **It learns:** moving the slider says how bright it should be in *this* light, and
   bends the curve there and a little around it (NVS `device`/`bright_curve`, saved 2 s after the last change). `POST /api/display?forget=1` goes back to the first curve, `?auto=0` turns it off (`auto_bright`).
 - The microphone (`CONFIG_ARIA_MIC`) is off unless something needs it, and its light is on whenever it runs. Only levels: no sound is kept or sent. `noise.h` tells the room's noise from Aria's own music by how
   the level at the microphone goes with what is played, and lifts the volume by half of what the room got louder, 8 dB at most, 0.4 dB a second (NVS `room_noise`, off by default). `POST /api/mic?check=1` plays

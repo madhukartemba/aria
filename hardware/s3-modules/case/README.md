@@ -79,7 +79,7 @@ The piece cannot show whether the window's lower edge, a bridge of 24 mm in the 
 | Way in | the board tilted in, in small steps: 0.25 to 0.3 mm to spare nearly everywhere, 0.2 mm in the last degree |
 | Thumb (50 N) on the middle of the lid | would take 2.06 times the load; the target is 2. A poor print could crack earlier |
 | The same above the capacitors, and at the left | 2.4 and 2.9 times |
-| Light for the sensor | about 29 % of what a 5 mm hole above it would let in: a dim room of 20 lux reads as 0.4 |
+| Light for the sensor | about 29 % of what a 5 mm hole above it would let in: a dim room of 20 lux reads as 0.4. The firmware for this board makes up for it (`CONFIG_ARIA_LIGHT_SHARE`): change both together |
 | Light from the white LED that reaches the sensor | about 0.2 millionths |
 
 Not checked: a real print, how firmly the dust plug holds, a fall, and what the walls do to Wi-Fi.

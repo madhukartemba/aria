@@ -160,6 +160,15 @@ menu "Aria"
         help
             40 is the orange LED of the S3-PRO, for trying it without any parts.
 
+    config ARIA_LIGHT_SHARE
+        int "Light that the case lets through to the light sensor, in percent"
+        range 1 400
+        default 29 if ARIA_BOARD_MODULES
+        default 100
+        help
+            Compared with a 5 mm hole right above the sensor, which the first brightness curve is made for. 29 is calculated for the
+            small opening at the side of hardware/s3-modules/case, never measured.
+
     config ARIA_I2C_SDA_GPIO
         int "I2C SDA GPIO (display, light sensor)"
         default 57 if IDF_TARGET_ESP32S31
