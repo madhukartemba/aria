@@ -153,6 +153,13 @@ class SettingsPage extends StatelessWidget {
                         value: follows,
                         onChanged: s.setFollowsNoise,
                       ),
+                    if (s.displayTurned case final turned?)
+                      SwitchListTile(
+                        title: const Text('Turn the display round'),
+                        subtitle: Text('If the picture is upside down', style: context.dim),
+                        value: turned,
+                        onChanged: s.setDisplayTurned,
+                      ),
                     if (brightness != null)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(18, 10, 8, 10),

@@ -137,6 +137,16 @@ int main(int argc, char **argv)
     run(0.6);
     CHECK(memcmp(before, s_out.col, sizeof(before)) != 0, "the volume shows without a change");
     run(1.5);
+    // A display mounted upside down: every pixel lands on the opposite side of both middles
+    uint32_t turned[SCREEN_W], back[SCREEN_W];
+    screen_turn(turned, s_out.col);
+    int wrong = 0;
+    for (int x = 0; x < SCREEN_W; x++) {
+        for (int y = 0; y < SCREEN_H; y++) wrong += (s_out.col[x] >> y & 1) != (turned[SCREEN_W - 1 - x] >> (SCREEN_H - 1 - y) & 1);
+    }
+    screen_turn(back, turned);
+    CHECK(pixels() > 100 && !wrong && memcmp(turned, s_out.col, sizeof(turned)), "turned round for a display mounted upside down (%d of %d pixels wrong)", wrong, pixels());
+    CHECK(!memcmp(back, s_out.col, sizeof(back)), "turned twice it is the same again");
     puts(s_failed ? "FAILED" : "all passed");
     if (s_file) fclose(s_file);
     return s_failed != 0;

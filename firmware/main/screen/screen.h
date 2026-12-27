@@ -42,3 +42,6 @@ typedef struct {
 
 // The picture at now_ms (any clock that starts near 0 when the display does).
 void screen_render(const screen_state_t *s, uint32_t now_ms, screen_out_t *out);
+
+// The same picture for a display that is mounted upside down. to and from must be two arrays.
+void screen_turn(uint32_t to[SCREEN_W], const uint32_t from[SCREEN_W]);

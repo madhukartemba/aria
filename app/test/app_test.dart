@@ -220,8 +220,9 @@ void main() {
 
     await t.tap(find.byTooltip('Settings'));
     await until(t, () => shown(find.text('Name')) && !shown(find.byTooltip('Settings')));
-    await t.scrollUntilVisible(find.text('Bluetooth'), 100, scrollable: find.byType(Scrollable).last);
     await t.scrollUntilVisible(find.text('Connect a phone'), 100, scrollable: find.byType(Scrollable).last);
+    await t.pump();
+    expect(find.text('Bluetooth'), findsWidgets); // the heading and the switch
     await t.tap(find.text('Connect a phone'));
     await until(t, () => shown(find.text('Choose “Garden” in its Bluetooth settings')));
     await t.scrollUntilVisible(find.text('Signal'), 200, scrollable: find.byType(Scrollable).last);

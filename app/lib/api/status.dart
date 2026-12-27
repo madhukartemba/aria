@@ -42,6 +42,7 @@ class Status {
     this.liveDelay,
     this.sleep,
     this.brightness,
+    this.displayTurned,
     this.ip = '',
     this.ssid = '',
     this.setupAp = '',
@@ -94,6 +95,7 @@ class Status {
       liveDelay: _map(j['live'])['active'] is bool ? _int(_map(j['live'])['delay_ms']) : null,
       sleep: j['sleep_s'] is int ? Duration(seconds: j['sleep_s'] as int) : null,
       brightness: display['present'] == true ? _int(display['brightness']).clamp(1, 100) : null,
+      displayTurned: display['present'] == true ? _flag(display['turned']) : null,
       ip: _text(j['ip']),
       ssid: _text(j['ssid']),
       setupAp: _text(j['setup_ap']),
@@ -182,6 +184,9 @@ class Status {
 
   /// Null when the speaker has no display.
   final int? brightness;
+
+  /// Whether the picture is turned for a display mounted upside down; null without one, or with older firmware.
+  final bool? displayTurned;
   final String ip, ssid, setupAp, version;
 
   /// `idle`, `trying`, `ok` or `failed`: the network change asked for last.

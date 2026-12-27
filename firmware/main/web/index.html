@@ -243,6 +243,8 @@ a{color:var(--ink)}
       <label class="sw"><input type="checkbox" id="turnOn"><i></i></label></div>
     <div class="row" id="dispRow" hidden><span class="k">Display brightness</span>
       <input type="range" id="bright" min="1" max="100" value="90" aria-label="Display brightness" style="max-width:11rem"></div>
+    <div class="row" id="flipRow" hidden><span class="k">Turn the display round<div class="sub" style="font-size:.8rem;white-space:normal">If the picture is upside down</div></span>
+      <label class="sw"><input type="checkbox" id="flipOn" aria-label="Turn the display round"><i></i></label></div>
     <div class="row" id="autoRow" hidden><span class="k">Automatic brightness<div class="sub" style="font-size:.8rem;white-space:normal">Follows the light in the room, and remembers how you like it</div></span>
       <label class="sw"><input type="checkbox" id="autoOn"><i></i></label></div>
     <button class="row" id="unlearn" hidden><span class="k">Forget the brightness it learned</span></button>
@@ -324,7 +326,7 @@ a{color:var(--ink)}
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const el=(t,c,txt)=>{const e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e};
 let want=false,wantUntil=0,seekBusy=0;
-let S={},volBusy=0,chimeBusy=0,lineBusy=0,optBusy=0,touchBusy=0,brightBusy=0,autoBusy=0,btBusy=0,noiseBusy=0,hereBusy=0,view='home',setupStep=1,joinTarget='',otaBusy=false;
+let S={},volBusy=0,chimeBusy=0,lineBusy=0,optBusy=0,touchBusy=0,brightBusy=0,flipBusy=0,autoBusy=0,btBusy=0,noiseBusy=0,hereBusy=0,view='home',setupStep=1,joinTarget='',otaBusy=false;
 
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2600)}
 async function api(path,opt){const r=await fetch(path,opt);if(!r.ok)throw new Error((await r.text())||r.statusText);const ct=r.headers.get('content-type')||'';return ct.includes('json')?r.json():r.text()}
@@ -389,6 +391,7 @@ function render(s){
   $('#ver').textContent=s.version;
   $('#eqState').textContent=s.eq?'On':'Off';
   const d=s.display||{};$('#dispRow').hidden=!d.present;if(d.present&&!brightBusy)setBright(d.brightness);
+  $('#flipRow').hidden=!d.present||d.turned===undefined;if(!flipBusy)$('#flipOn').checked=!!d.turned;
   $('#autoRow').hidden=!s.light;if(s.light&&!autoBusy)$('#autoOn').checked=s.light.auto;$('#unlearn').hidden=!s.light||!s.light.auto||!s.light.learned;
   const p=s.supply;$('#powRow').hidden=!p||!p.volts;if(p)$('#pow').textContent=p.volts.toFixed(1)+' V'+(p.offers_ma?' · USB-C, '+p.offers_ma/1000+' A':'')+(p.volts<4.3?' · too weak':'');
   const m=s.mic;$('#noiseRow').hidden=$('#check').hidden=!m;$('#tone').hidden=!!m;
@@ -553,6 +556,7 @@ $$('[data-x]').forEach(b=>b.onclick=()=>{const x=document.getElementById(b.datas
   if(!x.hidden&&b.dataset.x==='wifiX')wifiPicker(x.querySelector('.wifipick'),false)});
 $('#nameSave').onclick=async()=>{try{await post('/name',$('#nameIn').value.trim());toast('Renamed');$('#nameX').hidden=true;poll()}catch(e){toast(e.message)}};
 $('#nameIn').onkeydown=e=>{if(e.key==='Enter')$('#nameSave').click()};
+$('#flipOn').onchange=async e=>{flipBusy=1;try{await post('/api/display?turned='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}flipBusy=0};
 $('#autoOn').onchange=async e=>{autoBusy=1;try{await post('/api/display?auto='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}autoBusy=0};
 $('#btOn').onchange=async e=>{btBusy=1;try{await post('/api/bluetooth?on='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}btBusy=0};
 $('#btPair').onclick=()=>bt('pair='+(S.bluetooth.pairing_s?0:1));

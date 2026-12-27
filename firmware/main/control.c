@@ -280,7 +280,7 @@ static esp_err_t status_get(httpd_req_t *req)
              "\"ip\":\"%s\",\"ssid\":\"%s\",\"hostname\":\"%s\",\"setup_ap\":\"%s\","
              "\"join\":\"%s\",\"join_reason\":%d,\"rssi\":%d,\"uptime_s\":%lld,"
              "\"usb\":{\"enabled\":%s,\"state\":\"%s\",\"host\":\"%s\"},"
-             "\"live\":%s,%s%s%s\"sleep_s\":%d,\"chime\":%s,\"eq\":%s,\"display\":{\"present\":%s,\"brightness\":%d},"
+             "\"live\":%s,%s%s%s\"sleep_s\":%d,\"chime\":%s,\"eq\":%s,\"display\":{\"present\":%s,\"brightness\":%d,\"turned\":%s},"
              "\"control\":{\"source\":\"%s\",\"playing\":%s,\"next\":%s,\"prev\":%s,\"seek\":%s,"
              "\"pos_ms\":%lu,\"dur_ms\":%lu},"
              "\"free_internal\":%u,\"free_psram\":%u,\"version\":\"%s\"}",
@@ -303,7 +303,7 @@ static esp_err_t status_get(httpd_req_t *req)
              JOIN_NAMES[join], join_reason, net_rssi(), esp_timer_get_time() / 1000000,
              usb_audio_enabled() ? "true" : "false", usb_audio_state(), usb_audio_host(),
              live, linein, senses, bluetooth, sleep_left_s(), audio_chime_enabled() ? "true" : "false", eq_enabled() ? "true" : "false",
-             display_present() ? "true" : "false", display_get_brightness(),
+             display_present() ? "true" : "false", display_get_brightness(), display_turned() ? "true" : "false",
              tr.source, tr.playing ? "true" : "false", tr.next ? "true" : "false",
              tr.prev ? "true" : "false", tr.seek ? "true" : "false",
              (unsigned long)tr.pos_ms, (unsigned long)tr.dur_ms,
@@ -610,12 +610,17 @@ static esp_err_t touch_post(httpd_req_t *req)
 #endif
 
 // POST /api/display?brightness=1..100, ?auto=0|1 (follow the light in the room; a brightness set then is remembered
-// for that light), ?forget=1 (what it has learned)
+// for that light), ?forget=1 (what it has learned), ?turned=0|1 (mounted upside down)
 static esp_err_t display_post(httpd_req_t *req)
 {
     if (query_int(req, "forget", -1) == 1) {
         senses_forget_brightness();
         return send_json(req, "{\"forgotten\":true}");
+    }
+    const int turned = query_int(req, "turned", -1);
+    if (turned >= 0) {
+        if (display_set_turned(turned != 0) != ESP_OK) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "could not save");
+        return send_json(req, turned ? "{\"turned\":true}" : "{\"turned\":false}");
     }
     int automatic = query_int(req, "auto", -1);
     if (automatic >= 0) {

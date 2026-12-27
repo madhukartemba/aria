@@ -110,6 +110,14 @@ void main() {
       expect((s.lineIn, s.mixLineIn), (false, true));
     });
 
+    test('a display mounted upside down', () async {
+      expect((await idle.status()).displayTurned, isFalse);
+      await idle.setDisplayTurned(true);
+      expect((await idle.status()).displayTurned, isTrue);
+      await idle.setDisplayTurned(false);
+      expect((await idle.status()).displayTurned, isFalse);
+    });
+
     test('touch pads', () async {
       var s = await idle.status();
       expect((s.touch, s.touchTurned, s.bluetoothNote), (true, false, ''));
@@ -274,7 +282,7 @@ void main() {
       ).status();
       expect(s.playing, isTrue);
       expect(s.controls.available, isFalse);
-      expect((s.chime, s.brightness), (null, null));
+      expect((s.chime, s.brightness, s.displayTurned), (null, null, null));
       expect((s.lineIn, s.mixLineIn, s.optical, s.touch), (null, null, null, null));
       expect((s.bluetooth, s.pairing, s.autoBrightness), (null, Duration.zero, null));
       expect((s.followsNoise, s.headphones, s.learned), (null, '', false));

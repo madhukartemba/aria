@@ -9,6 +9,9 @@ bool display_present(void);
 // 1..100; saved 2 s after the last change. The screen lights up to show it.
 int display_get_brightness(void);
 void display_set_brightness(int percent);
+// For a display that is mounted upside down. Saved at once: not from a task with its stack in PSRAM.
+bool display_turned(void);
+esp_err_t display_set_turned(bool turned);
 
 // Answers to a touch. All of them light the screen; without a display they do nothing.
 typedef enum { DISPLAY_PLAY = 1, DISPLAY_PAUSE, DISPLAY_NEXT, DISPLAY_PREVIOUS, DISPLAY_UNAVAILABLE } display_action_t;

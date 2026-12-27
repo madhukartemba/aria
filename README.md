@@ -90,7 +90,7 @@ An Android app (7.0 or newer) that finds every Aria on the Wi-Fi by itself:
 - Bluetooth on or off, and connecting a phone
 - touch pads on or off (speakers with a TTP224 touch board): tap = play or pause, swipe = previous or next, hold on the right or left half = louder or quieter
 - volume that adjusts to the noise in the room, and a sound check (speakers with a microphone, which only measures: nothing is recorded or sent)
-- startup sound, display brightness (by hand, or with the light in the room: it remembers how bright you like it in which light), another Wi-Fi, signal strength, restart
+- startup sound, display brightness (by hand, or with the light in the room: it remembers how bright you like it in which light), turning its picture round, another Wi-Fi, signal strength, restart
 - setup of new speakers
 - updates itself
 - black and white like Aria's display: light, dark, or the same as the phone
@@ -142,13 +142,13 @@ flutter install
 - **API**: `GET /status`, `/volume?level=40`, `/mute?on=1`, `/tone?freq=440&ms=500`,
   `GET /api/wifi/scan`, `POST /api/wifi` (`ssid=...&password=...`), `POST /name` (the
   name as the body), `POST /api/usb?on=0` (USB audio, applies after restart),
-  `POST /api/chime?on=0` (startup sound), `POST /api/display?brightness=60` (1 to 100) or `?auto=1` (follow the light sensor) or `?forget=1` (what it learned), `GET /api/bluetooth` (headphones),
+  `POST /api/chime?on=0` (startup sound), `POST /api/display?brightness=60` (1 to 100) or `?auto=1` (follow the light sensor) or `?forget=1` (what it learned) or `?turned=1` (mounted upside down), `GET /api/bluetooth` (headphones),
   `POST /api/bluetooth?on=1`, `?pair=1`, `?search=1`, `?connect=ID` (or `none`), `?here=1` or `?forget=1` `POST /api/mic?follow=1` or `?check=1` (ESP32-S31), `POST /api/touch?on=0` or `?turned=1` (touch pads, left and right swapped), `GET|POST /api/eq` (equalizer),
   `POST /api/control?cmd=playpause` (or `next`, `prev`, `seek&ms=90000`),
   `POST /api/sleep?minutes=30` (sleep timer, up to 600; 0 turns it off),
   `POST /ota` (firmware), `POST /api/reboot`, `POST /api/reset`.
 - **Display** (optional, 0.91" OLED, `docs/wiring.md`): title and artist, level bars and progress while playing, the volume when it
-  changes, name and IP address when idle. It turns off after a minute without sound. Its brightness is in the web app's Settings. With a VEML7700 or BH1750 light sensor
+  changes, name and IP address when idle. It turns off after a minute without sound. Its brightness is in the web app's Settings, and so is "Turn the display round" for one that is mounted upside down. With a VEML7700 or BH1750 light sensor
   on the same two wires it gets darker with the room, and learns from you: set it brighter or darker, and it remembers that for this light.
 - **Rename**: on the web app, or `curl --data-binary 'Living Room' http://aria.local/name`.
   AirPlay and DLNA pick it up right away (no reboot) and it is kept across reboots.

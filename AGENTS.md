@@ -257,6 +257,7 @@ group only the leader fades: the others play on until the pause.
   one of them gives way to the source's name.
 - `display.c` sends the changed rectangle only. 400 kHz I2C allows a full picture every 12 ms; it runs at 62 per second while
   something moves (about 5 ms each while playing), else at 10. Task priority 1 on core 0, stack in PSRAM.
+- Mounted upside down (NVS `device`/`disp_turned`, `POST /api/display?turned=1`, off by default): `screen_turn()` turns the finished picture just before it is sent.
 
 ### Knob (`knob.c`, `knob_turn.h`, S31 only)
 
@@ -290,12 +291,12 @@ group only the leader fades: the others play on until the pause.
   AirPlay and DLNA (SSDP byebye + alive).
 - `control.c`: HTTP server on port 80: the web app and assets, `GET /status` (JSON
   with everything the UI shows), `/volume?level=`, `/mute?on=`, `/tone`, `GET|POST
-  /name`, `GET /api/wifi/scan`, `POST /api/wifi`, `POST /api/usb?on=`, `POST /api/chime?on=`, `POST /api/linein?on=` and `?mix=`, `POST /api/optical?on=`, `POST /api/display?brightness=`, `?auto=` and `?forget=1`,
+  /name`, `GET /api/wifi/scan`, `POST /api/wifi`, `POST /api/usb?on=`, `POST /api/chime?on=`, `POST /api/linein?on=` and `?mix=`, `POST /api/optical?on=`, `POST /api/display?brightness=`, `?auto=`, `?turned=` and `?forget=1`,
   `GET /api/bluetooth` (headphones it remembers or found), `POST /api/bluetooth?on=`, `?pair=`, `?search=1`, `?connect=<id>` or `none`, `?sends=`, `?here=` and `?forget=1`, `POST /api/mic?follow=` and `?check=1` (S31 only), `GET|POST /api/touch`,
   `GET|POST /api/eq`, `GET|POST /api/group`, `POST /api/control?cmd=`, `POST /api/sleep?minutes=`,
   `POST /api/reboot`, `POST /api/reset` (erases NVS), `POST /ota`. While the setup AP is up,
   unknown URLs redirect to the setup page.
-- NVS namespaces: `audio` (volume, chime, eq), `device` (name, usb_audio, brightness, auto_bright, bright_curve, bluetooth, bt_send, bt_sinks, bt_here, bt_volume, bt_room, room_noise, line_in, line_mix, optical, touch, touch_turned), `bt_config.conf` (Bluedroid's paired phones), `wifi` (ssid, pass),
+- NVS namespaces: `audio` (volume, chime, eq), `device` (name, usb_audio, brightness, auto_bright, bright_curve, disp_turned, bluetooth, bt_send, bt_sinks, bt_here, bt_volume, bt_room, room_noise, line_in, line_mix, optical, touch, touch_turned), `bt_config.conf` (Bluedroid's paired phones), `wifi` (ssid, pass),
   `group` (members).
 
 ## Phone app (`app/`)

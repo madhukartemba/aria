@@ -526,3 +526,14 @@ void screen_render(const screen_state_t *s, uint32_t now, screen_out_t *out)
     }
     out->moving = moving;
 }
+
+void screen_turn(uint32_t to[SCREEN_W], const uint32_t from[SCREEN_W])
+{
+    for (int x = 0; x < W; x++) {
+        uint32_t v = from[W - 1 - x];
+        v = (v >> 1 & 0x55555555) | (v & 0x55555555) << 1;
+        v = (v >> 2 & 0x33333333) | (v & 0x33333333) << 2;
+        v = (v >> 4 & 0x0f0f0f0f) | (v & 0x0f0f0f0f) << 4;
+        to[x] = __builtin_bswap32(v);
+    }
+}

@@ -152,7 +152,7 @@ class Speaker:
         self.volume, self.muted, self.chime, self.brightness = 40, False, True, 90
         self.line_in, self.mix, self.optical = True, False, False
         self.auto_bright, self.learned, self.bluetooth, self.pair_until = True, False, self.source == "bluetooth", 0
-        self.touch, self.touch_turned = True, False
+        self.touch, self.touch_turned, self.display_turned = True, False, False
         self.noise, self.check_until = False, 0
         self.sends, self.here = False, False
         self.search_until, self.found, self.saved = 0, [], []   # headphones: ids, the last used one first
@@ -315,7 +315,7 @@ class Speaker:
                           "codec": "AAC" if self.sink or src == "bluetooth" else "", "kbps": 256 if self.sink else 0, "lost": 0, "note": ""},
             "bluetooth_name": SINKS[self.sink] if self.sink else "Fake phone" if src == "bluetooth" else "",
             "chime": self.chime, "eq": self.eq["on"],
-            "display": {"present": True, "brightness": self.brightness},
+            "display": {"present": True, "brightness": self.brightness, "turned": self.display_turned},
             "control": {"source": src if controls else "", "playing": self.playing and controls,
                         "next": controls, "prev": controls,
                         "seek": dlna, "pos_ms": int(self.pos * 1000) if dlna else 0,
@@ -539,6 +539,9 @@ class Handler(BaseHTTPRequestHandler):
             if integer("forget") == 1:
                 s.learned = False
                 return {"forgotten": True}
+            if integer("turned") >= 0:
+                s.display_turned = integer("turned") != 0
+                return {"turned": s.display_turned}
             if integer("auto") >= 0:
                 s.auto_bright = integer("auto") != 0
                 return {"auto": s.auto_bright}

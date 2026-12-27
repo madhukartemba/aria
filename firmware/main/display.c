@@ -45,16 +45,18 @@ static esp_lcd_panel_handle_t s_panel;
 #define BRIGHTNESS_DEFAULT 90
 static volatile int s_brightness = BRIGHTNESS_DEFAULT;
 static int s_saved_brightness = BRIGHTNESS_DEFAULT;
+static volatile bool s_turned;    // mounted upside down
 static volatile screen_action_t s_action;
 static volatile uint32_t s_actions, s_volume_shows, s_wakes;
 static esp_timer_handle_t s_save_timer;   // also says that there is a display
 
-static void load_brightness(void)
+static void load_settings(void)
 {
     nvs_handle_t h;
     uint8_t v;
     if (nvs_open("device", NVS_READONLY, &h) != ESP_OK) return;
     if (nvs_get_u8(h, "brightness", &v) == ESP_OK && v >= 1 && v <= 100) s_brightness = s_saved_brightness = v;
+    if (nvs_get_u8(h, "disp_turned", &v) == ESP_OK) s_turned = v;
     nvs_close(h);
 }
 
@@ -89,6 +91,24 @@ void display_set_brightness(int percent)
     }
 }
 
+bool display_turned(void)
+{
+    return s_turned;
+}
+
+esp_err_t display_set_turned(bool turned)
+{
+    s_turned = turned;       // the task sends the turned picture next, since every pixel that differs is sent
+    s_wakes++;               // to show it
+    nvs_handle_t h;
+    esp_err_t err = nvs_open("device", NVS_READWRITE, &h);
+    if (err == ESP_OK) {
+        err = nvs_set_u8(h, "disp_turned", turned);
+        if (err == ESP_OK) err = nvs_commit(h);
+        nvs_close(h);
+    }
+    return err;
+}
 
 void display_show_action(display_action_t action)
 {
@@ -218,6 +238,7 @@ static void display_task(void *arg)
     static screen_out_t out;
     static float bars[SPECTRUM_BARS];
     static int16_t pcm[SPECTRUM_FRAMES];
+    static uint32_t turned[W];
     screen_state_t state = {.bars = bars};
     bool on = true, all = true;
     uint8_t contrast = 0;
@@ -236,7 +257,11 @@ static void display_task(void *arg)
 
         esp_err_t err = ESP_OK;
         if (out.on && !on) all = true;
-        if (out.on) err = send_changes(out.col, all);
+        if (out.on) {
+            const bool turn = s_turned;
+            if (turn) screen_turn(turned, out.col);
+            err = send_changes(turn ? turned : out.col, all);
+        }
         if (err == ESP_OK) all = false;
         if (err == ESP_OK && out.contrast != contrast) {
             err = esp_lcd_panel_io_tx_param(s_io, 0x81, &out.contrast, 1);
@@ -295,7 +320,7 @@ esp_err_t display_start(void)
     ESP_RETURN_ON_ERROR(send_changes(black, true), TAG, "clear");
     ESP_RETURN_ON_ERROR(esp_lcd_panel_disp_on_off(s_panel, true), TAG, "on");
     ESP_RETURN_ON_ERROR(audio_scope_enable(), TAG, "scope");
-    load_brightness();
+    load_settings();
     if (xTaskCreatePinnedToCoreWithCaps(display_task, "display", 5120, NULL, 1, NULL, 0, MALLOC_CAP_SPIRAM) != pdPASS) {
         return ESP_ERR_NO_MEM;
     }

@@ -94,6 +94,7 @@ class Speaker extends ChangeNotifier {
 
   late final _touch = Dragged<bool>((v) => client.setTouch(v), _settingChanged);
   late final _touchTurned = Dragged<bool>((v) => client.setTouchTurned(v), _settingChanged);
+  late final _displayTurned = Dragged<bool>((v) => client.setDisplayTurned(v), _settingChanged);
   late final _autoBrightness = Dragged<bool>((v) => client.setAutoBrightness(v), _settingChanged);
   late final _bluetooth = Dragged<bool>((v) => client.setBluetooth(v), _settingChanged);
   late final _playsHere = Dragged<bool>((v) => client.setPlaysHere(v), _settingChanged);
@@ -111,6 +112,7 @@ class Speaker extends ChangeNotifier {
   bool? get touch => status?.touch == null ? null : _touch.value ?? status!.touch;
   bool get touchTurned => _touchTurned.value ?? status?.touchTurned ?? false;
 
+  bool? get displayTurned => status?.displayTurned == null ? null : _displayTurned.value ?? status!.displayTurned;
   bool? get autoBrightness => status?.autoBrightness == null ? null : _autoBrightness.value ?? status!.autoBrightness;
   bool? get bluetooth => status?.bluetooth == null ? null : _bluetooth.value ?? status!.bluetooth;
 
@@ -132,6 +134,7 @@ class Speaker extends ChangeNotifier {
   void setOptical(bool v) => unawaited(_optical.set(v));
   void setTouch(bool v) => unawaited(_touch.set(v));
   void setTouchTurned(bool v) => unawaited(_touchTurned.set(v));
+  void setDisplayTurned(bool v) => unawaited(_displayTurned.set(v));
   void setAutoBrightness(bool v) => unawaited(_autoBrightness.set(v));
   void setBluetooth(bool v) => unawaited(_bluetooth.set(v));
   void setPlaysHere(bool v) => unawaited(_playsHere.set(v));
@@ -221,6 +224,7 @@ class Speaker extends ChangeNotifier {
         _optical,
         _touch,
         _touchTurned,
+        _displayTurned,
         _autoBrightness,
         _bluetooth,
         _pairing,
