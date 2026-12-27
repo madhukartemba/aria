@@ -1,6 +1,7 @@
 #include "direct.h"
 
 #include <string.h>
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_now.h"
 #include "esp_random.h"
@@ -11,6 +12,7 @@
 
 static const char *TAG = "direct";
 static void (*s_fn)(const uint8_t *data, int len);
+static uint8_t *s_frame;
 
 static void on_receive(const esp_now_recv_info_t *info, const uint8_t *data, int len)
 {
@@ -31,6 +33,7 @@ esp_err_t direct_listen(void (*fn)(const uint8_t *data, int len))
 
 esp_err_t direct_prepare(void)
 {
+    if (!s_frame && !(s_frame = heap_caps_malloc(1500, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT))) return ESP_ERR_NO_MEM;
     // The fastest rate lost no more than the slow ones, and keeps the air free
     esp_now_rate_config_t rate = {.phymode = WIFI_PHY_MODE_11G, .rate = WIFI_PHY_RATE_54M};
     esp_err_t err = esp_wifi_config_80211_tx(WIFI_IF_STA, &rate);
@@ -43,8 +46,10 @@ esp_err_t direct_prepare(void)
 // for good after a while (IDF v6.1; docs/link.md), esp_wifi_80211_tx() does not.
 bool direct_send(const uint8_t *data, int len)
 {
-    static uint8_t f[1500] = {0xd0, 0};   // group task only
-    if (len < 1 || len > DIRECT_MAX) return false;
+    uint8_t *f = s_frame;   // group task only
+    if (!f || len < 1 || len > DIRECT_MAX) return false;
+    memset(f, 0, 32);
+    f[0] = 0xd0;
     memset(f + 4, 0xff, 6);
     esp_wifi_get_mac(WIFI_IF_STA, f + 10);
     memset(f + 16, 0xff, 6);

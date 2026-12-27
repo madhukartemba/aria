@@ -224,7 +224,7 @@ typedef struct {
     bool first;
 } coder_t;
 
-static FAST void shift_out(coder_t *c)
+static void shift_out(coder_t *c)
 {
     if ((uint32_t)c->low < 0xff000000u || c->low >> 32) {
         uint8_t carry = c->low >> 32;
@@ -244,7 +244,7 @@ static FAST void shift_out(coder_t *c)
     c->low = (uint32_t)c->low << 8;
 }
 
-static FAST void put(coder_t *c, uint32_t start, uint32_t size, uint32_t total_bits)
+static void put(coder_t *c, uint32_t start, uint32_t size, uint32_t total_bits)
 {
     uint32_t r = c->range >> total_bits;
     c->low += (uint64_t)r * start;
@@ -276,13 +276,13 @@ static int finish(coder_t *c)
     return c->pos;
 }
 
-static FAST uint8_t next_byte(coder_t *c)
+static uint8_t next_byte(coder_t *c)
 {
     int at = c->pos++;
     return at < c->max ? c->in[at] : 0;
 }
 
-static FAST uint32_t peek(coder_t *c, uint32_t total_bits)
+static uint32_t peek(coder_t *c, uint32_t total_bits)
 {
     c->range >>= total_bits;
     uint32_t v = c->code / c->range;
@@ -290,7 +290,7 @@ static FAST uint32_t peek(coder_t *c, uint32_t total_bits)
     return v > last ? last : v;
 }
 
-static FAST void drop(coder_t *c, uint32_t start, uint32_t size)
+static void drop(coder_t *c, uint32_t start, uint32_t size)
 {
     c->code -= start * c->range;
     c->range *= size;
@@ -493,7 +493,7 @@ static inline float log2_about(float v)
     return e + (-0.33582878f * m + 2.0f) * m - 1.65871022f;
 }
 
-FAST int link_encode(link_enc_t *e, const float *pcm, uint8_t *out, int max)
+int link_encode(link_enc_t *e, const float *pcm, uint8_t *out, int max)
 {
     float (*x)[N] = e->work.x;
     float power[2][BANDS];
@@ -698,7 +698,7 @@ void link_dec_init(link_dec_t *d)
     memset(d, 0, sizeof(*d));
 }
 
-static FAST bool unpack(const uint8_t *in, int len, float x[2][N], line_t *q)
+static bool unpack(const uint8_t *in, int len, float x[2][N], line_t *q)
 {
     memset(x, 0, sizeof(float) * 2 * N);
     if (len <= 0) {
@@ -847,7 +847,7 @@ static void invent(link_dec_t *d, float x[2][N])
     }
 }
 
-FAST bool link_decode(link_dec_t *d, const uint8_t *in, int len, float *pcm)
+bool link_decode(link_dec_t *d, const uint8_t *in, int len, float *pcm)
 {
     float (*x)[N] = d->work.x;
     bool good = in && unpack(in, len, x, d->work.q);

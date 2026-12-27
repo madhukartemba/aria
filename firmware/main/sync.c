@@ -402,21 +402,22 @@ typedef struct {
     uint8_t data[sizeof(direct_pkt_t) + DIRECT_COPIES * (1 + DIRECT_PIECE)];
 } direct_t;
 static QueueHandle_t s_direct_q;
+static direct_t *s_arriving;           // for the Wi-Fi task
 static volatile int64_t s_direct_us;   // the last one of this session
 
 static void on_direct(const uint8_t *data, int len)   // Wi-Fi task
 {
-    static direct_t d;
+    direct_t *d = s_arriving;
     const hdr_t *h = (const hdr_t *)data;
-    if (len < (int)sizeof(hdr_t) || len > (int)sizeof(d.data) || h->magic[0] != 'A' || h->magic[1] != 'S' ||
+    if (len < (int)sizeof(hdr_t) || len > (int)sizeof(d->data) || h->magic[0] != 'A' || h->magic[1] != 'S' ||
         h->version != 1 || !S.open || h->session != S.id) {
         return;
     }
     s_direct_us = esp_timer_get_time();
     if (h->type != P_DIRECT) return;
-    d.len = len;
-    memcpy(d.data, data, len);
-    xQueueSend(s_direct_q, &d, 0);
+    d->len = len;
+    memcpy(d->data, data, len);
+    xQueueSend(s_direct_q, d, 0);
 }
 
 static void take_pieces(const direct_pkt_t *p, int len)
@@ -452,10 +453,10 @@ static void take_pieces(const direct_pkt_t *p, int len)
 
 static void direct_task(void *arg)
 {
-    static direct_t d;
+    direct_t *d = arg;
     for (;;) {
-        if (xQueueReceive(s_direct_q, &d, portMAX_DELAY) == pdTRUE && d.len > (int)sizeof(direct_pkt_t)) {
-            take_pieces((const direct_pkt_t *)d.data, d.len);
+        if (xQueueReceive(s_direct_q, d, portMAX_DELAY) == pdTRUE && d->len > (int)sizeof(direct_pkt_t)) {
+            take_pieces((const direct_pkt_t *)d->data, d->len);
         }
     }
 }
@@ -467,7 +468,8 @@ static void listen_direct(void)
     if (tried) return;
     tried = true;
     s_direct_q = xQueueCreateWithCaps(6, sizeof(direct_t), MALLOC_CAP_SPIRAM);
-    if (s_direct_q && xTaskCreatePinnedToCoreWithCaps(direct_task, "direct", 3072, NULL, 16, NULL, 0, MALLOC_CAP_SPIRAM) == pdPASS) {
+    s_arriving = heap_caps_malloc(2 * sizeof(direct_t), MALLOC_CAP_SPIRAM);
+    if (s_direct_q && s_arriving && xTaskCreatePinnedToCoreWithCaps(direct_task, "direct", 3072, s_arriving + 1, 16, NULL, 0, MALLOC_CAP_SPIRAM) == pdPASS) {
         direct_listen(on_direct);
     }
 }

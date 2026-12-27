@@ -105,12 +105,17 @@ static struct {
     int64_t next_hello, next_end;
     int hellos;
     float ppm;
-    int coded;                    // FMT_CODED: how many pieces in a row are in s_pieces
+    int coded;                    // FMT_CODED: how many pieces in a row are in C->pieces
 } L;
 static sent_t *s_sent;
 #if CONFIG_ARIA_LOW_DELAY
-static link_enc_t *s_enc;
-static uint8_t s_pieces[DIRECT_COPIES][1 + DIRECT_PIECE];   // by seq: length, bytes
+static struct {                   // internal RAM, only when it is needed
+    link_enc_t enc;
+    int32_t pcm[2 * LINK_CODEC_FRAMES];
+    float in[2 * LINK_CODEC_FRAMES];
+    uint8_t pieces[DIRECT_COPIES][1 + DIRECT_PIECE];   // by seq: length, bytes
+    uint8_t packet[sizeof(direct_pkt_t) + DIRECT_COPIES * (1 + DIRECT_PIECE)];
+} *C;
 #endif
 
 // ---- members ------------------------------------------------------------------------------
@@ -382,7 +387,7 @@ static void fit_lead(bool plays, int64_t now)
     uint32_t low = 0;
     if (any && all && now - deaf > LOW_SURE_US && now >= s_low_not_before) {
         low = LOW_LEAD_MS + (early > 0 ? (early + LOW_STEP_MS - 1) / LOW_STEP_MS * LOW_STEP_MS : 0);
-        if (!s_enc && !(s_enc = heap_caps_malloc(sizeof(*s_enc), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT))) {
+        if (!C && !(C = heap_caps_malloc(sizeof(*C), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT))) {
             ESP_LOGE(TAG, "no memory for the encoder");
             s_low_not_before = now + LOW_AGAIN_US;
             low = 0;
@@ -399,6 +404,10 @@ static void fit_lead(bool plays, int64_t now)
         s_low_ms = low;
         for (int i = 0; i < s_n; i++) s_m[i].bad = 0;
         audio_tap_enable(s_lead_ms, s_low_ms);
+    }
+    if (C && !s_low && !s_low_ms && L.format != FMT_CODED) {   // this task uses it only for FMT_CODED
+        heap_caps_free(C);
+        C = NULL;
     }
 #endif
     xSemaphoreGive(s_mx);
@@ -548,9 +557,6 @@ static void send_beacon(int64_t now)
 // Every piece as soon as it is there
 static void send_coded(const audio_tap_t *t, int64_t now)
 {
-    static int32_t pcm[2 * LINK_CODEC_FRAMES];
-    static float in[2 * LINK_CODEC_FRAMES];
-    static uint8_t buf[sizeof(direct_pkt_t) + sizeof(s_pieces)];
     const int64_t own_delay = output_delay_ms() * 1000LL;
     for (int i = 0; i < BURST && !L.ended; i++) {
         int64_t frame = (int64_t)L.seq * L.frames, at = sync_line_time(&t->time, frame);
@@ -564,24 +570,24 @@ static void send_coded(const audio_tap_t *t, int64_t now)
             if (t->last) L.ended = true;   // up to 5 ms of silence are missing
             return;
         }
-        if (!audio_tap_read(t->line, frame, pcm, L.frames)) return;
-        if (!L.coded) link_enc_init(s_enc, L.rate);
-        for (int k = 0; k < 2 * L.frames; k++) in[k] = pcm[k] / 2147483648.0f;
-        uint8_t *piece = s_pieces[L.seq % DIRECT_COPIES];
-        piece[0] = (uint8_t)link_encode(s_enc, in, piece + 1, DIRECT_PIECE);
+        if (!audio_tap_read(t->line, frame, C->pcm, L.frames)) return;
+        if (!L.coded) link_enc_init(&C->enc, L.rate);
+        for (int k = 0; k < 2 * L.frames; k++) C->in[k] = C->pcm[k] / 2147483648.0f;
+        uint8_t *piece = C->pieces[L.seq % DIRECT_COPIES];
+        piece[0] = (uint8_t)link_encode(&C->enc, C->in, piece + 1, DIRECT_PIECE);
         L.coded++;
-        direct_pkt_t *p = (direct_pkt_t *)buf;
+        direct_pkt_t *p = (direct_pkt_t *)C->packet;
         header(p, P_DIRECT);
         p->seq = L.seq;
         // What comes out of the decoder is that much behind
         p->play_at = sync_line_time(&t->time, frame - LINK_CODEC_OVERLAP) + own_delay;
         uint8_t *to = p->pieces;
         for (int k = 0; k < DIRECT_COPIES && k < L.coded; k++) {
-            piece = s_pieces[(L.seq - k) % DIRECT_COPIES];
+            piece = C->pieces[(L.seq - k) % DIRECT_COPIES];
             memcpy(to, piece, 1 + piece[0]);
             to += 1 + piece[0];
         }
-        direct_send(buf, to - buf);
+        direct_send(C->packet, to - C->packet);
         L.seq++;
         L.over_at = p->play_at + (int64_t)L.frames * 1000000 / L.rate;
     }
