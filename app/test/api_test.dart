@@ -110,6 +110,19 @@ void main() {
       expect((s.lineIn, s.mixLineIn), (false, true));
     });
 
+    test('touch pads', () async {
+      var s = await idle.status();
+      expect((s.touch, s.touchTurned, s.bluetoothNote), (true, false, ''));
+      await idle.setTouchTurned(true);
+      s = await idle.status();
+      expect((s.touch, s.touchTurned), (true, true));
+      await idle.setTouch(false);
+      s = await idle.status();
+      expect((s.touch, s.touchTurned), (false, true));
+      await idle.setTouch(true);
+      await idle.setTouchTurned(false);
+    });
+
     test('Bluetooth, pairing and the light in the room', () async {
       var s = await idle.status();
       expect((s.bluetooth, s.pairing, s.autoBrightness), (false, Duration.zero, true));
@@ -262,7 +275,7 @@ void main() {
       expect(s.playing, isTrue);
       expect(s.controls.available, isFalse);
       expect((s.chime, s.brightness), (null, null));
-      expect((s.lineIn, s.mixLineIn, s.optical), (null, null, null));
+      expect((s.lineIn, s.mixLineIn, s.optical, s.touch), (null, null, null, null));
       expect((s.bluetooth, s.pairing, s.autoBrightness), (null, Duration.zero, null));
       expect((s.followsNoise, s.headphones, s.learned), (null, '', false));
     });

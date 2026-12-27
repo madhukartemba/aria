@@ -30,7 +30,7 @@ It follows the carrier board of 2026-12-23 (in the git history: `hardware/carrie
 | Qty | Part | Notes |
 | --- | --- | --- |
 | 1 | Edgehax S3-PRO (ESP32-S3 N16R8) | USB to the back |
-| 1 | ESP32 30-pin devkit, CP2102, USB-C | Bluetooth; leave it out for a speaker without. No firmware for it yet |
+| 1 | ESP32 30-pin devkit, CP2102, USB-C | Bluetooth; leave it out for a speaker without |
 | 1 | PCM5102 module (GY-PCM5102) | Line-out. Its own jack stays inside, unused |
 | 1 | PCM1808 module, 34 × 27 mm, purple | Line-in; leave it out if not needed |
 | 2 | PJ-324M jack, 3.5 mm, 5 pins, with nut | Must have all five pins |
@@ -39,7 +39,7 @@ It follows the carrier board of 2026-12-23 (in the git history: `hardware/carrie
 | 2 | R1 and R2, 100 Ω, ordinary (1/4 W) | One for each LED |
 | 1 | 0.91" OLED, 128 × 32, SSD1306, I2C | Behind the front wall |
 | 1 | TTP224 board, four pads in a row | Under the lid, outputs active high (as delivered) |
-| 1 | GY-302 light sensor (BH1750), 13.9 × 18.5 mm, with its straight 5-pin header | For a display that follows the room's brightness. No firmware for this sensor yet |
+| 1 | GY-302 light sensor (BH1750), 13.9 × 18.5 mm, with its straight 5-pin header | For a display that follows the room's brightness |
 | 2 and 1 | JST PH 2.0 mm, top entry (straight), through-hole: 4 pins (B4B-PH-K) and 2 pins (B2B-PH-K) | Or solder the wires straight into the holes |
 | 1 | Female header strip, 2.54 mm, 1 × 40 | Cut to 2 × 15 for the ESP32 |
 
@@ -62,26 +62,53 @@ Same as in [docs/wiring.md](../../docs/wiring.md), except GPIO 3, 12, 14 and 17.
 | Audio: BCK, LRCK, data to the DAC, MCLK, data from the ADC | 4, 5, 6, 18, 39 |
 | DAC mute (XSMT) | 48 |
 | Optical output, on when high | 17 |
-| White LED, on when high: parallel to the S3-PRO's own "playing" LED, so today's firmware already runs it | 41 |
+| White LED, on when high: parallel to the S3-PRO's own "playing" LED, so every Aria firmware runs it | 41 |
 | Touch 1 to 4 | 1, 2, 7, 8 |
 | Display and light sensor: SDA, SCL | 15, 16 |
-| ESP32, audio: BCK, WS, data from it, data to it (its GPIO 26, 25, 23, 22) | 21, 38, 47, 13 |
-| ESP32, control while running: to its RX2, from its TX2 | 9, 10 |
+| ESP32, Bluetooth link: data to it, data from it, flow control to it and from it (its GPIO 22, 23, 26, 25) | 13, 47, 21, 38 |
+| ESP32, its version from TX2; to its RX2, not used | 10, 9 |
 | ESP32, programming: EN, GPIO 0, to its RX0, from its TX0 | 11, 12, 14, 3 |
 
-The board has what today's S3 firmware needs. Still to be written: the light sensor, the four TTP224 outputs (the touch firmware reads six bare pads on the S3's own touch inputs:
-**leave Touch off in Settings until then**), everything for the ESP32, and programming it from the S3.
-
-**The Bluetooth sound link cannot be I2S on the S3's side:** I2S0 runs the DAC and the ADC, I2S1 the optical output. The same four wires can run as SPI instead (any pin can), so the board stays as it is. Not tried yet.
+**Firmware:** complete since 2026-12-27, but **nothing of it has run on this board or its modules yet**. It is a build of its own (`-D ARIA_BOARD=modules`,
+[README](../../README.md#build-and-flash)). The names of the ESP32's nets in the schematic (`BT_BCK`, `BT_WS`...) come from an older plan with I2S; the same wires now carry the Bluetooth radio's data
+([how](../../docs/wiring.md#link-between-the-two-boards)).
 
 ## Programming the ESP32
 
 Solder a short wire from GPIO 0 (on 30-pin boards only at the BOOT button, the side that is not GND) to the pad **IO0** at the back, between line-in and the optical output. The S3 then holds GPIO 0 low, pulses EN and talks to
 the ESP32's built-in loader, which listens only on RX0 and TX0.
+Aria does this by itself when Bluetooth is turned on for the first time, and after an update that brings a new program for the ESP32. Settings says so meanwhile; it takes about half a minute.
 
 **Check this first:** the devkit's own USB chip may hold RX0 high and drown out the S3; people with other devkits report that. Power the devkit through VIN, without USB, and measure RX0 with 1 kΩ from it to GND.
 If it stays near 3.3 V, the USB chip drives it: lift the small resistor between that chip's TXD and RX0, if the board has one. After that its own USB cannot program it any more.
-Nothing else depends on this. While it runs, the two talk over RX2 and TX2, and the first program can always go in through the devkit's own USB, before it goes into its sockets.
+Nothing else depends on this: the program can always go in through the devkit's own USB, **while it is not in its sockets**:
+
+```bash
+cd firmware/radio
+idf.py build
+idf.py -p /dev/ttyUSB0 flash
+```
+
+## Testing it
+
+`firmware/test/board-modules/` is a program for the finished board, without Aria. It looks for solder bridges, tries every module and every wire to the ESP32 (which needs no program for this),
+and tells on which pin something is wrong. Then it offers tests for ear, eye and finger: sound out, a loop from line-out to line-in, line-in level, optical output, lights, touch, light sensor.
+
+1. Before the first power: no short between 5V, 3V3 and GND (meter).
+2. Connect the S3-PRO's **UART** port to a computer, nothing else:
+
+```bash
+cd firmware/test/board-modules
+idf.py build
+idf.py -p /dev/ttyUSB0 flash monitor
+```
+
+3. Read the list. `FAIL` names the pin and where it goes; `look` means that a person has to decide, for example because a module is not plugged in. The white light then blinks slowly if nothing failed, fast if something did.
+4. Press the letters in the menu. `c` needs a cable from LINE OUT to LINE IN.
+5. Then load Aria (`idf.py -B build-modules -D ARIA_BOARD=modules -p /dev/ttyUSB0 flash`), set up Wi-Fi, turn on Bluetooth in Settings and wait half a minute.
+
+It can also be used after a module was exchanged: it needs no Wi-Fi password and leaves Aria's settings alone.
+
 
 ## Before ordering
 

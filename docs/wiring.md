@@ -60,7 +60,7 @@ muted after 2 s of silence and around sample-rate changes.
 Without the mod (H3 still bridged) nothing changes: GPIO 48 is driven
 but unconnected. After step 1 the DAC is silent unless this firmware runs.
 
-## Full build (planned; of these parts the display and the line-in have firmware so far, and a VEML7700 in the place of the BH1750)
+## Full build (all of it has firmware since 2026-12-27; Bluetooth, touch module and BH1750 never ran on real parts)
 
 `hardware/s3/` is a board with all of this on it, with bare chips; it uses the same S3 pins, with a white power light
 on GPIO 17 instead of the RGB light, holes for a knob on GPIO 40, 41 and 42, with a VEML7700 instead of the BH1750, plug detection on the ESP32 and six touch springs on GPIO 1, 2, 7, 8, 3 and 14 instead of the TTP224. Its ESP32 is wired to UART0 (GPIO 1, 3) and GPIO 0 (S3 GPIO 12) instead of UART2. This build is its test on a
@@ -83,59 +83,46 @@ USB-C supply. A speaker that only plays needs just the S3-PRO and the DAC.
 | 18 | ADC SCK | Master clock (256 × fs) for the PCM1808 |
 | 39 | ADC OUT | Line-in audio data |
 | 48 | DAC XMT | Soft mute, 47 kΩ to GND (see above) |
-| 21 | ESP32 GPIO 26 | Bluetooth audio link BCK (I2S1, S3 is slave) |
-| 38 | ESP32 GPIO 25 | Audio link WS |
-| 47 | ESP32 GPIO 23 | Audio link DATA, ESP32 to S3 (Bluetooth receive) |
-| 13 | ESP32 GPIO 22 | Audio link DATA, S3 to ESP32 (Bluetooth transmit) |
-| 9 | ESP32 GPIO 16 (RX2) | UART TX: control link and firmware updates |
-| 10 | ESP32 GPIO 17 (TX2) | UART RX |
-| 11 | ESP32 EN | Reset (drive open-drain) |
-| 3 | Line-in jack, plug detect (optional, no firmware) | High with a plug in (internal pull-up); needs a jack with a switch (PJ-324M): switch (pin 4) through 1 kΩ to GPIO 3, 10 kΩ from left and from right to GND. Without a plug the switch connects the pin to the left input: low |
+| 13 | ESP32 GPIO 22 | Bluetooth link: data to the ESP32 (UART, 921600 baud) |
+| 47 | ESP32 GPIO 23 | Data from the ESP32 |
+| 21 | ESP32 GPIO 26 | "The S3 can take more" (RTS to its CTS) |
+| 38 | ESP32 GPIO 25 | "The ESP32 can take more" (its RTS) |
+| 10 | ESP32 GPIO 17 (TX2) | The ESP32 says once at its start which program it has |
+| 9 | ESP32 GPIO 16 (RX2) | Wired on the board, not used |
+| 11 | ESP32 EN | Reset (open-drain). Aria finds the ESP32 by the pull-up there |
+| 12 | ESP32 GPIO 0 | Low during a reset: its built-in loader starts, so that Aria can program it |
+| 14, 3 | ESP32 RX0, TX0 | The loader's lines |
+| (3) | Instead, on a build without an ESP32: line-in jack, plug detect (optional, no firmware) | High with a plug in (internal pull-up); needs a jack with a switch (PJ-324M): switch (pin 4) through 1 kΩ to GPIO 3, 10 kΩ from left and from right to GND. Without a plug the switch connects the pin to the left input: low |
 | 1, 2, 7, 8 | TTP224 outputs 1–4 | These pins could also sense bare copper pads |
 | 15 | I2C SDA | OLED, BH1750 |
 | 16 | I2C SCL | OLED, BH1750 |
 | 17 | Red LED through 100 Ω | Optical output, see below. Took the place of the NeoPixel |
-| 12, 14 | spare | |
 
 ### Link between the two boards
 
-- **Audio: I2S** (4 wires: BCK, WS and one data line each way; ESP32 is the clock master).
-  Bluetooth audio needs about 1.4 Mbit/s; I2S has plenty of headroom.
-- **Control: UART** (S3 UART1 on GPIO 9/10, ESP32 UART2), about 1 Mbit/s, full duplex.
-  Either side sends the moment something happens (Bluetooth state, volume), so there is no
-  polling. Messages are framed (start byte, type, length, payload, CRC). UART2 is used
-  because the devkit's USB chip sits on UART0.
-- **Updates:** the ESP32 is flashed once over its own USB. After that the S3 sends new
-  firmware over the UART and the running program writes it to a second app slot; if the
-  new one does not start, it goes back to the old one. The ESP32's firmware ships inside
-  Aria's update. (Its ROM bootloader is out of reach: 30-pin boards have no GPIO 0 pin.)
-- **Recovery:** the first flash also puts a small updater in the `factory` partition, which is
-  never overwritten. The S3 can always start it: it holds the UART line (ESP32 GPIO 16) low while
-  pulsing EN, and the ESP32's bootloader then boots `factory`
-  (`CONFIG_BOOTLOADER_FACTORY_RESET`, `..._NUM_PIN_FACTORY_RESET=16`, `BOOTLOADER_OTA_DATA_ERASE`).
-  With that written and tested, the ESP32 can be soldered in without needing its USB again.
-- **Bluetooth transmit:** Aria can also play *to* Bluetooth headphones or a Bluetooth
-  speaker. The S3 sends the audio over the second data line (S3 GPIO 13 to ESP32
-  GPIO 22) and the ESP32 streams it (A2DP source).
-  - Receive or transmit, not both at once: ESP-IDF runs only one A2DP role at a time.
-    Switching restarts the ESP32's A2DP, with a short gap.
-  - ESP-IDF's built-in SBC codec transmits at 44.1 kHz only (up to bitpool 53, about
-    328 kbit/s) and receives 44.1 and 48 kHz. AAC needs its external codec path; it has
-    examples for both directions on the ESP32 (`a2dp_sink_stream_aac`, `a2dp_source_aac`).
-  - Bluetooth adds delay, typically 100–300 ms depending on the headphones, so this
-    output is not in sync with the line-out or other Arias unless that is compensated.
-  - Not for linking Arias together; that goes over Wi-Fi (`docs/sync.md`).
+- **The ESP32 is only the radio.** It runs Espressif's Bluetooth controller (`firmware/radio/`), the S3 everything above it: the
+  same Bluetooth code as on the ESP32-S31. Between them goes HCI, the standard language for this, over a UART with flow control.
+  The music travels packed (AAC or SBC, up to about 350 kbit/s), so 921600 baud are enough.
+- **No I2S:** the S3 has two, one for DAC and ADC, one for the optical output. An earlier plan had I2S and a program of its own on the ESP32.
+- **Programming:** the ESP32's program is inside Aria's firmware (230 KB). When Bluetooth starts and the ESP32 has no program or an older
+  one, the S3 resets it with GPIO 0 low and writes it through the loader in its ROM: about 25 seconds, by itself. This needs a wire to
+  GPIO 0, which 30-pin boards only have at the BOOT button. Without the wire: program the ESP32 once over its own USB (`AGENTS.md`).
+- **While Bluetooth is off** the ESP32 is held in reset.
+- **Two antennas:** Wi-Fi and Bluetooth do not take turns as on the S31, but both use 2.4 GHz. The S3 tells the ESP32 which frequencies its
+  Wi-Fi uses, and Bluetooth stays off them. Keep the two antennas apart.
+- Receive or transmit, not both at once: ESP-IDF runs only one direction at a time.
 
 ### Classic ESP32 (Bluetooth)
 
 | GPIO | Connects to | Notes |
 | --- | --- | --- |
-| 26, 25, 23 | S3 GPIO 21, 38, 47 | I2S out (ESP32 is master): BCK, WS, DATA |
-| 22 | S3 GPIO 13 | I2S DATA in: audio to send over Bluetooth |
-| 16, 17, EN | S3 GPIO 9, 10, 11 | UART2 and reset |
+| 22, 23 | S3 GPIO 13, 47 | Data from and to the S3 |
+| 26, 25 | S3 GPIO 21, 38 | Flow control: CTS, RTS |
+| 17, EN | S3 GPIO 10, 11 | Says its version, reset |
+| 0, RX0, TX0 | S3 GPIO 12, 14, 3 | Programming |
 | VIN, GND | S3 5V, GND | Never connect its USB while it is powered from here |
 
-TTP224: direct (momentary), active-high outputs, behind ~2 mm of plastic.
+TTP224: direct (momentary), active-high outputs, behind ~2 mm of plastic. The first pad (S3 GPIO 1) on the left as seen from the front; if it is the other way round, turn on **Swap left and right** in Settings.
 
 ### I2C bus (S3 GPIO 15/16, 3.3 V)
 

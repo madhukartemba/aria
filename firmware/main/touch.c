@@ -4,7 +4,7 @@
 #include "touch.h"
 #include "sdkconfig.h"
 
-#if CONFIG_ARIA_TOUCH
+#if CONFIG_ARIA_TOUCH && !CONFIG_ARIA_TOUCH_ROW     // else touch_row.c
 
 #include <math.h>
 #include <stdio.h>
@@ -12,7 +12,6 @@
 
 #include "audio.h"
 #include "controls.h"
-#include "display.h"
 #include "driver/touch_sens.h"
 #include "esp_check.h"
 #include "esp_heap_caps.h"
@@ -26,7 +25,6 @@
 
 #define SAMPLE_MS   10         // = PAD_READINGS * READ_MS
 #define READ_MS     (SAMPLE_MS / PAD_READINGS)
-#define VOLUME_STEP 5          // per swipe; a slide changes 1 per millimetre
 
 static const char *TAG = "touch";
 
@@ -50,30 +48,6 @@ static float s_strength[TOUCH_PADS];
 static gesture_state_t s_state;
 static volatile gesture_t s_last;
 static volatile uint32_t s_count;
-
-static void act(gesture_t g, float mm)
-{
-    static float rest;         // part of a volume step left over from the last slide
-    switch (g) {
-    case GESTURE_TAP:   controls_act(TRANSPORT_PLAYPAUSE); break;
-    case GESTURE_LEFT:  controls_act(TRANSPORT_PREV); break;
-    case GESTURE_RIGHT: controls_act(TRANSPORT_NEXT); break;
-    case GESTURE_UP:    controls_volume(VOLUME_STEP); break;
-    case GESTURE_DOWN:  controls_volume(-VOLUME_STEP); break;
-    case GESTURE_HOLD:
-        rest = 0;
-        display_show_volume();
-        break;
-    case GESTURE_SLIDE: {
-        rest += mm;
-        const int by = (int)rest;
-        rest -= by;
-        if (by) controls_volume(by);
-        break;
-    }
-    default: break;
-    }
-}
 
 static void touch_task(void *arg)
 {
@@ -108,7 +82,7 @@ static void touch_task(void *arg)
             s_last = g;
             s_count++;
             if (g != GESTURE_SLIDE) ESP_LOGI(TAG, "%s", gesture_name(g));
-            if (!s_dry) act(g, mm);
+            if (!s_dry) controls_gesture(g, mm);
         }
     }
 }

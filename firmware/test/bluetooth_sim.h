@@ -13,11 +13,15 @@
 #define CONFIG_BT_A2DP_USE_EXTERNAL_CODEC 1
 #define CONFIG_BT_A2DP_CODEC_AAC_ENABLED 1
 #define CONFIG_BT_CLASSIC_ENABLED 1
+#ifndef CONFIG_ARIA_RADIO
+#define CONFIG_ARIA_RADIO 0             // 1: hardware/s3-modules, else the S31
+#endif
 
 typedef int esp_err_t;
 enum { ESP_OK = 0, ESP_FAIL = -1, ESP_ERR_NO_MEM = 0x101, ESP_ERR_INVALID_ARG = 0x102, ESP_ERR_INVALID_STATE = 0x103,
        ESP_ERR_INVALID_SIZE = 0x104, ESP_ERR_NVS_NOT_FOUND = 0x1102 };
 #define esp_err_to_name(e) ((e) ? "error" : "ok")
+#define ESP_RETURN_ON_ERROR(x, tag, ...) do { const esp_err_t e_ = (x); if (e_ != ESP_OK) return e_; } while (0)
 void sim_log(char level, const char *tag, const char *fmt, ...) __attribute__((format(printf, 3, 4)));
 #define ESP_LOGE(tag, ...) sim_log('E', tag, __VA_ARGS__)
 #define ESP_LOGW(tag, ...) sim_log('W', tag, __VA_ARGS__)

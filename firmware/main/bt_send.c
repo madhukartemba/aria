@@ -40,7 +40,7 @@ static uint8_t s_peer[ESP_BD_ADDR_LEN], s_wanted[ESP_BD_ADDR_LEN];
 static volatile enum { NONE, CONNECTING, CONNECTED } s_link;
 static volatile enum { REST, ASKED, READY, STARTING, PLAYING, STOPPING } s_media;
 static volatile int64_t s_command_at, s_connect_at, s_heard_at;
-static volatile bool s_up, s_search, s_searching, s_connect, s_leave, s_leaving, s_lost, s_no_answer, s_save, s_here;
+static volatile bool s_up, s_search, s_searching, s_connect, s_leave, s_leaving, s_lost, s_no_answer, s_save, s_here, s_again;
 static volatile int s_button, s_sink_delay;
 static int s_volume = -1, s_room = -1;   // of headphones, and what the speaker goes back to; -1: none
 static volatile uint16_t s_mtu;
@@ -465,12 +465,21 @@ esp_err_t bt_send_up(void)
     return err;
 }
 
+void bt_send_radio_lost(void)
+{
+    if (s_link == CONNECTED) pause_music();
+    if (s_link == CONNECTING) s_connect = true;     // not their fault: call again
+    s_again = true;
+}
+
 void bt_send_down(void)
 {
     s_up = false;
     s_link = NONE;
     s_media = REST;
-    s_searching = s_search = s_connect = false;
+    s_searching = false;
+    if (!s_again) s_search = s_connect = false;     // what somebody has just chosen is still wanted after a crash
+    s_again = false;
     use_volume(false);
     if (s_save) save();
     s_save = false;

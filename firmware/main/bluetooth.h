@@ -6,13 +6,15 @@
 #include "esp_err.h"
 #include "sdkconfig.h"
 
-// Bluetooth for music (A2DP, AAC and SBC), for the ESP32-S31 only: the S3 has no Classic Bluetooth. One direction at a time:
+// Bluetooth for music (A2DP, AAC and SBC): on the ESP32-S31, and on an S3 with an ESP32 as its radio (bt_radio.c), since the
+// S3 has no Classic Bluetooth. One direction at a time:
 // Aria plays what a phone or computer sends, or sends what it plays to headphones or another speaker (bt_send.c). Off by
 // default (NVS `device`/`bluetooth`). Only a phone that was let in while pairing was open, or headphones that were chosen in
 // the app, can connect.
 #if CONFIG_ARIA_BLUETOOTH
 
 esp_err_t bluetooth_start(void);              // after net_init(), before control_start()
+bool bluetooth_there(void);                   // false: this board has no radio for it
 bool bluetooth_enabled(void);
 esp_err_t bluetooth_set_enabled(bool on);     // saved; with nothing paired yet it opens pairing as well
 esp_err_t bluetooth_pair(bool open);          // visible to new phones for three minutes; turns Bluetooth on and round if needed

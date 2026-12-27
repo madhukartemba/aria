@@ -10,6 +10,7 @@
 #include "bluetooth.h"
 #include "bluetooth_sim.h"
 #include "bt_codec.h"
+#include "bt_radio.h"
 #include "bt_send.h"
 #include "esp_a2dp_api.h"
 #include "esp_aac_dec.h"
@@ -676,6 +677,8 @@ static esp_err_t call(const uint8_t *addr, bool source)
 }
 static esp_err_t hang_up(const uint8_t *addr)
 {
+    // The real stack does not go down in the middle of one of its own callbacks; here it may, and says no like the real one
+    if (s_cur == s_stack_task && B.host != ESP_BLUEDROID_STATUS_ENABLED) return ESP_ERR_INVALID_STATE;
     UP("disconnect");
     if (B.dev && !memcmp(B.dev->addr, addr, 6)) in_ms(100, closed, B.dev, 0);
     return ESP_OK;
@@ -854,6 +857,30 @@ esp_err_t esp_bt_controller_deinit(void) { FAIL_IF(B.controller != 1 || B.host, 
 esp_err_t esp_bt_controller_enable(esp_bt_mode_t m) { if (B.fail_enable) return ESP_FAIL; FAIL_IF(B.controller != 1, "controller"); B.controller = 2; return ESP_OK; }
 esp_err_t esp_bt_controller_disable(void) { FAIL_IF(B.controller != 2 || B.host, "controller"); B.controller = 1; return ESP_OK; }
 esp_bt_controller_status_t esp_bt_controller_get_status(void) { return B.controller; }
+
+#if CONFIG_ARIA_RADIO                  // an ESP32 as the radio, in the place of bt_radio.c
+static struct { bool missing, lost; int revived, prepare_ms, prepared; } R = {.prepare_ms = 800};
+
+bool bt_radio_there(void) { return !R.missing; }
+void bt_radio_prepare(void) { FAIL_IF(B.controller || R.prepared++, "prepared while in use, or twice"); vTaskDelay(R.prepare_ms); }
+esp_err_t bt_radio_up(void) { FAIL_IF(B.controller, "radio is up already"); vTaskDelay(700); if (B.fail_enable) return ESP_FAIL; B.controller = 2; return ESP_OK; }
+void bt_radio_down(void) { FAIL_IF(B.host, "radio taken away under the stack"); B.controller = 0; R.lost = false; }
+bool bt_radio_lost(void) { return R.lost; }
+void bt_radio_revive(void) { FAIL_IF(!R.lost || B.host != ESP_BLUEDROID_STATUS_ENABLED, "revived without need"); vTaskDelay(700); R.lost = false; R.revived++; }
+void bt_radio_avoid_wifi(void) { FAIL_IF(B.host != ESP_BLUEDROID_STATUS_ENABLED, "Wi-Fi channel without the stack"); }
+const char *bt_radio_note(void) { return ""; }
+
+// It starts again by itself: whoever was connected is gone, and nobody tells the stack
+static void radio_crashes(void)
+{
+    if (B.host != ESP_BLUEDROID_STATUS_ENABLED || R.lost) return;
+    R.lost = true;
+    B.epoch++;
+    B.dev = B.calling = NULL;
+    B.streaming = B.searching = B.cmd_pending = false;
+    bluetooth_wake();
+}
+#endif
 
 // A phone sends sound for some seconds, one packet after the other
 static void phone_state(bool on)
@@ -1289,7 +1316,64 @@ static void broken_start(void)
     turn_on();
 }
 
+#if CONFIG_ARIA_RADIO
+static void radio_crash(void)
+{
+    bluetooth_connect(s_buds.addr);
+    airplay(true);
+    reaches("playing", 10);
+    sleep_s(5);
+    A.aloud = false;
+    radio_crashes();
+    CHECK(reaches("starting", 2), "the radio crashes while headphones play: Bluetooth starts again");
+    CHECK(reaches("connected", 10) && !strcmp(who(), "Buds") && R.revived == 1, "and connects to them again by itself");
+    CHECK(!A.airplay && !A.aloud && A.dac_silent && volume() == 40, "meanwhile the music pauses instead of going on aloud");
+    airplay(true);
+    CHECK(reaches("playing", 5), "and plays on");
+    bluetooth_pair(true);
+    reaches("waiting", 10);
+    calls(&s_phone);
+    phone_says(true);
+    phone_state(true);
+    phone_sends(3, 9000, 44100);
+    CHECK(is("state", "playing"), "a phone plays");
+    radio_crashes();
+    CHECK(reaches("starting", 2) && reaches("waiting", 10) && !A.active && B.connectable, "crashes again: the speaker is free, the phone can come back");
+    calls(&s_phone);
+    CHECK(is("state", "connected"), "and does");
+    radio_crashes();
+    all_clean();
+}
+
+static void radio_missing(void)
+{
+    sleep_s(60);
+    char json[700] = "?", name[64], title[128], artist[128], album[128];
+    CHECK(!bluetooth_there() && !bluetooth_json(json, sizeof(json)) && !json[0], "a board without the ESP32: no word about Bluetooth");
+    CHECK(bluetooth_set_enabled(true) != ESP_OK && bluetooth_search() != ESP_OK && bluetooth_pair(true) != ESP_OK, "turning it on is refused");
+    bluetooth_device(name, sizeof(name));
+    bluetooth_track(title, artist, album, sizeof(title));
+    bluetooth_name_changed();
+    bluetooth_forget();
+    airplay(true);
+    sleep_s(5);
+    CHECK(!name[0] && !title[0] && !A.dac_silent && !bluetooth_pairing(), "everything else goes on");
+}
+
+static void radio_update(void)
+{
+    sleep_s(5);
+    CHECK(is("state", "off") && R.prepared == 1, "after the start the radio gets its program");
+    bluetooth_set_enabled(true);
+    sleep_s(1);
+    CHECK(is("state", "starting") && is("enabled", "true"), "turned on meanwhile: says that it starts");
+    CHECK(reaches("waiting", 40), "and is on when that is done");
+    all_clean();
+}
+#endif
+
 // Somebody presses everything in any order while devices come and go
+#define CHAOS (CONFIG_ARIA_RADIO ? 19 : 18)
 static void chaos(void)
 {
     s_wild = true;
@@ -1297,7 +1381,7 @@ static void chaos(void)
     s_flash->volume = 70;
     for (int i = 0; i < 400 && !s_failed; i++) {
         device_t *d = s_devices[rnd(DEVICES)];
-        switch (rnd(18)) {
+        switch (rnd(CHAOS)) {
         case 0: bluetooth_set_enabled(rnd(4)); break;
         case 1: bluetooth_search(); break;
         case 2: case 3: bluetooth_connect(rnd(2) ? s_buds.addr : s_box.addr); break;
@@ -1314,6 +1398,9 @@ static void chaos(void)
         case 15: A.dac_rate = rnd(2) ? 48000 : 96000; break;
         case 16: d->deaf = rnd(2); break;
         case 17: if (B.dev && B.ct_up && B.tg_up) { esp_avrc_tg_cb_param_t p = {.psth_cmd.key_code = ESP_AVRC_PT_CMD_VOL_UP + rnd(12)}; B.tg(ESP_AVRC_TG_PASSTHROUGH_CMD_EVT, &p); } break;
+#if CONFIG_ARIA_RADIO
+        case 18: radio_crashes(); break;
+#endif
         }
         if (rnd(3)) sleep_s(rnd(1000) / (rnd(4) ? 1000.0 : 50.0));
         char json[700];
@@ -1343,6 +1430,9 @@ static const scenario_t s_all[] = {
     {"receive: power cut", pair_phone, receive_restart}, {"receive: Wi-Fi first", wifi_first}, {"send: the first headphones", send_first, send_power_cut},
     {"send: buttons", send_buttons}, {"send: headphones get lost", send_lost}, {"send: there and back", send_back}, {"send: difficult devices", send_difficult},
     {"broken start", broken_start},
+#if CONFIG_ARIA_RADIO
+    {"radio: crashes", radio_crash}, {"radio: missing", radio_missing}, {"radio: a new program", radio_update},
+#endif
 };
 
 int main(int argc, char **argv)
@@ -1358,10 +1448,17 @@ int main(int argc, char **argv)
         if (!strstr(s_all[i].name, only)) continue;
         printf("%s\n", s_all[i].name);
         s_flash = new_flash();
+#if CONFIG_ARIA_RADIO
+        R.missing = strstr(s_all[i].name, "missing");
+        R.prepare_ms = strstr(s_all[i].name, "new program") ? 30000 : 800;
+#endif
         failed += power(s_all[i].first);
         if (s_all[i].then) failed += power(s_all[i].then);
     }
     if (strstr("chaos", only)) {
+#if CONFIG_ARIA_RADIO
+        R.missing = false;            // each round also starts while the radio gets a new program
+#endif
         // In four processes at once, each round with numbers of its own
         int bad = 0;
         fflush(stdout);

@@ -43,7 +43,7 @@ brew install cmake ninja dfu-util ccache python3
 ```bash
 mkdir -p ~/esp && cd ~/esp
 git clone -b v6.1 --recursive https://github.com/espressif/esp-idf.git
-cd esp-idf && ./install.sh esp32s3
+cd esp-idf && ./install.sh esp32s3,esp32     # esp32: only for the Bluetooth radio of hardware/s3-modules
 ```
 
 Build and flash, from the `aria` folder:

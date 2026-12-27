@@ -1,6 +1,8 @@
-#include "bt_codec.h"
+#include "sdkconfig.h"
 
 #if CONFIG_ARIA_BLUETOOTH
+
+#include "bt_codec.h"
 
 #include <string.h>
 #include "esp_aac_dec.h"

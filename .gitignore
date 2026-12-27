@@ -10,3 +10,8 @@ firmware/test/*/build/
 firmware/test/*/sdkconfig*
 !firmware/test/*/sdkconfig.defaults
 firmware/test/*/managed_components/
+firmware/build-modules/
+firmware/sdkconfig.modules
+firmware/radio/build/
+firmware/radio/sdkconfig
+firmware/radio/sdkconfig.old

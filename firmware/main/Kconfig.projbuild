@@ -1,5 +1,12 @@
 menu "Aria"
 
+    config ARIA_BOARD_MODULES
+        bool "Board hardware/s3-modules: S3-PRO, ESP32 devkit as Bluetooth radio, TTP224, BH1750"
+        depends on IDF_TARGET_ESP32S3
+        default n
+        help
+            Set by sdkconfig.defaults.modules. Without it, the S3's firmware is for an S3-PRO on loose wires.
+
     config ARIA_WIFI_SSID
         string "Wi-Fi SSID (optional: without one, set up Wi-Fi from a phone)"
         default ""
@@ -148,7 +155,7 @@ menu "Aria"
     config ARIA_OPTICAL_GPIO2
         int "Optical output: a second GPIO with the same signal, -1 = none"
         depends on ARIA_OPTICAL
-        default -1 if IDF_TARGET_ESP32S31
+        default -1 if IDF_TARGET_ESP32S31 || ARIA_BOARD_MODULES
         default 40
         help
             40 is the orange LED of the S3-PRO, for trying it without any parts.
@@ -164,15 +171,41 @@ menu "Aria"
         default 16
 
     config ARIA_TOUCH
-        bool "Touch points: tap, swipe and slide (six electrodes on the chip's touch inputs)"
+        bool "Touch points: tap, swipe and slide"
         depends on IDF_TARGET_ESP32S3 || IDF_TARGET_ESP32S31
         default y
         help
-            Has to be turned on at /touch, too. Not tried on an S31 yet.
+            Six electrodes on the chip's touch inputs: has to be turned on at /touch, too. Not tried on an S31 yet.
+
+    config ARIA_TOUCH_ROW
+        bool "Touch points: a TTP224 board with four pads in a row instead (touch_row.c)"
+        depends on ARIA_TOUCH
+        default y if ARIA_BOARD_MODULES
+        default n
+
+    config ARIA_TOUCH_1_GPIO
+        int "TTP224 output 1: GPIO"
+        depends on ARIA_TOUCH_ROW
+        default 1
+
+    config ARIA_TOUCH_2_GPIO
+        int "TTP224 output 2: GPIO"
+        depends on ARIA_TOUCH_ROW
+        default 2
+
+    config ARIA_TOUCH_3_GPIO
+        int "TTP224 output 3: GPIO"
+        depends on ARIA_TOUCH_ROW
+        default 7
+
+    config ARIA_TOUCH_4_GPIO
+        int "TTP224 output 4: GPIO"
+        depends on ARIA_TOUCH_ROW
+        default 8
 
     config ARIA_TOUCH_MIN_CHANGE
         int "Touch points: smallest change that counts as a touch, in 1/10000 of the resting level"
-        depends on ARIA_TOUCH
+        depends on ARIA_TOUCH && !ARIA_TOUCH_ROW
         range 5 1000
         default 40
         help
@@ -202,10 +235,60 @@ menu "Aria"
 
     config ARIA_BLUETOOTH
         bool "Bluetooth, receiving and sending music (A2DP)"
-        depends on IDF_TARGET_ESP32S31 && BT_A2DP_ENABLE
+        depends on (IDF_TARGET_ESP32S31 || ARIA_BOARD_MODULES) && BT_A2DP_ENABLE
         default y
         help
-            Has to be turned on in the web app, too. Not tried on an S31 yet.
+            Has to be turned on in the web app, too. Never run on a chip yet.
+
+    config ARIA_RADIO
+        bool "Bluetooth's radio is an ESP32 beside this chip (bt_radio.c, radio/)"
+        depends on ARIA_BLUETOOTH && ARIA_BOARD_MODULES
+        default y
+
+    config ARIA_RADIO_TX_GPIO
+        int "ESP32's HCI: data to it (its GPIO 22)"
+        depends on ARIA_RADIO
+        default 13
+
+    config ARIA_RADIO_RX_GPIO
+        int "ESP32's HCI: data from it (its GPIO 23)"
+        depends on ARIA_RADIO
+        default 47
+
+    config ARIA_RADIO_RTS_GPIO
+        int "ESP32's HCI: it may send (its GPIO 26)"
+        depends on ARIA_RADIO
+        default 21
+
+    config ARIA_RADIO_CTS_GPIO
+        int "ESP32's HCI: we may send (its GPIO 25)"
+        depends on ARIA_RADIO
+        default 38
+
+    config ARIA_RADIO_SAY_GPIO
+        int "ESP32's TX2 (GPIO 17): it says that it runs"
+        depends on ARIA_RADIO
+        default 10
+
+    config ARIA_RADIO_EN_GPIO
+        int "ESP32's EN"
+        depends on ARIA_RADIO
+        default 11
+
+    config ARIA_RADIO_IO0_GPIO
+        int "ESP32's GPIO 0, for programming it"
+        depends on ARIA_RADIO
+        default 12
+
+    config ARIA_RADIO_BOOT_TX_GPIO
+        int "ESP32's RX0, for programming it"
+        depends on ARIA_RADIO
+        default 14
+
+    config ARIA_RADIO_BOOT_RX_GPIO
+        int "ESP32's TX0, for programming it"
+        depends on ARIA_RADIO
+        default 3
 
     config ARIA_MIC
         bool "Microphone (hardware/s31): volume that follows the noise in the room, sound check"

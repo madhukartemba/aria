@@ -13,6 +13,7 @@
 void bt_send_init(void);              // once: reads the remembered headphones
 esp_err_t bt_send_up(void);           // the profile, when the rest of the stack is up
 void bt_send_down(void);
+void bt_send_radio_lost(void);        // before that: the connection is gone, and the stack does not know
 void bt_send_tick(void);              // every 300 ms and after each event, from the Bluetooth task
 
 void bt_send_gap(esp_bt_gap_cb_event_t event, esp_bt_gap_cb_param_t *p);

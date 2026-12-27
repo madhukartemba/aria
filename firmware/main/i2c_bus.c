@@ -7,7 +7,7 @@
 
 static const char *TAG = "i2c";
 
-static const uint8_t KNOWN[] = {0x3c, 0x3d, 0x10};   // display (two addresses), VEML7700
+static const uint8_t KNOWN[] = {0x3c, 0x3d, 0x10, 0x23};   // display (two addresses), VEML7700, BH1750
 static i2c_master_bus_handle_t s_bus;
 static bool s_tried;
 

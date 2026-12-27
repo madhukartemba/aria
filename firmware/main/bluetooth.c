@@ -7,10 +7,10 @@
 #include <string.h>
 #include "audio.h"
 #include "bt_codec.h"
+#include "bt_radio.h"
 #include "bt_send.h"
 #include "esp_a2dp_api.h"
 #include "esp_avrc_api.h"
-#include "esp_bt.h"
 #include "esp_bt_device.h"
 #include "esp_bt_main.h"
 #include "esp_gap_bt_api.h"
@@ -41,10 +41,10 @@ static const char *TAG = "bluetooth";
 #define OPEN_ANYWAY    -2            // ...or in any case
 #define TEXT           128
 
-typedef enum { OFF, STARTING, FAILED, ON } state_t;
+typedef enum { OFF, STARTING, FAILED, ON, STOPPING } state_t;
 
 static volatile state_t s_state;
-static volatile bool s_want, s_forget, s_renamed, s_scan_changed;
+static volatile bool s_want, s_make_room, s_forget, s_renamed, s_scan_changed;
 static volatile bool s_want_send, s_send;   // direction: chosen, and what the stack is up for
 static volatile int64_t s_pair_until;
 static TaskHandle_t s_task;
@@ -431,15 +431,7 @@ static void set_name(void)
 
 static esp_err_t stack_up(void)
 {
-    static bool released;
-    if (!released) {
-        esp_bt_controller_mem_release(ESP_BT_MODE_BLE);
-        released = true;
-    }
-    net_share_antenna(true);                 // or the Wi-Fi driver aborts
-    esp_bt_controller_config_t controller = BT_CONTROLLER_INIT_CONFIG_DEFAULT();
-    TRY(esp_bt_controller_init(&controller));
-    TRY(esp_bt_controller_enable(ESP_BT_MODE_CLASSIC_BT));
+    TRY(bt_radio_up());
     esp_bluedroid_config_t host = BT_BLUEDROID_INIT_CONFIG_DEFAULT();
     host.ssp_en = true;
     TRY(esp_bluedroid_init_with_cfg(&host));
@@ -484,6 +476,11 @@ static esp_err_t stack_up(void)
 
 static void stack_down(void)
 {
+    if (bt_radio_lost()) {
+        if (s_send && s_want) bt_send_radio_lost();
+        bt_radio_revive();
+    }
+    s_remote = false;
     if (s_send) bt_send_down();
     bt_codec_close();
     lock();
@@ -501,10 +498,8 @@ static void stack_down(void)
         esp_bluedroid_disable();
     }
     if (esp_bluedroid_get_status() == ESP_BLUEDROID_STATUS_INITIALIZED) esp_bluedroid_deinit();
-    if (esp_bt_controller_get_status() == ESP_BT_CONTROLLER_STATUS_ENABLED) esp_bt_controller_disable();
-    if (esp_bt_controller_get_status() == ESP_BT_CONTROLLER_STATUS_INITED) esp_bt_controller_deinit();
-    net_share_antenna(false);
-    s_connected = s_remote = s_phone_plays = s_tell = false;
+    bt_radio_down();
+    s_connected = s_remote = s_phone_plays = s_tell = s_make_room = false;
     if (s_pair_until > 0) s_pair_until = 0;
     lock();
     s_phone[0] = s_title[0] = s_artist[0] = s_album[0] = '\0';
@@ -529,10 +524,20 @@ static void tick(void)
         }
         s_scan_changed = true;
     }
+    if (s_make_room) {
+        s_make_room = false;
+        esp_bd_addr_t phones[PHONES];
+        lock();
+        const int n = s_known_count;
+        memcpy(phones, s_known, sizeof(phones));
+        unlock();
+        for (int i = 0; i < n && s_connected && !s_send; i++) esp_a2d_sink_disconnect(phones[i]);
+    }
     if (s_renamed) {
         s_renamed = false;
         set_name();
     }
+    bt_radio_avoid_wifi();
     static bool open;
     if (s_send) bt_send_tick();
     if (s_scan_changed || pairing != bluetooth_pairing() || open != (s_send && bt_send_connectable())) {
@@ -564,21 +569,32 @@ static void tick(void)
 
 static void bluetooth_task(void *arg)
 {
+    bool prepared = false;
     for (;;) {
-        ulTaskNotifyTake(pdTRUE, s_state == ON || s_state == STARTING ? pdMS_TO_TICKS(TICK_MS) : portMAX_DELAY);
+        ulTaskNotifyTake(pdTRUE, s_state == ON || s_state == STARTING || !prepared ? pdMS_TO_TICKS(TICK_MS) : portMAX_DELAY);
+        const bool may_start = net_is_connected() || esp_timer_get_time() > WIFI_FIRST_US;
+        if (!prepared && may_start) {
+            prepared = true;
+            if (!s_want) bt_radio_prepare();      // after an update, so that nobody has to wait for it later
+        }
         if (!s_want) {
             if (s_state == ON) {
+                s_state = STOPPING;   // other tasks leave the stack alone from here on
                 stack_down();
                 ESP_LOGI(TAG, "off");
             }
             s_state = OFF;
         } else if (s_state == ON && s_send != s_want_send) {
-            stack_down();
             s_state = STARTING;       // and up again the other way round
+            stack_down();
+            bluetooth_wake();
+        } else if (s_state == ON && bt_radio_lost()) {
+            s_state = STARTING;
+            stack_down();
             bluetooth_wake();
         } else if (s_state == ON) {
             tick();
-        } else if (net_is_connected() || esp_timer_get_time() > WIFI_FIRST_US) {
+        } else if (may_start) {
             s_state = STARTING;
             if (stack_up() == ESP_OK) {
                 s_state = ON;
@@ -601,6 +617,11 @@ static void bluetooth_task(void *arg)
 }
 
 // ---- for the others -----------------------------------------------------------
+
+bool bluetooth_there(void)
+{
+    return s_task;
+}
 
 bool bluetooth_enabled(void)
 {
@@ -681,15 +702,7 @@ esp_err_t bluetooth_pair(bool open)
         return err;
     }
     s_pair_until = open ? esp_timer_get_time() + PAIR_US : 0;
-    if (open && s_connected) {
-        // One phone at a time, so the one that is connected has to go
-        uint8_t phones[PHONES][ESP_BD_ADDR_LEN];
-        lock();
-        const int n = s_known_count;
-        memcpy(phones, s_known, sizeof(phones));
-        unlock();
-        for (int i = 0; i < n; i++) esp_a2d_sink_disconnect(phones[i]);
-    }
+    if (open && s_connected) s_make_room = true;   // one phone at a time, so the one that is connected has to go
     s_scan_changed = true;
     bluetooth_wake();
     return ESP_OK;
@@ -751,16 +764,18 @@ bool bluetooth_key(bluetooth_key_t key)
 
 int bluetooth_json(char *out, size_t size)
 {
+    out[0] = '\0';
+    if (!s_task) return 0;
     lock();
     const bool playing = s_sess && audio_stream_active(s_sess);
     unlock();
     const int left = bluetooth_pairing() ? (int)((s_pair_until - esp_timer_get_time()) / 1000000) + 1 : 0;
     return snprintf(out, size, "\"bluetooth\":{\"enabled\":%s,\"sends\":%s,\"state\":\"%s\",\"pairing_s\":%d,\"paired\":%d,"
-                    "\"here\":%s,\"delay_ms\":%d,\"gaps\":%lu,\"codec\":\"%s\",\"kbps\":%d,\"lost\":%lu},", s_want ? "true" : "false", s_want_send ? "true" : "false",
-                    s_state == OFF ? "off" : s_state == STARTING || s_send != s_want_send ? "starting" : s_state == FAILED ? "failed"
+                    "\"here\":%s,\"delay_ms\":%d,\"gaps\":%lu,\"codec\":\"%s\",\"kbps\":%d,\"lost\":%lu,\"note\":\"%s\"},", s_want ? "true" : "false", s_want_send ? "true" : "false",
+                    s_state == OFF && !s_want ? "off" : s_state == OFF || s_state == STARTING || s_send != s_want_send ? "starting" : s_state == FAILED ? "failed"
                     : s_send ? bt_send_state() : playing ? "playing" : s_connected ? "connected" : "waiting", left, s_known_count,
                     bluetooth_plays_here() ? "true" : "false", s_send ? bt_send_delay_ms() : 0, (unsigned long)bt_send_gaps(),
-                    bt_codec_name(), bt_codec_kbps(), (unsigned long)bt_codec_lost());
+                    bt_codec_name(), bt_codec_kbps(), (unsigned long)bt_codec_lost(), bt_radio_note());
 }
 
 esp_err_t bluetooth_start(void)
@@ -769,6 +784,7 @@ esp_err_t bluetooth_start(void)
     s_gone = xSemaphoreCreateBinary();
     if (!s_lock || !s_gone) return ESP_ERR_NO_MEM;
     bt_send_init();
+    if (!bt_radio_there()) return ESP_OK;    // then there is no Bluetooth, and nobody says a word about it
     uint8_t on = 0, send = 0;
     nvs_handle_t h;
     if (nvs_open("device", NVS_READONLY, &h) == ESP_OK) {

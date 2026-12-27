@@ -152,6 +152,7 @@ class Speaker:
         self.volume, self.muted, self.chime, self.brightness = 40, False, True, 90
         self.line_in, self.mix, self.optical = True, False, False
         self.auto_bright, self.learned, self.bluetooth, self.pair_until = True, False, self.source == "bluetooth", 0
+        self.touch, self.touch_turned = True, False
         self.noise, self.check_until = False, 0
         self.sends, self.here = False, False
         self.search_until, self.found, self.saved = 0, [], []   # headphones: ids, the last used one first
@@ -304,13 +305,14 @@ class Speaker:
             "live": {"active": False, "delay_ms": 0.0},
             "linein": {"enabled": self.line_in, "mix": self.mix, "state": "waiting" if self.line_in else "off", "level_db": -80.0, "delay_ms": 0.0},
             "optical": self.optical, "optical_gaps": 0,
+            "touch": {"enabled": self.touch, "turned": self.touch_turned},
             "light": {"lux": 42.0, "auto": self.auto_bright, "learned": self.learned},
             "mic": {"on": self.noise, "follow": self.noise, "room_db": -52, "lift_db": 0.0,
                     "check": "" if not self.check_until else "listening" if time.time() < self.check_until else "heard"},
             "bluetooth": {"enabled": self.bluetooth, "sends": self.sends, "state": self.bluetooth_state(src),
                           "pairing_s": math.ceil(max(self.pair_until - time.time(), 0)) if self.bluetooth and not self.sends else 0,
                           "paired": int(self.source == "bluetooth"), "here": self.here, "delay_ms": 150 if self.sink else 0, "gaps": 0,
-                          "codec": "AAC" if self.sink or src == "bluetooth" else "", "kbps": 256 if self.sink else 0, "lost": 0},
+                          "codec": "AAC" if self.sink or src == "bluetooth" else "", "kbps": 256 if self.sink else 0, "lost": 0, "note": ""},
             "bluetooth_name": SINKS[self.sink] if self.sink else "Fake phone" if src == "bluetooth" else "",
             "chime": self.chime, "eq": self.eq["on"],
             "display": {"present": True, "brightness": self.brightness},
@@ -463,6 +465,21 @@ class Handler(BaseHTTPRequestHandler):
             s.optical = integer("on") != 0
             return {"enabled": s.optical}
 
+        def touch():
+            if integer("on") < 0 and integer("turned") < 0:
+                raise Bad("on=0 or on=1")
+            if integer("turned") >= 0:
+                s.touch_turned = integer("turned") != 0
+            if integer("on") >= 0:
+                s.touch = integer("on") != 0
+            return {"touch": s.touch, "turned": s.touch_turned}
+
+        def touch_state():
+            gpios = [8, 7, 2, 1] if s.touch_turned else [1, 2, 7, 8]
+            return {"on": s.touch, "dry": False, "row": True, "turned": s.touch_turned, "down": False, "x": 0, "y": 0, "gesture": "", "count": 0,
+                    "pads": [{"gpio": g, "x": (i - 1.5) * 11, "y": 0, "value": 0, "base": 0, "noise": 0, "threshold": 0, "strength": 0}
+                             for i, g in enumerate(gpios)]}
+
         def bluetooth():
             sink = query.get("connect", "")
             if sink and sink != "none" and not re.fullmatch(r"[0-9a-fA-F]{12}", sink):
@@ -559,6 +576,7 @@ class Handler(BaseHTTPRequestHandler):
             ("GET", "/api/group"): s.group_json, ("POST", "/api/group"): lambda: s.set_group(body, self.headers["Host"]),
             ("POST", "/api/sleep"): sleep, ("GET", "/tone"): tone, ("POST", "/api/reboot"): reboot,
             ("POST", "/api/linein"): linein, ("POST", "/api/optical"): optical,
+            ("GET", "/api/touch"): touch_state, ("POST", "/api/touch"): touch,
             ("GET", "/api/bluetooth"): s.sinks, ("POST", "/api/bluetooth"): bluetooth, ("POST", "/api/mic"): mic,
             ("POST", "/api/chime"): chime, ("POST", "/api/display"): display,
             ("POST", "/api/wifi"): lambda: s.wifi(body),

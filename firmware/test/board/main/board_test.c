@@ -32,6 +32,7 @@
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "pins.h"
 #include "joints.h"
 #include "nvs_flash.h"
 #include "screen.h"

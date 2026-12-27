@@ -10,7 +10,8 @@
 
 static const char *TAG = "controls";
 
-#define PAIR (-1)
+#define PAIR        (-1)
+#define VOLUME_STEP 5          // per swipe
 
 static void act(int cmd)
 {
@@ -77,4 +78,28 @@ void controls_volume(int by)
     if (by > 0 && audio_get_mute()) audio_set_mute(false);
     audio_set_volume(v < 0 ? 0 : v > 100 ? 100 : v, true);
     display_show_volume();     // also when it is at its end already
+}
+
+void controls_gesture(gesture_t g, float mm)
+{
+    static float rest;         // part of a volume step left over from the last slide
+    switch (g) {
+    case GESTURE_TAP:   controls_act(TRANSPORT_PLAYPAUSE); break;
+    case GESTURE_LEFT:  controls_act(TRANSPORT_PREV); break;
+    case GESTURE_RIGHT: controls_act(TRANSPORT_NEXT); break;
+    case GESTURE_UP:    controls_volume(VOLUME_STEP); break;
+    case GESTURE_DOWN:  controls_volume(-VOLUME_STEP); break;
+    case GESTURE_HOLD:
+        rest = 0;
+        display_show_volume();
+        break;
+    case GESTURE_SLIDE: {
+        rest += mm;
+        const int by = (int)rest;
+        rest -= by;
+        if (by) controls_volume(by);
+        break;
+    }
+    default: break;
+    }
 }

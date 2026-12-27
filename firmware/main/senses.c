@@ -20,8 +20,12 @@
 static const char *TAG = "senses";
 
 #define STEP_MS     100
+// Two kinds of light sensor. Both go far beyond what a room ever has.
 #define VEML7700    0x10
-#define LUX         0.0672f      // per count: gain 1, 100 ms (up to 4400 lux, more than a room ever has)
+#define VEML_LUX    0.0672f      // per count: gain 1, 100 ms
+#define BH1750      0x23         // on a GY-302 board, its ADDR pin to GND
+#define BH_TIME     254          // of 69 as usual: the longest, since little light gets through the hole in the case. 0.45 s
+#define BH_LUX      (69.0f / BH_TIME / 1.2f / 2)      // per count, in its finer mode
 
 static ambient_curve_t s_curve;           // with s_lock
 static ambient_t s_shown;                 // with s_lock
@@ -31,24 +35,49 @@ static SemaphoreHandle_t s_lock;
 static esp_timer_handle_t s_learn_timer;
 static volatile bool s_auto = true, s_has_light;
 static i2c_master_dev_handle_t s_sensor;
+static uint8_t s_kind;                    // its address
+static int64_t s_ready_at;
 
 static bool light_start(void)
 {
-    if (!i2c_bus_has(VEML7700)) return false;
-    const i2c_device_config_t dev = {.dev_addr_length = I2C_ADDR_BIT_LEN_7, .device_address = VEML7700, .scl_speed_hz = 400000};
+    s_kind = i2c_bus_has(VEML7700) ? VEML7700 : i2c_bus_has(BH1750) ? BH1750 : 0;
+    if (!s_kind) return false;
+    const i2c_device_config_t dev = {.dev_addr_length = I2C_ADDR_BIT_LEN_7, .device_address = s_kind, .scl_speed_hz = 400000};
     if (i2c_master_bus_add_device(i2c_bus_get(), &dev, &s_sensor) != ESP_OK) return false;
-    const uint8_t on[] = {0, 0, 0};       // gain 1, 100 ms, on
-    if (i2c_master_transmit(s_sensor, on, sizeof(on), 50) != ESP_OK) return false;
-    ESP_LOGI(TAG, "light sensor");
+    if (s_kind == VEML7700) {
+        const uint8_t on[] = {0, 0, 0};   // gain 1, 100 ms, on
+        if (i2c_master_transmit(s_sensor, on, sizeof(on), 50) != ESP_OK) return false;
+    } else {                              // on, the time in two parts, measure all the time in the finer mode
+        const uint8_t commands[] = {0x01, 0x40 | BH_TIME >> 5, 0x60 | (BH_TIME & 31), 0x11};
+        for (int i = 0; i < 4; i++) {
+            if (i2c_master_transmit(s_sensor, &commands[i], 1, 50) != ESP_OK) return false;
+        }
+        s_ready_at = esp_timer_get_time() + 700000;
+    }
+    ESP_LOGI(TAG, "light sensor %s", s_kind == BH1750 ? "BH1750" : "VEML7700");
+    return true;
+}
+
+static bool read_lux(float *lux)
+{
+    uint8_t v[2];
+    if (s_kind == BH1750) {
+        if (esp_timer_get_time() < s_ready_at) return false;   // nothing measured yet, which would look like darkness
+        if (i2c_master_receive(s_sensor, v, 2, 50) != ESP_OK) return false;
+        *lux = (v[0] << 8 | v[1]) * BH_LUX;
+        return true;
+    }
+    const uint8_t reg = 4;
+    if (i2c_master_transmit_receive(s_sensor, &reg, 1, v, 2, 50) != ESP_OK) return false;
+    *lux = (v[0] | v[1] << 8) * VEML_LUX;
     return true;
 }
 
 static void light_step(float dt)
 {
-    const uint8_t reg = 4;
-    uint8_t v[2];
-    if (i2c_master_transmit_receive(s_sensor, &reg, 1, v, 2, 50) != ESP_OK) return;   // the next one will do
-    s_lux = (v[0] | v[1] << 8) * LUX;
+    float lux;
+    if (!read_lux(&lux)) return;          // the next one will do
+    s_lux = lux;
     if (s_chosen) return;
     xSemaphoreTake(s_lock, portMAX_DELAY);
     s_percent = ambient_step(&s_shown, ambient_brightness(&s_curve, s_lux), dt);

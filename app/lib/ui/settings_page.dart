@@ -113,6 +113,23 @@ class SettingsPage extends StatelessWidget {
                         value: optical,
                         onChanged: s.setOptical,
                       ),
+                    if (s.touch case final touch?)
+                      SwitchListTile(
+                        title: const Text('Touch'),
+                        subtitle: Text(
+                          'Tap to play or pause, swipe for the next song, hold right or left for the volume',
+                          style: context.dim,
+                        ),
+                        value: touch,
+                        onChanged: s.setTouch,
+                      ),
+                    if (s.touch ?? false)
+                      SwitchListTile(
+                        title: const Text('Swap left and right'),
+                        subtitle: Text('If a swipe to the right goes back', style: context.dim),
+                        value: s.touchTurned,
+                        onChanged: s.setTouchTurned,
+                      ),
                     if (autoBrightness != null)
                       SwitchListTile(
                         title: const Text('Automatic brightness'),
@@ -175,6 +192,7 @@ class SettingsPage extends StatelessWidget {
                       SwitchListTile(
                         title: const Text('Bluetooth'),
                         subtitle: Text(switch (status.bluetoothState) {
+                          _ when status.bluetoothNote.isNotEmpty => status.bluetoothNote,
                           'failed' => 'Did not start. Turn it off and on again',
                           'starting' => 'Starting…',
                           _ when status.headphones.isNotEmpty => 'Plays on ${status.headphones}',

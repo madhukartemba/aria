@@ -84,6 +84,9 @@ class AriaClient {
 
   Future<void> setOptical(bool on) => _send('POST', '/api/optical', query: {'on': on ? '1' : '0'});
 
+  Future<void> setTouch(bool on) => _send('POST', '/api/touch', query: {'on': on ? '1' : '0'});
+  Future<void> setTouchTurned(bool turned) => _send('POST', '/api/touch', query: {'turned': turned ? '1' : '0'});
+
   Future<void> setAutoBrightness(bool on) => _send('POST', '/api/display', query: {'auto': on ? '1' : '0'});
 
   Future<void> setBluetooth(bool on) => _send('POST', '/api/bluetooth', query: {'on': on ? '1' : '0'});

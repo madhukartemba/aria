@@ -241,13 +241,18 @@ static esp_err_t status_get(httpd_req_t *req)
 #endif
     char senses[176];
     senses_json(senses, sizeof(senses));
-    char bluetooth[600] = "";
+    char bluetooth[900] = "";
 #if CONFIG_ARIA_BLUETOOTH
     char phone[64], phone_js[136];
     bluetooth_device(phone, sizeof(phone));
     json_esc(phone_js, sizeof(phone_js), phone);
     int bt = bluetooth_json(bluetooth, sizeof(bluetooth));
     snprintf(bluetooth + bt, sizeof(bluetooth) - bt, "\"bluetooth_name\":\"%s\",", phone_js);
+#endif
+#if CONFIG_ARIA_TOUCH_ROW
+    const size_t before = strlen(bluetooth);
+    snprintf(bluetooth + before, sizeof(bluetooth) - before, "\"touch\":{\"enabled\":%s,\"turned\":%s},", touch_enabled() ? "true" : "false",
+             touch_turned() ? "true" : "false");
 #endif
 #if CONFIG_ARIA_MIC
     const size_t so_far = strlen(bluetooth);
@@ -578,7 +583,8 @@ static esp_err_t touch_get(httpd_req_t *req)
     return send_json(req, out);
 }
 
-// POST /api/touch?on=0|1: the touch points (off until they are connected); dry=1: only recognize gestures, for tests
+// POST /api/touch?on=0|1: the touch points (off until they are connected); dry=1: only recognize gestures, for tests;
+// turned=0|1 (TTP224): left and right are swapped
 static esp_err_t touch_post(httpd_req_t *req)
 {
     int on = query_int(req, "on", -1), dry = query_int(req, "dry", -1);
@@ -586,6 +592,13 @@ static esp_err_t touch_post(httpd_req_t *req)
         touch_set_dry(dry != 0);
         if (on < 0) return send_json(req, dry ? "{\"dry\":true}" : "{\"dry\":false}");
     }
+#if CONFIG_ARIA_TOUCH_ROW
+    const int turned = query_int(req, "turned", -1);
+    if (turned >= 0) {
+        if (touch_set_turned(turned != 0) != ESP_OK) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "could not save");
+        if (on < 0) return send_json(req, turned ? "{\"turned\":true}" : "{\"turned\":false}");
+    }
+#endif
     if (on < 0) {
         return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "on=0 or on=1");
     }
@@ -714,6 +727,7 @@ static esp_err_t bluetooth_post(httpd_req_t *req)
     if (on < 0 && pair < 0 && forget != 1 && sends < 0 && here < 0 && search != 1 && !id[0]) {
         return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "on, sends, pair or here = 0 or 1, search=1, connect=<id>, or forget=1");
     }
+    if (!bluetooth_there()) return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "No Bluetooth: the ESP32 is missing");
     if ((sends >= 0 && bluetooth_set_sends(sends != 0) != ESP_OK) || (here >= 0 && bluetooth_set_plays_here(here != 0) != ESP_OK)) {
         return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "could not save it");
     }

@@ -26,6 +26,8 @@ class Status {
     this.lineIn,
     this.mixLineIn,
     this.optical,
+    this.touch,
+    this.touchTurned = false,
     this.autoBrightness,
     this.bluetooth,
     this.bluetoothSends = false,
@@ -35,6 +37,7 @@ class Status {
     this.followsNoise,
     this.soundCheck = '',
     this.bluetoothName = '',
+    this.bluetoothNote = '',
     this.pairing = Duration.zero,
     this.liveDelay,
     this.sleep,
@@ -75,6 +78,8 @@ class Status {
       lineIn: _flag(_map(j['linein'])['enabled']),
       mixLineIn: _flag(_map(j['linein'])['mix']),
       optical: _flag(j['optical']),
+      touch: _flag(_map(j['touch'])['enabled']),
+      touchTurned: _map(j['touch'])['turned'] == true,
       autoBrightness: _flag(_map(j['light'])['auto']),
       bluetooth: _flag(_map(j['bluetooth'])['enabled']),
       bluetoothSends: _map(j['bluetooth'])['sends'] == true,
@@ -84,6 +89,7 @@ class Status {
       followsNoise: _flag(_map(j['mic'])['follow']),
       soundCheck: _text(_map(j['mic'])['check']),
       bluetoothName: _text(j['bluetooth_name']),
+      bluetoothNote: _text(_map(j['bluetooth'])['note']),
       pairing: Duration(seconds: _int(_map(j['bluetooth'])['pairing_s'])),
       liveDelay: _map(j['live'])['active'] is bool ? _int(_map(j['live'])['delay_ms']) : null,
       sleep: j['sleep_s'] is int ? Duration(seconds: j['sleep_s'] as int) : null,
@@ -125,6 +131,10 @@ class Status {
   /// Null when the firmware does not have it.
   final bool? chime, optical;
 
+  /// The four touch pads in a row; null on a speaker without them. [touchTurned]: left and right are swapped.
+  final bool? touch;
+  final bool touchTurned;
+
   /// Whether the display gets darker with the room; null without a light sensor.
   final bool? autoBrightness;
 
@@ -137,6 +147,9 @@ class Status {
 
   /// `off`, `starting`, `failed`, `waiting`, `connected`, `playing`; sending also `searching`, `connecting`, `no answer`.
   final String bluetoothState;
+
+  /// What the speaker has to say about its Bluetooth chip, mostly nothing.
+  final String bluetoothNote;
 
   /// Whether it has remembered how bright the user likes the display.
   final bool learned;

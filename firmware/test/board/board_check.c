@@ -1,8 +1,10 @@
 // Runs the board test's sums on a PC: made-up solder faults must be found, a good board must pass.
 //   cc -O2 -Wall -Imain -o /tmp/board_check board_check.c -lm && /tmp/board_check
+// With -I../board-modules/main before -Imain: for hardware/s3-modules.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "pins.h"
 #include "joints.h"
 #include "sound.h"
 
@@ -41,9 +43,15 @@ static float node(int gpio)
         if (!strcmp(net, "CC1_SENSE")) { g += 1 / 13e3; i += 1.7 / 13e3; }
         if (!strcmp(net, "CC2_SENSE")) g += 1 / 15e3;
     }
+#ifdef LIGHTS_TO_GROUND
+    // hardware/s3-modules: lights from the pin to ground, and the touch board's outputs are low
+    if (!strncmp(pin(gpio)->net, "TOUCH", 5)) g += 1 / 100.0;
+    if ((!strcmp(pin(gpio)->net, "OPTICAL") || !strcmp(pin(gpio)->net, "LIGHT_ON")) && !s_open[gpio] && i / g > 1.8) { i += 1.8 / 100; g += 1 / 100.0; }
+#else
     // A light conducts only when its pin is about 1.8 V below 3.3 V
     if (pin(gpio)->kind == PIN_LED && !s_open[gpio] && i / g < 1.5) { i += 1.5 / 470; g += 1 / 470.0; }
     if (!strcmp(pin(gpio)->net, "OPTICAL") && !s_open[gpio] && i / g < 1.5) { i += 1.5 / 100; g += 1 / 100.0; }
+#endif
     if (g < 1e-11) return s_charge[gpio];
     return s_charge[gpio] = i / g;
 }

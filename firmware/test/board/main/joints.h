@@ -2,8 +2,7 @@
 // Plain C: board_check.c runs it on a PC against made-up faults.
 #pragma once
 
-#include <stdbool.h>
-#include "pins.h"
+#include <stdbool.h>           // and before this file the pins.h of the board: this one's or test/board-modules'
 
 typedef enum { MODE_LOW, MODE_HIGH, MODE_PULL_UP, MODE_PULL_DOWN, MODE_FLOAT } pin_mode_t;
 

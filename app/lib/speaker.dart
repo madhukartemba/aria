@@ -92,6 +92,8 @@ class Speaker extends ChangeNotifier {
   late final _mixLineIn = Dragged<bool>((v) => client.setMixLineIn(v), _settingChanged);
   late final _optical = Dragged<bool>((v) => client.setOptical(v), _settingChanged);
 
+  late final _touch = Dragged<bool>((v) => client.setTouch(v), _settingChanged);
+  late final _touchTurned = Dragged<bool>((v) => client.setTouchTurned(v), _settingChanged);
   late final _autoBrightness = Dragged<bool>((v) => client.setAutoBrightness(v), _settingChanged);
   late final _bluetooth = Dragged<bool>((v) => client.setBluetooth(v), _settingChanged);
   late final _playsHere = Dragged<bool>((v) => client.setPlaysHere(v), _settingChanged);
@@ -105,6 +107,9 @@ class Speaker extends ChangeNotifier {
   bool? get lineIn => status?.lineIn == null ? null : _lineIn.value ?? status!.lineIn;
   bool? get mixLineIn => status?.mixLineIn == null ? null : _mixLineIn.value ?? status!.mixLineIn;
   bool? get optical => status?.optical == null ? null : _optical.value ?? status!.optical;
+
+  bool? get touch => status?.touch == null ? null : _touch.value ?? status!.touch;
+  bool get touchTurned => _touchTurned.value ?? status?.touchTurned ?? false;
 
   bool? get autoBrightness => status?.autoBrightness == null ? null : _autoBrightness.value ?? status!.autoBrightness;
   bool? get bluetooth => status?.bluetooth == null ? null : _bluetooth.value ?? status!.bluetooth;
@@ -125,6 +130,8 @@ class Speaker extends ChangeNotifier {
   void setLineIn(bool v) => unawaited(_lineIn.set(v));
   void setMixLineIn(bool v) => unawaited(_mixLineIn.set(v));
   void setOptical(bool v) => unawaited(_optical.set(v));
+  void setTouch(bool v) => unawaited(_touch.set(v));
+  void setTouchTurned(bool v) => unawaited(_touchTurned.set(v));
   void setAutoBrightness(bool v) => unawaited(_autoBrightness.set(v));
   void setBluetooth(bool v) => unawaited(_bluetooth.set(v));
   void setPlaysHere(bool v) => unawaited(_playsHere.set(v));
@@ -212,6 +219,8 @@ class Speaker extends ChangeNotifier {
         _lineIn,
         _mixLineIn,
         _optical,
+        _touch,
+        _touchTurned,
         _autoBrightness,
         _bluetooth,
         _pairing,
