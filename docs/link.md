@@ -68,13 +68,21 @@ every time; with Opus 11 of 13 times, and right twice.
 
 ## Low delay for a group's line-in
 
-State: written and running in the simulator (`firmware/test/group_test.py low`), **not tried on real speakers yet**, no switch in the apps.
-`POST /api/group?low=1` turns it on.
+Works on two S3-PRO since 2026-12-28. Off by default: **Low delay** in the app's "Play together" and in the web app's settings (both
+once line-in is on and there is a group), or `POST /api/group?low=1` on the leader.
 
-- Only line-in, the one source for which it matters. Clock, reports and the rest stay on the router.
+- Only line-in, the one source for which it matters. Reports and the rest stay on the router.
 - The leader sends a beacon every 500 ms, and the others say in their reports whether they hear it (`direct`). When all that are there have
   heard it for two seconds, the next line-in goes directly (`FMT_CODED`, `P_DIRECT`): 25 ms of lead instead of 200, no margin in the buffer,
   and the followers render into the buffer played next. The phone cannot do it: with it in the group all stays on the router.
 - If somebody no longer hears it, or loses more than 5 % of the pieces for four seconds, line-in goes over the router again, for a minute at least.
-- Expected: about 65 ms from the input to all speakers instead of 280 (calculated, not measured), plus the largest output delay in the group.
+- The questions about the time go directly as well while beacons arrive. Over the router they took longer and unevenly while the direct
+  packets kept the channel busy, and after 15 s the followers were off by up to 2.6 ms and started again and again.
+- The largest output delay in the group comes on top.
+- Memory: 10 KB of internal RAM while off, 25 to 30 while on.
 - Open: after the output has skipped something, line-in may stay up to 30 ms later (`EXTRA_MS` in `linein.c`).
+
+Measured with two speakers in one home, twice three to four minutes at 44.1 kHz: 57 to 63 ms from the input to the output
+(`linein.delay_ms`) instead of 281 to 287; the follower within 0.02 ms of its time in one run and 0.08 ms in the other, by its own
+reckoning; no restarts, no underruns; 10 of 33,000 and 24 of 39,000 pieces made up. Not tried: greater distances, more than two
+speakers, a Wi-Fi under heavy load.

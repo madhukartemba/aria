@@ -144,6 +144,7 @@ class Speaker:
         self.name, self.port = name, port
         self.id = f"02FA4E{port:06X}"
         self.group = []                     # addresses of the speakers that play along
+        self.low = False                    # line-in reaches them with a low delay
         self.leader = None                  # (speaker, its address) if this one plays along
         Speaker.running[port] = self
         self.new = source == "setup"        # opened its setup network, has no Wi-Fi yet
@@ -263,7 +264,7 @@ class Speaker:
             "usb": {"enabled": True, "state": "streaming" if src == "usb" else "idle", "host": "macos" if src == "usb" else ""},
             "sleep_s": math.ceil(max(self.sleep_at - time.time(), 0)) if self.sleep_at else 0,
             "live": {"active": False, "delay_ms": 0.0},
-            "linein": {"enabled": self.line_in, "mix": self.mix, "state": "waiting" if self.line_in else "off", "level_db": -80.0, "delay_ms": 0.0},
+            "linein": {"enabled": self.line_in, "mix": self.mix, "state": "waiting" if self.line_in else "off", "level_db": -80.0, "low": self.low, "delay_ms": 0.0},
             "optical": self.optical, "optical_gaps": 0,
             "chime": self.chime, "eq": self.eq["on"],
             "display": {"present": True, "brightness": self.brightness},
@@ -317,7 +318,8 @@ class Speaker:
             on = state == "playing"
             members.append({"address": address, "id": other.id if other else "", "state": state,
                             "error_us": 12 if on else 0, "buffered_ms": 200 if on else 0, "recovered": 0, "lost": 0})
-        return {"id": self.id, "max": 4, "members": members}
+        return {"id": self.id, "max": 4, "low": self.low,
+                "direct": self.low and bool(members) and all(m["state"] != "away" for m in members), "members": members}
 
     def eq_json(self):
         e = self.eq
@@ -401,6 +403,12 @@ class Handler(BaseHTTPRequestHandler):
             s.chime = integer("on") != 0
             return {"chime": s.chime}
 
+        def group():
+            if integer("low", -1) < 0:
+                return s.set_group(body, self.headers["Host"])
+            s.low = integer("low") > 0
+            return s.group_json()
+
         def linein():
             if integer("on") < 0 and integer("mix") < 0:
                 raise Bad("on or mix = 0 or 1")
@@ -453,7 +461,7 @@ class Handler(BaseHTTPRequestHandler):
             ("GET", "/status"): s.status, ("GET", "/volume"): volume, ("GET", "/mute"): mute,
             ("GET", "/name"): lambda: {"name": s.name}, ("POST", "/name"): lambda: s.rename(body),
             ("GET", "/api/eq"): s.eq_json, ("POST", "/api/eq"): set_eq,
-            ("GET", "/api/group"): s.group_json, ("POST", "/api/group"): lambda: s.set_group(body, self.headers["Host"]),
+            ("GET", "/api/group"): s.group_json, ("POST", "/api/group"): group,
             ("POST", "/api/sleep"): sleep, ("GET", "/tone"): tone, ("POST", "/api/reboot"): reboot,
             ("POST", "/api/linein"): linein, ("POST", "/api/optical"): optical, ("POST", "/api/delay"): delay,
             ("POST", "/api/chime"): chime, ("POST", "/api/display"): display,

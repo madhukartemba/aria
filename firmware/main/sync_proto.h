@@ -10,7 +10,8 @@ enum { FMT_S16 = 1, FMT_S24 = 2, FMT_CODED = 3 };
 enum { FLAG_AGAIN = 1, FLAG_LISTEN = 2 };
 
 // FMT_CODED: the samples come in P_DIRECT packets, straight from the leader to everybody in reach, coded by
-// link_codec.c. Nobody can ask for them again: each packet has the last few pieces as well.
+// link_codec.c. Nobody can ask for them again: each packet has the last few pieces as well. P_TIME_REQ and
+// P_TIME_RESP go the same way then, since the router may take longer to one side than to the other.
 #define DIRECT_COPIES 4
 #define DIRECT_PIECE  230    // bytes at most
 

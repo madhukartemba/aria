@@ -35,6 +35,9 @@ class _GroupPageState extends State<GroupPage> {
 
   /// What this phone is being told: to play along or to stop.
   bool? _phoneTo;
+
+  /// The low delay asked for, while the speaker is being told.
+  bool? _lowTo;
   bool get _busy => _phoneTo != null || _wanted != null;
 
   @override
@@ -51,10 +54,10 @@ class _GroupPageState extends State<GroupPage> {
   }
 
   Future<void> _load() async {
-    if (_wanted != null) return;
+    if (_wanted != null || _lowTo != null) return;
     try {
       final g = await _leader.client.group();
-      if (mounted && _wanted == null) {
+      if (mounted && _wanted == null && _lowTo == null) {
         setState(() {
           _group = g;
           _error = null;
@@ -109,6 +112,24 @@ class _GroupPageState extends State<GroupPage> {
     await _load();
     if (mounted) setState(() => _phoneTo = null);
   }
+
+  Future<void> _setLow(bool on) async {
+    if (_busy || _lowTo != null) return;
+    setState(() => _lowTo = on);
+    try {
+      _group = await _leader.client.setLowDelay(on);
+    } on AriaException catch (e) {
+      if (mounted) say(context, e.message);
+    }
+    if (mounted) setState(() => _lowTo = null);
+  }
+
+  String _lowNote(bool phone) => switch (_group) {
+    Group(low: true) when phone => 'Not while this phone plays along',
+    Group(low: true, direct: true) => 'About 60 ms behind',
+    Group(low: true) => 'Not all speakers reach each other directly yet',
+    _ => 'For TV, games and instruments: about 60 ms behind instead of 280',
+  };
 
   String _phoneNote(GroupMember? m) => switch (m?.state) {
     null when _phoneTo ?? false => 'Connecting…',
@@ -193,6 +214,25 @@ class _GroupPageState extends State<GroupPage> {
                             child: Padding(
                               padding: const EdgeInsets.fromLTRB(6, 8, 6, 8),
                               child: GroupVolume([_leader, ...along]),
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+              Room(
+                child: group?.low == null || chosen.isEmpty || _leader.status?.lineIn != true
+                    ? const SizedBox(width: double.infinity)
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Heading('Line-in'),
+                          Card(
+                            child: SwitchListTile(
+                              secondary: const Icon(Icons.bolt_rounded),
+                              title: const Text('Low delay'),
+                              subtitle: Text(_lowNote(phone), style: context.dim),
+                              value: _lowTo ?? group!.low!,
+                              onChanged: _busy || _lowTo != null ? null : _setLow,
                             ),
                           ),
                         ],

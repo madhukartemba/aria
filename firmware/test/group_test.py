@@ -442,9 +442,10 @@ def main():
                 s.log.close()
     awake = shutil.which("caffeinate")   # a Mac that goes to sleep stops all speakers
     awake = awake and subprocess.Popen([awake, "-i", "-w", str(os.getpid())])
-    threads = [threading.Thread(target=one, args=ft) for ft in run]   # they mostly wait
-    for th in threads: th.start()
-    for th in threads: th.join()
+    for alone in False, True:   # the coding of `low` needs the computer, the others mostly wait
+        threads = [threading.Thread(target=one, args=ft) for ft in run if (ft[0] is low) == alone]
+        for th in threads: th.start()
+        for th in threads: th.join()
     failed = 0
     for _, t in run:
         print("\n".join(t.lines))

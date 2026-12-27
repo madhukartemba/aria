@@ -44,6 +44,7 @@ static const char *TAG = "sync";
 #define TIMEOUT_US     3000000
 #define LEFT_US        500000   // packets may still arrive this long after "stop"
 #define RESEND_MS      25       // before asking again
+#define DIRECT_US      2500000  // the direct way counts as open so long after the last packet
 
 typedef struct {
     int64_t play_at;
@@ -338,6 +339,7 @@ static bool open_session(const audio_pkt_t *p, const struct sockaddr_in *from)
             heap_caps_free(ring);
             return false;
         }
+        link_dec_init(dec);   // the first time it makes its tables: not in the audio task
     }
     xSemaphoreTake(s_mx, portMAX_DELAY);
     memset(&S, 0, sizeof(S));
@@ -394,16 +396,33 @@ static void on_audio(const audio_pkt_t *p, int len)
     if (!s_audio_id) begin_audio();
 }
 
+static void header(void *pkt, uint8_t type)
+{
+    *(hdr_t *)pkt = (hdr_t){.magic = {'A', 'S'}, .version = 1, .type = type, .session = S.id};
+}
+
+static void take_time(const time_resp_t *t, int len, int64_t now)
+{
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    sync_clock_add(&S.clock, t->t1, t->t2, t->t3, now);
+    float ppm = len >= (int)sizeof(time_resp_t) ? t->speed_ppm : 0;
+    S.leader_ppm = ppm > -SYNC_MAX_PPM && ppm < SYNC_MAX_PPM ? ppm : 0;   // also not NaN
+    xSemaphoreGive(s_mx);
+}
+
 #if CONFIG_ARIA_LOW_DELAY
 // ---- straight from the leader -------------------------------------------------------------------
 
 typedef struct {
     int len;
+    int64_t at;
     uint8_t data[sizeof(direct_pkt_t) + DIRECT_COPIES * (1 + DIRECT_PIECE)];
 } direct_t;
 static QueueHandle_t s_direct_q;
 static direct_t *s_arriving;           // for the Wi-Fi task
 static volatile int64_t s_direct_us;   // the last one of this session
+static volatile int64_t s_clock_us;    // the last answer about the time that came directly
+static volatile int64_t s_asked_us[4]; // our last questions; the answers go to everybody
 
 static void on_direct(const uint8_t *data, int len)   // Wi-Fi task
 {
@@ -413,8 +432,9 @@ static void on_direct(const uint8_t *data, int len)   // Wi-Fi task
         h->version != 1 || !S.open || h->session != S.id) {
         return;
     }
-    s_direct_us = esp_timer_get_time();
-    if (h->type != P_DIRECT) return;
+    if (h->type == P_TIME_REQ) return;   // another follower's
+    d->at = s_direct_us = esp_timer_get_time();
+    if (h->type != P_DIRECT && h->type != P_TIME_RESP) return;
     d->len = len;
     memcpy(d->data, data, len);
     xQueueSend(s_direct_q, d, 0);
@@ -455,8 +475,16 @@ static void direct_task(void *arg)
 {
     direct_t *d = arg;
     for (;;) {
-        if (xQueueReceive(s_direct_q, d, portMAX_DELAY) == pdTRUE && d->len > (int)sizeof(direct_pkt_t)) {
-            take_pieces((const direct_pkt_t *)d->data, d->len);
+        if (xQueueReceive(s_direct_q, d, portMAX_DELAY) != pdTRUE) continue;
+        const hdr_t *h = (const hdr_t *)d->data;
+        if (h->type == P_DIRECT && d->len > (int)sizeof(direct_pkt_t)) take_pieces((const direct_pkt_t *)d->data, d->len);
+        if (h->type == P_TIME_RESP && d->len == sizeof(time_resp_t)) {
+            const time_resp_t *t = (const time_resp_t *)d->data;
+            bool mine = false;
+            for (int i = 0; i < 4; i++) mine |= t->t1 == s_asked_us[i];
+            if (!mine) continue;
+            s_clock_us = d->at;
+            take_time(t, d->len, d->at);
         }
     }
 }
@@ -470,19 +498,14 @@ static void listen_direct(void)
     s_direct_q = xQueueCreateWithCaps(6, sizeof(direct_t), MALLOC_CAP_SPIRAM);
     s_arriving = heap_caps_malloc(2 * sizeof(direct_t), MALLOC_CAP_SPIRAM);
     if (s_direct_q && s_arriving && xTaskCreatePinnedToCoreWithCaps(direct_task, "direct", 3072, s_arriving + 1, 16, NULL, 0, MALLOC_CAP_SPIRAM) == pdPASS) {
-        direct_listen(on_direct);
+        if (direct_prepare() == ESP_OK) direct_listen(on_direct);
     }
 }
 #endif
 
 static void send_leader(void *pkt, size_t len, uint8_t type)
 {
-    hdr_t *h = pkt;
-    h->magic[0] = 'A';
-    h->magic[1] = 'S';
-    h->version = 1;
-    h->type = type;
-    h->session = S.id;
+    header(pkt, type);
     sendto(s_fd, pkt, len, 0, (struct sockaddr *)&S.leader, sizeof(S.leader));
 }
 
@@ -554,7 +577,7 @@ static void send_report(void)
         .delay_ms = s_told_delay = output_delay_ms(),
     };
 #if CONFIG_ARIA_LOW_DELAY
-    r.direct = s_direct_us && esp_timer_get_time() - s_direct_us < 2500000;
+    r.direct = s_direct_us && esp_timer_get_time() - s_direct_us < DIRECT_US;
 #endif
     memcpy(r.id, name_id(), sizeof(r.id));
     send_leader(&r, sizeof(r), P_REPORT);
@@ -629,12 +652,10 @@ static void sync_task(void *arg)
                     S.end = ((end_pkt_t *)buf)->seq;
                     xSemaphoreGive(s_mx);
                 } else if (h->type == P_TIME_RESP && n >= (int)TIME_RESP_MIN) {
-                    const time_resp_t *t = (const time_resp_t *)buf;
-                    xSemaphoreTake(s_mx, portMAX_DELAY);
-                    sync_clock_add(&S.clock, t->t1, t->t2, t->t3, now);
-                    float ppm = n >= (int)sizeof(time_resp_t) ? t->speed_ppm : 0;
-                    S.leader_ppm = ppm > -SYNC_MAX_PPM && ppm < SYNC_MAX_PPM ? ppm : 0;   // also not NaN
-                    xSemaphoreGive(s_mx);
+#if CONFIG_ARIA_LOW_DELAY
+                    if (s_clock_us && now - s_clock_us < DIRECT_US) continue;   // the direct ones are better, and may differ
+#endif
+                    take_time((const time_resp_t *)buf, n, now);
                 }
             }
         }
@@ -651,7 +672,15 @@ static void sync_task(void *arg)
         }
         if (now >= next_time) {   // quickly at first, then five times a second
             next_time = now + (++asked < 25 ? 20000 : asked < 45 ? 50000 : 200000);
-            time_req_t t = {.t1 = esp_timer_get_time()};
+            time_req_t t;
+#if CONFIG_ARIA_LOW_DELAY
+            if (s_direct_us && now - s_direct_us < DIRECT_US) {
+                header(&t, P_TIME_REQ);
+                s_asked_us[asked & 3] = t.t1 = esp_timer_get_time();
+                direct_send((const uint8_t *)&t, sizeof(t));
+            }
+#endif
+            t.t1 = esp_timer_get_time();
             send_leader(&t, sizeof(t), P_TIME_REQ);
         }
         request_missing((uint32_t)(now / 1000));

@@ -173,7 +173,7 @@ class Controls {
 
 /// The speakers that play along with one, its leader (group_json() in firmware/main/group.c).
 class Group {
-  const Group({this.max = 0, this.members = const []});
+  const Group({this.max = 0, this.members = const [], this.low, this.direct = false});
 
   factory Group.fromJson(Map<String, dynamic> j) => Group(
     max: _int(j['max']),
@@ -181,11 +181,19 @@ class Group {
       if (j['members'] case final List<dynamic> list)
         for (final m in list) GroupMember.fromJson(_map(m)),
     ],
+    low: _flag(j['low']),
+    direct: j['direct'] == true,
   );
 
   /// How many there can be.
   final int max;
   final List<GroupMember> members;
+
+  /// Whether line-in may go straight to the members, with a low delay. Null when the firmware cannot do that.
+  final bool? low;
+
+  /// Whether it does, or would if something played: all members are in reach.
+  final bool direct;
 }
 
 class GroupMember {

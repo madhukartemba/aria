@@ -465,14 +465,14 @@ esp_err_t mdns_query_ptr(const char *type, const char *proto, uint32_t ms, size_
 #if CONFIG_ARIA_LOW_DELAY
 static volatile double s_air_loss = 5;   // of the direct packets, %
 static int s_ear = -1;
-static void (*s_heard)(const uint8_t *, int);
+static void (*volatile s_heard[2])(const uint8_t *, int);
 
 static void *ear_thread(void *arg)
 {
     uint8_t buf[1600];
     for (;;) {
         ssize_t n = recv(s_ear, buf, sizeof(buf), 0);
-        if (n > 0 && !s_cut) s_heard(buf, (int)n);
+        for (int i = 0; i < 2 && n > 0 && !s_cut && s_heard[i]; i++) s_heard[i](buf, (int)n);
     }
     return NULL;
 }
@@ -480,7 +480,13 @@ static void *ear_thread(void *arg)
 esp_err_t direct_listen(void (*fn)(const uint8_t *, int))
 {
     struct sockaddr_in r = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK), .sin_port = htons(s_base + 4 * s_no + 2)};
-    s_heard = fn;
+    static pthread_mutex_t mx = PTHREAD_MUTEX_INITIALIZER;
+    pthread_mutex_lock(&mx);
+    int i = 0;
+    while (i < 2 && s_heard[i] && s_heard[i] != fn) i++;
+    if (i < 2) s_heard[i] = fn;
+    pthread_mutex_unlock(&mx);
+    if (i) return ESP_OK;
     s_ear = socket(AF_INET, SOCK_DGRAM, 0);
     if (bind(s_ear, (struct sockaddr *)&r, sizeof(r))) return ESP_FAIL;
     pthread_t th;

@@ -10,7 +10,7 @@ Ways to play to it (the newest source takes over the speaker):
 | **DLNA / UPnP renderer** (port 49152) | Android apps (BubbleUPnP, Hi-Fi Cast, ...), Home Assistant, Music Assistant, Windows "Cast to device" | MP3, AAC / HE-AAC, M4A, FLAC (up to 96 kHz / 24-bit), WAV, OGG Vorbis, L16; HTTP and HTTPS, internet radio |
 | **Raw PCM over TCP** (port 7777) | `tools/send.sh` | s16le, 44.1 kHz, stereo |
 | **USB audio** (the port marked "PROG") | Mac, Windows, Linux, iPad, Android: no driver needed | 44.1 or 48 kHz, 24-bit, stereo |
-| **Line-in** (needs a PCM1808 module, [wiring](docs/wiring.md#pcm1808-adc)) | Turntable with preamp, TV, anything with a line or headphone output, up to about 1 V RMS. Turn it on in Settings; it then plays by itself when there is sound. **Always mix line-in** adds it to other music instead of taking turns (up to 48 kHz) | 24-bit, 44.1 or 48 kHz |
+| **Line-in** (needs a PCM1808 module, [wiring](docs/wiring.md#pcm1808-adc)) | Turntable with preamp, TV, anything with a line or headphone output, up to about 1 V RMS. Turn it on in Settings; it then plays by itself when there is sound. **Always mix line-in** adds it to other music instead of taking turns (up to 48 kHz). In a group it is heard 280 ms later, or with **Low delay** about 60 ms ([how](docs/link.md#low-delay-for-a-groups-line-in)) | 24-bit, 44.1 or 48 kHz |
 | **Synchronized playback** (UDP port 7778, experimental) | Another Aria that leads a group, or `tools/sync.py` on a computer: several Arias playing in time | s16 or s24, 8 to 96 kHz |
 
 - `firmware/`: ESP-IDF v6.1 firmware. I2S out on GPIO 4/5/6 in 32-bit, with the DAC clock following each stream's sample rate. Web app on port 80 (`http://aria.local/`).
@@ -73,6 +73,7 @@ An Android app (7.0 or newer) that finds every Aria on the Wi-Fi by itself:
 - sleep timer: the music fades out and pauses
 - output delay: for a speaker that is late in a group because of what is connected to it (an Echo's line-in, a TV)
 - line-in and optical output: on or off, and whether line-in is mixed into other music
+- low delay for line-in in a group: about 60 ms instead of 280, for TV, games and instruments
 - playing this phone's sound: what YouTube Music and other apps play is heard on Aria, half a second later, or with "Low delay" about 0.15 s later (for videos; a Wi-Fi that hangs is heard then)
   (Android 10 or newer; some apps do not allow it). Its notification has the speaker's volume and Stop, so the app can stay closed
 - rename a speaker: tap its name, or hold it in the list
@@ -132,6 +133,7 @@ flutter install
   `POST /api/chime?on=0` (startup sound), `POST /api/display?brightness=60` (1 to 100), `GET|POST /api/eq` (equalizer),
   `POST /api/control?cmd=playpause` (or `next`, `prev`, `seek&ms=90000`),
   `POST /api/delay?ms=200` (what is connected to the output is that late, up to 500: a group makes up for it),
+  `POST /api/group?low=1` (low delay for line-in in this speaker's group),
   `POST /api/sleep?minutes=30` (sleep timer, up to 600; 0 turns it off),
   `POST /ota` (firmware), `POST /api/reboot`, `POST /api/reset`.
 - **Display** (optional, 0.91" OLED, `docs/wiring.md`): title and artist, level bars and progress while playing, the volume when it

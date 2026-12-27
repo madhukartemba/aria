@@ -6,34 +6,41 @@
 #include "esp_now.h"
 #include "esp_random.h"
 #include "esp_wifi.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "sdkconfig.h"
 
 #if CONFIG_ARIA_LOW_DELAY
 
 static const char *TAG = "direct";
-static void (*s_fn)(const uint8_t *data, int len);
+static void (*volatile s_fn[2])(const uint8_t *data, int len);
 static uint8_t *s_frame;
+static SemaphoreHandle_t s_mx;
 
 static void on_receive(const esp_now_recv_info_t *info, const uint8_t *data, int len)
 {
-    s_fn(data, len);
+    for (int i = 0; i < 2 && s_fn[i]; i++) s_fn[i](data, len);
 }
 
 esp_err_t direct_listen(void (*fn)(const uint8_t *data, int len))
 {
-    if (s_fn) return ESP_OK;
+    static portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
+    int i = 0;
+    taskENTER_CRITICAL(&lock);
+    while (i < 2 && s_fn[i] && s_fn[i] != fn) i++;
+    if (i < 2) s_fn[i] = fn;
+    taskEXIT_CRITICAL(&lock);
+    if (i) return i < 2 ? ESP_OK : ESP_ERR_NO_MEM;
     esp_err_t err = esp_now_init();
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "cannot listen: %s", esp_err_to_name(err));
-        return err;
-    }
-    s_fn = fn;
-    return esp_now_register_recv_cb(on_receive);
+    if (err == ESP_OK) err = esp_now_register_recv_cb(on_receive);
+    if (err != ESP_OK) ESP_LOGE(TAG, "cannot listen: %s", esp_err_to_name(err));
+    return err;
 }
 
 esp_err_t direct_prepare(void)
 {
     if (!s_frame && !(s_frame = heap_caps_malloc(1500, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT))) return ESP_ERR_NO_MEM;
+    if (!s_mx && !(s_mx = xSemaphoreCreateMutex())) return ESP_ERR_NO_MEM;
     // The fastest rate lost no more than the slow ones, and keeps the air free
     esp_now_rate_config_t rate = {.phymode = WIFI_PHY_MODE_11G, .rate = WIFI_PHY_RATE_54M};
     esp_err_t err = esp_wifi_config_80211_tx(WIFI_IF_STA, &rate);
@@ -46,8 +53,9 @@ esp_err_t direct_prepare(void)
 // for good after a while (IDF v6.1; docs/link.md), esp_wifi_80211_tx() does not.
 bool direct_send(const uint8_t *data, int len)
 {
-    uint8_t *f = s_frame;   // group task only
-    if (!f || len < 1 || len > DIRECT_MAX) return false;
+    uint8_t *f = s_frame;
+    if (!f || !s_mx || len < 1 || len > DIRECT_MAX) return false;
+    xSemaphoreTake(s_mx, portMAX_DELAY);
     memset(f, 0, 32);
     f[0] = 0xd0;
     memset(f + 4, 0xff, 6);
@@ -67,7 +75,9 @@ bool direct_send(const uint8_t *data, int len)
         data += n;
         len -= n;
     }
-    return esp_wifi_80211_tx(WIFI_IF_STA, f, o, true) == ESP_OK;
+    esp_err_t err = esp_wifi_80211_tx(WIFI_IF_STA, f, o, true);
+    xSemaphoreGive(s_mx);
+    return err == ESP_OK;
 }
 
 #endif

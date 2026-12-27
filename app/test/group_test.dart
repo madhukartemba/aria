@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:aria/api/client.dart';
+import 'package:aria/api/status.dart';
 import 'package:aria/speaker.dart';
 import 'package:aria/speakers.dart';
 import 'package:flutter/services.dart' show MethodCall, MethodChannel;
@@ -81,6 +82,18 @@ void main() {
       expect((speakers.leaderOf(garden), speakers.leaderOf(kitchen)), (null, garden));
     });
 
+    test('low delay for line-in', () async {
+      final [living, kitchen, _, _] = s;
+      final before = await speakers.regroup(living, {kitchen.address});
+      expect((before.low, before.direct), (false, false));
+      final g = await living.client.setLowDelay(true);
+      expect((g.low, g.direct, g.members.length), (true, true, 1));
+      // Another choice of speakers does not change it.
+      expect((await speakers.regroup(living, {})).low, isTrue);
+      expect((await living.client.setLowDelay(false)).low, isFalse);
+      expect(Group.fromJson(const {'max': 4}).low, isNull); // older firmware
+    });
+
     test('what the speaker refuses', () async {
       await expectLater(
         s[0].client.setGroup([for (var i = 1; i < 6; i++) '10.0.0.$i']),
@@ -117,6 +130,11 @@ void main() {
     await t.tap(find.text('Kitchen'));
     await until(() => shown('Plays along'));
     expect(find.byType(Slider), findsNWidgets(3)); // and one for all
+
+    final low = find.widgetWithText(SwitchListTile, 'Low delay');
+    await until(() => shown(low) && !t.hasRunningAnimations);
+    await t.tap(low);
+    await until(() => shown('About 60 ms behind'));
 
     await t.pageBack();
     await until(() => shown('With Kitchen') && !shown('Other speakers'));

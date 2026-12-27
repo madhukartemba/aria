@@ -69,6 +69,10 @@ class AriaClient {
   Future<Group> setGroup(Iterable<String> addresses) async =>
       Group.fromJson(_object(await _send('POST', '/api/group', body: addresses.join(' '))));
 
+  /// Line-in reaches the group with a low delay ([Group.low]).
+  Future<Group> setLowDelay(bool on) async =>
+      Group.fromJson(_object(await _send('POST', '/api/group', query: {'low': on ? '1' : '0'})));
+
   /// Renames the speaker and returns the name it has now.
   Future<String> rename(String name) async {
     final problem = nameProblem(name);

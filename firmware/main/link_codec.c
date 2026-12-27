@@ -313,6 +313,7 @@ static uint8_t s_shift[CLASSES];                // lowest bits, sent as they are
 static uint16_t s_delta[33];                    // differences of steps, -16..15
 static uint16_t s_delta_cost[32];
 static bool s_models;
+static uint8_t s_class_of[1024];
 
 static void make_cdf(const double *p, int n, uint16_t *cdf)
 {
@@ -331,6 +332,16 @@ static void make_cdf(const double *p, int n, uint16_t *cdf)
 static double class_mean(int c)
 {
     return 0.08 * pow(2, c / 3.0);
+}
+
+static void class_table(void)
+{
+    // Index: weighted sum of neighbours in 1/16
+    for (int i = 0; i < 1024; i++) {
+        double mean = i / 16.0 * 0.92 + 0.10;
+        int c = (int)floor(3 * log2(mean / 0.08) + 0.5);
+        s_class_of[i] = c < 0 ? 0 : c >= CLASSES ? CLASSES - 1 : c;
+    }
 }
 
 static void models(void)
@@ -379,20 +390,10 @@ static void models(void)
     for (int i = 0; i < 32; i++) {
         s_delta_cost[i] = -256 * log2((s_delta[i + 1] - s_delta[i]) / (double)UNIT) + 0.5;
     }
+    class_table();
     s_models = true;
 }
 
-static uint8_t s_class_of[1024];
-
-static void class_table(void)
-{
-    // Index: weighted sum of neighbours in 1/16
-    for (int i = 0; i < 1024; i++) {
-        double mean = i / 16.0 * 0.92 + 0.10;
-        int c = (int)floor(3 * log2(mean / 0.08) + 0.5);
-        s_class_of[i] = c < 0 ? 0 : c >= CLASSES ? CLASSES - 1 : c;
-    }
-}
 
 static inline int classify(const int *q, const int *other, int k)
 {
@@ -457,7 +458,6 @@ void link_enc_init(link_enc_t *e, int rate)
 {
     tables();
     models();
-    class_table();
     memset(e, 0, sizeof(*e));
     e->rate = rate;
     for (int b = 0; b < BANDS; b++) {
@@ -694,7 +694,6 @@ void link_dec_init(link_dec_t *d)
 {
     tables();
     models();
-    class_table();
     memset(d, 0, sizeof(*d));
 }
 

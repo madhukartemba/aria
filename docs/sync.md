@@ -31,6 +31,8 @@ curl -X POST http://192.168.0.50/api/group                # each on its own agai
   by its ID (mDNS, `id` in the TXT record of `_aria._tcp`).
 - `state` of a member is `playing`, `ready` (nothing plays, or it plays something of its own)
   or `away`.
+- `low`: whether line-in may go straight to the members with a low delay (`POST /api/group?low=1`), `direct`: whether they all
+  hear the leader directly. How that works: [link.md](link.md#low-delay-for-a-groups-line-in).
 - Every member gets its own copy over Wi-Fi: 1.5 Mbit/s each for CD quality, 4.9 for
   96 kHz/24-bit, and each packet goes through the air twice, to the router and from it.
 
@@ -148,6 +150,7 @@ each stream).
 | 6 RESEND | to leader | seq u32, mask u64: bit n asks for seq + n |
 | 7 REPORT | to leader | state and statistics once a second, the speaker's ID and its output delay, see `report_t` in `sync_proto.h` |
 | 8 PROBE | to leader | at i64: when a click left the chip (development builds) |
+| 9 DIRECT, 10 BEACON | to everybody, without the router | see `sync_proto.h` and [link.md](link.md#low-delay-for-a-groups-line-in) |
 
 - Times are microseconds on the leader's clock, which may start anywhere but must not jump.
 - `frames` is the same for the whole session (at least 64) and the samples are at most

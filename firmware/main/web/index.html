@@ -216,6 +216,8 @@ a{color:var(--ink)}
       <label class="sw"><input type="checkbox" id="lineOn"><i></i></label></div>
     <div class="row" id="mixRow" hidden><span class="k">Always mix line-in<div class="sub" style="font-size:.8rem">Together with other music</div></span>
       <label class="sw"><input type="checkbox" id="mixOn"><i></i></label></div>
+    <div class="row" id="lowRow" hidden><span class="k" style="white-space:normal">Low delay in the group<div class="sub" style="font-size:.8rem;white-space:normal">Line-in on all speakers after about 60 ms instead of 280, for TV, games and instruments. Not while the phone plays along</div></span>
+      <label class="sw"><input type="checkbox" id="lowOn"><i></i></label></div>
     <div class="row" id="optRow" hidden><span class="k">Optical output<div class="sub" style="font-size:.8rem">The same sound, for a receiver</div></span>
       <label class="sw"><input type="checkbox" id="optOn"><i></i></label></div>
     <div class="row" id="dlyRow" style="flex-wrap:wrap" hidden><span class="k" style="flex:1 0 100%;white-space:normal">Output delay<div class="sub" style="font-size:.8rem;white-space:normal">Raise it if this speaker is behind the others in a group, for example through an Echo's line-in</div></span>
@@ -354,7 +356,7 @@ function render(s){
   $('#dlyRow').hidden=s.delay_ms===undefined;if(s.delay_ms!==undefined&&!dlyBusy)setDly(s.delay_ms);
   if(!chimeBusy&&s.chime!==undefined)$('#chimeOn').checked=s.chime;
   $('#optRow').hidden=s.optical===undefined;if(!optBusy)$('#optOn').checked=!!s.optical;
-  $('#lineRow').hidden=!s.linein;$('#mixRow').hidden=!s.linein||!s.linein.enabled;if(s.linein&&!lineBusy){$('#lineOn').checked=s.linein.enabled;$('#mixOn').checked=s.linein.mix}
+  $('#lineRow').hidden=!s.linein;$('#mixRow').hidden=!s.linein||!s.linein.enabled;if(s.linein&&!lineBusy){$('#lineOn').checked=s.linein.enabled;$('#mixOn').checked=s.linein.mix;$('#lowOn').checked=!!s.linein.low}$('#lowRow').hidden=!s.linein||!s.linein.enabled||s.linein.low===undefined||!s.group;
 }
 const clock=ms=>{const t=Math.round(ms/1000),h=Math.floor(t/3600),m=Math.floor(t/60)%60,x=String(t%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+x:m+':'+x};
 function setSeek(v){const r=$('#seek');r.value=v;r.style.setProperty('--p',v/10+'%');$('#posT').textContent=clock(v/1000*S.control.dur_ms)}
@@ -470,7 +472,7 @@ $('#nameSave').onclick=async()=>{try{await post('/name',$('#nameIn').value.trim(
 function moved(s){const h=s.hostname+'.local';if(/\.local$/.test(location.hostname)&&location.hostname!==h){toast('Now at '+h);setTimeout(()=>location.host=h,2500)}}
 $('#nameIn').onkeydown=e=>{if(e.key==='Enter')$('#nameSave').click()};
 $('#optOn').onchange=async e=>{optBusy=1;try{await post('/api/optical?on='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}optBusy=0};
-for(const [id,q] of [['lineOn','on'],['mixOn','mix']])$('#'+id).onchange=async e=>{lineBusy=1;try{await post('/api/linein?'+q+'='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}lineBusy=0};
+for(const [id,q] of [['lineOn','linein?on'],['mixOn','linein?mix'],['lowOn','group?low']])$('#'+id).onchange=async e=>{lineBusy=1;try{await post('/api/'+q+'='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}lineBusy=0};
 $('#chimeOn').onchange=async e=>{chimeBusy=1;try{await post('/api/chime?on='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}chimeBusy=0};
 let brightNew;   /* one request at a time, always with the latest value: the display follows the finger */
 $('#bright').addEventListener('input',async e=>{brightNew=+e.target.value;setBright(brightNew);if(brightBusy)return;brightBusy=1;
