@@ -329,6 +329,7 @@ static bool open_session(const audio_pkt_t *p, const struct sockaddr_in *from)
     if (!ring) return false;
     link_dec_t *dec = NULL;
     float *decoded = NULL;
+#if CONFIG_ARIA_LOW_DELAY
     if (coded) {
         dec = heap_caps_malloc(sizeof(*dec), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
         decoded = heap_caps_malloc(2 * LINK_CODEC_FRAMES * sizeof(float), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
@@ -341,6 +342,7 @@ static bool open_session(const audio_pkt_t *p, const struct sockaddr_in *from)
         }
         link_dec_init(dec);   // the first time it makes its tables: not in the audio task
     }
+#endif
     xSemaphoreTake(s_mx, portMAX_DELAY);
     memset(&S, 0, sizeof(S));
     S.ring = ring;
