@@ -1,7 +1,7 @@
 name: aria
 description: Finds, controls and sets up Aria speakers.
 publish_to: 'none'
-version: 0.1.7+9
+version: 0.1.8+10
 
 environment:
   sdk: ^3.14.0
