@@ -235,7 +235,7 @@ def write_schematic():
 
 def write_project():
     def cls(name, track, prio):
-        return {"name": name, "clearance": 0.2, "track_width": track, "via_diameter": 0.8, "via_drill": 0.4, "priority": prio,
+        return {"name": name, "clearance": 0.2, "track_width": track, "via_diameter": 0.8, "via_drill": 0.3, "priority": prio,
                 "bus_width": 12, "wire_width": 6, "line_style": 0, "microvia_diameter": 0.3, "microvia_drill": 0.1,
                 "diff_pair_gap": 0.25, "diff_pair_width": 0.2, "diff_pair_via_gap": 0.25,
                 "pcb_color": "rgba(0, 0, 0, 0.000)", "schematic_color": "rgba(0, 0, 0, 0.000)"}
@@ -243,7 +243,7 @@ def write_project():
         "meta": {"filename": NAME + ".kicad_pro", "version": 3},
         "board": {"design_settings": {"rules": {
             "min_clearance": 0.2, "min_resolved_spokes": 1, "min_track_width": 0.2, "min_via_diameter": 0.6, "min_through_hole_diameter": 0.3,
-            "min_copper_edge_clearance": 0.4, "min_hole_clearance": 0.25, "min_hole_to_hole": 0.25, "min_via_annular_width": 0.13}}},
+            "min_copper_edge_clearance": 0.4, "min_hole_clearance": 0.25, "min_hole_to_hole": 0.25, "min_via_annular_width": 0.25}}},
         "net_settings": {"classes": [cls("Default", 0.3, 2147483647)] + [cls(n, w, i) for i, (n, w) in enumerate(D.POWER_NETS.items())], "meta": {"version": 4},
                          "netclass_patterns": [{"netclass": n, "pattern": p + n} for n in D.POWER_NETS for p in ("", "/")]},
     }, open(NAME + ".kicad_pro", "w"), indent=2)
@@ -340,8 +340,33 @@ def write_board():
         z.SetLayer(pcbnew.F_Cu)
         z.SetZoneName("audio")
     marks(b)
+    makeable(b)
     b.BuildConnectivity()
     pcbnew.SaveBoard(NAME + ".kicad_pcb", b)
+
+
+def makeable(b):
+    """What ordinary board makers ask for (Robu, 2026): 0.25 mm of copper round every hole, print in lines of 0.153 mm and letters 1 mm high."""
+    ring, line, height = (pcbnew.FromMM(v) for v in (0.25, 0.16, 1.0))
+    printed = (pcbnew.F_SilkS, pcbnew.B_SilkS)
+    items = list(b.GetDrawings())
+    for f in b.GetFootprints():
+        items += list(f.GraphicalItems())
+        for p in f.Pads():
+            size, hole = p.GetSize(pcbnew.F_Cu), p.GetDrillSize()
+            if p.GetAttribute() == pcbnew.PAD_ATTRIB_PTH:
+                x, y = max(size.x, hole.x + 2 * ring), max(size.y, hole.y + 2 * ring)
+                if x > size.x and size.y > size.x:       # the plugs' long pads: as much shorter as they get wider, which keeps the tracks beside them clear
+                    y -= x - size.x
+                p.SetSize(pcbnew.F_Cu, pcbnew.VECTOR2I(x, y))
+    for g in items:
+        if g.GetLayer() not in printed:
+            continue
+        if g.GetClass() == "PCB_TEXT":
+            size = max(g.GetTextHeight(), height)
+            g.SetTextSize(pcbnew.VECTOR2I(size, size)); g.SetTextThickness(max(g.GetTextThickness(), line))
+        elif 0 < g.GetWidth() < line:
+            g.SetWidth(line)
 
 
 def marks(b):
@@ -391,7 +416,7 @@ def marks(b):
     text(f"S3 + MODULES  \u00b7  REV {D.REVISION}  \u00b7  {D.DATE.upper()}", x, 25.1, 1.0)
     logo("MadhukarTemba_Logo_Small", "LOGO2", 81.9, 52.5, True)
     for name, tx, ty, size in (("S3-PRO", 81.9, 60.0, 1.5), ("PCM1808", 17.4, 54.8, 1.5), ("LINE-IN ADC", 17.4, 57.2, 1.0), ("PCM5102", 17.4, 30.3, 1.3), ("DAC", 17.4, 32.5, 1.0),
-                               ("GY-302", 8.6, 9.0, 1.3), ("LIGHT SENSOR", 8.6, 11.2, 0.9), ("ESP32", 50.2, 48.0, 1.5), ("BLUETOOTH", 50.2, 50.4, 1.0),
+                               ("GY-302", 7.6, 9.0, 1.3), ("LIGHT SENSOR", 7.6, 11.2, 0.9), ("ESP32", 50.2, 48.0, 1.5), ("BLUETOOTH", 50.2, 50.4, 1.0),
                                ("OPTICAL", D.OPTICAL_X, D.BOARD_H - 9.0, 1.1), ("LED", 10.4, 1.7, 0.9), ("USB-C", 81.9, D.BOARD_H - 3.0, 1.3), ("POWER 5 V", 81.9, D.BOARD_H - 5.2, 1.0)):
         text(name, tx, ty, size)
 
@@ -428,8 +453,8 @@ def style_texts(b, f, ref, part):
         add("IO0", x, y + 3.1, 0.95)
         add("IO0", x, y - 3.0, 0.9, 90, back=True)
     elif ref == "D2":
-        add("LED", x + 3.6, y, 0.9)
-        add("K", x + 1.6, y, 0.9)
+        add("LED", x + 3.75, y, 0.9)
+        add("K", x + 1.5, y, 0.9)
     elif part["kind"] == "LED":
         add("OPTICAL", x + 1.27, y + 8.2, 0.9)
         add("K", x - 1.6, y, 0.9)

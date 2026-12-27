@@ -24,7 +24,7 @@ def stitch(b):
             if all(z.HitTestFilledArea(layer, mm(*q), 0) for layer, z in zones.items() for q in around):
                 v = pcbnew.PCB_VIA(b)
                 v.SetPosition(mm(x, y)); v.SetNet(gnd)
-                v.SetWidth(pcbnew.FromMM(0.7)); v.SetDrill(pcbnew.FromMM(0.35))
+                v.SetWidth(pcbnew.FromMM(0.8)); v.SetDrill(pcbnew.FromMM(0.3))
                 b.Add(v); n += 1
             x += 4.0
         y += 4.0
@@ -56,7 +56,7 @@ def audio_apart(file):
         text = re.sub(r"(\(class kicad_default[^()]*?)\s/" + n + r"(?=\s)", r"\1", text, count=1)
     i = text.index("(class ")
     names = " ".join("/" + n for n in D.AUDIO)
-    open(file, "w").write(text[:i] + f'(class audio {names}\n      (circuit (use_via "Via[0-1]_800:400_um"))\n      (rule (width 300) (clearance 550))\n    )\n    ' + text[i:])
+    open(file, "w").write(text[:i] + f'(class audio {names}\n      (circuit (use_via "Via[0-1]_800:300_um"))\n      (rule (width 300) (clearance 550))\n    )\n    ' + text[i:])
 
 
 b = pcbnew.LoadBoard(N + ".kicad_pcb")
@@ -77,6 +77,9 @@ if sys.argv[1] == "export":
     audio_apart(f"out/{N}.dsn")
 else:
     assert pcbnew.ImportSpecctraSES(b, f"out/{N}.ses")
+    for t in b.GetTracks():                        # 0.25 mm of copper round every hole
+        if t.GetClass() == "PCB_VIA":
+            t.SetWidth(pcbnew.FromMM(0.8)); t.SetDrill(pcbnew.FromMM(0.3))
     for layer in (pcbnew.F_Cu, pcbnew.B_Cu):       # ground on both sides, except at the antennas
         z = pcbnew.ZONE(b)
         z.SetLayer(layer)

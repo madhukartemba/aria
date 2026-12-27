@@ -106,7 +106,7 @@ Measured in photos means a few tenths of a millimetre, enough to tell 25.4 from 
 ## Ordering
 
 Upload [preview/aria-modules-gerbers.zip](preview/aria-modules-gerbers.zip) to the board maker: 2 layers, 98 × 88 mm, 1.6 mm thick, any colour, no assembly. The narrowest track is 0.3 mm, the
-smallest hole 0.35 mm, the smallest gap 0.2 mm: standard for every maker.
+smallest hole 0.3 mm, the smallest gap 0.2 mm, the thinnest copper ring round a hole 0.25 mm, the smallest print 1 mm high in 0.16 mm lines: within what Robu lists for two layers, and standard for other makers.
 
 ## Building
 
