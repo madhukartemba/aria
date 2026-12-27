@@ -23,6 +23,10 @@ typedef struct {
     float past[2][LINK_CODEC_OVERLAP];
     int gain;                                   // the last packet's
     float floor[32];                            // what cannot be heard in silence, per band
+    struct {                                    // kept off the stack
+        float in[LINK_CODEC_SPAN], x[2][LINK_CODEC_FRAMES], size[2][LINK_CODEC_FRAMES];
+        int q[2][LINK_CODEC_FRAMES + 6];
+    } work;
 } link_enc_t;
 
 typedef struct {
@@ -30,8 +34,13 @@ typedef struct {
     float history[2][LINK_CODEC_HISTORY];       // a ring
     int at;                                     // its oldest frame
     int lost;                                   // packets in a row
+    struct {
+        float in[LINK_CODEC_SPAN], x[2][LINK_CODEC_FRAMES], mono[LINK_CODEC_HISTORY];
+        int q[2][LINK_CODEC_FRAMES + 6];
+    } work;
 } link_dec_t;
 
+// Both structs belong in internal RAM: they are used all the time.
 void link_enc_init(link_enc_t *e, int rate);
 void link_dec_init(link_dec_t *d);
 

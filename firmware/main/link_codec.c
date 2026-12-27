@@ -495,11 +495,11 @@ static inline float log2_about(float v)
 
 FAST int link_encode(link_enc_t *e, const float *pcm, uint8_t *out, int max)
 {
-    float x[2][N];
+    float (*x)[N] = e->work.x;
     float power[2][BANDS];
 
     for (int ch = 0; ch < 2; ch++) {
-        float in[N + L];
+        float *in = e->work.in;
         memcpy(in, e->past[ch], sizeof(e->past[ch]));
         for (int i = 0; i < N; i++) {
             in[L + i] = pcm[2 * i + ch];
@@ -589,8 +589,8 @@ FAST int link_encode(link_enc_t *e, const float *pcm, uint8_t *out, int max)
     }
 
     // The finest steps that fit. `gain` is in 1/16 of an octave
-    line_t q[2];
-    float size[2][N];
+    line_t *q = e->work.q;
+    float (*size)[N] = e->work.size;
     clear_line(q);
     for (int ch = 0; ch < 2; ch++) {
         for (int b = 0; b < BANDS; b++) {
@@ -698,7 +698,7 @@ void link_dec_init(link_dec_t *d)
     memset(d, 0, sizeof(*d));
 }
 
-static FAST bool unpack(const uint8_t *in, int len, float x[2][N])
+static FAST bool unpack(const uint8_t *in, int len, float x[2][N], line_t *q)
 {
     memset(x, 0, sizeof(float) * 2 * N);
     if (len <= 0) {
@@ -740,7 +740,6 @@ static FAST bool unpack(const uint8_t *in, int len, float x[2][N])
             step[ch][b] = step_size(index);
         }
     }
-    line_t q[2];
     clear_line(q);
     for (int ch = 0; ch < 2; ch++) {
         int *v = q[ch] + SIDE;
@@ -808,7 +807,7 @@ static void invent(link_dec_t *d, float x[2][N])
 {
     enum { MATCH = 240, SHORTEST = 96 };
     const int longest = LINK_CODEC_HISTORY - MATCH;
-    float mono[LINK_CODEC_HISTORY];
+    float *mono = d->work.mono;
     for (int i = 0, at = d->at; i < LINK_CODEC_HISTORY; i++) {
         mono[i] = d->history[0][at] + d->history[1][at];
         at = at + 1 < LINK_CODEC_HISTORY ? at + 1 : 0;
@@ -837,7 +836,7 @@ static void invent(link_dec_t *d, float x[2][N])
     }
     float fade = d->lost < 2 ? 1 : d->lost < 8 ? 0.6f : 0;
     for (int ch = 0; ch < 2; ch++) {
-        float in[N + L];
+        float *in = d->work.in;
         for (int i = 0; i < N + L; i++) {
             in[i] = i < best ? d->history[ch][(d->at + LINK_CODEC_HISTORY - best + i) % LINK_CODEC_HISTORY] : in[i - best];
         }
@@ -850,8 +849,8 @@ static void invent(link_dec_t *d, float x[2][N])
 
 FAST bool link_decode(link_dec_t *d, const uint8_t *in, int len, float *pcm)
 {
-    float x[2][N];
-    bool good = in && unpack(in, len, x);
+    float (*x)[N] = d->work.x;
+    bool good = in && unpack(in, len, x, d->work.q);
     if (good) {
         d->lost = 0;
     } else {
@@ -859,9 +858,8 @@ FAST bool link_decode(link_dec_t *d, const uint8_t *in, int len, float *pcm)
         invent(d, x);
     }
     for (int ch = 0; ch < 2; ch++) {
-        float out[N];
+        float *out = d->history[ch] + d->at;
         inverse(x[ch], d->tail[ch], out);
-        memcpy(d->history[ch] + d->at, out, sizeof(out));
         for (int i = 0; i < N; i++) {
             pcm[2 * i + ch] = out[i];
         }

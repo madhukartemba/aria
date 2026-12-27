@@ -62,3 +62,19 @@ Compared with Opus (libopus, 5 ms, low delay, the same 230 bytes) in the noise b
 total noise 27 to 53 dB below the music, Opus 25 to 32. On eight pieces from a line-in it is lower in nearly every band by 0 to 10 dB. On dense, loud
 music it is lower at the bottom, but 1 to 5 dB higher than Opus's from 500 Hz up in the worst piece. These are measurements, not a
 listening test.
+
+A blind test with the user on 2026-12-28 (original against codec, 9 pieces): in 10 rounds with this codec the answer was "can't tell"
+every time; with Opus 11 of 13 times, and right twice.
+
+## Low delay for a group's line-in
+
+State: written and running in the simulator (`firmware/test/group_test.py low`), **not tried on real speakers yet**, no switch in the apps.
+`POST /api/group?low=1` turns it on.
+
+- Only line-in, the one source for which it matters. Clock, reports and the rest stay on the router.
+- The leader sends a beacon every 500 ms, and the others say in their reports whether they hear it (`direct`). When all that are there have
+  heard it for two seconds, the next line-in goes directly (`FMT_CODED`, `P_DIRECT`): 25 ms of lead instead of 200, no margin in the buffer,
+  and the followers render into the buffer played next. The phone cannot do it: with it in the group all stays on the router.
+- If somebody no longer hears it, or loses more than 5 % of the pieces for four seconds, line-in goes over the router again, for a minute at least.
+- Expected: about 65 ms from the input to all speakers instead of 280 (calculated, not measured), plus the largest output delay in the group.
+- Open: after the output has skipped something, line-in may stay up to 30 ms later (`EXTRA_MS` in `linein.c`).

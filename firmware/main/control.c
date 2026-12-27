@@ -419,8 +419,16 @@ static esp_err_t group_get(httpd_req_t *req)
     return err;
 }
 
+// POST /api/group?low=1: line-in with a low delay (group_set_low_delay()); the members stay as they are.
 static esp_err_t group_post(httpd_req_t *req)
 {
+    int low = query_int(req, "low", -1);
+    if (low >= 0) {
+        if (group_set_low_delay(low) != ESP_OK) {
+            return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "This speaker cannot do that");
+        }
+        return group_get(req);
+    }
     char body[32 + 18 * GROUP_MAX] = "", err[96] = "This is too long for a list of IP addresses";
     if ((req->content_len > 0 && read_body(req, body, sizeof(body)) < 0) ||
         group_set(body, err, sizeof(err)) != ESP_OK) {

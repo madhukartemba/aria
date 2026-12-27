@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "audio.h"
+#include "direct.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_random.h"
@@ -22,6 +23,7 @@
 #include "freertos/idf_additions.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "link_codec.h"
 #include "lwip/sockets.h"
 #include "mdns.h"
 #include "name.h"
@@ -46,11 +48,21 @@ static const char *TAG = "group";
 #define SENT           320        // packets kept for sending again (0.8 s at 96 kHz), more than the longest lead
 #define BURST          4          // new packets at once: the Wi-Fi driver's queue is short
 #define TICK_MS        4
+#define LOW_TICK_MS    1
 #define IDLE_MS        50         // without a group
 #define HELLO_US       500000     // after the first three
 #define END_US         50000
 #define ALIVE_US       3000000    // heard from a member since then
 #define SEARCH_US      20000000   // between searches for members that are away
+// Low delay (docs/link.md): line-in goes straight to the others
+#define LOW_LEAD_MS    25         // instead of LEAD_MS; the output's own buffers come on top
+#define LOW_STEP_MS    20
+#define LOW_LATE_US    15000      // like LATE_US
+#define BEACON_US      500000
+#define LOW_SURE_US    2000000    // everybody has to hear us for this long first
+#define LOW_BAD        10         // pieces lost in a second (5 %)...
+#define LOW_BAD_TIMES  4          // ...in so many reports in a row: over the router for a while
+#define LOW_AGAIN_US   60000000
 
 typedef struct {
     uint32_t seq;
@@ -64,12 +76,16 @@ typedef struct {
     bool confirmed;               // it is the right speaker: chosen by address, or it has told its ID
     int64_t heard_us;             // last packet from it
     report_t r;
+    int bad;                      // reports in a row with too much lost on the direct way
 } member_t;
 
 static SemaphoreHandle_t s_mx;    // the members
 static member_t s_m[GROUP_MAX];
 static int s_n;
 static uint32_t s_lead_ms = LEAD_MS;   // how far ahead of our own output we send
+static uint32_t s_low_ms;         // the same for line-in on the direct way; 0 = it takes the router as well
+static bool s_low;                // the setting
+static int64_t s_low_not_before;
 static uint32_t s_gone[2 * GROUP_MAX];   // addresses that have just left: tell them to stop
 static int s_n_gone;
 static TaskHandle_t s_task;
@@ -89,8 +105,13 @@ static struct {
     int64_t next_hello, next_end;
     int hellos;
     float ppm;
+    int coded;                    // FMT_CODED: how many pieces in a row are in s_pieces
 } L;
 static sent_t *s_sent;
+#if CONFIG_ARIA_LOW_DELAY
+static link_enc_t *s_enc;
+static uint8_t s_pieces[DIRECT_COPIES][1 + DIRECT_PIECE];   // by seq: length, bytes
+#endif
 
 // ---- members ------------------------------------------------------------------------------
 
@@ -135,6 +156,10 @@ static void load(void)
     nvs_handle_t h;
     if (nvs_open("group", NVS_READONLY, &h) != ESP_OK) return;
     nvs_get_str(h, "members", text, &len);
+#if CONFIG_ARIA_LOW_DELAY
+    uint8_t low = 0;
+    if (nvs_get_u8(h, "low", &low) == ESP_OK) s_low = low;
+#endif
     nvs_close(h);
     char *at;
     for (char *line = strtok_r(text, "\n", &at); line && s_n < GROUP_MAX; line = strtok_r(NULL, "\n", &at)) {
@@ -152,6 +177,29 @@ static void load(void)
 static bool alive(const member_t *m, int64_t now)
 {
     return m->ip && m->heard_us && now - m->heard_us < ALIVE_US;
+}
+
+bool group_low_delay(void)
+{
+    return s_low;
+}
+
+esp_err_t group_set_low_delay(bool on)
+{
+#if CONFIG_ARIA_LOW_DELAY
+    s_low = on;
+    s_low_not_before = 0;
+    L.next_hello = 0;   // it tells the others to listen
+    nvs_handle_t h;
+    esp_err_t err = nvs_open("group", NVS_READWRITE, &h);
+    if (err != ESP_OK) return err;
+    err = nvs_set_u8(h, "low", on);
+    if (err == ESP_OK) err = nvs_commit(h);
+    nvs_close(h);
+    return err;
+#else
+    return ESP_ERR_NOT_SUPPORTED;
+#endif
 }
 
 int group_count(void)
@@ -210,8 +258,11 @@ esp_err_t group_set(const char *list, char *err, size_t err_size)
     }
     memcpy(s_m, want, sizeof(s_m));
     s_n = n;
-    if (!n) s_lead_ms = LEAD_MS;
-    audio_tap_enable(n ? s_lead_ms : 0);
+    if (!n) {
+        s_lead_ms = LEAD_MS;
+        s_low_ms = 0;
+    }
+    audio_tap_enable(n ? s_lead_ms : 0, s_low_ms);
     xSemaphoreGive(s_mx);
     ESP_LOGI(TAG, "%d other speakers", n);
     save_soon();
@@ -229,16 +280,18 @@ void group_json(char *out, size_t n)
         xSemaphoreGive(s_mx);
     }
     int64_t now = esp_timer_get_time();
-    size_t o = snprintf(out, n, "{\"id\":\"%s\",\"max\":%d,\"members\":[", name_id(), GROUP_MAX);
+    size_t o = snprintf(out, n, "{\"id\":\"%s\",\"max\":%d,\"low\":%s,\"direct\":%s,\"members\":[", name_id(), GROUP_MAX,
+                        s_low ? "true" : "false", s_low_ms ? "true" : "false");
     for (int i = 0; i < count && o < n; i++) {
         char ip[16];
         ip_str(m[i].ip, ip);
         bool here = alive(&m[i], now) && m[i].confirmed;
         o += snprintf(out + o, n - o,
                       "%s{\"address\":\"%s\",\"id\":\"%s\",\"state\":\"%s\",\"error_us\":%" PRId32
-                      ",\"buffered_ms\":%" PRIu32 ",\"recovered\":%" PRIu32 ",\"lost\":%" PRIu32 "}",
+                      ",\"buffered_ms\":%" PRIu32 ",\"recovered\":%" PRIu32 ",\"lost\":%" PRIu32 ",\"direct\":%s}",
                       i ? "," : "", ip, m[i].id, !here ? "away" : m[i].r.playing ? "playing" : "ready",
-                      here ? m[i].r.error_us : 0, here ? m[i].r.buffered_ms : 0, m[i].r.recovered, m[i].r.lost);
+                      here ? m[i].r.error_us : 0, here ? m[i].r.buffered_ms : 0, m[i].r.recovered, m[i].r.lost,
+                      here && m[i].r.direct ? "true" : "false");
     }
     if (o < n) snprintf(out + o, n - o, "]}");
 }
@@ -310,8 +363,44 @@ static void fit_lead(bool plays, int64_t now)
     if (s_n && (lead > s_lead_ms || (lead < s_lead_ms && !plays))) {
         ESP_LOGI(TAG, "sending %" PRIu32 " ms ahead", lead);
         s_lead_ms = lead;
-        audio_tap_enable(lead);
+        audio_tap_enable(lead, s_low_ms);
     }
+#if CONFIG_ARIA_LOW_DELAY
+    // Only while everybody who is there hears us. Changing it breaks line-in off for a moment.
+    static int64_t deaf;      // when somebody did not, last
+    bool any = false, all = s_low && s_n;
+    for (int i = 0; i < s_n; i++) {
+        if (!s_m[i].confirmed || !alive(&s_m[i], now)) continue;
+        any = true;
+        all = all && s_m[i].r.direct;
+        if (s_low_ms && s_m[i].bad >= LOW_BAD_TIMES) {
+            ESP_LOGW(TAG, "%s loses too much of the direct packets", s_m[i].id);
+            s_low_not_before = now + LOW_AGAIN_US;
+        }
+    }
+    if (!any || !all) deaf = now;
+    uint32_t low = 0;
+    if (any && all && now - deaf > LOW_SURE_US && now >= s_low_not_before) {
+        low = LOW_LEAD_MS + (early > 0 ? (early + LOW_STEP_MS - 1) / LOW_STEP_MS * LOW_STEP_MS : 0);
+        if (!s_enc && !(s_enc = heap_caps_malloc(sizeof(*s_enc), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT))) {
+            ESP_LOGE(TAG, "no memory for the encoder");
+            s_low_not_before = now + LOW_AGAIN_US;
+            low = 0;
+        }
+    } else if (s_low_ms && s_low && any && now >= s_low_not_before && now - deaf < LOW_SURE_US) {
+        low = s_low_ms;       // reports get lost as well
+        for (int i = 0; i < s_n; i++) {
+            if (s_m[i].confirmed && alive(&s_m[i], now) && !s_m[i].r.direct) low = 0;
+        }
+    }
+    if (low != s_low_ms && (!plays || !s_low_ms || !low || low > s_low_ms)) {
+        ESP_LOGI(TAG, "line-in: %" PRIu32 " ms ahead%s", low ? low : s_lead_ms, low ? ", directly" : "");
+        if (low && !s_low_ms) direct_prepare();
+        s_low_ms = low;
+        for (int i = 0; i < s_n; i++) s_m[i].bad = 0;
+        audio_tap_enable(s_lead_ms, s_low_ms);
+    }
+#endif
     xSemaphoreGive(s_mx);
 }
 
@@ -370,8 +459,8 @@ static void new_session(const audio_tap_t *t)
     while (!(L.id = esp_random()) || L.id == old) {}
     L.line = t->line;
     L.rate = t->rate;
-    L.format = t->bits > 16 ? FMT_S24 : FMT_S16;
-    L.frames = L.format == FMT_S24 ? 240 : 352;
+    L.format = t->low && t->line ? FMT_CODED : t->bits > 16 ? FMT_S24 : FMT_S16;
+    L.frames = L.format == FMT_S16 ? 352 : 240;
     L.next_hello = now;
     for (int i = 0; i < SENT; i++) s_sent[i].len = 0;
 }
@@ -380,7 +469,7 @@ static void send_hello(int64_t now)
 {
     if (now < L.next_hello) return;
     L.next_hello = now + (++L.hellos < 3 ? 20000 : HELLO_US);
-    audio_pkt_t p = {.rate = L.rate, .frames = L.frames, .format = L.format};
+    audio_pkt_t p = {.rate = L.rate, .frames = L.frames, .format = L.format, .flags = s_low ? FLAG_LISTEN : 0};
     header(&p, P_HELLO);
     tell_all(&p, sizeof(p), false);
 }
@@ -444,6 +533,61 @@ static void send_audio(const audio_tap_t *t, int64_t now)
     }
 }
 
+#if CONFIG_ARIA_LOW_DELAY
+static void send_beacon(int64_t now)
+{
+    static int64_t next;
+    if (!s_low || now < next || !net_is_connected()) return;
+    next = now + BEACON_US;
+    hdr_t h;
+    header(&h, P_BEACON);
+    if (!s_low_ms) direct_prepare();   // Wi-Fi may have been away
+    direct_send((const uint8_t *)&h, sizeof(h));
+}
+
+// Every piece as soon as it is there
+static void send_coded(const audio_tap_t *t, int64_t now)
+{
+    static int32_t pcm[2 * LINK_CODEC_FRAMES];
+    static float in[2 * LINK_CODEC_FRAMES];
+    static uint8_t buf[sizeof(direct_pkt_t) + sizeof(s_pieces)];
+    const int64_t own_delay = output_delay_ms() * 1000LL;
+    for (int i = 0; i < BURST && !L.ended; i++) {
+        int64_t frame = (int64_t)L.seq * L.frames, at = sync_line_time(&t->time, frame);
+        if (at < now + LOW_LATE_US) {
+            L.seq += (uint32_t)ceil((double)(now + LOW_LATE_US - at) * t->rate / 1e6 / L.frames);
+            L.coded = 0;
+            frame = (int64_t)L.seq * L.frames;
+        }
+        int64_t there = t->end - frame;
+        if (there < L.frames) {
+            if (t->last) L.ended = true;   // up to 5 ms of silence are missing
+            return;
+        }
+        if (!audio_tap_read(t->line, frame, pcm, L.frames)) return;
+        if (!L.coded) link_enc_init(s_enc, L.rate);
+        for (int k = 0; k < 2 * L.frames; k++) in[k] = pcm[k] / 2147483648.0f;
+        uint8_t *piece = s_pieces[L.seq % DIRECT_COPIES];
+        piece[0] = (uint8_t)link_encode(s_enc, in, piece + 1, DIRECT_PIECE);
+        L.coded++;
+        direct_pkt_t *p = (direct_pkt_t *)buf;
+        header(p, P_DIRECT);
+        p->seq = L.seq;
+        // What comes out of the decoder is that much behind
+        p->play_at = sync_line_time(&t->time, frame - LINK_CODEC_OVERLAP) + own_delay;
+        uint8_t *to = p->pieces;
+        for (int k = 0; k < DIRECT_COPIES && k < L.coded; k++) {
+            piece = s_pieces[(L.seq - k) % DIRECT_COPIES];
+            memcpy(to, piece, 1 + piece[0]);
+            to += 1 + piece[0];
+        }
+        direct_send(buf, to - buf);
+        L.seq++;
+        L.over_at = p->play_at + (int64_t)L.frames * 1000000 / L.rate;
+    }
+}
+#endif
+
 static void send_ends(int64_t now)
 {
     if (!L.ended || now < L.next_end) return;
@@ -476,9 +620,11 @@ static void on_report(member_t *m, const report_t *r, int len)
         save_soon();
     }
     m->confirmed = true;
+    const uint32_t lost = m->r.lost;
     memset(&m->r, 0, sizeof(m->r));
     memcpy(&m->r, r, len < (int)sizeof(m->r) ? len : sizeof(m->r));
     if (m->r.delay_ms > OUTPUT_DELAY_MAX_MS) m->r.delay_ms = OUTPUT_DELAY_MAX_MS;
+    m->bad = L.format == FMT_CODED && m->r.lost > lost + LOW_BAD ? m->bad + 1 : 0;
 }
 
 static void on_packet(const uint8_t *buf, int n, const struct sockaddr_in *from, int64_t now)
@@ -534,8 +680,10 @@ static void group_task(void *arg)
         // Also without a group everything that arrives has to be read: speakers that missed the
         // goodbye go on asking for seconds, and each packet left in the socket keeps one of the
         // Wi-Fi driver's receive buffers. When it has none left, this speaker is off the network.
+        static int wait;
         bool none = !send_goodbyes();
-        if (none != idle) set_wait(none ? IDLE_MS : TICK_MS);
+        int want = none ? IDLE_MS : L.format == FMT_CODED ? LOW_TICK_MS : TICK_MS;
+        if (want != wait) set_wait(wait = want);
         idle = none;
         struct sockaddr_in from;
         socklen_t flen = sizeof(from);
@@ -561,6 +709,11 @@ static void group_task(void *arg)
             if (!wait) new_session(&t);
         }
         send_hello(now);
+#if CONFIG_ARIA_LOW_DELAY
+        send_beacon(now);
+        if (t.line && t.line == L.line && L.format == FMT_CODED) send_coded(&t, now);
+        else
+#endif
         if (t.line && t.line == L.line) send_audio(&t, now);
         send_ends(now);
         search_if_needed(now);
@@ -583,11 +736,11 @@ esp_err_t group_start(void)
     esp_err_t err = esp_timer_create(&ta, &s_save_timer);
     if (err != ESP_OK) return err;
     load();
-    if (s_n) audio_tap_enable(s_lead_ms);
+    if (s_n) audio_tap_enable(s_lead_ms, 0);
     TaskHandle_t task;
-    if (xTaskCreatePinnedToCoreWithCaps(group_task, "group", 5120, NULL, 13, &task, 0,
+    if (xTaskCreatePinnedToCoreWithCaps(group_task, "group", 7168, NULL, 13, &task, 0,
                                         MALLOC_CAP_SPIRAM) != pdPASS) {   // it never writes flash
-        audio_tap_enable(0);
+        audio_tap_enable(0, 0);
         return ESP_ERR_NO_MEM;
     }
     s_task = task;
