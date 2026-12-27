@@ -6,7 +6,7 @@ packets, and compares when their DACs play each sample. Run it after any change 
     firmware/test/group_test.py            # about a minute; needs a C compiler
     firmware/test/group_test.py seek usb   # only these; --keep shows where the logs are
 """
-import bisect, json, os, random, shutil, socket, subprocess, sys, tempfile, threading, time
+import array, bisect, cmath, json, math, os, random, shutil, socket, struct, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MAIN = os.path.join(HERE, "..", "main")
@@ -18,7 +18,7 @@ lwip/sockets.h mdns.h name.h net.h nvs.h sdkconfig.h soc/i2s_struct.h""".split()
 def build(tmp, *extra):
     src = os.path.join(tmp, "src")     # copies, so that "name.h" and "net.h" can be stubs as well
     os.makedirs(src)
-    for f in "audio.c audio.h sync.c sync.h sync_core.c sync_core.h sync_proto.h group.c group.h eq.h leds.h output_delay.h".split():
+    for f in "audio.c audio.h sync.c sync.h sync_core.c sync_core.h sync_proto.h group.c group.h eq.h leds.h output_delay.h direct.h link_codec.c link_codec.h".split():
         shutil.copy(os.path.join(MAIN, f), src)
     for s in STUBS:
         path = os.path.join(src, s)
@@ -28,7 +28,7 @@ def build(tmp, *extra):
     exe = os.path.join(tmp, "group_sim")
     subprocess.run(["cc", "-std=gnu11", "-O2", "-g", "-Wall", "-Wno-unknown-warning-option", "-Wno-format", "-D_GNU_SOURCE",
                     "-I", src, "-I", HERE, os.path.join(HERE, "group_sim.c"),
-                    *(os.path.join(src, f) for f in ("audio.c", "sync.c", "sync_core.c", "group.c")),
+                    *(os.path.join(src, f) for f in ("audio.c", "sync.c", "sync_core.c", "group.c", "link_codec.c")),
                     *extra, "-lm", "-lpthread", "-o", exe], check=True)
     return exe
 
@@ -351,7 +351,76 @@ def delay(t):
     t.whole(c, first + 48000 * 13, first + 48000 * 22, "the third one to its end")
 
 
-TESTS = [airplay, hires, seek, usb, join, restart, resume, unread, delay]
+def waves(speaker):
+    """{second/10: (phase of the 1000 Hz, of the 330 Hz, amplitude, what is left)} of what was really heard"""
+    with open(speaker.out + ".wave", "rb") as f:
+        data = f.read()
+    size, out, block = 16 + 480 * 4, {}, {}
+    for o in range(0, len(data) - size + 1, size):
+        at, rate = struct.unpack_from("<dd", data, o)
+        block.setdefault(int(at // 100000), []).append((at, rate, array.array("f", data[o + 16:o + size])))
+    for tenth, chunks in block.items():
+        sums, energy, n, big = [0j, 0j], 0.0, 0, 0
+        for at, rate, pcm in chunks:
+            for i in range(240):
+                for c, hz in ((0, 1000.0), (1, 330.0)):
+                    v = pcm[2 * i + c]
+                    sums[c] += v * cmath.exp(-2j * math.pi * hz * ((at + i * 1e6 / rate) % 1e6) / 1e6)
+                    energy += v * v
+            n += 240
+        a = [2 * abs(s) / n for s in sums]
+        out[tenth] = (cmath.phase(sums[0]), cmath.phase(sums[1]), a, energy / n - (a[0] ** 2 + a[1] ** 2) / 2)
+    return out
+
+
+def low(t):
+    """Line-in straight to the others, coded: a short delay, in time, a lost packet does not matter."""
+    a, b, c = t.group([14, -21, 9])
+    for x in (a, b, c): x.tell("wave")
+    b.tell("delay 40")
+    a.tell("low 1")
+    a.tell("air 5")
+    time.sleep(1)
+    a.tell("line 48000")
+    time.sleep(2)
+    first = json.loads(a.ask("json"))
+    time.sleep(10)
+    j, sa, sb = json.loads(a.ask("json")), a.stats(), b.stats()
+    t.check(first["low"] and j["direct"] and all(m["direct"] for m in j["members"]), f"it goes directly: {j}")
+    t.check(sa["buffered_ms"] < 80 and sa["underruns"] == 0, f"leader {sa}")
+    # Speaker 3 cannot hear it any more: all over the router again
+    before = b.stats()["lost"], c.stats()["lost"]
+    a.tell("air 100")
+    time.sleep(9)
+    j2 = json.loads(a.ask("json"))
+    t.check(not j2["direct"] and a.stats()["buffered_ms"] > 200, f"without it over the router: {j2}")
+    a.tell("air 5")
+    time.sleep(1)
+    a.tell("play 44100 16 pull 0 1000 5 1000")   # other music does not change
+    time.sleep(3)
+    st = a.stats()
+    t.check(st["buffered_ms"] > 200 and b.stats()["source"] == "sync", f"other music as before: {st}")
+    for x in t.speakers: x.quit()
+    wa, wb, wc = waves(a), waves(b), waves(c)
+    end = min(wa) + 110
+    for x, w, early in ((b, wb, 40000), (c, wc, 0)):
+        errors, rest, seen = [], [], 0
+        for k in sorted(set(wa) & set(w)):
+            if not min(wa) + 70 < k < end or wa[k][2][0] < 0.45: continue
+            seen += 1
+            # 1000 Hz says it to the microsecond, 330 Hz which of its periods
+            turn = lambda i, hz: ((w[k][i] - wa[k][i]) / (2 * math.pi) * 1e6 / hz - early + 5e5 / hz) % (1e6 / hz) - 5e5 / hz
+            fine, rough = turn(0, 1000), turn(1, 330)
+            errors.append(fine if abs(rough - fine) < 300 else rough)
+            rest.append(max(0.0, w[k][3]))
+        t.check(seen > 25 and max(map(abs, errors), default=1e9) < 300,
+                f"speaker {x.no}: at most {max(errors, key=abs, default=0):+.0f} us off in {seen} tenths of a second")
+        good = sorted(rest)[len(rest) * 8 // 10] if rest else 1
+        t.check(good < 0.25 * 1e-3, f"speaker {x.no}: noise {10 * math.log10(good / 0.25 + 1e-12):.0f} dB")
+    t.check(before[0] <= 6 and before[1] <= 6, f"made up {before} of 1900 pieces with 5 % of the packets lost")
+
+
+TESTS = [airplay, hires, seek, usb, join, restart, resume, unread, delay, low]
 
 
 def main():
@@ -373,9 +442,10 @@ def main():
                 s.log.close()
     awake = shutil.which("caffeinate")   # a Mac that goes to sleep stops all speakers
     awake = awake and subprocess.Popen([awake, "-i", "-w", str(os.getpid())])
-    threads = [threading.Thread(target=one, args=ft) for ft in run]   # they mostly wait
-    for th in threads: th.start()
-    for th in threads: th.join()
+    for alone in False, True:   # the coding of `low` needs the computer, the others mostly wait
+        threads = [threading.Thread(target=one, args=ft) for ft in run if (ft[0] is low) == alone]
+        for th in threads: th.start()
+        for th in threads: th.join()
     failed = 0
     for _, t in run:
         print("\n".join(t.lines))

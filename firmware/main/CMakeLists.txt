@@ -3,7 +3,7 @@ set(INDEX_GZ "${CMAKE_CURRENT_BINARY_DIR}/index.html.gz")
 
 idf_component_register(
     SRCS "main.c" "audio.c" "tcp_stream.c" "live.c" "live_core.c" "net.c" "control.c" "leds.c" "display.c" "touch.c" "touch_gesture.c" "screen/screen.c" "screen/spectrum.c" "name.c" "captive.c" "usb_audio.c" "linein.c" "optical.c"
-         "eq.c" "eq_dsp.c" "transport.c" "sleep.c" "sync.c" "sync_core.c" "group.c" "output_delay.c"
+         "eq.c" "eq_dsp.c" "transport.c" "sleep.c" "sync.c" "sync_core.c" "group.c" "output_delay.c" "link_test.c" "link_codec.c" "direct.c"
          "airplay.c" "airplay_rtp.c" "dlna.c" "dlna_player.c"
     INCLUDE_DIRS "."
     PRIV_REQUIRES esp_driver_i2s esp_driver_gpio esp_driver_i2c esp_lcd esp_driver_touch_sens esp_wifi esp_netif esp_event esp_hw_support esp_hal_clock
@@ -21,3 +21,5 @@ add_custom_command(OUTPUT "${INDEX_GZ}"
     COMMAND ${python} -c "import gzip,sys; open(sys.argv[2],'wb').write(gzip.compress(open(sys.argv[1],'rb').read(), 9, mtime=0))"
             "${COMPONENT_DIR}/web/index.html" "${INDEX_GZ}"
     DEPENDS "${COMPONENT_DIR}/web/index.html" VERBATIM)
+
+set_source_files_properties("link_codec.c" PROPERTIES COMPILE_OPTIONS "-O3;-ffast-math")

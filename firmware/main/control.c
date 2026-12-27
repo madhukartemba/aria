@@ -13,6 +13,7 @@
 #include "eq.h"
 #include "group.h"
 #include "linein.h"
+#include "link_test.h"
 #include "live.h"
 #include "optical.h"
 #include "output_delay.h"
@@ -222,10 +223,18 @@ static esp_err_t status_get(httpd_req_t *req)
 #endif
     char live[320];
     live_json(live, sizeof(live));
-    char linein[176] = "";
+    char linein[192] = "";
 #if CONFIG_ARIA_LINE_IN
-    snprintf(linein, sizeof(linein), "\"linein\":{\"enabled\":%s,\"mix\":%s,\"state\":\"%s\",\"level_db\":%.1f,\"delay_ms\":%.1f},",
-             linein_enabled() ? "true" : "false", linein_mix() ? "true" : "false", linein_state(), linein_level(), linein_delay_ms());
+    snprintf(linein, sizeof(linein), "\"linein\":{\"enabled\":%s,\"mix\":%s,\"state\":\"%s\",\"level_db\":%.1f,"
+#if CONFIG_ARIA_LOW_DELAY
+             "\"low\":%s,"
+#endif
+             "\"delay_ms\":%.1f},",
+             linein_enabled() ? "true" : "false", linein_mix() ? "true" : "false", linein_state(), linein_level(),
+#if CONFIG_ARIA_LOW_DELAY
+             group_low_delay() ? "true" : "false",
+#endif
+             linein_delay_ms());
 #endif
 #if CONFIG_ARIA_OPTICAL
     size_t used = strlen(linein);
@@ -418,8 +427,16 @@ static esp_err_t group_get(httpd_req_t *req)
     return err;
 }
 
+// POST /api/group?low=1: line-in with a low delay (group_set_low_delay()); the members stay as they are.
 static esp_err_t group_post(httpd_req_t *req)
 {
+    int low = query_int(req, "low", -1);
+    if (low >= 0) {
+        if (group_set_low_delay(low) != ESP_OK) {
+            return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "This speaker cannot do that");
+        }
+        return group_get(req);
+    }
     char body[32 + 18 * GROUP_MAX] = "", err[96] = "This is too long for a list of IP addresses";
     if ((req->content_len > 0 && read_body(req, body, sizeof(body)) < 0) ||
         group_set(body, err, sizeof(err)) != ESP_OK) {
@@ -728,7 +745,7 @@ esp_err_t control_start(void)
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.stack_size = 8192;
     cfg.recv_wait_timeout = 15;
-    cfg.max_uri_handlers = 38;
+    cfg.max_uri_handlers = 40;
     cfg.lru_purge_enable = true;   // phones open many sockets while probing a portal
     httpd_handle_t server;
     esp_err_t err = httpd_start(&server, &cfg);
@@ -783,6 +800,7 @@ esp_err_t control_start(void)
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) {
         httpd_register_uri_handler(server, &uris[i]);
     }
+    link_test_register(server);
     httpd_register_err_handler(server, HTTPD_404_NOT_FOUND, not_found);
     return ESP_OK;
 }

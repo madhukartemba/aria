@@ -198,7 +198,11 @@ static int s_adjusting;             // +1 dropping, -1 repeating, 0 none
 #define TAP_MARGIN_MS  50        // buffered on top of the lead
 #define TAP_ROOM_MS    250       // that a source may fill above its level
 #define TAP_JUMP_US    2000      // off by more: the output skipped buffers
-static volatile uint32_t s_tap_lead_ms;   // 0 = off
+static volatile uint32_t s_tap_lead_ms;   // 0 = off. The current session's: one of these two
+static uint32_t s_tap_normal_ms, s_tap_low_ms;
+static bool s_tap_low;           // it is the low one
+static bool s_from_adc;          // the session is line-in
+static uint32_t s_own_prebuf_ms; // what the session asked for
 static struct {
     bool on;
     bool waiting;                // for start_us
@@ -683,10 +687,17 @@ static void line_begin(int64_t start_us, bool wait)
     sync_line_start(&s_line.time, 0, start_us, s_rate);
 }
 
+static void tap_choose(void)
+{
+    s_tap_low = s_tap_normal_ms && s_tap_low_ms && s_from_adc;
+    s_tap_lead_ms = s_tap_low ? s_tap_low_ms : s_tap_normal_ms;
+}
+
 // The others get everything lead_ms early, so the buffer has to hold more than that.
 static void tap_levels(void)
 {
     size_t least = MS_TO_BYTES(s_tap_lead_ms + TAP_MARGIN_MS);
+    if (s_tap_low) least = MS_TO_BYTES(s_tap_lead_ms) + CHUNK_FRAMES * BYTES_PER_FRAME;   // it comes in chunks, by our own clock
     if (s_prebuf_bytes < least) s_prebuf_bytes = least;
     if (s_max_fill_bytes < s_prebuf_bytes + MS_TO_BYTES(TAP_ROOM_MS)) {
         s_max_fill_bytes = s_prebuf_bytes + MS_TO_BYTES(TAP_ROOM_MS);
@@ -694,15 +705,25 @@ static void tap_levels(void)
     if (s_max_fill_bytes > s_capacity) s_max_fill_bytes = s_capacity;
 }
 
-void audio_tap_enable(uint32_t lead_ms)
+void audio_tap_enable(uint32_t lead_ms, uint32_t low_ms)
 {
     lock_both();
-    uint32_t was = s_tap_lead_ms;
-    s_tap_lead_ms = lead_ms;
+    const uint32_t was = s_tap_lead_ms;
+    const bool was_low = s_tap_low;
+    s_tap_normal_ms = lead_ms;
+    s_tap_low_ms = low_ms;
+    tap_choose();
+    lead_ms = s_tap_lead_ms;
     if (lead_ms) s_direct = false;   // the source sees it and fills the buffer from now on
     if (!lead_ms) {
         line_end(false);
         if (was && !s_render) untrim();
+    } else if ((was_low || s_tap_low) && lead_ms != was && s_session && !s_eos) {   // start over with other levels
+        line_end(false);
+        ring_reset();
+        s_prebuf_bytes = MS_TO_BYTES(s_own_prebuf_ms);
+        tap_levels();
+        set_state(AUDIO_BUFFERING);
     } else if (lead_ms > was && s_session && !s_render) {
         tap_levels();
         if (s_state == AUDIO_PLAYING && !s_paused) {
@@ -730,6 +751,7 @@ void audio_tap_get(audio_tap_t *out)
         .bits = s_bits,
         .played = s_line.pos,
         .last = s_eos,   // before looking at the buffer: nothing is added after it
+        .low = s_tap_low,
         .ppm = (float)s_line.ppm,
         .time = s_line.time,
     };
@@ -788,6 +810,9 @@ uint32_t audio_stream_begin(const audio_stream_cfg_t *cfg)
     s_max_fill_bytes = MS_TO_BYTES(cfg->max_fill_ms);
     if (s_max_fill_bytes > s_capacity) s_max_fill_bytes = s_capacity;
     if (s_prebuf_bytes > s_max_fill_bytes) s_prebuf_bytes = s_max_fill_bytes;
+    s_own_prebuf_ms = cfg->prebuffer_ms;
+    s_from_adc = cfg->direct;
+    tap_choose();
     if (s_tap_lead_ms && !cfg->render) tap_levels();
     s_drift_correct = cfg->drift_correct;
     s_direct = cfg->direct && !s_tap_lead_ms;
@@ -1747,6 +1772,6 @@ esp_err_t audio_init(void)
              (unsigned)s_capacity, CONFIG_ARIA_BUFFER_CAPACITY_MS, s_volume);
 
     // Above lwIP's task (18), which runs on either core and took up to 8 ms of this one under load.
-    xTaskCreatePinnedToCore(playback_task, "playback", 4096, NULL, 19, &s_play_task, 1);
+    xTaskCreatePinnedToCore(playback_task, "playback", 6144, NULL, 19, &s_play_task, 1);
     return ESP_OK;
 }
