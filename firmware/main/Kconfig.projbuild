@@ -19,6 +19,10 @@ menu "Aria"
             The hostname (DHCP and mDNS, <hostname>.local) follows the speaker's name: "Living Room" is
             living-room.local.
 
+    config ARIA_LINK_TEST
+        bool "Development: test direct packets between speakers (/api/link, tools/link_test.py)"
+        default y
+
     config ARIA_STREAM_PORT
         int "TCP port for the raw PCM stream"
         default 7777
