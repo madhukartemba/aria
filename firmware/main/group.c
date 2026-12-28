@@ -51,6 +51,11 @@ static const char *TAG = "group";
 #define LOW_TICK_MS    1
 #define WINDOW_MS      120        // so much audio may be on its way to a speaker
 #define SILENT_US      500000     // with older firmware, which does not tell what it has got (P_GOT)
+#define STUCK_US       1000000    // everything gets there too late for so long: leave it alone...
+#define REST_US        1000000    // ...at first for this time, then twice as long each time...
+#define REST_MAX_US    16000000
+#define WELL_US        10000000   // ...until it has worked for so long
+#define AGAIN_MAX      24         // packets sent again for every P_GOT
 #define IDLE_MS        50         // without a group
 #define HELLO_US       500000     // after the first three
 #define END_US         50000
@@ -83,6 +88,9 @@ typedef struct {
     uint32_t next;                // the next one for it
     uint32_t settled;             // before this one nothing is on its way
     bool one_more;                // may be sent one although too much is on its way
+    int again;                    // so many may be sent again until the next P_GOT
+    int64_t late_us, well_us;     // since when everything gets there too late, or in time; 0 = it does not
+    int64_t rest_until, rest_us;  // it gets no audio until then; how long the last rest was
 } member_t;
 
 static SemaphoreHandle_t s_mx;    // the members
@@ -98,6 +106,7 @@ static TaskHandle_t s_task;
 static esp_timer_handle_t s_save_timer;
 static volatile bool s_searching;
 static int s_fd = -1;
+static SemaphoreHandle_t s_fd_mx; // its priority
 
 // The current session; group task only.
 static struct {
@@ -431,14 +440,23 @@ static void header(void *pkt, uint8_t type)
     *(hdr_t *)pkt = (hdr_t){.magic = {'A', 'S'}, .version = 1, .type = type, .session = L.id};
 }
 
+// The clock's few small packets go ahead of other traffic, audio does not: when an access point cannot deliver it, all
+// others there would have to wait for that. Measured: a speaker lost its power, and with audio at the high priority
+// other devices lost 14 to 100 % of their pings, with the normal one none.
 static void tell(uint32_t ip, const void *pkt, size_t len)
 {
+    static int now_set;
+    const int tos = ((const hdr_t *)pkt)->type == P_AUDIO ? 0 : 0xB8;
     struct sockaddr_in to = {
         .sin_family = AF_INET,
         .sin_port = htons(CONFIG_ARIA_SYNC_PORT),
         .sin_addr.s_addr = ip,
     };
+    xSemaphoreTake(s_fd_mx, portMAX_DELAY);
+    if (tos != now_set) setsockopt(s_fd, IPPROTO_IP, IP_TOS, &tos, sizeof(tos));
+    now_set = tos;
     sendto(s_fd, pkt, len, 0, (struct sockaddr *)&to, sizeof(to));
+    xSemaphoreGive(s_fd_mx);
 }
 
 // In the session that they are in, so before a new one. Returns how many members there are.
@@ -484,6 +502,28 @@ static bool has_room(member_t *m, int64_t now)
     return one;
 }
 
+// What a speaker says it has got came too late, all of it: the way there is jammed. That does not end by itself while
+// more is sent, and takes everything else on the same access point down with it. In a home with a repeater the
+// Wi-Fi was gone for minutes, but back within a second or two after a stop. ahead: how long before its time the newest
+// packet is that has arrived. Caller holds s_mx.
+static void watch_way(member_t *m, int64_t ahead, int64_t now)
+{
+    if (now < m->rest_until) return;
+    if (ahead > 0 || m->next <= m->got) {
+        m->late_us = 0;
+        if (!m->well_us) m->well_us = now;
+        if (now - m->well_us > WELL_US) m->rest_us = 0;
+        return;
+    }
+    m->well_us = 0;
+    if (!m->late_us) m->late_us = now;
+    if (now - m->late_us < STUCK_US) return;
+    m->rest_us = !m->rest_us ? REST_US : m->rest_us * 2 < REST_MAX_US ? m->rest_us * 2 : REST_MAX_US;
+    m->rest_until = now + m->rest_us;
+    m->late_us = 0;
+    ESP_LOGW(TAG, "nothing gets to %s in time: a rest of %d s", m->id, (int)(m->rest_us / 1000000));
+}
+
 // Send everybody what is there for them. What has to wait goes out later, in order: the Wi-Fi often stands still
 // for a tenth of a second, and leaving packets out then would only make the speakers ask for them.
 static void tell_audio(int64_t now)
@@ -499,7 +539,7 @@ static void tell_audio(int64_t now)
             if (m->next < oldest) m->next = m->settled = oldest;
             while (n < BURST && m->next < L.seq) {
                 const sent_t *s = &s_sent[m->next % SENT];   // only this task writes them
-                if (!s->len || s->seq != m->next || ((const audio_pkt_t *)s->data)->play_at < now + LATE_US) {
+                if (now < m->rest_until || !s->len || s->seq != m->next || ((const audio_pkt_t *)s->data)->play_at < now + LATE_US) {
                     m->next++;
                     m->settled++;
                     continue;
@@ -529,7 +569,7 @@ static void new_session(const audio_tap_t *t)
     for (int i = 0; i < SENT; i++) s_sent[i].len = 0;
     xSemaphoreGive(s_sent_mx);
     xSemaphoreTake(s_mx, portMAX_DELAY);
-    for (int i = 0; i < s_n; i++) s_m[i].got = s_m[i].next = s_m[i].settled = 0;
+    for (int i = 0; i < s_n; i++) s_m[i].got = s_m[i].next = s_m[i].settled = 0, s_m[i].late_us = 0;
     xSemaphoreGive(s_mx);
 }
 
@@ -726,7 +766,17 @@ static void on_packet(const uint8_t *buf, int n, const struct sockaddr_in *from,
         h->session != L.id) {
         return;
     }
+    const bool got = h->type == P_GOT && n >= (int)sizeof(got_t);
+    const uint32_t next = got ? ((const got_t *)buf)->next : 0;
+    int64_t ahead = -1;   // nothing yet, or something very old
+    if (next) {
+        xSemaphoreTake(s_sent_mx, portMAX_DELAY);
+        const sent_t *s = &s_sent[(next - 1) % SENT];
+        if (s->len && s->seq == next - 1) ahead = ((const audio_pkt_t *)s->data)->play_at - now;
+        xSemaphoreGive(s_sent_mx);
+    }
     member_t *m = NULL;
+    int again = 0;
     xSemaphoreTake(s_mx, portMAX_DELAY);
     for (int i = 0; i < s_n && !m; i++) {
         if (s_m[i].ip == from->sin_addr.s_addr) m = &s_m[i];
@@ -736,10 +786,16 @@ static void on_packet(const uint8_t *buf, int n, const struct sockaddr_in *from,
         if (h->type == P_REPORT && n >= (int)REPORT_MIN) {
             on_report(m, (const report_t *)buf, n);
             if (now - m->got_us > 3000000) m->got_us = 0;   // it has older firmware now
-        } else if (h->type == P_GOT && n >= (int)sizeof(got_t)) {
-            m->got = ((const got_t *)buf)->next;
+        } else if (got) {
+            m->got = next;
             m->got_us = now;
             m->one_more = true;
+            m->again = AGAIN_MAX;
+            watch_way(m, ahead - m->r.delay_ms * 1000, now);
+        } else if (h->type == P_RESEND && n >= (int)sizeof(resend_t) && now >= m->rest_until) {
+            again = __builtin_popcountll(((const resend_t *)buf)->mask);
+            if (m->got_us && again > m->again) again = m->again;
+            m->again -= again;
         }
     }
     xSemaphoreGive(s_mx);
@@ -755,12 +811,13 @@ static void on_packet(const uint8_t *buf, int n, const struct sockaddr_in *from,
         uint32_t base = r->seq;
         uint64_t mask = r->mask;
         xSemaphoreTake(s_sent_mx, portMAX_DELAY);
-        for (int i = 0; i < 64; i++) {
+        for (int i = 0; i < 64 && again > 0; i++) {
             sent_t *s = &s_sent[(base + i) % SENT];
             if (!(mask >> i & 1) || !s->len || s->seq != base + i) continue;
             audio_pkt_t *p = (audio_pkt_t *)s->data;
             if (p->play_at < now) continue;
             p->flags = 1;
+            again--;
             tell(from->sin_addr.s_addr, p, s->len);
         }
         xSemaphoreGive(s_sent_mx);
@@ -829,14 +886,13 @@ esp_err_t group_start(void)
 {
     s_mx = xSemaphoreCreateMutex();
     s_sent_mx = xSemaphoreCreateMutex();
+    s_fd_mx = xSemaphoreCreateMutex();
     s_fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     s_sent = heap_caps_calloc(SENT, sizeof(sent_t), MALLOC_CAP_SPIRAM);
     struct sockaddr_in addr = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_ANY)};
-    if (!s_mx || !s_sent_mx || !s_sent || s_fd < 0 || bind(s_fd, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
+    if (!s_mx || !s_sent_mx || !s_fd_mx || !s_sent || s_fd < 0 || bind(s_fd, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
         return ESP_FAIL;
     }
-    int tos = 0xB8;   // expedited: Wi-Fi sends it ahead of other traffic
-    setsockopt(s_fd, IPPROTO_IP, IP_TOS, &tos, sizeof(tos));
     const esp_timer_create_args_t ta = {.callback = save, .name = "group_save"};
     esp_err_t err = esp_timer_create(&ta, &s_save_timer);
     if (err != ESP_OK) return err;

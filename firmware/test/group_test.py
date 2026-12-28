@@ -356,6 +356,28 @@ def freeze(t):
     t.whole(b, 1000, 1000 + 48000 * 20, "speaker 2")
 
 
+def jam(t):
+    """Everything gets to one speaker too late: sending goes on only now and then, and as before once the way is free."""
+    a, b, c = t.group([10, -12, 25], loss=0, jitter=20)
+    a.tell("play 48000 24 pull 0 1000 40 1000")
+    time.sleep(4)
+    a.tell("slow 2 400")
+    time.sleep(2)
+    before = int(a.ask("sent 2")), int(a.ask("sent 3"))
+    time.sleep(12)
+    gone, other = int(a.ask("sent 2")) - before[0], int(a.ask("sent 3")) - before[1]
+    t.check(gone < 250, f"{gone} packets to the one that gets them too late")
+    t.check(2300 < other < 2500, f"{other} to the other one")
+    a.tell("slow 2 0")
+    time.sleep(10)
+    one = b.stats()
+    time.sleep(3)
+    two, st = b.stats(), c.stats()
+    t.check(two["lost"] == one["lost"] and two["received"] - one["received"] > 550, f"it plays again: {two}")
+    t.check(st["lost"] == 0 and st["resyncs"] == 0, f"the other one played on: {st}")
+    for x in t.speakers: x.quit()
+
+
 def delay(t):
     """Something slow is connected to a speaker's output: it plays that much before the others."""
     a, b, c = t.group([15, -20, 10])
@@ -512,7 +534,7 @@ def lowoff(t):
     t.check(on["direct"] and all(m["direct"] and m["state"] == "playing" for m in on["members"]), f"directly again: {on}")
 
 
-TESTS = [airplay, hires, seek, usb, join, restart, resume, unread, vanish, freeze, delay, low, usblow, lowoff]
+TESTS = [airplay, hires, seek, usb, join, restart, resume, unread, vanish, freeze, jam, delay, low, usblow, lowoff]
 
 
 def main():
