@@ -91,6 +91,7 @@ class Speaker extends ChangeNotifier {
   late final _lineIn = Dragged<bool>((v) => client.setLineIn(v), _settingChanged);
   late final _mixLineIn = Dragged<bool>((v) => client.setMixLineIn(v), _settingChanged);
   late final _optical = Dragged<bool>((v) => client.setOptical(v), _settingChanged);
+  late final _outputDelay = Dragged<int>((v) => client.setOutputDelay(v), _settingChanged);
 
   late final _touch = Dragged<bool>((v) => client.setTouch(v), _settingChanged);
   late final _touchTurned = Dragged<bool>((v) => client.setTouchTurned(v), _settingChanged);
@@ -108,6 +109,7 @@ class Speaker extends ChangeNotifier {
   bool? get lineIn => status?.lineIn == null ? null : _lineIn.value ?? status!.lineIn;
   bool? get mixLineIn => status?.mixLineIn == null ? null : _mixLineIn.value ?? status!.mixLineIn;
   bool? get optical => status?.optical == null ? null : _optical.value ?? status!.optical;
+  int? get outputDelay => status?.outputDelay == null ? null : _outputDelay.value ?? status!.outputDelay;
 
   bool? get touch => status?.touch == null ? null : _touch.value ?? status!.touch;
   bool get touchTurned => _touchTurned.value ?? status?.touchTurned ?? false;
@@ -140,6 +142,7 @@ class Speaker extends ChangeNotifier {
   void setPlaysHere(bool v) => unawaited(_playsHere.set(v));
   void setFollowsNoise(bool v) => unawaited(_followsNoise.set(v));
   void setPairing(bool v) => unawaited(_pairing.set(v));
+  void setOutputDelay(int v) => unawaited(_outputDelay.set(v.clamp(0, 500)));
 
   Future<void> playPause() {
     if (_commanding) return Future.value();
@@ -222,6 +225,7 @@ class Speaker extends ChangeNotifier {
         _lineIn,
         _mixLineIn,
         _optical,
+        _outputDelay,
         _touch,
         _touchTurned,
         _displayTurned,

@@ -20,8 +20,21 @@ menu "Aria"
         default "Aria"
 
     config ARIA_HOSTNAME
-        string "Hostname (DHCP and mDNS, <name>.local)"
+        string "Hostname if the speaker's name has no usable letters"
         default "aria"
+        help
+            The hostname (DHCP and mDNS, <hostname>.local) follows the speaker's name: "Living Room" is
+            living-room.local.
+
+    config ARIA_LINK_TEST
+        bool "Development: test direct packets between speakers (/api/link, tools/link_test.py)"
+        depends on !ARIA_LOW_DELAY
+        default n
+
+    config ARIA_LOW_DELAY
+        bool "Low delay for a group's line-in: packets straight from speaker to speaker (docs/link.md)"
+        depends on ARIA_SYNC && ARIA_LINE_IN
+        default y
 
     config ARIA_STREAM_PORT
         int "TCP port for the raw PCM stream"

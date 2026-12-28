@@ -35,6 +35,9 @@ class _GroupPageState extends State<GroupPage> {
 
   /// What this phone is being told: to play along or to stop.
   bool? _phoneTo;
+
+  /// The low delay asked for, while the speaker is being told.
+  bool? _lowTo;
   bool get _busy => _phoneTo != null || _wanted != null;
 
   @override
@@ -51,10 +54,10 @@ class _GroupPageState extends State<GroupPage> {
   }
 
   Future<void> _load() async {
-    if (_wanted != null) return;
+    if (_wanted != null || _lowTo != null) return;
     try {
       final g = await _leader.client.group();
-      if (mounted && _wanted == null) {
+      if (mounted && _wanted == null && _lowTo == null) {
         setState(() {
           _group = g;
           _error = null;
@@ -109,6 +112,24 @@ class _GroupPageState extends State<GroupPage> {
     await _load();
     if (mounted) setState(() => _phoneTo = null);
   }
+
+  Future<void> _setLow(bool on) async {
+    if (_busy || _lowTo != null) return;
+    setState(() => _lowTo = on);
+    try {
+      _group = await _leader.client.setLowDelay(on);
+    } on AriaException catch (e) {
+      if (mounted) say(context, e.message);
+    }
+    if (mounted) setState(() => _lowTo = null);
+  }
+
+  String _lowNote(bool phone) => switch (_group) {
+    Group(low: true) when phone => 'Not while this phone plays along',
+    Group(low: true, direct: true) => 'Line-in is about 60 ms behind, USB 85',
+    Group(low: true) => 'Not all speakers reach each other directly yet',
+    _ => 'For films, games and instruments: less than 0.1 s behind instead of 0.3',
+  };
 
   String _phoneNote(GroupMember? m) => switch (m?.state) {
     null when _phoneTo ?? false => 'Connecting…',
@@ -165,7 +186,7 @@ class _GroupPageState extends State<GroupPage> {
                 padding: const EdgeInsets.fromLTRB(6, 0, 6, 16),
                 child: Text(
                   'What ${_leader.name} plays is heard on every speaker you tick.'
-                  '${_leader.status?.activeSource == 'usb' ? ' Sound from USB is then a quarter of a second late, too much for films.' : ''}',
+                  '${_leader.status?.activeSource == 'usb' && !(_group?.low == true && _group!.direct) ? ' Sound from USB is then a quarter of a second late, too much for films.' : ''}',
                   style: context.dim,
                 ),
               ),
@@ -175,7 +196,7 @@ class _GroupPageState extends State<GroupPage> {
                     ListTile(
                       horizontalTitleGap: 31, // the text starts where the volume's line does
                       leading: Icon(Icons.speaker_rounded, color: context.colours.primary),
-                      title: Text(_leader.name),
+                      title: NameAndBadge(_leader.name, leads: chosen.isNotEmpty),
                       subtitle: Text(describe(_leader).title, style: context.dim),
                     ),
                     Padding(padding: const EdgeInsets.fromLTRB(6, 0, 6, 8), child: VolumeRow(_leader)),
@@ -193,6 +214,25 @@ class _GroupPageState extends State<GroupPage> {
                             child: Padding(
                               padding: const EdgeInsets.fromLTRB(6, 8, 6, 8),
                               child: GroupVolume([_leader, ...along]),
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+              Room(
+                child: group?.low == null || chosen.isEmpty
+                    ? const SizedBox(width: double.infinity)
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Heading('Line-in and USB'),
+                          Card(
+                            child: SwitchListTile(
+                              secondary: const Icon(Icons.bolt_rounded),
+                              title: const Text('Low delay'),
+                              subtitle: Text(_lowNote(phone), style: context.dim),
+                              value: _lowTo ?? group!.low!,
+                              onChanged: _busy || _lowTo != null ? null : _setLow,
                             ),
                           ),
                         ],

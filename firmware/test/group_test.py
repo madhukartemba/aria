@@ -6,7 +6,7 @@ packets, and compares when their DACs play each sample. Run it after any change 
     firmware/test/group_test.py            # about a minute; needs a C compiler
     firmware/test/group_test.py seek usb   # only these; --keep shows where the logs are
 """
-import bisect, json, os, random, shutil, socket, subprocess, sys, tempfile, threading, time
+import array, bisect, cmath, json, math, os, random, shutil, socket, struct, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MAIN = os.path.join(HERE, "..", "main")
@@ -18,7 +18,7 @@ lwip/sockets.h mdns.h name.h net.h nvs.h sdkconfig.h soc/i2s_struct.h""".split()
 def build(tmp, *extra):
     src = os.path.join(tmp, "src")     # copies, so that "name.h" and "net.h" can be stubs as well
     os.makedirs(src)
-    for f in "audio.c audio.h sync.c sync.h sync_core.c sync_core.h sync_proto.h group.c group.h eq.h leds.h".split():
+    for f in "audio.c audio.h sync.c sync.h sync_core.c sync_core.h sync_proto.h group.c group.h eq.h leds.h output_delay.h direct.h link_codec.c link_codec.h".split():
         shutil.copy(os.path.join(MAIN, f), src)
     for s in STUBS:
         path = os.path.join(src, s)
@@ -28,7 +28,7 @@ def build(tmp, *extra):
     exe = os.path.join(tmp, "group_sim")
     subprocess.run(["cc", "-std=gnu11", "-O2", "-g", "-Wall", "-Wno-unknown-warning-option", "-Wno-format", "-D_GNU_SOURCE",
                     "-I", src, "-I", HERE, os.path.join(HERE, "group_sim.c"),
-                    *(os.path.join(src, f) for f in ("audio.c", "sync.c", "sync_core.c", "group.c")),
+                    *(os.path.join(src, f) for f in ("audio.c", "sync.c", "sync_core.c", "group.c", "link_codec.c")),
                     *extra, "-lm", "-lpthread", "-o", exe], check=True)
     return exe
 
@@ -86,9 +86,10 @@ class Test:
             self.check(s[0].ask("group " + " ".join(x.ip for x in s[1:])) == "ok", "group made")
         return s
 
-    def compare(self, leader, other, first, last, limit_us, what, holes=0, skip_s=0.0, bits=16):
+    def compare(self, leader, other, first, last, limit_us, what, holes=0, skip_s=0.0, bits=16, early_ms=0):
         """The other speaker plays frames first..last when the leader does. Where the leader breaks
-        off, the other one may play some ms more, which the leader plays later on ("extra")."""
+        off, the other one may play some ms more, which the leader plays later on ("extra").
+        early_ms: it is to play that much before the leader."""
         lead = [r for r in leader.played() if r[1] + r[2] > first and r[1] < last]
         mine = [r for r in other.played() if r[1] + r[2] > first and r[1] < last]
         if not lead or not mine:
@@ -101,7 +102,7 @@ class Test:
             mid = frame + count // 2
             k = bisect.bisect_right(starts, mid) - 1
             if k >= 0 and mid < lead[k][1] + lead[k][2] and at - begins >= skip_s * 1e6:
-                e = at + (mid - frame) * 1e6 / rate - lead[k][0] - (mid - lead[k][1]) * 1e6 / lead[k][3]
+                e = at + (mid - frame) * 1e6 / rate - lead[k][0] - (mid - lead[k][1]) * 1e6 / lead[k][3] + early_ms * 1000
                 if e < -100000 and holes:
                     extra += count
                 else:
@@ -312,7 +313,206 @@ def unread(t):
     for x in t.speakers: x.quit()
 
 
-TESTS = [airplay, hires, seek, usb, join, restart, resume, unread]
+def vanish(t):
+    """A speaker loses its power: next to nothing more is sent to it, since the router would block the Wi-Fi with it."""
+    a, b, c = t.group([10, -12, 25])
+    a.tell("play 48000 24 pull 0 1000 40 1000")
+    time.sleep(6)
+    b.tell("cut 1")
+    before = int(a.ask("sent 2")), int(a.ask("sent 3"))
+    time.sleep(5)
+    gone, other = int(a.ask("sent 2")) - before[0], int(a.ask("sent 3")) - before[1]
+    t.check(gone <= 30, f"{gone} packets for the one that is gone (0.12 s are 24)")
+    t.check(950 < other < 1100, f"{other} for the other one")
+    b.tell("cut 0")
+    time.sleep(10)
+    st = c.stats()
+    t.check(st["lost"] == 0 and st["resyncs"] == 0, f"the other one plays on: {st}")
+    one, two = b.stats(), (time.sleep(3), b.stats())[1]
+    t.check(two["source"] == "sync" and two["lost"] == one["lost"] and two["received"] - one["received"] > 550, f"it is back: {two}")
+    for x in t.speakers: x.quit()
+    t.compare(a, c, 1000, 1000 + 48000 * 20, 300, "speaker 3", bits=24)
+
+
+def freeze(t):
+    """The Wi-Fi to one speaker stands still for a moment, again and again: nothing is lost or sent twice."""
+    a, b, c = t.group([10, -12, 25], loss=0, jitter=20)
+    time.sleep(1)   # they learn the clock
+    a.tell("play 48000 24 pull 0 1000 20 1000")
+    time.sleep(4)
+    before = int(a.ask("sent 2")), int(a.ask("sent 3")), b.stats()
+    for ms in [60, 100, 140, 150, 120, 150, 90, 150, 130, 150]:
+        a.tell(f"freeze 2 {ms}")
+        b.tell(f"freeze 1 {ms}")
+        time.sleep(1)
+    st = b.stats()
+    one, two = int(a.ask("sent 2")) - before[0], int(a.ask("sent 3")) - before[1]
+    t.check(st["lost"] == before[2]["lost"] and st["resyncs"] == 0, f"nothing lost: {st}")
+    t.check(abs(one - two) < 60, f"{one} packets to it, {two} to the other one")
+    again = st["recovered"] - c.stats()["recovered"]   # both have the odd one that is overtaken
+    t.check(again < 30, f"{again} more had to be sent again than to the other one")
+    time.sleep(9)
+    for x in t.speakers: x.quit()
+    t.whole(b, 1000, 1000 + 48000 * 20, "speaker 2")
+
+
+def delay(t):
+    """Something slow is connected to a speaker's output: it plays that much before the others."""
+    a, b, c = t.group([15, -20, 10])
+    b.tell("delay 350")
+    time.sleep(1.5)   # they learn the clock, and the leader the delay
+    a.tell("play 44100 16 pull 0 1000 8 1000")
+    time.sleep(10)
+    st = b.stats()
+    t.check(st["lost"] == 0 and st["resyncs"] == 0 and a.stats()["underruns"] == 0, f"350 ms: {st}")
+    # Little buffered, set while it plays; then the leader's own output is late as well.
+    b.tell("delay 0")
+    time.sleep(1.5)
+    a.tell("play 48000 24 push 40 50 22 5000000")
+    time.sleep(5)
+    before = a.stats()["target_ms"]
+    b.tell("delay 480")
+    time.sleep(6)
+    s, lost = a.stats(), b.stats()["lost"]
+    t.check(before == 250 and s["target_ms"] == 750 and 600 < s["buffered_ms"] < 850 and s["underruns"] == 0,
+            f"buffered {before} ms before, then {s}")
+    a.tell("delay 120")
+    time.sleep(8)
+    st = c.stats()
+    t.check(b.stats()["lost"] == lost and st["lost"] == 0 and st["resyncs"] == 1, f"nothing lost afterwards, one step: {b.stats()}, {st}")
+    time.sleep(6)
+    for x in t.speakers: x.quit()
+    t.whole(b, 1000, 1000 + 44100 * 8, "speaker 2")
+    t.compare(a, b, 1000, 1000 + 44100 * 8, 300, "350 ms early", early_ms=350)
+    t.compare(a, c, 1000, 1000 + 44100 * 8, 300, "the third one")
+    first = 5000000
+    t.compare(a, b, first, first + 48000 * 4, 300, "no delay", bits=24)
+    t.compare(a, b, first + 48000 * 7, first + 48000 * 10, 300, "480 ms early", early_ms=480, bits=24)
+    t.compare(a, c, first + 48000 * 7, first + 48000 * 10, 300, "the third one meanwhile", bits=24)
+    t.compare(a, b, first + 48000 * 13, first + 48000 * 22, 300, "against a leader that is 120 ms late", early_ms=360, bits=24)
+    t.compare(a, c, first + 48000 * 13, first + 48000 * 22, 300, "the third one after the leader", early_ms=-120, bits=24)
+    t.whole(c, first + 48000 * 13, first + 48000 * 22, "the third one to its end")
+
+
+def waves(speaker):
+    """{second/10: (phase of the 1000 Hz, of the 330 Hz, amplitude, what is left)} of what was really heard"""
+    with open(speaker.out + ".wave", "rb") as f:
+        data = f.read()
+    size, out, block = 16 + 480 * 4, {}, {}
+    for o in range(0, len(data) - size + 1, size):
+        at, rate = struct.unpack_from("<dd", data, o)
+        block.setdefault(int(at // 100000), []).append((at, rate, array.array("f", data[o + 16:o + size])))
+    for tenth, chunks in block.items():
+        sums, energy, n, big = [0j, 0j], 0.0, 0, 0
+        for at, rate, pcm in chunks:
+            for i in range(240):
+                for c, hz in ((0, 1000.0), (1, 330.0)):
+                    v = pcm[2 * i + c]
+                    sums[c] += v * cmath.exp(-2j * math.pi * hz * ((at + i * 1e6 / rate) % 1e6) / 1e6)
+                    energy += v * v
+            n += 240
+        a = [2 * abs(s) / n for s in sums]
+        out[tenth] = (cmath.phase(sums[0]), cmath.phase(sums[1]), a, energy / n - (a[0] ** 2 + a[1] ** 2) / 2)
+    return out
+
+
+def same_waves(t, a, others, first, last):
+    """Whether the others play what `a` does, at the same time. `others`: (speaker, how much earlier, us);
+    from the tenth of a second `first` after its beginning to `last`"""
+    wa = waves(a)
+    for x, early in others:
+        w, errors, rest, seen = waves(x), [], [], 0
+        for k in sorted(set(wa) & set(w)):
+            if not min(wa) + first < k < min(wa) + last or wa[k][2][0] < 0.45: continue
+            seen += 1
+            # 1000 Hz says it to the microsecond, 330 Hz which of its periods
+            turn = lambda i, hz: ((w[k][i] - wa[k][i]) / (2 * math.pi) * 1e6 / hz - early + 5e5 / hz) % (1e6 / hz) - 5e5 / hz
+            fine, rough = turn(0, 1000), turn(1, 330)
+            errors.append(fine if abs(rough - fine) < 300 else rough)
+            rest.append(max(0.0, w[k][3]))
+        t.check(seen > (last - first) * 5 // 8 and max(map(abs, errors), default=1e9) < 300,
+                f"speaker {x.no}: at most {max(errors, key=abs, default=0):+.0f} us off in {seen} tenths of a second")
+        good = sorted(rest)[len(rest) * 8 // 10] if rest else 1
+        t.check(good < 0.25 * 1e-3, f"speaker {x.no}: noise {10 * math.log10(good / 0.25 + 1e-12):.0f} dB")
+
+
+def low(t):
+    """Line-in straight to the others, coded: a short delay, in time, a lost packet does not matter."""
+    a, b, c = t.group([14, -21, 9])
+    for x in (a, b, c): x.tell("wave")
+    b.tell("delay 40")
+    a.tell("low 1")
+    a.tell("air 5")
+    time.sleep(1)
+    a.tell("line 48000")
+    time.sleep(2)
+    first = json.loads(a.ask("json"))
+    time.sleep(10)
+    j, sa, sb = json.loads(a.ask("json")), a.stats(), b.stats()
+    t.check(first["low"] and j["direct"] and all(m["direct"] for m in j["members"]), f"it goes directly: {j}")
+    t.check(sa["buffered_ms"] < 80 and sa["underruns"] == 0, f"leader {sa}")
+    # Speaker 3 cannot hear it any more: all over the router again
+    before = b.stats()["lost"], c.stats()["lost"]
+    a.tell("air 100")
+    time.sleep(9)
+    j2 = json.loads(a.ask("json"))
+    t.check(not j2["direct"] and a.stats()["buffered_ms"] > 200, f"without it over the router: {j2}")
+    a.tell("air 5")
+    time.sleep(1)
+    a.tell("play 44100 16 pull 0 1000 5 1000")   # other music does not change
+    time.sleep(3)
+    st = a.stats()
+    t.check(st["buffered_ms"] > 200 and b.stats()["source"] == "sync", f"other music as before: {st}")
+    for x in t.speakers: x.quit()
+    same_waves(t, a, ((b, 40000), (c, 0)), 70, 110)
+    t.check(before[0] <= 6 and before[1] <= 6, f"made up {before} of 1900 pieces with 5 % of the packets lost")
+
+
+def usblow(t):
+    """The same with USB: a computer with its own clock, which begins before there is a group."""
+    a, b, c = t.group([30, -30, 12], lead=False)
+    for x in (a, b, c): x.tell("wave")
+    a.tell("low 1")
+    a.tell("air 5")
+    a.tell("usb 48000 -70")
+    time.sleep(3)
+    alone = a.stats()
+    t.check(a.ask("group 10.77.0.2 10.77.0.3") == "ok", "grouped while playing")
+    time.sleep(27)
+    j, sa, sb = json.loads(a.ask("json")), a.stats(), b.stats()
+    t.check(j["direct"] and all(m["direct"] and m["state"] == "playing" for m in j["members"]), f"it goes directly: {j}")
+    t.check(sa["target_ms"] == alone["target_ms"] == 50 and 30 < sa["buffered_ms"] < 80 and sa["underruns"] == 0,
+            f"no more buffered than alone: {alone['buffered_ms']} ms, now {sa}")
+    # Not its resyncs: a PC is sometimes too late for the buffer that is played next, with line-in as well
+    t.check(sb["lost"] <= 10, f"follower {sb}")
+    for x in t.speakers: x.quit()
+    same_waves(t, a, ((b, 0), (c, 0)), 150, 290)
+
+
+def lowoff(t):
+    """Low delay switched off and on again while line-in plays."""
+    a, b, c = t.group([20, -15, 6])
+    a.tell("low 1")
+    a.tell("air 5")
+    time.sleep(1)
+    a.tell("line 48000")
+    time.sleep(8)
+    on = json.loads(a.ask("json"))
+    t.check(on["direct"] and all(m["direct"] for m in on["members"]), f"it goes directly: {on}")
+    a.tell("low 0")
+    time.sleep(8)
+    off = json.loads(a.ask("json"))
+    t.check(not off["direct"] and all(m["state"] == "playing" for m in off["members"]) and a.stats()["buffered_ms"] > 200,
+            f"over the router: {off}")
+    # They took the answers to their own questions for a sign that the direct way is still open, and so never stopped asking
+    t.check(not any(m["direct"] for m in off["members"]), f"nothing is sent directly any more: {off}")
+    a.tell("low 1")
+    time.sleep(8)
+    on = json.loads(a.ask("json"))
+    t.check(on["direct"] and all(m["direct"] and m["state"] == "playing" for m in on["members"]), f"directly again: {on}")
+
+
+TESTS = [airplay, hires, seek, usb, join, restart, resume, unread, vanish, freeze, delay, low, usblow, lowoff]
 
 
 def main():
@@ -334,9 +534,12 @@ def main():
                 s.log.close()
     awake = shutil.which("caffeinate")   # a Mac that goes to sleep stops all speakers
     awake = awake and subprocess.Popen([awake, "-i", "-w", str(os.getpid())])
-    threads = [threading.Thread(target=one, args=ft) for ft in run]   # they mostly wait
-    for th in threads: th.start()
-    for th in threads: th.join()
+    for alone in False, True:   # coding needs the computer, the others mostly wait
+        threads = [threading.Thread(target=one, args=ft) for ft in run if (ft[0] in (low, usblow, lowoff)) == alone]
+        for th in threads:
+            th.start()
+            if alone: th.join()
+        for th in threads: th.join()
     failed = 0
     for _, t in run:
         print("\n".join(t.lines))

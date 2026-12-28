@@ -24,6 +24,7 @@ import socket
 import subprocess
 import threading
 import time
+import unicodedata
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -132,6 +133,12 @@ SINKS = {"0a0000000001": "Fake Buds", "0a0000000002": "Kitchen Radio", "0a000000
 OFF_SINK = "0a0000000003"
 
 
+def hostname(name):
+    """hostname_from() in firmware/main/net.c"""
+    plain = unicodedata.normalize("NFD", name.lower()).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "-", plain.replace("'", "")).strip("-") or "aria"
+
+
 class Speaker:
     join_seconds = 3.0
     kind = "fake"                           # added to the announced name
@@ -142,6 +149,7 @@ class Speaker:
         self.name, self.port = name, port
         self.id = f"02FA4E{port:06X}"
         self.group = []                     # addresses of the speakers that play along
+        self.low = False                    # line-in reaches them with a low delay
         self.leader = None                  # (speaker, its address) if this one plays along
         Speaker.running[port] = self
         self.new = source == "setup"        # opened its setup network, has no Wi-Fi yet
@@ -158,6 +166,7 @@ class Speaker:
         self.search_until, self.found, self.saved = 0, [], []   # headphones: ids, the last used one first
         self.sink, self.calling, self.call_until, self.no_answer = "", "", 0, False
         self.room_volume = None             # headphones have a volume of their own
+        self.delay = 0
         self.eq = {"on": False, "auto": True, "preamp": 0.0, "bands": []}
         self.playing, self.track, self.pos, self.since = self.source != "idle", 0, 30.0, time.time()
         self.started = time.time()
@@ -293,17 +302,17 @@ class Speaker:
                      "format": "flac" if dlna else ""},
             "sync": {"leader": self.leader[1] if self.leader else "", "error_us": 0, "ppm": 0.0, "clock_error_us": 0, "received": 0,
                      "recovered": 0, "lost": 0, "resyncs": 0},
-            "group": len(self.group),
+            "group": len(self.group), "delay_ms": self.delay,
             "track": {"title": title, "artist": artist, "album": album},
             "sample_rate": 48000 if src == "usb" else 44100, "bits": 24 if src == "usb" else 16,
             "paused": bool(src) and not self.playing, "muted": self.muted,
-            "ip": "192.0.2.1" if self.ssid else "", "ssid": self.ssid, "hostname": "aria",
+            "ip": "192.0.2.1" if self.ssid else "", "ssid": self.ssid, "hostname": hostname(self.name),
             "setup_ap": "Aria-Setup-FA4E" if self.new else "", "join": self.join,
             "join_reason": self.join_reason, "rssi": -52 if self.ssid else 0, "uptime_s": int(time.time() - self.started),
             "usb": {"enabled": True, "state": "streaming" if src == "usb" else "idle", "host": "macos" if src == "usb" else ""},
             "sleep_s": math.ceil(max(self.sleep_at - time.time(), 0)) if self.sleep_at else 0,
             "live": {"active": False, "delay_ms": 0.0},
-            "linein": {"enabled": self.line_in, "mix": self.mix, "state": "waiting" if self.line_in else "off", "level_db": -80.0, "delay_ms": 0.0},
+            "linein": {"enabled": self.line_in, "mix": self.mix, "state": "waiting" if self.line_in else "off", "level_db": -80.0, "low": self.low, "delay_ms": 0.0},
             "optical": self.optical, "optical_gaps": 0,
             "touch": {"enabled": self.touch, "turned": self.touch_turned},
             "light": {"lux": 42.0, "auto": self.auto_bright, "learned": self.learned},
@@ -366,7 +375,8 @@ class Speaker:
             on = state == "playing"
             members.append({"address": address, "id": other.id if other else "", "state": state,
                             "error_us": 12 if on else 0, "buffered_ms": 200 if on else 0, "recovered": 0, "lost": 0})
-        return {"id": self.id, "max": 4, "members": members}
+        return {"id": self.id, "max": 4, "low": self.low,
+                "direct": self.low and bool(members) and all(m["state"] != "away" for m in members), "members": members}
 
     def eq_json(self):
         e = self.eq
@@ -449,6 +459,12 @@ class Handler(BaseHTTPRequestHandler):
                 raise Bad("on=0 or on=1")
             s.chime = integer("on") != 0
             return {"chime": s.chime}
+
+        def group():
+            if integer("low", -1) < 0:
+                return s.set_group(body, self.headers["Host"])
+            s.low = integer("low") > 0
+            return s.group_json()
 
         def linein():
             if integer("on") < 0 and integer("mix") < 0:
@@ -535,6 +551,12 @@ class Handler(BaseHTTPRequestHandler):
                 s.check_until = time.time() + s.join_seconds
             return {"ok": True}
 
+        def delay():
+            if not 0 <= integer("ms") <= 500:
+                raise Bad("ms=0 to 500")
+            s.delay = integer("ms")
+            return {"delay_ms": s.delay}
+
         def display():
             if integer("forget") == 1:
                 s.learned = False
@@ -576,9 +598,9 @@ class Handler(BaseHTTPRequestHandler):
             ("GET", "/status"): s.status, ("GET", "/volume"): volume, ("GET", "/mute"): mute,
             ("GET", "/name"): lambda: {"name": s.name}, ("POST", "/name"): lambda: s.rename(body),
             ("GET", "/api/eq"): s.eq_json, ("POST", "/api/eq"): set_eq,
-            ("GET", "/api/group"): s.group_json, ("POST", "/api/group"): lambda: s.set_group(body, self.headers["Host"]),
+            ("GET", "/api/group"): s.group_json, ("POST", "/api/group"): group,
             ("POST", "/api/sleep"): sleep, ("GET", "/tone"): tone, ("POST", "/api/reboot"): reboot,
-            ("POST", "/api/linein"): linein, ("POST", "/api/optical"): optical,
+            ("POST", "/api/linein"): linein, ("POST", "/api/optical"): optical, ("POST", "/api/delay"): delay,
             ("GET", "/api/touch"): touch_state, ("POST", "/api/touch"): touch,
             ("GET", "/api/bluetooth"): s.sinks, ("POST", "/api/bluetooth"): bluetooth, ("POST", "/api/mic"): mic,
             ("POST", "/api/chime"): chime, ("POST", "/api/display"): display,

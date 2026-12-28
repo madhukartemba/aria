@@ -70,6 +70,7 @@ typedef struct {
 } uac_device_t;
 
 static uac_device_t *s_uac_device = NULL;
+static volatile int s_fifo_left = -1;     // Aria: bytes in the FIFO after the last packet, -1 = not known
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 #define UAC_ENTER_CRITICAL()    portENTER_CRITICAL(&s_mux)
 #define UAC_EXIT_CRITICAL()     portEXIT_CRITICAL(&s_mux)
@@ -355,6 +356,7 @@ bool tud_audio_set_itf_cb(uint8_t rhport, tusb_control_request_t const *p_reques
 #if SPEAK_CHANNEL_NUM
     if (s_uac_device->spk_itf_num == itf && alt != 0) {
         s_uac_device->spk_data_size = 0;
+        s_fifo_left = -1;
         s_uac_device->spk_resolution = spk_resolutions_per_format[alt - 1];
         s_uac_device->spk_active = true;
         s_uac_device->spk_bytes_per_ms = spk_bytes_per_ms(s_uac_device->current_sample_rate);
@@ -395,6 +397,13 @@ bool tud_audio_set_itf_cb(uint8_t rhport, tusb_control_request_t const *p_reques
     return true;
 }
 
+static volatile uint32_t s_lost_bytes;
+
+uint32_t uac_device_lost_frames(void)
+{
+    return s_lost_bytes / (SPEAK_CHANNEL_NUM * CFG_TUD_AUDIO_FUNC_1_FORMAT_1_N_BYTES_PER_SAMPLE_RX);
+}
+
 bool tud_audio_rx_done_isr(uint8_t rhport, uint16_t n_bytes_received, uint8_t func_id, uint8_t ep_out, uint8_t cur_alt_setting)
 {
     (void)rhport;
@@ -417,6 +426,12 @@ bool tud_audio_rx_done_isr(uint8_t rhport, uint16_t n_bytes_received, uint8_t fu
     last_time = now;
 
     int bytes_remained = tud_audio_n_available(func_id);
+
+    // Aria: a full FIFO has overwritten its oldest bytes
+    if (!new_play && s_fifo_left >= 0 && s_fifo_left + n_bytes_received > bytes_remained) {
+        s_lost_bytes += s_fifo_left + n_bytes_received - bytes_remained;
+    }
+    s_fifo_left = bytes_remained;
 
     if (new_play) {
         /*!< Buffer a segment of data in the I2S and control the data size to be half of the UAC FIFO size. */
@@ -443,6 +458,7 @@ bool tud_audio_rx_done_isr(uint8_t rhport, uint16_t n_bytes_received, uint8_t fu
         return true;
     }
     s_uac_device->spk_data_size = tud_audio_n_read(func_id, s_uac_device->spk_buf, n);
+    s_fifo_left = bytes_remained - s_uac_device->spk_data_size;
     xTaskNotifyGive(s_uac_device->spk_task_handle);
     return true;
 }

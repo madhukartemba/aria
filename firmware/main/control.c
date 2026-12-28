@@ -15,8 +15,10 @@
 #include "eq.h"
 #include "group.h"
 #include "linein.h"
+#include "link_test.h"
 #include "live.h"
 #include "optical.h"
+#include "output_delay.h"
 #include "audio.h"
 #include "esp_app_desc.h"
 #include "esp_heap_caps.h"
@@ -229,10 +231,18 @@ static esp_err_t status_get(httpd_req_t *req)
 #endif
     char live[320];
     live_json(live, sizeof(live));
-    char linein[176] = "";
+    char linein[192] = "";
 #if CONFIG_ARIA_LINE_IN
-    snprintf(linein, sizeof(linein), "\"linein\":{\"enabled\":%s,\"mix\":%s,\"state\":\"%s\",\"level_db\":%.1f,\"delay_ms\":%.1f},",
-             linein_enabled() ? "true" : "false", linein_mix() ? "true" : "false", linein_state(), linein_level(), linein_delay_ms());
+    snprintf(linein, sizeof(linein), "\"linein\":{\"enabled\":%s,\"mix\":%s,\"state\":\"%s\",\"level_db\":%.1f,"
+#if CONFIG_ARIA_LOW_DELAY
+             "\"low\":%s,"
+#endif
+             "\"delay_ms\":%.1f},",
+             linein_enabled() ? "true" : "false", linein_mix() ? "true" : "false", linein_state(), linein_level(),
+#if CONFIG_ARIA_LOW_DELAY
+             group_low_delay() ? "true" : "false",
+#endif
+             linein_delay_ms());
 #endif
 #if CONFIG_ARIA_OPTICAL
     size_t used = strlen(linein);
@@ -274,12 +284,12 @@ static esp_err_t status_get(httpd_req_t *req)
              "\"dlna\":{\"state\":\"%s\",\"format\":\"%s\"},"
              "\"sync\":{\"leader\":\"%s\",\"error_us\":%ld,\"ppm\":%.2f,\"clock_error_us\":%lu,"
              "\"received\":%lu,\"recovered\":%lu,\"lost\":%lu,\"resyncs\":%lu},"
-             "\"group\":%d,"
+             "\"group\":%d,\"delay_ms\":%d,"
              "\"track\":{\"title\":\"%s\",\"artist\":\"%s\",\"album\":\"%s\"},"
              "\"sample_rate\":%lu,\"bits\":%u,\"paused\":%s,\"muted\":%s,"
              "\"ip\":\"%s\",\"ssid\":\"%s\",\"hostname\":\"%s\",\"setup_ap\":\"%s\","
              "\"join\":\"%s\",\"join_reason\":%d,\"rssi\":%d,\"uptime_s\":%lld,"
-             "\"usb\":{\"enabled\":%s,\"state\":\"%s\",\"host\":\"%s\"},"
+             "\"usb\":{\"enabled\":%s,\"state\":\"%s\",\"host\":\"%s\",\"lost\":%lu},"
              "\"live\":%s,%s%s%s\"sleep_s\":%d,\"chime\":%s,\"eq\":%s,\"display\":{\"present\":%s,\"brightness\":%d,\"turned\":%s},"
              "\"control\":{\"source\":\"%s\",\"playing\":%s,\"next\":%s,\"prev\":%s,\"seek\":%s,"
              "\"pos_ms\":%lu,\"dur_ms\":%lu},"
@@ -295,13 +305,14 @@ static esp_err_t status_get(httpd_req_t *req)
              dlna, dlna_fmt,
              sy.leader, (long)sy.error_us, sy.ppm, (unsigned long)sy.clock_error_us,
              (unsigned long)sy.received, (unsigned long)sy.recovered, (unsigned long)sy.lost,
-             (unsigned long)sy.resyncs, group,
+             (unsigned long)sy.resyncs, group, output_delay_ms(),
              title_js, artist_js, album_js,
              (unsigned long)st.sample_rate, (unsigned)st.bits,
              st.paused ? "true" : "false", st.muted ? "true" : "false",
              net_ip(), ssid_js, net_hostname(), net_setup_ap(),
              JOIN_NAMES[join], join_reason, net_rssi(), esp_timer_get_time() / 1000000,
              usb_audio_enabled() ? "true" : "false", usb_audio_state(), usb_audio_host(),
+             (unsigned long)usb_audio_lost(),
              live, linein, senses, bluetooth, sleep_left_s(), audio_chime_enabled() ? "true" : "false", eq_enabled() ? "true" : "false",
              display_present() ? "true" : "false", display_get_brightness(), display_turned() ? "true" : "false",
              tr.source, tr.playing ? "true" : "false", tr.next ? "true" : "false",
@@ -444,8 +455,16 @@ static esp_err_t group_get(httpd_req_t *req)
     return err;
 }
 
+// POST /api/group?low=1: line-in with a low delay (group_set_low_delay()); the members stay as they are.
 static esp_err_t group_post(httpd_req_t *req)
 {
+    int low = query_int(req, "low", -1);
+    if (low >= 0) {
+        if (group_set_low_delay(low) != ESP_OK) {
+            return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "This speaker cannot do that");
+        }
+        return group_get(req);
+    }
     char body[32 + 18 * GROUP_MAX] = "", err[96] = "This is too long for a list of IP addresses";
     if ((req->content_len > 0 && read_body(req, body, sizeof(body)) < 0) ||
         group_set(body, err, sizeof(err)) != ESP_OK) {
@@ -780,6 +799,19 @@ static esp_err_t optical_post(httpd_req_t *req)
 }
 #endif
 
+#if CONFIG_ARIA_SYNC
+// POST /api/delay?ms=0 to 500: what is connected to this speaker is that late; a group makes up for it
+static esp_err_t delay_post(httpd_req_t *req)
+{
+    if (output_delay_set(query_int(req, "ms", -1)) != ESP_OK) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "ms=0 to 500");
+    }
+    char json[32];
+    snprintf(json, sizeof(json), "{\"delay_ms\":%d}", output_delay_ms());
+    return send_json(req, json);
+}
+#endif
+
 static esp_err_t reboot_post(httpd_req_t *req)
 {
     httpd_resp_sendstr(req, "restarting\n");
@@ -894,6 +926,7 @@ esp_err_t control_start(void)
 #if CONFIG_ARIA_SYNC
         {.uri = "/api/group", .method = HTTP_GET, .handler = group_get},
         {.uri = "/api/group", .method = HTTP_POST, .handler = group_post},
+        {.uri = "/api/delay", .method = HTTP_POST, .handler = delay_post},
 #endif
 #if CONFIG_FREERTOS_USE_TRACE_FACILITY && CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS
         {.uri = "/api/tasks", .method = HTTP_GET, .handler = tasks_get},
@@ -905,6 +938,7 @@ esp_err_t control_start(void)
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) {
         httpd_register_uri_handler(server, &uris[i]);
     }
+    link_test_register(server);
     httpd_register_err_handler(server, HTTPD_404_NOT_FOUND, not_found);
     return ESP_OK;
 }

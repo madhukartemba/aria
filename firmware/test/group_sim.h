@@ -16,6 +16,9 @@
 
 // ---- configuration ------------------------------------------------------------------------
 #define CONFIG_ARIA_SYNC 1
+#ifndef SIM_MAC_OUT
+#define CONFIG_ARIA_LOW_DELAY 1
+#endif
 #define CONFIG_ARIA_SYNC_PORT 7778
 #ifndef CONFIG_ARIA_GROUP_MAX
 #define CONFIG_ARIA_GROUP_MAX 4
@@ -30,7 +33,7 @@
 
 // ---- errors, log, memory --------------------------------------------------------------------
 typedef int esp_err_t;
-enum { ESP_OK = 0, ESP_FAIL = -1, ESP_ERR_NO_MEM = 0x101, ESP_ERR_INVALID_ARG = 0x102 };
+enum { ESP_OK = 0, ESP_FAIL = -1, ESP_ERR_NO_MEM = 0x101, ESP_ERR_INVALID_ARG = 0x102, ESP_ERR_NOT_SUPPORTED = 0x106 };
 #define esp_err_to_name(e) ((e) ? "error" : "ok")
 void sim_log(const char *level, const char *tag, const char *fmt, ...) __attribute__((format(printf, 3, 4)));
 #define ESP_LOGE(tag, ...) sim_log("E", tag, __VA_ARGS__)
@@ -63,6 +66,7 @@ SemaphoreHandle_t xSemaphoreCreateMutex(void);
 #define xSemaphoreTake(m, ticks) pthread_mutex_lock(m)
 #define xSemaphoreGive(m) pthread_mutex_unlock(m)
 QueueHandle_t xQueueCreate(int n, size_t size);
+#define xQueueCreateWithCaps(n, size, caps) xQueueCreate(n, size)
 BaseType_t xQueueSend(QueueHandle_t q, const void *item, TickType_t wait);
 BaseType_t xQueueReceive(QueueHandle_t q, void *item, TickType_t wait);
 int uxQueueMessagesWaiting(QueueHandle_t q);
@@ -91,8 +95,8 @@ enum { NVS_READONLY, NVS_READWRITE };
 #define nvs_open(space, mode, h) (*(h) = 0, strcmp(space, "group") ? ESP_FAIL : ESP_OK)
 #define nvs_get_i32(h, k, v) ESP_FAIL
 #define nvs_set_i32(h, k, v) ESP_FAIL
-#define nvs_get_u8(h, k, v) ESP_FAIL
-#define nvs_set_u8(h, k, v) ESP_FAIL
+#define nvs_get_u8(h, k, v) ((void)(v), ESP_FAIL)
+#define nvs_set_u8(h, k, v) ESP_OK
 esp_err_t nvs_get_str(nvs_handle_t h, const char *key, char *out, size_t *len);
 esp_err_t nvs_set_str(nvs_handle_t h, const char *key, const char *value);
 #define nvs_commit(h) ESP_OK

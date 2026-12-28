@@ -57,7 +57,7 @@ class SettingsPage extends StatelessWidget {
     builder: (context, _) {
       final s = speaker, status = s.status!;
       final chime = s.chime, brightness = s.brightness;
-      final lineIn = s.lineIn, mix = s.mixLineIn, optical = s.optical;
+      final lineIn = s.lineIn, mix = s.mixLineIn, optical = s.optical, delay = s.outputDelay;
       final bluetooth = s.bluetooth, autoBrightness = s.autoBrightness, pairing = status.pairing;
       Widget info(String label, String value) => ListTile(
         title: Text(label),
@@ -160,33 +160,28 @@ class SettingsPage extends StatelessWidget {
                         value: turned,
                         onChanged: s.setDisplayTurned,
                       ),
+                    if (delay != null)
+                      _SliderTile(
+                        title: 'Output delay',
+                        subtitle:
+                            'Raise it if this speaker is behind the others in a group, '
+                            "for example through an Echo's line-in",
+                        max: 500,
+                        divisions: 100,
+                        value: delay,
+                        unit: 'ms',
+                        spokenUnit: 'milliseconds',
+                        onChanged: s.setOutputDelay,
+                      ),
                     if (brightness != null)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(18, 10, 8, 10),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Display brightness', style: context.texts.bodyLarge),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Slider(
-                                    padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 4),
-                                    min: 1,
-                                    max: 100,
-                                    value: brightness.toDouble(),
-                                    semanticFormatterCallback: (v) => '${v.round()} percent',
-                                    onChanged: (v) => s.setBrightness(v.round()),
-                                  ),
-                                ),
-                                SizedBox(
-                                  width: 56,
-                                  child: Text('$brightness %', textAlign: TextAlign.center, style: context.dim),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
+                      _SliderTile(
+                        title: 'Display brightness',
+                        min: 1,
+                        max: 100,
+                        value: brightness,
+                        unit: '%',
+                        spokenUnit: 'percent',
+                        onChanged: s.setBrightness,
                       ),
                   ],
                 ),
@@ -299,5 +294,60 @@ class SettingsPage extends StatelessWidget {
         ),
       );
     },
+  );
+}
+
+class _SliderTile extends StatelessWidget {
+  const _SliderTile({
+    required this.title,
+    this.subtitle,
+    this.min = 0,
+    required this.max,
+    this.divisions,
+    required this.value,
+    required this.unit,
+    required this.spokenUnit,
+    required this.onChanged,
+  });
+
+  final String title, unit, spokenUnit;
+  final String? subtitle;
+  final int min, max, value;
+  final int? divisions;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(18, 10, 8, 10),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: context.texts.bodyLarge),
+        if (subtitle != null)
+          Padding(
+            padding: const EdgeInsets.only(right: 10),
+            child: Text(subtitle!, style: context.dim),
+          ),
+        Row(
+          children: [
+            Expanded(
+              child: Slider(
+                padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 4),
+                min: min.toDouble(),
+                max: max.toDouble(),
+                divisions: divisions,
+                value: value.clamp(min, max).toDouble(),
+                semanticFormatterCallback: (v) => '${v.round()} $spokenUnit',
+                onChanged: (v) => onChanged(v.round()),
+              ),
+            ),
+            SizedBox(
+              width: 64,
+              child: Text('$value $unit', textAlign: TextAlign.center, style: context.dim),
+            ),
+          ],
+        ),
+      ],
+    ),
   );
 }

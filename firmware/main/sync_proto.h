@@ -2,10 +2,18 @@
 // Packets between the leader and the followers of a group; docs/sync.md describes them.
 // Little-endian.
 
+#include <stddef.h>
 #include <stdint.h>
 
-enum { P_HELLO = 1, P_AUDIO, P_END, P_TIME_REQ, P_TIME_RESP, P_RESEND, P_REPORT, P_PROBE };
-enum { FMT_S16 = 1, FMT_S24 = 2 };
+enum { P_HELLO = 1, P_AUDIO, P_END, P_TIME_REQ, P_TIME_RESP, P_RESEND, P_REPORT, P_PROBE, P_DIRECT, P_BEACON, P_GOT };
+enum { FMT_S16 = 1, FMT_S24 = 2, FMT_CODED = 3 };
+enum { FLAG_AGAIN = 1, FLAG_LISTEN = 2 };
+
+// FMT_CODED: the samples come in P_DIRECT packets, straight from the leader to everybody in reach, coded by
+// link_codec.c. Nobody can ask for them again: each packet has the last few pieces as well. P_TIME_REQ and
+// P_TIME_RESP go the same way then, since the router may take longer to one side than to the other.
+#define DIRECT_COPIES 4
+#define DIRECT_PIECE  230    // bytes at most
 
 #define SYNC_MAX_PCM 1440   // fits an Ethernet frame with all headers
 
@@ -22,7 +30,7 @@ typedef struct __attribute__((packed)) {   // HELLO (no samples) and AUDIO
     uint32_t rate;
     uint16_t frames;    // per packet, the same for the whole session
     uint8_t format;
-    uint8_t flags;      // bit 0: sent again
+    uint8_t flags;      // FLAG_AGAIN; in a HELLO FLAG_LISTEN: tell me whether you hear my P_BEACONs
     int64_t play_at;    // leader's clock, us: when the first frame is to be heard
     uint8_t pcm[];      // stereo, s16le or s24le
 } audio_pkt_t;
@@ -37,7 +45,14 @@ typedef struct __attribute__((packed)) {
 } time_resp_t;
 #define TIME_RESP_MIN (sizeof(time_resp_t) - sizeof(float))
 typedef struct __attribute__((packed)) { hdr_t h; uint32_t seq; uint64_t mask; } resend_t;   // bit n: seq + n
+typedef struct __attribute__((packed)) { hdr_t h; uint32_t next; } got_t;   // one past the newest AUDIO, 0 = none yet
 typedef struct __attribute__((packed)) { hdr_t h; int64_t at; } probe_t;
+typedef struct __attribute__((packed)) {
+    hdr_t h;
+    uint32_t seq;           // of the first piece; the next ones are older by one each
+    int64_t play_at;        // when the first sample that comes out of the decoder is to be heard
+    uint8_t pieces[];       // each: its length (one byte), its bytes
+} direct_pkt_t;
 typedef struct __attribute__((packed)) {
     hdr_t h;
     uint8_t clock_ready, playing;
@@ -46,6 +61,9 @@ typedef struct __attribute__((packed)) {
     uint32_t clock_error_us, rtt_min_us;
     uint32_t received, recovered, lost, late, resend_requests, resyncs;
     uint32_t buffered_ms;
-    char id[12];        // the speaker's fixed ID (name.h); older firmware leaves this out
+    char id[12];        // the speaker's fixed ID (name.h); older firmware leaves this and the rest out
+    uint16_t delay_ms;  // it plays everything this much before its time (output_delay.h)
+    uint8_t direct;     // it hears the leader's direct packets
 } report_t;
-#define REPORT_MIN (sizeof(report_t) - 12)
+#define REPORT_MIN offsetof(report_t, id)
+#define REPORT_WITH_ID offsetof(report_t, delay_ms)

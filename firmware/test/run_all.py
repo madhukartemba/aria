@@ -33,6 +33,7 @@ TESTS = {
     "sync": c("sync_test", MAIN / "sync_core.c"),
     "live": c("live_test", MAIN / "live_core.c", flags=("-fsanitize=address,undefined",)),
     "spdif": c("spdif_test"),
+    "codec": c("codec_test", MAIN / "link_codec.c"),
     "touch (S3)": c("touch_test", MAIN / "touch_gesture.c"),
     "touch (S31)": c("touch_test", MAIN / "touch_gesture.c", flags=(S31,)),
     "touch (TTP224)": c("touch_row_test", MAIN / "touch_gesture.c"),

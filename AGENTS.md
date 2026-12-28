@@ -32,6 +32,7 @@ real network or anything else personal.
 | `firmware/test/optical/` | Test program for an S3 with a red LED on GPIO 17: S/PDIF for an optical cable, to try the board's optical output; checks its own signal. `main/spdif.h` is the encoder, `spdif_check.c` its test on a PC |
 | `firmware/test/group_test.py`, `group_sim.*` | Runs the real `audio.c`, `sync.c` and `group.c` as several speakers on a PC and compares what they play when (a minute; not on a busy computer). Run it after any change to these files |
 | `firmware/test/mac_speaker.py`, `mac_out.*` | Makes a Mac a speaker of a real Aria's group, heard on its built-in speakers and found by the app: `group_sim` with a sound output and the fake speaker's HTTP API |
+| `firmware/test/codec_test.c` | PC test of the direct link's codec, also codes and compares files. Run it after any change to `link_codec.c`; see `docs/link.md` |
 | `firmware/test/spdif_test.c` | PC test of the optical output's encoder. Run it after any change to `spdif.h` |
 | `firmware/components/alac/` | Apple's ALAC decoder (Apache 2.0), vendored; bounds checks and a fast `lead()` added (marked `Aria`) |
 | `firmware/components/usb_device_uac/` | Espressif's UAC2 device driver 1.3.2 (Apache 2.0), vendored with Aria changes (marked `Aria:`; list in its README) |
@@ -108,7 +109,7 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
   briefly runs the clock far too fast).
 - The stream buffer is our own ring: a reset of FreeRTOS's clears all 3 MB with interrupts off.
 - **Group:** with `audio_tap_enable()` playback goes through `read_line()`: it starts at a set time, 200 ms
-  later than otherwise, and follows the source's clock with `audio_trim_rate` instead of
+  later than otherwise (more if a speaker has an output delay: `output_delay.c`, `fit_lead()` in `group.c`), and follows the source's clock with `audio_trim_rate` instead of
   `drift_correct`. A "line" is a stretch without a break; `audio_tap_get/read` give `group.c` the frames
   ahead of the output and their times. A source's real target level is `target_ms`, not its `prebuffer_ms`.
 - **Direct** (line-in, `cfg.direct`): the audio task takes each of the ADC's buffers itself and puts it into the output buffer that is played next, instead of the last one of the
@@ -171,13 +172,15 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 | `dlna.c`, `dlna_player.c`, `dlna_xml.h` | UPnP MediaRenderer on 49152 | SSDP, SOAP for AVTransport / RenderingControl / ConnectionManager, GENA events; the player streams HTTP(S) and decodes with `esp_audio_codec`; seek via HTTP Range |
 | `sync.c`, `sync_core.c` | Follower of a leader that plays in time on several speakers, UDP 7778 | `docs/sync.md`; `/status` has `sync.error_us` |
 | `group.c` | Not a source: the leader. Sends what this speaker plays to the others of its group | `docs/sync.md`, `sync_proto.h` |
+| `direct.c`, `link_codec.c` | Not a source: line-in and USB (`cfg.low`) straight to the group with a low delay, without the router, coded | `docs/link.md`. Never use `esp_now_send()`, it hangs Wi-Fi. Memory is only taken while it is on. The followers' decoder runs in the audio task |
 | `linein.c` | Line-in: PCM1808 ADC | On I2S0 as well, full duplex, so ADC and DAC share the clocks and never drift. Starts on sound (above -50 dBFS), ends after 20 s below -66; otherwise like USB. Plays without a stream buffer, see Direct below. Uses the rate the clock has, since the ADC starts over after a change. Off by default (NVS `device`/`line_in`); while on, the clocks do not stop when idle. The ADC's master clock is off above 48 kHz: at 96 kHz it breaks Wi-Fi (harmonics), so line-in cannot interrupt such music |
 | `bluetooth.c` | Bluetooth receiver (A2DP, AAC and SBC), S31 and modules board | See below. **Never run on a chip** |
 | `usb_audio.c` | USB Audio Class 2 speaker (`components/usb_device_uac`) | 44.1/48 kHz, 24-bit; see below |
 
 USB specifics: the component's `output_cb` gets what arrived since the last call
 (~1 ms) from its own task and must not block (meanwhile packets wait in TinyUSB's
-~10 ms FIFO). The host picks 44.1 or 48 kHz; a change restarts the session at the new
+~10 ms FIFO; `usb.lost` in `/status` counts the frames that did not fit and must not grow). Its task has priority 20: at 12 lwIP and
+sending to a group kept it waiting, which lost sound on all speakers of the group. The host picks 44.1 or 48 kHz; a change restarts the session at the new
 rate. Higher rates at 24-bit do not fit the S3's 1 KB USB FIFO. `usb_audio.c` sets the
 feedback endpoint from the averaged buffer level (target `prebuffer_ms`, ±0.5%), so
 the host follows the DAC clock and `drift_*` stay flat; the feedback format (10.14
@@ -286,17 +289,18 @@ group only the leader fades: the others play on until the pause.
   After 45 s offline it opens an open AP `Aria-Setup-XXXX` (APSTA) with a captive DNS
   (`captive.c`) and the web app's setup wizard; it closes 60 s after connecting.
   `net_set_wifi` tries a new network and reverts to the previous one on failure, saving
-  only on success. mDNS: `<hostname>.local`, `_aria._tcp` (TCP port) and `_http._tcp`.
+  only on success. mDNS: `<hostname>.local`, where the hostname follows the speaker's name
+  (`hostname_from()`: "Living Room" is `living-room.local`), `_aria._tcp` (TCP port) and `_http._tcp`.
 - `name.c`: the fixed ID (`name_id`, the MAC; in `/status`, mDNS TXT) and the speaker name in NVS (`device`/`name`); `name_set` pushes it live to mDNS,
   AirPlay and DLNA (SSDP byebye + alive).
 - `control.c`: HTTP server on port 80: the web app and assets, `GET /status` (JSON
   with everything the UI shows), `/volume?level=`, `/mute?on=`, `/tone`, `GET|POST
-  /name`, `GET /api/wifi/scan`, `POST /api/wifi`, `POST /api/usb?on=`, `POST /api/chime?on=`, `POST /api/linein?on=` and `?mix=`, `POST /api/optical?on=`, `POST /api/display?brightness=`, `?auto=`, `?turned=` and `?forget=1`,
+  /name`, `GET /api/wifi/scan`, `POST /api/wifi`, `POST /api/usb?on=`, `POST /api/chime?on=`, `POST /api/linein?on=` and `?mix=`, `POST /api/optical?on=`, `POST /api/delay?ms=`, `POST /api/display?brightness=`, `?auto=`, `?turned=` and `?forget=1`,
   `GET /api/bluetooth` (headphones it remembers or found), `POST /api/bluetooth?on=`, `?pair=`, `?search=1`, `?connect=<id>` or `none`, `?sends=`, `?here=` and `?forget=1`, `POST /api/mic?follow=` and `?check=1` (S31 only), `GET|POST /api/touch`,
   `GET|POST /api/eq`, `GET|POST /api/group`, `POST /api/control?cmd=`, `POST /api/sleep?minutes=`,
   `POST /api/reboot`, `POST /api/reset` (erases NVS), `POST /ota`. While the setup AP is up,
   unknown URLs redirect to the setup page.
-- NVS namespaces: `audio` (volume, chime, eq), `device` (name, usb_audio, brightness, auto_bright, bright_curve, disp_turned, bluetooth, bt_send, bt_sinks, bt_here, bt_volume, bt_room, room_noise, line_in, line_mix, optical, touch, touch_turned), `bt_config.conf` (Bluedroid's paired phones), `wifi` (ssid, pass),
+- NVS namespaces: `audio` (volume, chime, eq), `device` (name, usb_audio, brightness, delay_ms, auto_bright, bright_curve, disp_turned, bluetooth, bt_send, bt_sinks, bt_here, bt_volume, bt_room, room_noise, line_in, line_mix, optical, touch, touch_turned), `bt_config.conf` (Bluedroid's paired phones), `wifi` (ssid, pass),
   `group` (members).
 
 ## Phone app (`app/`)
@@ -322,7 +326,7 @@ group only the leader fades: the others play on until the pause.
 - No media session or notification for the speaker, on purpose: it took over the phone's volume keys and showed a second player.
 - `phone_sound.dart` + `PhoneSound.kt`, `PhoneSoundService.kt`: what other apps play, captured (`AudioPlaybackCapture`) and sent to
   the TCP port, or with "Low delay" as UDP packets to `live.c`; without an answer in 1.5 s, or with a group, it goes on over TCP by itself. Of its delay about 80 ms are Android's (`phone_ms` in `/status`): the capture keeps a queue 59 ms full on purpose (`MonoPipe`'s setpoint in the remote submix), at every rate, and a new recording only empties it for some seconds. Never add a virtual display: Android 15 and newer stop the capture at the lock screen if there is one. The captured
-  level does not depend on the phone's volume, which is 0 meanwhile. Its notification has the speaker's volume (`SpeakerVolume.kt`): a bar to tap on
+  level does not depend on the phone's volume, which is 0 meanwhile. Its notification has the speaker's volume, and in a group that of all of them, as `GroupVolume` in `ui/widgets.dart` does it (`SpeakerVolume.kt`): a bar to tap on
   and two buttons, since Android gives a slider only to media sessions, see above. `fake_speaker.py --stream FILE` keeps what arrives.
 - `setup_wifi.dart` + `SetupWifi.kt`: joins `Aria-Setup-XXXX` for the app only and binds its sockets to it.
 - Black and white like the display, light and dark (`ui/theme.dart`); keep it in step with the web app's variables. Only errors have a colour.
@@ -365,7 +369,8 @@ group only the leader fades: the others play on until the pause.
 - `/status` counters to watch: `underruns`, `drift_drops`, `drift_repeats`,
   `buffered_ms` vs `target_ms`, `airplay.lost`, `dlna.state`.
 - USB audio through a VM's USB passthrough (QEMU) can inject stale samples into
-  silent packets; judge silence and glitch behaviour from a real host.
+  silent packets; judge silence and glitch behaviour from a real host. With `isobsize=1,isobufs=48` on QEMU's
+  `usb-host` device every sample arrives as it was sent (it misplaces packets of different sizes in one transfer).
 
 - `idf.py menuconfig` options `FREERTOS_USE_TRACE_FACILITY` and
   `FREERTOS_GENERATE_RUN_TIME_STATS` add `GET /api/tasks`: CPU share since the last call

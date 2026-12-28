@@ -29,7 +29,8 @@ CONFIG_UAC_MIC_CHANNEL_NUM=0
 CONFIG_UAC_SAMPLE_RATE=48000
 CONFIG_UAC_BIT_RESOLUTION_24_IN_24=y
 # Feedback format is picked per host at enumeration (see the component's README)
-CONFIG_UAC_SPK_TASK_PRIORITY=12
+# Above lwIP (18) and the group's tasks: the driver holds 11 ms, and sending to a group kept the task waiting for up to 26 ms
+CONFIG_UAC_SPK_TASK_PRIORITY=20
 
 # Bigger network buffers so Wi-Fi hiccups do not starve the audio stream
 CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=64

@@ -202,9 +202,15 @@ static int s_adjusting;             // +1 dropping, -1 repeating, 0 none
 
 // What is being played, for a group's leader (audio_tap_*); guarded by s_lock.
 #define TAP_MARGIN_MS  50        // buffered on top of the lead
+#define LOW_MARGIN_MS  25        // the same with a low delay, for a source with a clock of its own
 #define TAP_ROOM_MS    250       // that a source may fill above its level
 #define TAP_JUMP_US    2000      // off by more: the output skipped buffers
-static volatile uint32_t s_tap_lead_ms;   // 0 = off
+static volatile uint32_t s_tap_lead_ms;   // 0 = off. The current session's: one of these two
+static uint32_t s_tap_normal_ms, s_tap_low_ms;
+static bool s_tap_low;           // it is the low one
+static bool s_from_adc;          // the session is line-in
+static bool s_may_low;           // it, or another one that wants a short delay (cfg.low)
+static uint32_t s_own_prebuf_ms; // what the session asked for
 static struct {
     bool on;
     bool waiting;                // for start_us
@@ -219,7 +225,7 @@ static bool s_tap_join;          // the group was made while playing: carry on w
 
 // Line-in for a group: the ADC's sound with a place in the line, far enough ahead that it is there
 // before the frame is sent to the others. audio_tap_read() and read_line() add the same samples.
-#define TRACK_FRAMES   32768     // 0.68 s at 48 kHz; more than the lead, a power of two
+#define TRACK_FRAMES   65536     // 1.37 s at 48 kHz; more than the lead, a power of two
 #define TRACK_AHEAD_MS 30        // beyond the lead
 static int32_t *s_track;         // stereo, in PSRAM
 static uint32_t s_track_line;    // whose
@@ -701,10 +707,19 @@ static void line_begin(int64_t start_us, bool wait)
     sync_line_start(&s_line.time, 0, start_us, s_rate);
 }
 
+static void tap_choose(void)
+{
+    s_tap_low = s_tap_normal_ms && s_tap_low_ms && s_may_low;
+    s_tap_lead_ms = s_tap_low ? s_tap_low_ms : s_tap_normal_ms;
+}
+
 // The others get everything lead_ms early, so the buffer has to hold more than that.
 static void tap_levels(void)
 {
     size_t least = MS_TO_BYTES(s_tap_lead_ms + TAP_MARGIN_MS);
+    if (s_tap_low) {   // line-in comes in chunks, by our own clock
+        least = MS_TO_BYTES(s_tap_lead_ms) + (s_from_adc ? CHUNK_FRAMES * BYTES_PER_FRAME : MS_TO_BYTES(LOW_MARGIN_MS));
+    }
     if (s_prebuf_bytes < least) s_prebuf_bytes = least;
     if (s_max_fill_bytes < s_prebuf_bytes + MS_TO_BYTES(TAP_ROOM_MS)) {
         s_max_fill_bytes = s_prebuf_bytes + MS_TO_BYTES(TAP_ROOM_MS);
@@ -712,21 +727,35 @@ static void tap_levels(void)
     if (s_max_fill_bytes > s_capacity) s_max_fill_bytes = s_capacity;
 }
 
-void audio_tap_enable(uint32_t lead_ms)
+void audio_tap_enable(uint32_t lead_ms, uint32_t low_ms)
 {
     lock_both();
-    bool was = s_tap_lead_ms != 0;
-    s_tap_lead_ms = lead_ms;
+    const uint32_t was = s_tap_lead_ms;
+    const bool was_low = s_tap_low;
+    s_tap_normal_ms = lead_ms;
+    s_tap_low_ms = low_ms;
+    tap_choose();
+    lead_ms = s_tap_lead_ms;
     if (lead_ms) s_direct = false;   // the source sees it and fills the buffer from now on
     if (!lead_ms) {
         line_end(false);
         if (was && !s_render) untrim();
-    } else if (!was && s_session && !s_render) {
+    } else if ((was_low || s_tap_low) && lead_ms != was && s_session && !s_eos) {   // start over with other levels
+        line_end(false);
+        ring_reset();
+        s_prebuf_bytes = MS_TO_BYTES(s_own_prebuf_ms);
+        tap_levels();
+        set_state(AUDIO_BUFFERING);
+    } else if (lead_ms > was && s_session && !s_render) {
         tap_levels();
         if (s_state == AUDIO_PLAYING && !s_paused) {
             if (ring_used() >= MS_TO_BYTES(lead_ms + TAP_MARGIN_MS)) {
-                s_tap_join = true;
+                if (!was) s_tap_join = true;   // else the line goes on
             } else if (!s_eos) {
+                if (was) {   // start over: what is there has waited for the old lead already
+                    line_end(false);
+                    ring_reset();
+                }
                 set_state(AUDIO_BUFFERING);
             }
         }
@@ -744,6 +773,7 @@ void audio_tap_get(audio_tap_t *out)
         .bits = s_bits,
         .played = s_line.pos,
         .last = s_eos,   // before looking at the buffer: nothing is added after it
+        .low = s_tap_low,
         .ppm = (float)s_line.ppm,
         .time = s_line.time,
     };
@@ -802,6 +832,10 @@ uint32_t audio_stream_begin(const audio_stream_cfg_t *cfg)
     s_max_fill_bytes = MS_TO_BYTES(cfg->max_fill_ms);
     if (s_max_fill_bytes > s_capacity) s_max_fill_bytes = s_capacity;
     if (s_prebuf_bytes > s_max_fill_bytes) s_prebuf_bytes = s_max_fill_bytes;
+    s_own_prebuf_ms = cfg->prebuffer_ms;
+    s_from_adc = cfg->direct;
+    s_may_low = cfg->direct || cfg->low;
+    tap_choose();
     if (s_tap_lead_ms && !cfg->render) tap_levels();
     s_drift_correct = cfg->drift_correct;
     s_direct = cfg->direct && !s_tap_lead_ms;
@@ -1356,6 +1390,8 @@ static void track_write(const int32_t *pcm)
     xSemaphoreTake(s_lock, portMAX_DELAY);
     if (s_line.on && s_mix) {
         int64_t ahead = (int64_t)(s_tap_lead_ms + TRACK_AHEAD_MS) * s_rate / 1000;
+        // With a low delay everything in the buffer is sent at once
+        if (s_tap_low) ahead = (int64_t)(s_prebuf_bytes / BYTES_PER_FRAME) + TRACK_AHEAD_MS * s_rate / 1000;
         if (s_track_line != s_line.id || s_track_to < s_line.pos + ahead - CHUNK_FRAMES * 3 || s_track_to > s_line.pos + ahead + CHUNK_FRAMES * 3) {
             s_track_line = s_line.id;
             s_track_from = s_track_to = s_line.pos + ahead;   // begins, or somebody was held up
@@ -1781,6 +1817,6 @@ esp_err_t audio_init(void)
              (unsigned)s_capacity, CONFIG_ARIA_BUFFER_CAPACITY_MS, s_volume);
 
     // Above lwIP's task (18), which runs on either core and took up to 8 ms of this one under load.
-    xTaskCreatePinnedToCore(playback_task, "playback", 4096, NULL, 19, &s_play_task, 1);
+    xTaskCreatePinnedToCore(playback_task, "playback", 6144, NULL, 19, &s_play_task, 1);
     return ESP_OK;
 }

@@ -12,6 +12,8 @@ Copy of [espressif/usb_device_uac](https://components.espressif.com/components/e
   the DAC clock; the format (10.14 for macOS, 16.16 otherwise) follows a guess of the
   host OS made from its descriptor requests (`uac_host_guess()`).
 - High Speed (ESP32-S31): feedback in frames per microframe, descriptors for both speeds.
+- What the FIFO loses because the application is too late is counted (`uac_device_lost_frames()`), and the speaker task's
+  priority may be up to 24.
 - A HID interface with media keys (`uac_device_press_key()`).
 - No dependency on `cmake_utilities`.
 

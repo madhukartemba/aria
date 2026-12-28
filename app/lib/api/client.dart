@@ -69,6 +69,10 @@ class AriaClient {
   Future<Group> setGroup(Iterable<String> addresses) async =>
       Group.fromJson(_object(await _send('POST', '/api/group', body: addresses.join(' '))));
 
+  /// Line-in reaches the group with a low delay ([Group.low]).
+  Future<Group> setLowDelay(bool on) async =>
+      Group.fromJson(_object(await _send('POST', '/api/group', query: {'low': on ? '1' : '0'})));
+
   /// Renames the speaker and returns the name it has now.
   Future<String> rename(String name) async {
     final problem = nameProblem(name);
@@ -83,6 +87,9 @@ class AriaClient {
   Future<void> setMixLineIn(bool on) => _send('POST', '/api/linein', query: {'mix': on ? '1' : '0'});
 
   Future<void> setOptical(bool on) => _send('POST', '/api/optical', query: {'on': on ? '1' : '0'});
+
+  /// How late the sound of what is connected to the speaker's output is, 0 to 500 ms.
+  Future<void> setOutputDelay(int ms) => _send('POST', '/api/delay', query: {'ms': '${ms.clamp(0, 500)}'});
 
   Future<void> setTouch(bool on) => _send('POST', '/api/touch', query: {'on': on ? '1' : '0'});
   Future<void> setTouchTurned(bool turned) => _send('POST', '/api/touch', query: {'turned': turned ? '1' : '0'});

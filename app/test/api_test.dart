@@ -199,6 +199,14 @@ void main() {
       await expectLater(airplay.checkSound(), throwsA(isA<AriaException>()));
     });
 
+    test('output delay', () async {
+      expect((await idle.status()).outputDelay, 0);
+      await idle.setOutputDelay(235);
+      expect((await idle.status()).outputDelay, 235);
+      await idle.setOutputDelay(0);
+      expect(Status.fromJson({}).outputDelay, isNull, reason: 'older firmware has none');
+    });
+
     test('sleep timer, tone and restart', () async {
       expect((await airplay.status()).sleep, Duration.zero);
       await airplay.setSleep(30);

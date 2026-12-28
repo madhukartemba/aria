@@ -198,13 +198,35 @@ static void on_ip_event(void *arg, esp_event_base_t base, int32_t id, void *data
         esp_timer_start_once(s_ap_close_timer, AP_CLOSE_AFTER_US);
     }
     ESP_LOGI(TAG, "connected to \"%s\": %s  (%s.local)", (char *)s_cfg.sta.ssid, s_ip,
-             CONFIG_ARIA_HOSTNAME);
+             net_hostname());
+}
+
+// The speaker's name as an address: "Küche 1" is kuche-1.local. A name without a usable letter
+// gives CONFIG_ARIA_HOSTNAME.
+static void hostname_from(const char *name, char *out, size_t size)
+{
+    // U+00C0 to U+00FF without their accents
+    static const char PLAIN[] = "aaaaaaaceeeeiiiidnooooo-ouuuuytsaaaaaaaceeeeiiiidnooooo-ouuuuyty";
+    size_t n = 0;
+    for (const uint8_t *p = (const uint8_t *)name; *p && n + 1 < size; p++) {
+        int c = *p;
+        if (c == 0xc3 && p[1] >= 0x80 && p[1] < 0xc0) c = PLAIN[*++p - 0x80];
+        if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) out[n++] = (char)c;
+        else if (c < 0x80 && c != '\'' && n && out[n - 1] != '-') out[n++] = '-';
+    }
+    while (n && out[n - 1] == '-') n--;
+    out[n] = '\0';
+    if (!n) strlcpy(out, CONFIG_ARIA_HOSTNAME, size);
 }
 
 void net_name_changed(void)
 {
-    char name[NAME_MAX_LEN + 1];
+    char name[NAME_MAX_LEN + 1], host[NAME_MAX_LEN + 1];
     name_get(name, sizeof(name));
+    hostname_from(name, host, sizeof(host));
+    esp_netif_set_hostname(s_sta, host);   // the router shows it from the next time it asks for an address
+    mdns_hostname_set(host);
     mdns_instance_name_set(name);   // _aria and _http
 }
 
@@ -214,7 +236,6 @@ static void mdns_start(void)
         ESP_LOGW(TAG, "mDNS init failed");
         return;
     }
-    mdns_hostname_set(CONFIG_ARIA_HOSTNAME);
     net_name_changed();
     mdns_txt_item_t txt[] = {
         {"format", "s16le"},
@@ -238,7 +259,6 @@ esp_err_t net_init(void)
     ESP_ERROR_CHECK(esp_event_loop_create_default());
     s_sta = esp_netif_create_default_wifi_sta();
     esp_netif_create_default_wifi_ap();   // 192.168.4.1, DHCP server; used only for setup
-    esp_netif_set_hostname(s_sta, CONFIG_ARIA_HOSTNAME);
 
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_wifi_init(&cfg));
@@ -389,5 +409,6 @@ net_join_t net_join_state(int *reason)
 
 const char *net_hostname(void)
 {
-    return CONFIG_ARIA_HOSTNAME;
+    static char host[64];   // with a number added if another device has the same name
+    return mdns_hostname_get(host) == ESP_OK && host[0] ? host : CONFIG_ARIA_HOSTNAME;
 }

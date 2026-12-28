@@ -220,6 +220,13 @@ void main() {
 
     await t.tap(find.byTooltip('Settings'));
     await until(t, () => shown(find.text('Name')) && !shown(find.byTooltip('Settings')));
+    final delay = find.byWidgetPredicate((w) => w is Slider && w.max == 500);
+    await t.scrollUntilVisible(delay, 100, scrollable: find.byType(Scrollable).last);
+    await t.ensureVisible(delay);
+    await t.pump();
+    await t.tap(delay); // in the middle
+    await until(t, () => s.status!.outputDelay == 250);
+    expect(find.text('250 ms'), findsOneWidget);
     await t.scrollUntilVisible(find.text('Connect a phone'), 100, scrollable: find.byType(Scrollable).last);
     await t.pump();
     expect(find.text('Bluetooth'), findsWidgets); // the heading and the switch
@@ -233,6 +240,8 @@ void main() {
     await t.tap(find.text('Play a sound'));
     await until(t, () => shown(find.text('Garden is muted')));
 
+    await t.ensureVisible(find.text('Network'));
+    await t.pump();
     await t.tap(find.text('Network'));
     await until(t, () => shown(find.text('Café Guest')) && !shown(find.text('Signal')));
     await t.tap(find.text('Fake Wi-Fi'));

@@ -39,6 +39,7 @@ class Status {
     this.bluetoothName = '',
     this.bluetoothNote = '',
     this.pairing = Duration.zero,
+    this.outputDelay,
     this.liveDelay,
     this.sleep,
     this.brightness,
@@ -92,6 +93,7 @@ class Status {
       bluetoothName: _text(j['bluetooth_name']),
       bluetoothNote: _text(_map(j['bluetooth'])['note']),
       pairing: Duration(seconds: _int(_map(j['bluetooth'])['pairing_s'])),
+      outputDelay: j['delay_ms'] is int ? j['delay_ms'] as int : null,
       liveDelay: _map(j['live'])['active'] is bool ? _int(_map(j['live'])['delay_ms']) : null,
       sleep: j['sleep_s'] is int ? Duration(seconds: j['sleep_s'] as int) : null,
       brightness: display['present'] == true ? _int(display['brightness']).clamp(1, 100) : null,
@@ -168,6 +170,10 @@ class Status {
   /// How much longer new phones can pair, zero when they cannot.
   final Duration pairing;
 
+  /// How much later its sound is heard because of what is connected to its output, in milliseconds: a
+  /// group makes up for it. Null when the firmware cannot do that.
+  final int? outputDelay;
+
   /// Whether it listens to its line-in, and adds that to other music instead of taking turns; null
   /// without one.
   final bool? lineIn, mixLineIn;
@@ -236,7 +242,7 @@ class Controls {
 
 /// The speakers that play along with one, its leader (group_json() in firmware/main/group.c).
 class Group {
-  const Group({this.max = 0, this.members = const []});
+  const Group({this.max = 0, this.members = const [], this.low, this.direct = false});
 
   factory Group.fromJson(Map<String, dynamic> j) => Group(
     max: _int(j['max']),
@@ -244,11 +250,19 @@ class Group {
       if (j['members'] case final List<dynamic> list)
         for (final m in list) GroupMember.fromJson(_map(m)),
     ],
+    low: _flag(j['low']),
+    direct: j['direct'] == true,
   );
 
   /// How many there can be.
   final int max;
   final List<GroupMember> members;
+
+  /// Whether line-in may go straight to the members, with a low delay. Null when the firmware cannot do that.
+  final bool? low;
+
+  /// Whether it does, or would if something played: all members are in reach.
+  final bool direct;
 }
 
 class GroupMember {

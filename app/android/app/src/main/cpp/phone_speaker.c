@@ -18,6 +18,7 @@
 #include <time.h>
 #include "audio.h"
 #include "name.h"
+#include "output_delay.h"
 #include "sync.h"
 
 static const char *TAG = "output";
@@ -40,6 +41,8 @@ int64_t esp_timer_get_time(void)
     clock_gettime(CLOCK_MONOTONIC, &t);
     return t.tv_sec * 1000000LL + t.tv_nsec / 1000;
 }
+
+int output_delay_ms(void) { return 0; }   // Android tells when the sound is heard
 
 const char *name_id(void)
 {

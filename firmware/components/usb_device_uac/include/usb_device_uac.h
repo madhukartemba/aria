@@ -51,6 +51,9 @@ esp_err_t uac_device_init(uac_device_config_t *config);
 /** Sample rate the host selected (44100 or CONFIG_UAC_SAMPLE_RATE). */
 uint32_t uac_device_get_sample_rate(void);
 
+/** Frames lost since the start because output_cb took the data too late. */
+uint32_t uac_device_lost_frames(void);
+
 /** Frames per USB frame (1 ms) at the selected rate, 16.16 fixed point. */
 uint32_t uac_device_nominal_feedback(void);
 

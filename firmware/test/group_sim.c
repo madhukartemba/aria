@@ -16,7 +16,10 @@
 #include <sys/ioctl.h>
 #include <unistd.h>
 #include "audio.h"
+#include "direct.h"
+#include "sync_proto.h"
 #include "group.h"
+#include "output_delay.h"
 #include "sync.h"
 #include "sync_core.h"
 #ifdef SIM_MAC_OUT
@@ -270,6 +273,19 @@ static void record(const int32_t *pcm, double at, double rate)
     }
 }
 
+// Instead, for sound that has been through a codec: when each buffer is heard, and all of it.
+static FILE *s_wave;
+
+static void record_wave(const int32_t *pcm, double at, double rate)
+{
+    struct { double at, rate; float pcm[FRAMES * 2]; } w = {at, rate, {0}};
+    for (int i = 0; i < FRAMES * 2; i++) w.pcm[i] = pcm[i] / 2147483648.0f;
+    fwrite(&w, sizeof(w), 1, s_wave);
+}
+
+// The ADC: a buffer for each one of the output, on the same clock
+static volatile uint32_t s_adc;
+
 static void *i2s_thread(void *arg)
 {
     for (;;) {
@@ -282,7 +298,8 @@ static void *i2s_thread(void *arg)
 #ifdef SIM_MAC_OUT
             if (!s_out) mac_out_play(s_dma[k], FRAMES, t, rate);
 #endif
-            if (s_out) record(s_dma[k], t, rate);
+            if (s_wave) record_wave(s_dma[k], t, rate);
+            else if (s_out) record(s_dma[k], t, rate);
             pthread_mutex_unlock(&s_i2s);
             t += FRAMES * 1e6 / rate;
             sleep_until(t - s_early);
@@ -293,6 +310,7 @@ static void *i2s_thread(void *arg)
                 s_isr_us = t + 15 * rnd();
                 s_on_sent(&s_chan, &ev, NULL);
                 s_isr_us = 0;
+                s_adc++;
             }
             pthread_mutex_unlock(&s_i2s);
             k = (k + 1) % BUFS;
@@ -333,12 +351,14 @@ esp_err_t i2s_channel_disable(i2s_chan_handle_t h)
 }
 
 // ---- network -------------------------------------------------------------------------------------
-// Port 7778 of speaker n is really s_base + 4 n, its other socket s_base + 4 n + 1.
+// Port 7778 of speaker n is really s_base + 4 n, its other socket s_base + 4 n + 1. What is sent directly comes to + 2.
 
 typedef struct flying { struct flying *next; double at; int fd; uint16_t port; size_t len; uint8_t data[1600]; } flying_t;
 static flying_t *s_air;
 static pthread_mutex_t s_air_m = PTHREAD_MUTEX_INITIALIZER;
 static volatile bool s_cut;   // off the network
+static volatile double s_frozen[256];   // until then nothing gets there, by the last byte of the address
+static volatile int s_audio_to[256];   // packets with audio, by the last byte of the address
 
 int sim_bind(int fd, const struct sockaddr *a, socklen_t len)
 {
@@ -358,10 +378,15 @@ int sim_bind(int fd, const struct sockaddr *a, socklen_t len)
 ssize_t sim_sendto(int fd, const void *buf, size_t len, int flags, const struct sockaddr *to, socklen_t tolen)
 {
     const struct sockaddr_in *a = (const struct sockaddr_in *)to;
+    if (len > 3 && ((const uint8_t *)buf)[3] == P_AUDIO) s_audio_to[ntohl(a->sin_addr.s_addr) & 0xff]++;
     if (s_cut || rnd() * 100 < s_loss) return len;
     if (!s_base) return sendto(fd, buf, len, flags, to, tolen);
     flying_t *f = malloc(sizeof(*f));
     f->at = pc_us() + 700 - s_jitter * log(rnd()) + (rnd() < 0.02 ? 15000 * rnd() : 0);
+    const int host = ntohl(a->sin_addr.s_addr) & 0xff;
+    static double thaw[256], queued[256];   // then one after the other
+    if (thaw[host] != s_frozen[host]) queued[host] = thaw[host] = s_frozen[host];
+    if (f->at < queued[host]) f->at = queued[host] += 30;
     f->fd = fd;
     f->port = s_base + 4 * (ntohl(a->sin_addr.s_addr) & 0xff) + (ntohs(a->sin_port) == CONFIG_ARIA_SYNC_PORT ? 0 : 1);
     f->len = len;
@@ -445,6 +470,64 @@ esp_err_t mdns_query_ptr(const char *type, const char *proto, uint32_t ms, size_
     return ESP_OK;
 }
 
+#if CONFIG_ARIA_LOW_DELAY
+static volatile double s_air_loss = 5;   // of the direct packets, %
+static int s_ear = -1;
+static void (*volatile s_heard[2])(const uint8_t *, int);
+
+static void *ear_thread(void *arg)
+{
+    uint8_t buf[1600];
+    for (;;) {
+        ssize_t n = recv(s_ear, buf, sizeof(buf), 0);
+        for (int i = 0; i < 2 && n > 0 && !s_cut && s_heard[i]; i++) s_heard[i](buf, (int)n);
+    }
+    return NULL;
+}
+
+esp_err_t direct_listen(void (*fn)(const uint8_t *, int))
+{
+    struct sockaddr_in r = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK), .sin_port = htons(s_base + 4 * s_no + 2)};
+    static pthread_mutex_t mx = PTHREAD_MUTEX_INITIALIZER;
+    pthread_mutex_lock(&mx);
+    int i = 0;
+    while (i < 2 && s_heard[i] && s_heard[i] != fn) i++;
+    if (i < 2) s_heard[i] = fn;
+    pthread_mutex_unlock(&mx);
+    if (i) return ESP_OK;
+    s_ear = socket(AF_INET, SOCK_DGRAM, 0);
+    if (bind(s_ear, (struct sockaddr *)&r, sizeof(r))) return ESP_FAIL;
+    pthread_t th;
+    pthread_create(&th, NULL, ear_thread, NULL);
+    return ESP_OK;
+}
+
+esp_err_t direct_prepare(void) { return ESP_OK; }
+
+bool direct_send(const uint8_t *data, int len)
+{
+    static int fd = -1;
+    if (fd < 0) fd = socket(AF_INET, SOCK_DGRAM, 0);
+    double at = pc_us() + 400 - s_jitter * log(rnd()) + (rnd() < 0.02 ? 15000 * rnd() : 0);   // waits for a free channel: once for all
+    for (int i = 1; i <= 9; i++) {
+        if (i == s_no || s_cut || rnd() * 100 < s_air_loss) continue;
+        flying_t *f = malloc(sizeof(*f));
+        *f = (flying_t){.at = at, .fd = fd, .port = s_base + 4 * i + 2, .len = len};
+        memcpy(f->data, data, len);
+        pthread_mutex_lock(&s_air_m);
+        flying_t **p = &s_air;
+        while (*p && (*p)->at < f->at) p = &(*p)->next;
+        f->next = *p;
+        *p = f;
+        pthread_mutex_unlock(&s_air_m);
+    }
+    return true;
+}
+#endif
+
+static volatile int s_delay_ms;
+int output_delay_ms(void) { return s_delay_ms; }
+
 // ---- the rest of the firmware -------------------------------------------------------------------------
 
 extern const uint8_t no_chime_start[] __asm("_binary_chime_raw_start");
@@ -488,6 +571,45 @@ static void *source_thread(void *arg)
         }
     }
     if (gen == s_src_gen) audio_stream_end(c.id);
+    return NULL;
+}
+
+// Line-in: what linein.c does in a group. Two sines, 1000 and 330 Hz of our clock.
+static void *line_thread(void *arg)
+{
+    int gen = s_src_gen;
+    uint32_t seen = s_adc;
+    const uint32_t rate = s_src.rate;
+    static int32_t pcm[FRAMES * 2];
+    for (uint64_t n = 0; gen == s_src_gen;) {
+        while (seen == s_adc) usleep(200);
+        seen++;
+        for (int i = 0; i < FRAMES; i++, n++) {
+            pcm[2 * i] = (int32_t)(0.5 * 2147483648.0 * sin(2 * M_PI * fmod(n * 1000.0 / rate, 1)));
+            pcm[2 * i + 1] = (int32_t)(0.5 * 2147483648.0 * sin(2 * M_PI * fmod(n * 330.0 / rate, 1)));
+        }
+        audio_stats_t st;
+        audio_get_stats(&st);
+        if (st.buffered_ms <= st.target_ms + 30) audio_write(s_src.id, pcm, sizeof(pcm), 0);
+    }
+    return NULL;
+}
+
+// What usb_audio.c does with a computer that ignores the feedback: the same sines, by a clock of its own.
+static void *usb_thread(void *arg)
+{
+    int gen = s_src_gen;
+    typeof(s_src) c = s_src;
+    static int32_t pcm[48 * 2];
+    double start = pc_us();
+    for (uint64_t n = 0; gen == s_src_gen;) {
+        for (int i = 0; i < 48; i++, n++) {
+            pcm[2 * i] = (int32_t)(0.5 * 2147483648.0 * sin(2 * M_PI * fmod(n * 1000.0 / c.rate, 1)));
+            pcm[2 * i + 1] = (int32_t)(0.5 * 2147483648.0 * sin(2 * M_PI * fmod(n * 330.0 / c.rate, 1)));
+        }
+        sleep_until(start + n * 1e6 / (c.rate * (1 + c.ppm * 1e-6)));
+        audio_write(c.id, pcm, sizeof(pcm), 0);
+    }
     return NULL;
 }
 
@@ -547,6 +669,12 @@ int main(int argc, char **argv)
                    "\"rate\":%u,\"bits\":%d,\"leader\":\"%s\",\"error_us\":%d,\"received\":%u,\"recovered\":%u,\"lost\":%u,\"late\":%u,\"resyncs\":%u}\n",
                    audio_state_name(a.state), a.source, a.buffered_ms, a.target_ms, a.underruns,
                    a.drift_drops + a.drift_repeats, (unsigned)a.sample_rate, a.bits, s.leader, s.error_us, s.received, s.recovered, s.lost, s.late, s.resyncs);
+        } else if (!strcmp(what, "sent")) {   // speaker: how many packets with audio it was sent
+            printf("%d\n", s_audio_to[atoi(rest) & 0xff]);
+        } else if (!strcmp(what, "freeze")) {   // speaker, ms: the Wi-Fi to it stands still
+            int to = 0, ms = 0;
+            sscanf(rest, "%d %d", &to, &ms);
+            s_frozen[to & 0xff] = pc_us() + ms * 1e3;
         } else if (!strcmp(what, "saved")) {
             for (char *c = s_nvs; *c; c++) putchar(*c == '\n' ? '|' : *c);
             putchar('\n');
@@ -564,6 +692,30 @@ int main(int argc, char **argv)
             };
             s_src.id = audio_stream_begin(&cfg);
             pthread_create(&th, NULL, source_thread, NULL);
+        } else if (!strcmp(what, "line")) {   // rate
+            s_src_gen++;
+            s_src.rate = atoi(rest);
+            const audio_stream_cfg_t cfg = {.source = "linein", .prebuffer_ms = 20, .max_fill_ms = 500,
+                .sample_rate = s_src.rate, .format = AUDIO_FMT_S32, .bits = 24, .direct = true};
+            s_src.id = audio_stream_begin(&cfg);
+            pthread_create(&th, NULL, line_thread, NULL);
+        } else if (!strcmp(what, "usb")) {   // rate ppm
+            s_src_gen++;
+            sscanf(rest, "%u %lf", &s_src.rate, &s_src.ppm);
+            const audio_stream_cfg_t cfg = {.source = "usb", .prebuffer_ms = 50, .max_fill_ms = 250, .drift_correct = true,
+                .sample_rate = s_src.rate, .format = AUDIO_FMT_S32, .bits = 24, .low = true};
+            s_src.id = audio_stream_begin(&cfg);
+            pthread_create(&th, NULL, usb_thread, NULL);
+        } else if (!strcmp(what, "wave")) {
+            char name[300];
+            snprintf(name, sizeof(name), "%s.wave", argv[6]);
+            s_wave = fopen(name, "wb");
+#if CONFIG_ARIA_LOW_DELAY
+        } else if (!strcmp(what, "air")) {
+            s_air_loss = atof(rest);
+#endif
+        } else if (!strcmp(what, "low")) {
+            group_set_low_delay(atoi(rest));
         } else if (!strcmp(what, "pause")) {
             audio_stream_pause(s_src.id, atoi(rest));
         } else if (!strcmp(what, "flush")) {
@@ -577,6 +729,8 @@ int main(int argc, char **argv)
             audio_play_tone(440, 100);
         } else if (!strcmp(what, "cut")) {
             s_cut = atoi(rest);
+        } else if (!strcmp(what, "delay")) {
+            s_delay_ms = atoi(rest);
         } else if (!strcmp(what, "volume")) {
             audio_set_volume(atoi(rest), false);
         } else if (!strcmp(what, "mute")) {
@@ -590,6 +744,7 @@ int main(int argc, char **argv)
         }
         fflush(stdout);
     }
+    if (s_wave) fclose(s_wave);
     if (s_out) fclose(s_out);
     _exit(0);
 }

@@ -33,6 +33,8 @@ typedef struct {
     uint8_t bits;            // source resolution shown in /status; 0 = from format
     bool direct;             // line-in: the audio task takes the ADC's buffers itself, without a
                              // stream buffer; see audio_direct()
+    bool low;                // may go to a group with a low delay, coded: see low_ms of audio_tap_enable().
+                             // Always so with `direct`. At most 48 kHz
     bool yields;             // a source that this one has cut off may go on at any time
     // Instead of audio_write(), for a source that plays at given times (sync.c): the audio
     // task calls this for every buffer. It fills `frames` s32 stereo frames, the first of
@@ -88,7 +90,9 @@ void audio_trim_rate(uint32_t id, double ppm);
 // For playing on other speakers too (group.c): read what this speaker is about to play, and
 // when. Playback then starts lead_ms later, so that others get it in time, and clock drift is
 // corrected with audio_trim_rate() instead of dropping frames. 0 = off.
-void audio_tap_enable(uint32_t lead_ms);
+// low_ms: a shorter lead for line-in and sources with cfg.low, which are not kept waiting for anything else either.
+// 0 = as the rest.
+void audio_tap_enable(uint32_t lead_ms, uint32_t low_ms);
 typedef struct {
     uint32_t line;           // stretch of audio without a break; 0 = nothing to play right now
     uint32_t finished;       // the last line that was played to its end, not broken off
@@ -96,6 +100,7 @@ typedef struct {
     uint8_t bits;
     int64_t played, end;     // frames of the line handed to the output, and available so far
     bool last;               // no more will follow after `end`
+    bool low;                // with low_ms
     float ppm;               // how much faster than `rate` it plays
     sync_line_t time;        // sync_line_time(): when a frame is heard (esp_timer clock)
 } audio_tap_t;

@@ -19,6 +19,7 @@
 #include "name.h"
 #include "net.h"
 #include "nvs_flash.h"
+#include "output_delay.h"
 #include "senses.h"
 #include "sync.h"
 #include "tcp_stream.h"
@@ -37,6 +38,7 @@ void app_main(void)
     ESP_ERROR_CHECK(err);
 
     name_init();
+    output_delay_init();
     leds_init();
     ESP_ERROR_CHECK(audio_init());
 
