@@ -122,6 +122,42 @@ class SpeakerBadge extends StatelessWidget {
   }
 }
 
+/// Marks the speaker of a group whose music the others play.
+class LeaderBadge extends StatelessWidget {
+  const LeaderBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(color: context.colours.primary, borderRadius: BorderRadius.circular(8)),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      child: Text(
+        'Leader',
+        style: context.texts.labelSmall?.copyWith(color: context.colours.onPrimary, fontWeight: FontWeight.w700),
+      ),
+    ),
+  );
+}
+
+/// A name, with the badge behind it if [leads].
+class NameAndBadge extends StatelessWidget {
+  const NameAndBadge(this.name, {required this.leads, this.style, super.key});
+
+  final String name;
+  final bool leads;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Flexible(
+        child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+      ),
+      if (leads) ...[const SizedBox(width: 8), const LeaderBadge()],
+    ],
+  );
+}
+
 /// Fades from one child to the next when its key changes.
 class Swap extends StatelessWidget {
   const Swap({required this.child, this.alignment = Alignment.center, super.key});

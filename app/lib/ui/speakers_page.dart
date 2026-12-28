@@ -128,6 +128,7 @@ class SpeakersPage extends StatelessWidget {
                           s,
                           leader: speakers.leaderOf(s),
                           followers: speakers.companionsOf(s),
+                          leads: speakers.leads(s),
                           onOpen: () => _open(context, s),
                           onMore: () => _more(context, s),
                           onForget: () => speakers.forget(s),
@@ -147,6 +148,7 @@ class _SpeakerCard extends StatelessWidget {
     this.speaker, {
     required this.leader,
     required this.followers,
+    required this.leads,
     required this.onOpen,
     required this.onMore,
     required this.onForget,
@@ -155,6 +157,7 @@ class _SpeakerCard extends StatelessWidget {
   final Speaker speaker;
   final Speaker? leader;
   final List<String> followers;
+  final bool leads;
   final VoidCallback onOpen, onMore, onForget;
 
   @override
@@ -188,10 +191,9 @@ class _SpeakerCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
+                        NameAndBadge(
                           s.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          leads: leads,
                           style: context.texts.titleMedium?.copyWith(fontWeight: FontWeight.w700),
                         ),
                         const SizedBox(height: 2),

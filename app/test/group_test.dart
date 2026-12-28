@@ -5,6 +5,7 @@ import 'package:aria/api/client.dart';
 import 'package:aria/api/status.dart';
 import 'package:aria/speaker.dart';
 import 'package:aria/speakers.dart';
+import 'package:aria/ui/widgets.dart';
 import 'package:flutter/services.dart' show MethodCall, MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -134,12 +135,26 @@ void main() {
     final low = find.widgetWithText(SwitchListTile, 'Low delay');
     await until(() => shown(low) && !t.hasRunningAnimations);
     await t.tap(low);
-    await until(() => shown('About 60 ms behind'));
+    await until(() => shown('Line-in is about 60 ms behind, USB 85'));
 
     await t.pageBack();
-    await until(() => shown('With Kitchen') && !shown('Other speakers'));
+    await until(() => shown('With Kitchen') && !shown('Other speakers') && shown('All 2 speakers'));
+    expect(shown('Leader'), isTrue);
+    // A slider for all, which keeps the difference between them.
+    expect((shown('All 2 speakers'), find.byType(GroupVolume).evaluate().length), (true, 1));
+    final [living, kitchen, _] = s;
+    living.setVolume(60);
+    kitchen.setVolume(40);
+    await until(() => living.volume == 60 && kitchen.volume == 40);
+    final all = find.descendant(of: find.byType(GroupVolume), matching: find.byType(Slider));
+    final slider = t.widget<Slider>(all);
+    slider.onChangeStart!(60);
+    slider.onChanged!(80);
+    await until(() => shown('80'));
+    expect((living.volume, kitchen.volume), (80, 60));
     await t.pageBack();
     await until(() => shown('With Living Room') && shown('Speakers') && !shown('Play together'));
+    expect(find.text('Leader'), findsOneWidget);
     await t.tap(find.text('Kitchen'));
     await until(() => shown('The Paper Boats — Harbour Songs') && shown(find.byTooltip('Next')));
     await t.tap(find.byTooltip('Next')); // the leader's

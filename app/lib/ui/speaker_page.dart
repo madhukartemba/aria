@@ -36,6 +36,40 @@ class _SpeakerPageState extends State<SpeakerPage> {
 
   void _open(Widget page) => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
 
+  /// Of a group there is one more slider, for all of its speakers.
+  Widget _volume() {
+    final leader = widget.speakers.leaderOf(_s) ?? _s;
+    final all = [
+      for (final s in [leader, ...widget.speakers.followersOf(leader)])
+        if (s.reachable) s,
+    ];
+    final group = all.length > 1;
+    Widget name(String text) => Padding(
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
+      child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.dim),
+    );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(6, 8, 6, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (group) name(_s.name),
+            VolumeRow(_s),
+            Room(
+              child: !group
+                  ? const SizedBox(width: double.infinity)
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [name('All ${all.length} speakers'), GroupVolume(all)],
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _together() {
     final leader = widget.speakers.leaderOf(_s), others = widget.speakers.companionsOf(_s);
     final count = _s.status!.group!;
@@ -53,7 +87,7 @@ class _SpeakerPageState extends State<SpeakerPage> {
         child: ListTile(
           enabled: _s.reachable,
           leading: const Icon(Icons.speaker_group_rounded),
-          title: const Text('Play together'),
+          title: NameAndBadge('Play together', leads: widget.speakers.leads(_s)),
           subtitle: Text(with_, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.dim),
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => _open(GroupPage(widget.speakers, leader ?? _s)),
@@ -218,9 +252,7 @@ class _SpeakerPageState extends State<SpeakerPage> {
               ),
             _NowPlaying(_s, widget.speakers.leaderOf(_s)),
             const SizedBox(height: 12),
-            Card(
-              child: Padding(padding: const EdgeInsets.fromLTRB(6, 8, 6, 8), child: VolumeRow(_s)),
-            ),
+            _volume(),
             const SizedBox(height: 12),
             ..._phoneSound(),
             if (_s.status?.group != null) ...[_together(), const SizedBox(height: 12)],

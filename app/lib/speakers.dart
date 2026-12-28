@@ -196,6 +196,9 @@ class Speakers extends ChangeNotifier {
     return at.isEmpty || !s.reachable ? null : _all.where((x) => x != s && x.address == at).firstOrNull;
   }
 
+  /// Whether others play what [s] plays, or will when it does.
+  bool leads(Speaker s) => s.reachable && (s.status?.group ?? 0) > 0 && leaderOf(s) == null;
+
   List<Speaker> followersOf(Speaker s) => [
     if (s.status?.group != 0)
       for (final x in _all)
