@@ -357,6 +357,7 @@ typedef struct flying { struct flying *next; double at; int fd; uint16_t port; s
 static flying_t *s_air;
 static pthread_mutex_t s_air_m = PTHREAD_MUTEX_INITIALIZER;
 static volatile bool s_cut;   // off the network
+static volatile double s_frozen[256];   // until then nothing gets there, by the last byte of the address
 static volatile int s_audio_to[256];   // packets with audio, by the last byte of the address
 
 int sim_bind(int fd, const struct sockaddr *a, socklen_t len)
@@ -382,6 +383,10 @@ ssize_t sim_sendto(int fd, const void *buf, size_t len, int flags, const struct 
     if (!s_base) return sendto(fd, buf, len, flags, to, tolen);
     flying_t *f = malloc(sizeof(*f));
     f->at = pc_us() + 700 - s_jitter * log(rnd()) + (rnd() < 0.02 ? 15000 * rnd() : 0);
+    const int host = ntohl(a->sin_addr.s_addr) & 0xff;
+    static double thaw[256], queued[256];   // then one after the other
+    if (thaw[host] != s_frozen[host]) queued[host] = thaw[host] = s_frozen[host];
+    if (f->at < queued[host]) f->at = queued[host] += 30;
     f->fd = fd;
     f->port = s_base + 4 * (ntohl(a->sin_addr.s_addr) & 0xff) + (ntohs(a->sin_port) == CONFIG_ARIA_SYNC_PORT ? 0 : 1);
     f->len = len;
@@ -666,6 +671,10 @@ int main(int argc, char **argv)
                    a.drift_drops + a.drift_repeats, (unsigned)a.sample_rate, a.bits, s.leader, s.error_us, s.received, s.recovered, s.lost, s.late, s.resyncs);
         } else if (!strcmp(what, "sent")) {   // speaker: how many packets with audio it was sent
             printf("%d\n", s_audio_to[atoi(rest) & 0xff]);
+        } else if (!strcmp(what, "freeze")) {   // speaker, ms: the Wi-Fi to it stands still
+            int to = 0, ms = 0;
+            sscanf(rest, "%d %d", &to, &ms);
+            s_frozen[to & 0xff] = pc_us() + ms * 1e3;
         } else if (!strcmp(what, "saved")) {
             for (char *c = s_nvs; *c; c++) putchar(*c == '\n' ? '|' : *c);
             putchar('\n');

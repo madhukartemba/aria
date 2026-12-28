@@ -46,6 +46,7 @@ static const char *TAG = "sync";
 #define RESEND_MS      25       // before asking again
 #define GOT_US         40000    // between telling the leader what has arrived...
 #define GOT_IDLE_US    200000   // ...and while nothing does
+#define GOT_PACKETS    10       // or so many at once: after a pause the leader waits for it
 #define DIRECT_US      2500000  // the direct way counts as open so long after the last packet
 
 typedef struct {
@@ -627,6 +628,7 @@ static void sync_task(void *arg)
 {
     uint8_t *buf = heap_caps_malloc(1600, MALLOC_CAP_SPIRAM);
     int64_t next_time = 0, next_report = 0, next_got = 0, last_audio = 0;
+    uint32_t told_got = 0;
     int asked = 0;
 #if CONFIG_ARIA_SYNC_PROBE
     probe_init();
@@ -691,9 +693,11 @@ static void sync_task(void *arg)
             send_leader(&t, sizeof(t), P_TIME_REQ);
         }
         request_missing((uint32_t)(now / 1000));
-        if (!S.dec && now >= next_got) {   // it does not send much more than has arrived
+        const uint32_t got = S.any ? S.newest + 1 : 0;
+        if (!S.dec && (now >= next_got || got - told_got >= GOT_PACKETS)) {   // it does not send much more than has arrived
             next_got = now + (now - last_audio < GOT_IDLE_US ? GOT_US : GOT_IDLE_US);
-            got_t g = {.next = S.any ? S.newest + 1 : 0};
+            told_got = got;
+            got_t g = {.next = got};
             send_leader(&g, sizeof(g), P_GOT);
         }
         if (S.dec && S.any && !s_audio_id) begin_audio();

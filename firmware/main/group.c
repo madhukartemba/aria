@@ -79,8 +79,10 @@ typedef struct {
     report_t r;
     int bad;                      // reports in a row with too much lost on the direct way
     int64_t got_us;               // the last P_GOT, 0 = it does not send any
-    uint32_t got, sent;           // one past the newest packet that it has got, that it was sent
-    bool one_more;                // may be sent although too much is on its way
+    uint32_t got;                 // one past the newest packet that it has got
+    uint32_t next;                // the next one for it
+    uint32_t settled;             // before this one nothing is on its way
+    bool one_more;                // may be sent one although too much is on its way
 } member_t;
 
 static SemaphoreHandle_t s_mx;    // the members
@@ -104,8 +106,6 @@ static struct {
     uint32_t rate;
     int frames, format;
     uint32_t seq;                 // next packet
-    uint32_t first;               // the first one that was sent
-    bool begun;
     bool ended;                   // everything has been sent
     int64_t over_at;              // when the last frame has been heard
     int64_t next_hello, next_end;
@@ -473,33 +473,44 @@ static void tell_all(const void *pkt, size_t len, bool audio)
 // An access point goes on trying to deliver what it has got for a speaker that was unplugged: every packet about ten
 // times, at its slowest rate and ahead of all other traffic. Three seconds of audio kept a whole home off the
 // Wi-Fi for minutes. It also gets there with one that hears it badly. So there must never be much on
-// its way. What a speaker misses meanwhile it asks for. Caller holds s_mx.
+// its way. Caller holds s_mx.
 static bool has_room(member_t *m, int64_t now)
 {
     if (!m->got_us) return now - m->heard_us < SILENT_US;
-    const uint32_t got = m->got > L.first ? m->got : L.first;
-    if (m->sent <= got || m->sent - got < L.rate * WINDOW_MS / 1000 / L.frames) return true;
+    if ((int32_t)(m->got - m->settled) > 0) m->settled = m->got;
+    if (m->next < m->settled || m->next - m->settled < L.rate * WINDOW_MS / 1000 / L.frames) return true;
     const bool one = m->one_more;   // one for every P_GOT: when it arrives, all before it is settled
     m->one_more = false;
     return one;
 }
 
-static void tell_audio(const void *pkt, size_t len)
+// Send everybody what is there for them. What has to wait goes out later, in order: the Wi-Fi often stands still
+// for a tenth of a second, and leaving packets out then would only make the speakers ask for them.
+static void tell_audio(int64_t now)
 {
-    uint32_t to[GROUP_MAX];
-    int n = 0;
-    int64_t now = esp_timer_get_time();
-    if (!L.begun) L.first = L.seq;
-    L.begun = true;
-    xSemaphoreTake(s_mx, portMAX_DELAY);
-    for (int i = 0; i < s_n; i++) {
+    const uint32_t oldest = L.seq > SENT ? L.seq - SENT : 0;
+    for (int i = 0; i < GROUP_MAX; i++) {
+        uint32_t seqs[BURST], ip = 0;
+        int n = 0;
+        xSemaphoreTake(s_mx, portMAX_DELAY);
         member_t *m = &s_m[i];
-        if (!m->confirmed || !alive(m, now) || !has_room(m, now)) continue;
-        m->sent = L.seq + 1;
-        to[n++] = m->ip;
+        if (i < s_n && m->confirmed && alive(m, now)) {
+            ip = m->ip;
+            if (m->next < oldest) m->next = m->settled = oldest;
+            while (n < BURST && m->next < L.seq) {
+                const sent_t *s = &s_sent[m->next % SENT];   // only this task writes them
+                if (!s->len || s->seq != m->next || ((const audio_pkt_t *)s->data)->play_at < now + LATE_US) {
+                    m->next++;
+                    m->settled++;
+                    continue;
+                }
+                if (!has_room(m, now)) break;
+                seqs[n++] = m->next++;
+            }
+        }
+        xSemaphoreGive(s_mx);
+        for (int k = 0; k < n; k++) tell(ip, s_sent[seqs[k] % SENT].data, s_sent[seqs[k] % SENT].len);
     }
-    xSemaphoreGive(s_mx);
-    for (int i = 0; i < n; i++) tell(to[i], pkt, len);
 }
 
 static void new_session(const audio_tap_t *t)
@@ -518,7 +529,7 @@ static void new_session(const audio_tap_t *t)
     for (int i = 0; i < SENT; i++) s_sent[i].len = 0;
     xSemaphoreGive(s_sent_mx);
     xSemaphoreTake(s_mx, portMAX_DELAY);
-    for (int i = 0; i < s_n; i++) s_m[i].got = s_m[i].sent = 0;
+    for (int i = 0; i < s_n; i++) s_m[i].got = s_m[i].next = s_m[i].settled = 0;
     xSemaphoreGive(s_mx);
 }
 
@@ -580,7 +591,6 @@ static void send_audio(const audio_tap_t *t, int64_t now)
             s->seq = L.seq;
             s->len = sizeof(audio_pkt_t) + L.frames * (L.format == FMT_S24 ? 6 : 4);
             xSemaphoreGive(s_sent_mx);
-            tell_audio(p, s->len);   // only this task writes to it
             L.seq++;
             L.over_at = at + own_delay + (int64_t)L.frames * 1000000 / L.rate;
         }
@@ -809,6 +819,7 @@ static void group_task(void *arg)
         else
 #endif
         if (t.line && t.line == L.line) send_audio(&t, now);
+        if (L.id && L.format != FMT_CODED) tell_audio(now);
         send_ends(now);
         search_if_needed(now);
     }

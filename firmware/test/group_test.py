@@ -334,6 +334,28 @@ def vanish(t):
     t.compare(a, c, 1000, 1000 + 48000 * 20, 300, "speaker 3", bits=24)
 
 
+def freeze(t):
+    """The Wi-Fi to one speaker stands still for a moment, again and again: nothing is lost or sent twice."""
+    a, b, c = t.group([10, -12, 25], loss=0, jitter=20)
+    time.sleep(1)   # they learn the clock
+    a.tell("play 48000 24 pull 0 1000 20 1000")
+    time.sleep(4)
+    before = int(a.ask("sent 2")), int(a.ask("sent 3")), b.stats()
+    for ms in [60, 100, 140, 150, 120, 150, 90, 150, 130, 150]:
+        a.tell(f"freeze 2 {ms}")
+        b.tell(f"freeze 1 {ms}")
+        time.sleep(1)
+    st = b.stats()
+    one, two = int(a.ask("sent 2")) - before[0], int(a.ask("sent 3")) - before[1]
+    t.check(st["lost"] == before[2]["lost"] and st["resyncs"] == 0, f"nothing lost: {st}")
+    t.check(abs(one - two) < 60, f"{one} packets to it, {two} to the other one")
+    again = st["recovered"] - c.stats()["recovered"]   # both have the odd one that is overtaken
+    t.check(again < 30, f"{again} more had to be sent again than to the other one")
+    time.sleep(9)
+    for x in t.speakers: x.quit()
+    t.whole(b, 1000, 1000 + 48000 * 20, "speaker 2")
+
+
 def delay(t):
     """Something slow is connected to a speaker's output: it plays that much before the others."""
     a, b, c = t.group([15, -20, 10])
@@ -490,7 +512,7 @@ def lowoff(t):
     t.check(on["direct"] and all(m["direct"] and m["state"] == "playing" for m in on["members"]), f"directly again: {on}")
 
 
-TESTS = [airplay, hires, seek, usb, join, restart, resume, unread, vanish, delay, low, usblow, lowoff]
+TESTS = [airplay, hires, seek, usb, join, restart, resume, unread, vanish, freeze, delay, low, usblow, lowoff]
 
 
 def main():
