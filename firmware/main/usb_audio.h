@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stdint.h>
 #include "esp_err.h"
 
 // USB audio: the native USB port (marked "PROG") acts as a USB speaker (UAC2,
@@ -15,3 +16,4 @@ typedef enum { USB_KEY_PLAYPAUSE, USB_KEY_NEXT, USB_KEY_PREV } usb_key_t;
 bool usb_audio_has_keys(void);
 bool usb_audio_key(usb_key_t key);
 const char *usb_audio_host(void);  // guessed host OS: "macos", "other", "unknown"; "" unplugged
+uint32_t usb_audio_lost(void);     // frames that were taken from the driver too late, since the start

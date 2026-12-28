@@ -90,7 +90,7 @@ menu "USB Device UAC"
             config UAC_SPK_TASK_PRIORITY
                 int "SPK task priority"
                 default 5
-                range 1 15
+                range 1 24
                 depends on UAC_SPEAKER_CHANNEL_NUM != 0
 
             config UAC_SPK_TASK_CORE

@@ -262,7 +262,7 @@ static esp_err_t status_get(httpd_req_t *req)
              "\"sample_rate\":%lu,\"bits\":%u,\"paused\":%s,\"muted\":%s,"
              "\"ip\":\"%s\",\"ssid\":\"%s\",\"hostname\":\"%s\",\"setup_ap\":\"%s\","
              "\"join\":\"%s\",\"join_reason\":%d,\"rssi\":%d,\"uptime_s\":%lld,"
-             "\"usb\":{\"enabled\":%s,\"state\":\"%s\",\"host\":\"%s\"},"
+             "\"usb\":{\"enabled\":%s,\"state\":\"%s\",\"host\":\"%s\",\"lost\":%lu},"
              "\"live\":%s,%s\"sleep_s\":%d,\"chime\":%s,\"eq\":%s,\"display\":{\"present\":%s,\"brightness\":%d},"
              "\"control\":{\"source\":\"%s\",\"playing\":%s,\"next\":%s,\"prev\":%s,\"seek\":%s,"
              "\"pos_ms\":%lu,\"dur_ms\":%lu},"
@@ -285,6 +285,7 @@ static esp_err_t status_get(httpd_req_t *req)
              net_ip(), ssid_js, net_hostname(), net_setup_ap(),
              JOIN_NAMES[join], join_reason, net_rssi(), esp_timer_get_time() / 1000000,
              usb_audio_enabled() ? "true" : "false", usb_audio_state(), usb_audio_host(),
+             (unsigned long)usb_audio_lost(),
              live, linein, sleep_left_s(), audio_chime_enabled() ? "true" : "false", eq_enabled() ? "true" : "false",
              display_present() ? "true" : "false", display_get_brightness(),
              tr.source, tr.playing ? "true" : "false", tr.next ? "true" : "false",

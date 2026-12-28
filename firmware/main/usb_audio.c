@@ -239,6 +239,11 @@ bool usb_audio_key(usb_key_t key)
     return usb_audio_has_keys() && uac_device_press_key(USAGE[key]);
 }
 
+uint32_t usb_audio_lost(void)
+{
+    return s_started ? uac_device_lost_frames() : 0;
+}
+
 const char *usb_audio_host(void)
 {
     if (!s_started || !tud_mounted()) return "";

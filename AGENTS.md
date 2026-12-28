@@ -166,7 +166,8 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 
 USB specifics: the component's `output_cb` gets what arrived since the last call
 (~1 ms) from its own task and must not block (meanwhile packets wait in TinyUSB's
-~10 ms FIFO). The host picks 44.1 or 48 kHz; a change restarts the session at the new
+~10 ms FIFO; `usb.lost` in `/status` counts the frames that did not fit and must not grow). Its task has priority 20: at 12 lwIP and
+sending to a group kept it waiting, which lost sound on all speakers of the group. The host picks 44.1 or 48 kHz; a change restarts the session at the new
 rate. Higher rates at 24-bit do not fit the S3's 1 KB USB FIFO. `usb_audio.c` sets the
 feedback endpoint from the averaged buffer level (target `prebuffer_ms`, ±0.5%), so
 the host follows the DAC clock and `drift_*` stay flat; the feedback format (10.14
@@ -301,7 +302,8 @@ group only the leader fades: the others play on until the pause.
 - `/status` counters to watch: `underruns`, `drift_drops`, `drift_repeats`,
   `buffered_ms` vs `target_ms`, `airplay.lost`, `dlna.state`.
 - USB audio through a VM's USB passthrough (QEMU) can inject stale samples into
-  silent packets; judge silence and glitch behaviour from a real host.
+  silent packets; judge silence and glitch behaviour from a real host. With `isobsize=1,isobufs=48` on QEMU's
+  `usb-host` device every sample arrives as it was sent (it misplaces packets of different sizes in one transfer).
 
 - `idf.py menuconfig` options `FREERTOS_USE_TRACE_FACILITY` and
   `FREERTOS_GENERATE_RUN_TIME_STATS` add `GET /api/tasks`: CPU share since the last call
