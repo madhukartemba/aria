@@ -435,7 +435,9 @@ static void on_direct(const uint8_t *data, int len)   // Wi-Fi task
         return;
     }
     if (h->type == P_TIME_REQ) return;   // another follower's
-    d->at = s_direct_us = esp_timer_get_time();
+    d->at = esp_timer_get_time();
+    // Not the answers to our own questions: we would go on asking for good after the leader has stopped
+    if (h->type == P_DIRECT || h->type == P_BEACON) s_direct_us = d->at;
     if (h->type != P_DIRECT && h->type != P_TIME_RESP) return;
     d->len = len;
     memcpy(d->data, data, len);

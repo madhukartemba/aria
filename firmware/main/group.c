@@ -558,7 +558,7 @@ static void on_direct(const uint8_t *data, int len)   // Wi-Fi task
 {
     const time_req_t *r = (const time_req_t *)data;
     if (len != (int)sizeof(*r) || r->h.magic[0] != 'A' || r->h.magic[1] != 'S' || r->h.version != 1 ||
-        r->h.type != P_TIME_REQ || !L.id || r->h.session != L.id) {
+        r->h.type != P_TIME_REQ || !s_low || !L.id || r->h.session != L.id) {
         return;
     }
     asked_t a = {r->t1, esp_timer_get_time()};

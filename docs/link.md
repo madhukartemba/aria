@@ -81,6 +81,10 @@ once there is a group), or `POST /api/group?low=1` on the leader.
 - If somebody no longer hears it, or loses more than 5 % of the pieces for four seconds, line-in goes over the router again, for a minute at least.
 - The questions about the time go directly as well while beacons arrive. Over the router they took longer and unevenly while the direct
   packets kept the channel busy, and after 15 s the followers were off by up to 2.6 ms and started again and again.
+- Only beacons and sound count as a sign that the direct way is open, not the answers to these questions. Until 2026-12-28 they did, and
+  after switching off the others went on asking, and the leader answering, for good (`lowoff` in `group_test.py`).
+- Raw packets next to the group's full stream over the router, two S3-PRO, 8 minutes: 110,000 from the leader and 33,000 from the other
+  speaker, the network stayed up. 31 times on and off during line-in as well.
 - The largest output delay in the group comes on top.
 - Memory: 10 KB of internal RAM while off, 25 to 30 while on.
 - Open: after the output has skipped something, line-in may stay up to 30 ms later (`EXTRA_MS` in `linein.c`).

@@ -446,7 +446,30 @@ def usblow(t):
     same_waves(t, a, ((b, 0), (c, 0)), 150, 290)
 
 
-TESTS = [airplay, hires, seek, usb, join, restart, resume, unread, delay, low, usblow]
+def lowoff(t):
+    """Low delay switched off and on again while line-in plays."""
+    a, b, c = t.group([20, -15, 6])
+    a.tell("low 1")
+    a.tell("air 5")
+    time.sleep(1)
+    a.tell("line 48000")
+    time.sleep(8)
+    on = json.loads(a.ask("json"))
+    t.check(on["direct"] and all(m["direct"] for m in on["members"]), f"it goes directly: {on}")
+    a.tell("low 0")
+    time.sleep(8)
+    off = json.loads(a.ask("json"))
+    t.check(not off["direct"] and all(m["state"] == "playing" for m in off["members"]) and a.stats()["buffered_ms"] > 200,
+            f"over the router: {off}")
+    # They took the answers to their own questions for a sign that the direct way is still open, and so never stopped asking
+    t.check(not any(m["direct"] for m in off["members"]), f"nothing is sent directly any more: {off}")
+    a.tell("low 1")
+    time.sleep(8)
+    on = json.loads(a.ask("json"))
+    t.check(on["direct"] and all(m["direct"] and m["state"] == "playing" for m in on["members"]), f"directly again: {on}")
+
+
+TESTS = [airplay, hires, seek, usb, join, restart, resume, unread, delay, low, usblow, lowoff]
 
 
 def main():
@@ -468,9 +491,11 @@ def main():
                 s.log.close()
     awake = shutil.which("caffeinate")   # a Mac that goes to sleep stops all speakers
     awake = awake and subprocess.Popen([awake, "-i", "-w", str(os.getpid())])
-    for alone in False, True:   # the coding of `low` and `usblow` needs the computer, the others mostly wait
-        threads = [threading.Thread(target=one, args=ft) for ft in run if (ft[0] in (low, usblow)) == alone]
-        for th in threads: th.start()
+    for alone in False, True:   # coding needs the computer, the others mostly wait
+        threads = [threading.Thread(target=one, args=ft) for ft in run if (ft[0] in (low, usblow, lowoff)) == alone]
+        for th in threads:
+            th.start()
+            if alone: th.join()
         for th in threads: th.join()
     failed = 0
     for _, t in run:
