@@ -54,7 +54,7 @@ static const char *TAG = "group";
 #define END_US         50000
 #define ALIVE_US       3000000    // heard from a member since then
 #define SEARCH_US      20000000   // between searches for members that are away
-// Low delay (docs/link.md): line-in goes straight to the others
+// Low delay (docs/link.md): line-in and USB go straight to the others
 #define LOW_LEAD_MS    25         // instead of LEAD_MS; the output's own buffers come on top
 #define LOW_STEP_MS    20
 #define BEACON_US      500000
@@ -82,7 +82,7 @@ static SemaphoreHandle_t s_mx;    // the members
 static member_t s_m[GROUP_MAX];
 static int s_n;
 static uint32_t s_lead_ms = LEAD_MS;   // how far ahead of our own output we send
-static uint32_t s_low_ms;         // the same for line-in on the direct way; 0 = it takes the router as well
+static uint32_t s_low_ms;         // the same for line-in and USB on the direct way; 0 = they take the router as well
 static bool s_low;                // the setting
 static int64_t s_low_not_before;
 static uint32_t s_gone[2 * GROUP_MAX];   // addresses that have just left: tell them to stop
@@ -374,7 +374,7 @@ static void fit_lead(bool plays, int64_t now)
         audio_tap_enable(lead, s_low_ms);
     }
 #if CONFIG_ARIA_LOW_DELAY
-    // Only while everybody who is there hears us. Changing it breaks line-in off for a moment.
+    // Only while everybody who is there hears us. Changing it breaks them off for a moment.
     static int64_t deaf;      // when somebody did not, last
     bool any = false, all = s_low && s_n;
     for (int i = 0; i < s_n; i++) {
@@ -403,7 +403,7 @@ static void fit_lead(bool plays, int64_t now)
     }
     if (low && !s_low_ms) link_enc_init(&C->enc, 48000);   // the first time it makes its tables, which takes a while
     if (low != s_low_ms && (!plays || !s_low_ms || !low || low > s_low_ms)) {
-        ESP_LOGI(TAG, "line-in: %" PRIu32 " ms ahead%s", low ? low : s_lead_ms, low ? ", directly" : "");
+        ESP_LOGI(TAG, "line-in and USB: %" PRIu32 " ms ahead%s", low ? low : s_lead_ms, low ? ", directly" : "");
         if (low && !s_low_ms) direct_prepare();
         s_low_ms = low;
         for (int i = 0; i < s_n; i++) s_m[i].bad = 0;

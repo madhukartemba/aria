@@ -196,12 +196,14 @@ static int s_adjusting;             // +1 dropping, -1 repeating, 0 none
 
 // What is being played, for a group's leader (audio_tap_*); guarded by s_lock.
 #define TAP_MARGIN_MS  50        // buffered on top of the lead
+#define LOW_MARGIN_MS  25        // the same with a low delay, for a source with a clock of its own
 #define TAP_ROOM_MS    250       // that a source may fill above its level
 #define TAP_JUMP_US    2000      // off by more: the output skipped buffers
 static volatile uint32_t s_tap_lead_ms;   // 0 = off. The current session's: one of these two
 static uint32_t s_tap_normal_ms, s_tap_low_ms;
 static bool s_tap_low;           // it is the low one
 static bool s_from_adc;          // the session is line-in
+static bool s_may_low;           // it, or another one that wants a short delay (cfg.low)
 static uint32_t s_own_prebuf_ms; // what the session asked for
 static struct {
     bool on;
@@ -689,7 +691,7 @@ static void line_begin(int64_t start_us, bool wait)
 
 static void tap_choose(void)
 {
-    s_tap_low = s_tap_normal_ms && s_tap_low_ms && s_from_adc;
+    s_tap_low = s_tap_normal_ms && s_tap_low_ms && s_may_low;
     s_tap_lead_ms = s_tap_low ? s_tap_low_ms : s_tap_normal_ms;
 }
 
@@ -697,7 +699,9 @@ static void tap_choose(void)
 static void tap_levels(void)
 {
     size_t least = MS_TO_BYTES(s_tap_lead_ms + TAP_MARGIN_MS);
-    if (s_tap_low) least = MS_TO_BYTES(s_tap_lead_ms) + CHUNK_FRAMES * BYTES_PER_FRAME;   // it comes in chunks, by our own clock
+    if (s_tap_low) {   // line-in comes in chunks, by our own clock
+        least = MS_TO_BYTES(s_tap_lead_ms) + (s_from_adc ? CHUNK_FRAMES * BYTES_PER_FRAME : MS_TO_BYTES(LOW_MARGIN_MS));
+    }
     if (s_prebuf_bytes < least) s_prebuf_bytes = least;
     if (s_max_fill_bytes < s_prebuf_bytes + MS_TO_BYTES(TAP_ROOM_MS)) {
         s_max_fill_bytes = s_prebuf_bytes + MS_TO_BYTES(TAP_ROOM_MS);
@@ -812,6 +816,7 @@ uint32_t audio_stream_begin(const audio_stream_cfg_t *cfg)
     if (s_prebuf_bytes > s_max_fill_bytes) s_prebuf_bytes = s_max_fill_bytes;
     s_own_prebuf_ms = cfg->prebuffer_ms;
     s_from_adc = cfg->direct;
+    s_may_low = cfg->direct || cfg->low;
     tap_choose();
     if (s_tap_lead_ms && !cfg->render) tap_levels();
     s_drift_correct = cfg->drift_correct;
@@ -1360,6 +1365,8 @@ static void track_write(const int32_t *pcm)
     xSemaphoreTake(s_lock, portMAX_DELAY);
     if (s_line.on && s_mix) {
         int64_t ahead = (int64_t)(s_tap_lead_ms + TRACK_AHEAD_MS) * s_rate / 1000;
+        // With a low delay everything in the buffer is sent at once
+        if (s_tap_low) ahead = (int64_t)(s_prebuf_bytes / BYTES_PER_FRAME) + TRACK_AHEAD_MS * s_rate / 1000;
         if (s_track_line != s_line.id || s_track_to < s_line.pos + ahead - CHUNK_FRAMES * 3 || s_track_to > s_line.pos + ahead + CHUNK_FRAMES * 3) {
             s_track_line = s_line.id;
             s_track_from = s_track_to = s_line.pos + ahead;   // begins, or somebody was held up

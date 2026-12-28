@@ -373,6 +373,26 @@ def waves(speaker):
     return out
 
 
+def same_waves(t, a, others, first, last):
+    """Whether the others play what `a` does, at the same time. `others`: (speaker, how much earlier, us);
+    from the tenth of a second `first` after its beginning to `last`"""
+    wa = waves(a)
+    for x, early in others:
+        w, errors, rest, seen = waves(x), [], [], 0
+        for k in sorted(set(wa) & set(w)):
+            if not min(wa) + first < k < min(wa) + last or wa[k][2][0] < 0.45: continue
+            seen += 1
+            # 1000 Hz says it to the microsecond, 330 Hz which of its periods
+            turn = lambda i, hz: ((w[k][i] - wa[k][i]) / (2 * math.pi) * 1e6 / hz - early + 5e5 / hz) % (1e6 / hz) - 5e5 / hz
+            fine, rough = turn(0, 1000), turn(1, 330)
+            errors.append(fine if abs(rough - fine) < 300 else rough)
+            rest.append(max(0.0, w[k][3]))
+        t.check(seen > (last - first) * 5 // 8 and max(map(abs, errors), default=1e9) < 300,
+                f"speaker {x.no}: at most {max(errors, key=abs, default=0):+.0f} us off in {seen} tenths of a second")
+        good = sorted(rest)[len(rest) * 8 // 10] if rest else 1
+        t.check(good < 0.25 * 1e-3, f"speaker {x.no}: noise {10 * math.log10(good / 0.25 + 1e-12):.0f} dB")
+
+
 def low(t):
     """Line-in straight to the others, coded: a short delay, in time, a lost packet does not matter."""
     a, b, c = t.group([14, -21, 9])
@@ -401,26 +421,32 @@ def low(t):
     st = a.stats()
     t.check(st["buffered_ms"] > 200 and b.stats()["source"] == "sync", f"other music as before: {st}")
     for x in t.speakers: x.quit()
-    wa, wb, wc = waves(a), waves(b), waves(c)
-    end = min(wa) + 110
-    for x, w, early in ((b, wb, 40000), (c, wc, 0)):
-        errors, rest, seen = [], [], 0
-        for k in sorted(set(wa) & set(w)):
-            if not min(wa) + 70 < k < end or wa[k][2][0] < 0.45: continue
-            seen += 1
-            # 1000 Hz says it to the microsecond, 330 Hz which of its periods
-            turn = lambda i, hz: ((w[k][i] - wa[k][i]) / (2 * math.pi) * 1e6 / hz - early + 5e5 / hz) % (1e6 / hz) - 5e5 / hz
-            fine, rough = turn(0, 1000), turn(1, 330)
-            errors.append(fine if abs(rough - fine) < 300 else rough)
-            rest.append(max(0.0, w[k][3]))
-        t.check(seen > 25 and max(map(abs, errors), default=1e9) < 300,
-                f"speaker {x.no}: at most {max(errors, key=abs, default=0):+.0f} us off in {seen} tenths of a second")
-        good = sorted(rest)[len(rest) * 8 // 10] if rest else 1
-        t.check(good < 0.25 * 1e-3, f"speaker {x.no}: noise {10 * math.log10(good / 0.25 + 1e-12):.0f} dB")
+    same_waves(t, a, ((b, 40000), (c, 0)), 70, 110)
     t.check(before[0] <= 6 and before[1] <= 6, f"made up {before} of 1900 pieces with 5 % of the packets lost")
 
 
-TESTS = [airplay, hires, seek, usb, join, restart, resume, unread, delay, low]
+def usblow(t):
+    """The same with USB: a computer with its own clock, which begins before there is a group."""
+    a, b, c = t.group([30, -30, 12], lead=False)
+    for x in (a, b, c): x.tell("wave")
+    a.tell("low 1")
+    a.tell("air 5")
+    a.tell("usb 48000 -70")
+    time.sleep(3)
+    alone = a.stats()
+    t.check(a.ask("group 10.77.0.2 10.77.0.3") == "ok", "grouped while playing")
+    time.sleep(27)
+    j, sa, sb = json.loads(a.ask("json")), a.stats(), b.stats()
+    t.check(j["direct"] and all(m["direct"] and m["state"] == "playing" for m in j["members"]), f"it goes directly: {j}")
+    t.check(sa["target_ms"] == alone["target_ms"] == 50 and 30 < sa["buffered_ms"] < 80 and sa["underruns"] == 0,
+            f"no more buffered than alone: {alone['buffered_ms']} ms, now {sa}")
+    # Not its resyncs: a PC is sometimes too late for the buffer that is played next, with line-in as well
+    t.check(sb["lost"] <= 10, f"follower {sb}")
+    for x in t.speakers: x.quit()
+    same_waves(t, a, ((b, 0), (c, 0)), 150, 290)
+
+
+TESTS = [airplay, hires, seek, usb, join, restart, resume, unread, delay, low, usblow]
 
 
 def main():
@@ -442,8 +468,8 @@ def main():
                 s.log.close()
     awake = shutil.which("caffeinate")   # a Mac that goes to sleep stops all speakers
     awake = awake and subprocess.Popen([awake, "-i", "-w", str(os.getpid())])
-    for alone in False, True:   # the coding of `low` needs the computer, the others mostly wait
-        threads = [threading.Thread(target=one, args=ft) for ft in run if (ft[0] is low) == alone]
+    for alone in False, True:   # the coding of `low` and `usblow` needs the computer, the others mostly wait
+        threads = [threading.Thread(target=one, args=ft) for ft in run if (ft[0] in (low, usblow)) == alone]
         for th in threads: th.start()
         for th in threads: th.join()
     failed = 0

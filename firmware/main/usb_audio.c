@@ -41,6 +41,7 @@ static const audio_stream_cfg_t USB_CFG = {
     .prebuffer_ms = 50,
     .max_fill_ms = 250,
     .drift_correct = true,
+    .low = true,
 #if BPS == 3
     .format = AUDIO_FMT_S24_3LE,
 #else
@@ -99,7 +100,7 @@ static void update_feedback(void)
         s_fb_level = level;
     }
     s_fb_level += (level - s_fb_level) * FB_EMA_ALPHA;
-    float target = (float)s_rate * st.target_ms / 1000;   // more than USB_CFG's in a group
+    float target = (float)s_rate * st.target_ms / 1000;   // more than USB_CFG's in a group without "Low delay"
     // frames per second to add, as 16.16 frames per ms
     float adjust = (target - s_fb_level) / FB_CORRECT_S / 1000 * 65536;
     float limit = (float)nominal * FB_MAX_PPM / 1e6f;

@@ -160,7 +160,7 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 | `dlna.c`, `dlna_player.c`, `dlna_xml.h` | UPnP MediaRenderer on 49152 | SSDP, SOAP for AVTransport / RenderingControl / ConnectionManager, GENA events; the player streams HTTP(S) and decodes with `esp_audio_codec`; seek via HTTP Range |
 | `sync.c`, `sync_core.c` | Follower of a leader that plays in time on several speakers, UDP 7778 | `docs/sync.md`; `/status` has `sync.error_us` |
 | `group.c` | Not a source: the leader. Sends what this speaker plays to the others of its group | `docs/sync.md`, `sync_proto.h` |
-| `direct.c`, `link_codec.c` | Not a source: line-in straight to the group with a low delay, without the router, coded | `docs/link.md`. Never use `esp_now_send()`, it hangs Wi-Fi. Memory is only taken while it is on. The followers' decoder runs in the audio task |
+| `direct.c`, `link_codec.c` | Not a source: line-in and USB (`cfg.low`) straight to the group with a low delay, without the router, coded | `docs/link.md`. Never use `esp_now_send()`, it hangs Wi-Fi. Memory is only taken while it is on. The followers' decoder runs in the audio task |
 | `linein.c` | Line-in: PCM1808 ADC | On I2S0 as well, full duplex, so ADC and DAC share the clocks and never drift. Starts on sound (above -50 dBFS), ends after 20 s below -66; otherwise like USB. Plays without a stream buffer, see Direct below. Uses the rate the clock has, since the ADC starts over after a change. Off by default (NVS `device`/`line_in`); while on, the clocks do not stop when idle. The ADC's master clock is off above 48 kHz: at 96 kHz it breaks Wi-Fi (harmonics), so line-in cannot interrupt such music |
 | `usb_audio.c` | USB Audio Class 2 speaker (`components/usb_device_uac`) | 44.1/48 kHz, 24-bit; see below |
 
@@ -258,7 +258,7 @@ group only the leader fades: the others play on until the pause.
 - No media session or notification for the speaker, on purpose: it took over the phone's volume keys and showed a second player.
 - `phone_sound.dart` + `PhoneSound.kt`, `PhoneSoundService.kt`: what other apps play, captured (`AudioPlaybackCapture`) and sent to
   the TCP port, or with "Low delay" as UDP packets to `live.c`; without an answer in 1.5 s, or with a group, it goes on over TCP by itself. Of its delay about 80 ms are Android's (`phone_ms` in `/status`): the capture keeps a queue 59 ms full on purpose (`MonoPipe`'s setpoint in the remote submix), at every rate, and a new recording only empties it for some seconds. Never add a virtual display: Android 15 and newer stop the capture at the lock screen if there is one. The captured
-  level does not depend on the phone's volume, which is 0 meanwhile. Its notification has the speaker's volume (`SpeakerVolume.kt`): a bar to tap on
+  level does not depend on the phone's volume, which is 0 meanwhile. Its notification has the speaker's volume, and in a group that of all of them, as `GroupVolume` in `ui/widgets.dart` does it (`SpeakerVolume.kt`): a bar to tap on
   and two buttons, since Android gives a slider only to media sessions, see above. `fake_speaker.py --stream FILE` keeps what arrives.
 - `setup_wifi.dart` + `SetupWifi.kt`: joins `Aria-Setup-XXXX` for the app only and binds its sockets to it.
 - Black and white like the display, light and dark (`ui/theme.dart`); keep it in step with the web app's variables. Only errors have a colour.

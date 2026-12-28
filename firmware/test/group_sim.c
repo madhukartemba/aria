@@ -587,6 +587,24 @@ static void *line_thread(void *arg)
     return NULL;
 }
 
+// What usb_audio.c does with a computer that ignores the feedback: the same sines, by a clock of its own.
+static void *usb_thread(void *arg)
+{
+    int gen = s_src_gen;
+    typeof(s_src) c = s_src;
+    static int32_t pcm[48 * 2];
+    double start = pc_us();
+    for (uint64_t n = 0; gen == s_src_gen;) {
+        for (int i = 0; i < 48; i++, n++) {
+            pcm[2 * i] = (int32_t)(0.5 * 2147483648.0 * sin(2 * M_PI * fmod(n * 1000.0 / c.rate, 1)));
+            pcm[2 * i + 1] = (int32_t)(0.5 * 2147483648.0 * sin(2 * M_PI * fmod(n * 330.0 / c.rate, 1)));
+        }
+        sleep_until(start + n * 1e6 / (c.rate * (1 + c.ppm * 1e-6)));
+        audio_write(c.id, pcm, sizeof(pcm), 0);
+    }
+    return NULL;
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 7) return 1;
@@ -667,6 +685,13 @@ int main(int argc, char **argv)
                 .sample_rate = s_src.rate, .format = AUDIO_FMT_S32, .bits = 24, .direct = true};
             s_src.id = audio_stream_begin(&cfg);
             pthread_create(&th, NULL, line_thread, NULL);
+        } else if (!strcmp(what, "usb")) {   // rate ppm
+            s_src_gen++;
+            sscanf(rest, "%u %lf", &s_src.rate, &s_src.ppm);
+            const audio_stream_cfg_t cfg = {.source = "usb", .prebuffer_ms = 50, .max_fill_ms = 250, .drift_correct = true,
+                .sample_rate = s_src.rate, .format = AUDIO_FMT_S32, .bits = 24, .low = true};
+            s_src.id = audio_stream_begin(&cfg);
+            pthread_create(&th, NULL, usb_thread, NULL);
         } else if (!strcmp(what, "wave")) {
             char name[300];
             snprintf(name, sizeof(name), "%s.wave", argv[6]);

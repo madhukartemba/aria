@@ -126,9 +126,9 @@ class _GroupPageState extends State<GroupPage> {
 
   String _lowNote(bool phone) => switch (_group) {
     Group(low: true) when phone => 'Not while this phone plays along',
-    Group(low: true, direct: true) => 'About 60 ms behind',
+    Group(low: true, direct: true) => 'Line-in is about 60 ms behind, USB 85',
     Group(low: true) => 'Not all speakers reach each other directly yet',
-    _ => 'For TV, games and instruments: about 60 ms behind instead of 280',
+    _ => 'For films, games and instruments: less than 0.1 s behind instead of 0.3',
   };
 
   String _phoneNote(GroupMember? m) => switch (m?.state) {
@@ -186,7 +186,7 @@ class _GroupPageState extends State<GroupPage> {
                 padding: const EdgeInsets.fromLTRB(6, 0, 6, 16),
                 child: Text(
                   'What ${_leader.name} plays is heard on every speaker you tick.'
-                  '${_leader.status?.activeSource == 'usb' ? ' Sound from USB is then a quarter of a second late, too much for films.' : ''}',
+                  '${_leader.status?.activeSource == 'usb' && !(_group?.low == true && _group!.direct) ? ' Sound from USB is then a quarter of a second late, too much for films.' : ''}',
                   style: context.dim,
                 ),
               ),
@@ -196,7 +196,7 @@ class _GroupPageState extends State<GroupPage> {
                     ListTile(
                       horizontalTitleGap: 31, // the text starts where the volume's line does
                       leading: Icon(Icons.speaker_rounded, color: context.colours.primary),
-                      title: Text(_leader.name),
+                      title: NameAndBadge(_leader.name, leads: chosen.isNotEmpty),
                       subtitle: Text(describe(_leader).title, style: context.dim),
                     ),
                     Padding(padding: const EdgeInsets.fromLTRB(6, 0, 6, 8), child: VolumeRow(_leader)),
@@ -220,12 +220,12 @@ class _GroupPageState extends State<GroupPage> {
                       ),
               ),
               Room(
-                child: group?.low == null || chosen.isEmpty || _leader.status?.lineIn != true
+                child: group?.low == null || chosen.isEmpty
                     ? const SizedBox(width: double.infinity)
                     : Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const Heading('Line-in'),
+                          const Heading('Line-in and USB'),
                           Card(
                             child: SwitchListTile(
                               secondary: const Icon(Icons.bolt_rounded),

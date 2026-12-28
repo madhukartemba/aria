@@ -66,12 +66,15 @@ listening test.
 A blind test with the user on 2026-12-28 (original against codec, 9 pieces): in 10 rounds with this codec the answer was "can't tell"
 every time; with Opus 11 of 13 times, and right twice.
 
-## Low delay for a group's line-in
+## Low delay for a group's line-in and USB
 
 Works on two S3-PRO since 2026-12-28. Off by default: **Low delay** in the app's "Play together" and in the web app's settings (both
-once line-in is on and there is a group), or `POST /api/group?low=1` on the leader.
+once there is a group), or `POST /api/group?low=1` on the leader.
 
-- Only line-in, the one source for which it matters. Reports and the rest stay on the router.
+- Only line-in and USB, the sources for which it matters (`cfg.direct` and `cfg.low` in `audio.h`). Reports and the rest stay on the
+  router. DLNA and AirPlay have seconds of buffer of their own; the phone's sound has 80 ms of Android's and would go through the air twice.
+- USB keeps its 50 ms of buffer (`LOW_MARGIN_MS`), as without a group, because the computer has a clock of its own. Its pieces are sent as
+  soon as they arrive, so they have 25 ms more time than line-in's.
 - The leader sends a beacon every 500 ms, and the others say in their reports whether they hear it (`direct`). When all that are there have
   heard it for two seconds, the next line-in goes directly (`FMT_CODED`, `P_DIRECT`): 25 ms of lead instead of 200, no margin in the buffer,
   and the followers render into the buffer played next. The phone cannot do it: with it in the group all stays on the router.
@@ -86,3 +89,7 @@ Measured with two speakers in one home, twice three to four minutes at 44.1 kHz:
 (`linein.delay_ms`) instead of 281 to 287; the follower within 0.02 ms of its time in one run and 0.08 ms in the other, by its own
 reckoning; no restarts, no underruns; 10 of 33,000 and 24 of 39,000 pieces made up. Not tried: greater distances, more than two
 speakers, a Wi-Fi under heavy load.
+
+USB from a Linux computer, 3.5 minutes at 48 kHz and half a minute at 44.1: 48 ms in the buffer instead of 248, so about 85 ms with the
+output's own 33 instead of 280; followers within 0.06 ms, no underruns, no restarts, 10 of 38,000 pieces made up, 8 of them at the start.
+A made-up computer that ignores the feedback and is 80 ppm too fast: the same (the leader's DAC follows it).
