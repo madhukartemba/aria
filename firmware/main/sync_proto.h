@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { P_HELLO = 1, P_AUDIO, P_END, P_TIME_REQ, P_TIME_RESP, P_RESEND, P_REPORT, P_PROBE, P_DIRECT, P_BEACON };
+enum { P_HELLO = 1, P_AUDIO, P_END, P_TIME_REQ, P_TIME_RESP, P_RESEND, P_REPORT, P_PROBE, P_DIRECT, P_BEACON, P_GOT };
 enum { FMT_S16 = 1, FMT_S24 = 2, FMT_CODED = 3 };
 enum { FLAG_AGAIN = 1, FLAG_LISTEN = 2 };
 
@@ -45,6 +45,7 @@ typedef struct __attribute__((packed)) {
 } time_resp_t;
 #define TIME_RESP_MIN (sizeof(time_resp_t) - sizeof(float))
 typedef struct __attribute__((packed)) { hdr_t h; uint32_t seq; uint64_t mask; } resend_t;   // bit n: seq + n
+typedef struct __attribute__((packed)) { hdr_t h; uint32_t next; } got_t;   // one past the newest AUDIO, 0 = none yet
 typedef struct __attribute__((packed)) { hdr_t h; int64_t at; } probe_t;
 typedef struct __attribute__((packed)) {
     hdr_t h;

@@ -17,6 +17,7 @@
 #include <unistd.h>
 #include "audio.h"
 #include "direct.h"
+#include "sync_proto.h"
 #include "group.h"
 #include "output_delay.h"
 #include "sync.h"
@@ -356,6 +357,7 @@ typedef struct flying { struct flying *next; double at; int fd; uint16_t port; s
 static flying_t *s_air;
 static pthread_mutex_t s_air_m = PTHREAD_MUTEX_INITIALIZER;
 static volatile bool s_cut;   // off the network
+static volatile int s_audio_to[256];   // packets with audio, by the last byte of the address
 
 int sim_bind(int fd, const struct sockaddr *a, socklen_t len)
 {
@@ -375,6 +377,7 @@ int sim_bind(int fd, const struct sockaddr *a, socklen_t len)
 ssize_t sim_sendto(int fd, const void *buf, size_t len, int flags, const struct sockaddr *to, socklen_t tolen)
 {
     const struct sockaddr_in *a = (const struct sockaddr_in *)to;
+    if (len > 3 && ((const uint8_t *)buf)[3] == P_AUDIO) s_audio_to[ntohl(a->sin_addr.s_addr) & 0xff]++;
     if (s_cut || rnd() * 100 < s_loss) return len;
     if (!s_base) return sendto(fd, buf, len, flags, to, tolen);
     flying_t *f = malloc(sizeof(*f));
@@ -661,6 +664,8 @@ int main(int argc, char **argv)
                    "\"rate\":%u,\"bits\":%d,\"leader\":\"%s\",\"error_us\":%d,\"received\":%u,\"recovered\":%u,\"lost\":%u,\"late\":%u,\"resyncs\":%u}\n",
                    audio_state_name(a.state), a.source, a.buffered_ms, a.target_ms, a.underruns,
                    a.drift_drops + a.drift_repeats, (unsigned)a.sample_rate, a.bits, s.leader, s.error_us, s.received, s.recovered, s.lost, s.late, s.resyncs);
+        } else if (!strcmp(what, "sent")) {   // speaker: how many packets with audio it was sent
+            printf("%d\n", s_audio_to[atoi(rest) & 0xff]);
         } else if (!strcmp(what, "saved")) {
             for (char *c = s_nvs; *c; c++) putchar(*c == '\n' ? '|' : *c);
             putchar('\n');

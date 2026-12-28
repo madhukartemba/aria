@@ -49,6 +49,8 @@ static const char *TAG = "group";
 #define BURST          4          // new packets at once: the Wi-Fi driver's queue is short
 #define TICK_MS        4
 #define LOW_TICK_MS    1
+#define WINDOW_MS      120        // so much audio may be on its way to a speaker
+#define SILENT_US      500000     // with older firmware, which does not tell what it has got (P_GOT)
 #define IDLE_MS        50         // without a group
 #define HELLO_US       500000     // after the first three
 #define END_US         50000
@@ -76,6 +78,9 @@ typedef struct {
     int64_t heard_us;             // last packet from it
     report_t r;
     int bad;                      // reports in a row with too much lost on the direct way
+    int64_t got_us;               // the last P_GOT, 0 = it does not send any
+    uint32_t got, sent;           // one past the newest packet that it has got, that it was sent
+    bool one_more;                // may be sent although too much is on its way
 } member_t;
 
 static SemaphoreHandle_t s_mx;    // the members
@@ -99,6 +104,8 @@ static struct {
     uint32_t rate;
     int frames, format;
     uint32_t seq;                 // next packet
+    uint32_t first;               // the first one that was sent
+    bool begun;
     bool ended;                   // everything has been sent
     int64_t over_at;              // when the last frame has been heard
     int64_t next_hello, next_end;
@@ -463,6 +470,38 @@ static void tell_all(const void *pkt, size_t len, bool audio)
     for (int i = 0; i < n; i++) tell(to[i], pkt, len);
 }
 
+// An access point goes on trying to deliver what it has got for a speaker that was unplugged: every packet about ten
+// times, at its slowest rate and ahead of all other traffic. Three seconds of audio kept a whole home off the
+// Wi-Fi for minutes. It also gets there with one that hears it badly. So there must never be much on
+// its way. What a speaker misses meanwhile it asks for. Caller holds s_mx.
+static bool has_room(member_t *m, int64_t now)
+{
+    if (!m->got_us) return now - m->heard_us < SILENT_US;
+    const uint32_t got = m->got > L.first ? m->got : L.first;
+    if (m->sent <= got || m->sent - got < L.rate * WINDOW_MS / 1000 / L.frames) return true;
+    const bool one = m->one_more;   // one for every P_GOT: when it arrives, all before it is settled
+    m->one_more = false;
+    return one;
+}
+
+static void tell_audio(const void *pkt, size_t len)
+{
+    uint32_t to[GROUP_MAX];
+    int n = 0;
+    int64_t now = esp_timer_get_time();
+    if (!L.begun) L.first = L.seq;
+    L.begun = true;
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    for (int i = 0; i < s_n; i++) {
+        member_t *m = &s_m[i];
+        if (!m->confirmed || !alive(m, now) || !has_room(m, now)) continue;
+        m->sent = L.seq + 1;
+        to[n++] = m->ip;
+    }
+    xSemaphoreGive(s_mx);
+    for (int i = 0; i < n; i++) tell(to[i], pkt, len);
+}
+
 static void new_session(const audio_tap_t *t)
 {
     send_goodbyes();
@@ -478,6 +517,9 @@ static void new_session(const audio_tap_t *t)
     xSemaphoreTake(s_sent_mx, portMAX_DELAY);
     for (int i = 0; i < SENT; i++) s_sent[i].len = 0;
     xSemaphoreGive(s_sent_mx);
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    for (int i = 0; i < s_n; i++) s_m[i].got = s_m[i].sent = 0;
+    xSemaphoreGive(s_mx);
 }
 
 static void send_hello(int64_t now)
@@ -538,7 +580,7 @@ static void send_audio(const audio_tap_t *t, int64_t now)
             s->seq = L.seq;
             s->len = sizeof(audio_pkt_t) + L.frames * (L.format == FMT_S24 ? 6 : 4);
             xSemaphoreGive(s_sent_mx);
-            tell_all(p, s->len, true);   // only this task writes to it
+            tell_audio(p, s->len);   // only this task writes to it
             L.seq++;
             L.over_at = at + own_delay + (int64_t)L.frames * 1000000 / L.rate;
         }
@@ -681,7 +723,14 @@ static void on_packet(const uint8_t *buf, int n, const struct sockaddr_in *from,
     }
     if (m) {
         m->heard_us = now;
-        if (h->type == P_REPORT && n >= (int)REPORT_MIN) on_report(m, (const report_t *)buf, n);
+        if (h->type == P_REPORT && n >= (int)REPORT_MIN) {
+            on_report(m, (const report_t *)buf, n);
+            if (now - m->got_us > 3000000) m->got_us = 0;   // it has older firmware now
+        } else if (h->type == P_GOT && n >= (int)sizeof(got_t)) {
+            m->got = ((const got_t *)buf)->next;
+            m->got_us = now;
+            m->one_more = true;
+        }
     }
     xSemaphoreGive(s_mx);
     if (!m) return;

@@ -89,6 +89,14 @@ interrupted either; the follower joins once it is free.
    if the source has too little buffered (USB, line-in); a shorter one waits for the next pause. The
    leader's own delay is added to every `play_at` instead, as the others have to wait for it.
 
+7. **Never much on its way** (`has_room()`). Each speaker says every 40 ms what it has got (GOT), and the leader keeps at most
+   120 ms of audio on its way to it, plus one packet for every GOT. Without that, a speaker that lost its power
+   took the whole home off the Wi-Fi: the leader went on sending for 3 s, some 600 packets, and the access point (a TP-Link
+   Archer AX23) tried each of them about ten times at its slowest rate, ahead of all other traffic. It got through some six
+   a second, so nothing else worked for up to three minutes. With it, three power cuts cost 3 to 7 s each. A speaker with older firmware
+   does not send GOT; it gets nothing more after 0.5 s of silence. What a speaker misses meanwhile it asks for with RESEND.
+   A restart from the app or after an update was never a problem, since the speaker says goodbye.
+
 ## Measured with an Aria as leader
 
 One Aria over home Wi-Fi, with a computer as the follower (`group_sim` with 0 as its port), which
@@ -151,9 +159,11 @@ each stream).
 | 7 REPORT | to leader | state and statistics once a second, the speaker's ID and its output delay, see `report_t` in `sync_proto.h` |
 | 8 PROBE | to leader | at i64: when a click left the chip (development builds) |
 | 9 DIRECT, 10 BEACON | to everybody, without the router | see `sync_proto.h` and [link.md](link.md#low-delay-for-a-groups-line-in-and-usb) |
+| 11 GOT | to leader | next u32: one past the newest AUDIO that has arrived, 0 = none yet. Every 40 ms, every 200 ms while nothing arrives |
 
 - Times are microseconds on the leader's clock, which may start anywhere but must not jump.
 - `frames` is the same for the whole session (at least 64) and the samples are at most
   1440 bytes: 352 frames for s16, 240 for s24. Rates from 8 to 96 kHz.
 - Send 200 ms ahead, plus the largest `delay_ms` in the reports. A follower holds 512 packets, 1.3 s at 96 kHz/24-bit.
+- Never have more than about 120 ms of audio on its way to a follower that has not said GOT (why: [above](#how-a-leader-does-it-groupc)).
 - A new session replaces the old one. A follower gives up 3 s after the last packet.

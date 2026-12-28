@@ -44,6 +44,8 @@ static const char *TAG = "sync";
 #define TIMEOUT_US     3000000
 #define LEFT_US        500000   // packets may still arrive this long after "stop"
 #define RESEND_MS      25       // before asking again
+#define GOT_US         40000    // between telling the leader what has arrived...
+#define GOT_IDLE_US    200000   // ...and while nothing does
 #define DIRECT_US      2500000  // the direct way counts as open so long after the last packet
 
 typedef struct {
@@ -624,7 +626,7 @@ static void probe_tick(void)
 static void sync_task(void *arg)
 {
     uint8_t *buf = heap_caps_malloc(1600, MALLOC_CAP_SPIRAM);
-    int64_t next_time = 0, next_report = 0;
+    int64_t next_time = 0, next_report = 0, next_got = 0, last_audio = 0;
     int asked = 0;
 #if CONFIG_ARIA_SYNC_PROBE
     probe_init();
@@ -641,7 +643,7 @@ static void sync_task(void *arg)
         if (n >= (int)sizeof(hdr_t) && h->magic[0] == 'A' && h->magic[1] == 'S' && h->version == 1) {
             if ((h->type == P_HELLO || h->type == P_AUDIO) && n >= (int)sizeof(audio_pkt_t) &&
                 (!S.open || h->session != S.id) && open_session((audio_pkt_t *)buf, &from)) {
-                next_time = next_report = now;
+                next_time = next_report = next_got = now;
                 asked = sync_clock_ready(&S.clock) ? 45 : 0;
             }
             if (S.open && h->session == S.id && from.sin_addr.s_addr == S.leader.sin_addr.s_addr) {
@@ -651,6 +653,7 @@ static void sync_task(void *arg)
 #endif
                 if (h->type == P_AUDIO && n >= (int)sizeof(audio_pkt_t)) {
                     on_audio((audio_pkt_t *)buf, n);
+                    last_audio = now;
                 } else if (h->type == P_END && n >= (int)sizeof(end_pkt_t)) {
                     xSemaphoreTake(s_mx, portMAX_DELAY);
                     S.end = ((end_pkt_t *)buf)->seq;
@@ -688,6 +691,11 @@ static void sync_task(void *arg)
             send_leader(&t, sizeof(t), P_TIME_REQ);
         }
         request_missing((uint32_t)(now / 1000));
+        if (!S.dec && now >= next_got) {   // it does not send much more than has arrived
+            next_got = now + (now - last_audio < GOT_IDLE_US ? GOT_US : GOT_IDLE_US);
+            got_t g = {.next = S.any ? S.newest + 1 : 0};
+            send_leader(&g, sizeof(g), P_GOT);
+        }
         if (S.dec && S.any && !s_audio_id) begin_audio();
         if (now >= next_report || output_delay_ms() != s_told_delay) {   // the leader may have to send earlier
             next_report = now + 1000000;

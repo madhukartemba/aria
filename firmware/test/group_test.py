@@ -313,6 +313,27 @@ def unread(t):
     for x in t.speakers: x.quit()
 
 
+def vanish(t):
+    """A speaker loses its power: next to nothing more is sent to it, since the router would block the Wi-Fi with it."""
+    a, b, c = t.group([10, -12, 25])
+    a.tell("play 48000 24 pull 0 1000 40 1000")
+    time.sleep(6)
+    b.tell("cut 1")
+    before = int(a.ask("sent 2")), int(a.ask("sent 3"))
+    time.sleep(5)
+    gone, other = int(a.ask("sent 2")) - before[0], int(a.ask("sent 3")) - before[1]
+    t.check(gone <= 30, f"{gone} packets for the one that is gone (0.12 s are 24)")
+    t.check(950 < other < 1100, f"{other} for the other one")
+    b.tell("cut 0")
+    time.sleep(10)
+    st = c.stats()
+    t.check(st["lost"] == 0 and st["resyncs"] == 0, f"the other one plays on: {st}")
+    one, two = b.stats(), (time.sleep(3), b.stats())[1]
+    t.check(two["source"] == "sync" and two["lost"] == one["lost"] and two["received"] - one["received"] > 550, f"it is back: {two}")
+    for x in t.speakers: x.quit()
+    t.compare(a, c, 1000, 1000 + 48000 * 20, 300, "speaker 3", bits=24)
+
+
 def delay(t):
     """Something slow is connected to a speaker's output: it plays that much before the others."""
     a, b, c = t.group([15, -20, 10])
@@ -469,7 +490,7 @@ def lowoff(t):
     t.check(on["direct"] and all(m["direct"] and m["state"] == "playing" for m in on["members"]), f"directly again: {on}")
 
 
-TESTS = [airplay, hires, seek, usb, join, restart, resume, unread, delay, low, usblow, lowoff]
+TESTS = [airplay, hires, seek, usb, join, restart, resume, unread, vanish, delay, low, usblow, lowoff]
 
 
 def main():
