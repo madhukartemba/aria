@@ -98,6 +98,13 @@ interrupted either; the follower joins once it is free.
    What has to wait is sent later, in order, for each speaker on its own: this Wi-Fi often stands still for a tenth of a second.
    Leaving those packets out, for the speaker to ask for them, made it worse: up to 65 of 2,600 packets were lost for good in 13 s, now none.
    A restart from the app or after an update was never a problem, since the speaker says goodbye.
+8. **Audio has the normal Wi-Fi priority**, only the clock's packets the high one. Until 2026-12-28 all had the high one (DSCP 46). Then
+   whatever an access point could not deliver came before everything else in the home, also without a speaker that
+   was gone: once a way through a repeater was so slow that everything arrived too late, for minutes, and the Wi-Fi came back
+   within two seconds of ending the group. Measured by cutting off a playing speaker for 14 s: with the high priority the other
+   devices lost 14 to 100 % of their pings in three tries, with the normal one none in five.
+9. **A rest for a way that is jammed** (`watch_way()`). If everything a speaker gets is too late for a second, it gets nothing for a
+   second, then for two, up to 16.
 
 ## Measured with an Aria as leader
 
@@ -167,5 +174,5 @@ each stream).
 - `frames` is the same for the whole session (at least 64) and the samples are at most
   1440 bytes: 352 frames for s16, 240 for s24. Rates from 8 to 96 kHz.
 - Send 200 ms ahead, plus the largest `delay_ms` in the reports. A follower holds 512 packets, 1.3 s at 96 kHz/24-bit.
-- Never have more than about 120 ms of audio on its way to a follower that has not said GOT (why: [above](#how-a-leader-does-it-groupc)).
+- Never have more than about 120 ms of audio on its way to a follower that has not said GOT and send audio at the normal priority (why: [above](#how-a-leader-does-it-groupc)).
 - A new session replaces the old one. A follower gives up 3 s after the last packet.

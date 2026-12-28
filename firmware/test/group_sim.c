@@ -358,6 +358,7 @@ static flying_t *s_air;
 static pthread_mutex_t s_air_m = PTHREAD_MUTEX_INITIALIZER;
 static volatile bool s_cut;   // off the network
 static volatile double s_frozen[256];   // until then nothing gets there, by the last byte of the address
+static volatile double s_slow[256];     // us that everything takes longer to there
 static volatile int s_audio_to[256];   // packets with audio, by the last byte of the address
 
 int sim_bind(int fd, const struct sockaddr *a, socklen_t len)
@@ -386,6 +387,7 @@ ssize_t sim_sendto(int fd, const void *buf, size_t len, int flags, const struct 
     const int host = ntohl(a->sin_addr.s_addr) & 0xff;
     static double thaw[256], queued[256];   // then one after the other
     if (thaw[host] != s_frozen[host]) queued[host] = thaw[host] = s_frozen[host];
+    f->at += s_slow[host];
     if (f->at < queued[host]) f->at = queued[host] += 30;
     f->fd = fd;
     f->port = s_base + 4 * (ntohl(a->sin_addr.s_addr) & 0xff) + (ntohs(a->sin_port) == CONFIG_ARIA_SYNC_PORT ? 0 : 1);
@@ -675,6 +677,10 @@ int main(int argc, char **argv)
             int to = 0, ms = 0;
             sscanf(rest, "%d %d", &to, &ms);
             s_frozen[to & 0xff] = pc_us() + ms * 1e3;
+        } else if (!strcmp(what, "slow")) {   // speaker, ms: everything takes so much longer to there
+            int to = 0, ms = 0;
+            sscanf(rest, "%d %d", &to, &ms);
+            s_slow[to & 0xff] = ms * 1e3;
         } else if (!strcmp(what, "saved")) {
             for (char *c = s_nvs; *c; c++) putchar(*c == '\n' ? '|' : *c);
             putchar('\n');
