@@ -356,7 +356,7 @@ function render(s){
     else if(s.source==='phone'){title="A phone's sound";sub=s.live?'About '+Math.round(s.live.delay_ms)+' ms behind':''}
     else if(s.source==='usb'){title='Your computer';sub='Playing over USB'}
     else if(s.source==='linein'){title='Line-in';sub='What is plugged in'}
-    else if(s.source==='sync'){title='Playing together';sub='In time with '+s.sync.leader}
+    else if(s.source==='sync'){title='Playing together';sub='In time with the others'}
     else {title='Playing';sub=''}
     if(has&&!playing)src+=' · paused';else if(s.state==='buffering')src+=' · buffering';else if(s.paused)src+=' · paused';}
   $('#src').textContent=src;$('#title').textContent=title;$('#sub').textContent=sub;

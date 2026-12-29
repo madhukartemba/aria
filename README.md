@@ -65,14 +65,14 @@ The Android app does the same: **+ → Set up a new speaker**.
 
 An Android app (7.0 or newer) that finds every Aria on the Wi-Fi by itself:
 
-- all speakers in one list, with volume and play/pause for each
+- all speakers in one list, with volume and play/pause for each; those that play together share a card, and there can be several such groups
 - now playing, previous/next, seek (DLNA) and mute
 - equalizer with presets and a curve you can drag
 - saved groups at the top of the list ("Bedroom", "Upstairs", and "Everywhere" by itself): a tap makes these speakers
   play together, another one ends it, holding one changes it. If one of them plays something already, that goes on.
   The speakers keep them, so every phone and the page for all speakers have the same ones
-- playing together: tick the speakers that play along with one (up to four), each with its own volume,
-  and one slider and a mute button for all of them
+- playing together: "Play on other speakers too" on a card, then tick them (up to five in a group). One slider and a mute button for all,
+  and a slider for each. Music that one of them plays goes on, on all of them. To take a speaker from another group, just tick it; the others there stay together
 - a stereo pair: one speaker plays the left side, another the right, when they play together (alone, each plays both); or mono
 - a volume limit for each speaker
 - this phone in the group too: it plays along in time, at its own volume, also with the screen off (Android 8 or newer)
@@ -82,7 +82,7 @@ An Android app (7.0 or newer) that finds every Aria on the Wi-Fi by itself:
 - low delay for line-in and USB in a group: about 60 and 85 ms instead of 280, for films, games and instruments
 - playing this phone's sound: what YouTube Music and other apps play is heard on Aria, half a second later, or with "Low delay" about 0.15 s later (for videos; a Wi-Fi that hangs is heard then)
   (Android 10 or newer; some apps do not allow it). Its notification has the speaker's volume, or in a group that of all speakers, and Stop, so the app can stay closed
-- rename a speaker: tap its name, or hold it in the list
+- rename a speaker: tap its name, or hold it in the list (in a group: the sliders sign beside it)
 - play a sound to hear which speaker is which
 - startup sound, display brightness, another Wi-Fi, signal strength, restart
 - setup of new speakers
@@ -121,7 +121,7 @@ flutter install
 - **Play to any speaker of a group** (AirPlay, DLNA, USB, line-in): the whole group plays it. To play something on one speaker only, take
   it out of the group first.
 - **Volume in a group**: AirPlay, DLNA, a computer on USB and the touch points turn all speakers that play together up or
-  down, when the music goes to the one that leads. The differences between them stay.
+  down. The differences between them stay.
 - **Switching sources**: the newest source plays. When it ends and the one it interrupted
   (AirPlay or USB) is still sending, Aria goes back to that one after a second.
 - **Controls**: play/pause, previous and next in the web app act on whatever is playing.

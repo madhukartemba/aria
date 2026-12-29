@@ -6,38 +6,53 @@ import '../speaker.dart';
 import '../speakers.dart';
 import '../updater.dart';
 import 'saved_groups.dart';
-import 'settings_page.dart';
 import 'setup_page.dart';
 import 'speaker_page.dart';
 import 'theme.dart';
+import 'together.dart';
 import 'update_sheet.dart';
 import 'widgets.dart';
 
-/// Every Aria on the network.
-class SpeakersPage extends StatelessWidget {
+/// Every Aria on the network. Speakers that play together share a card.
+class SpeakersPage extends StatefulWidget {
   const SpeakersPage(this.speakers, this.look, this.updater, {super.key});
 
   final Speakers speakers;
   final Look look;
   final Updater updater;
 
+  @override
+  State<SpeakersPage> createState() => _SpeakersPageState();
+}
+
+class _SpeakersPageState extends State<SpeakersPage> {
+  Speakers get speakers => widget.speakers;
+  Look get look => widget.look;
+  Updater get updater => widget.updater;
+
+  /// The card of each leader, and of each speaker that is on its own.
+  Map<Speaker, _Place> _cards = {};
+
+  /// Those, in the order of the list. A group keeps its card when another of its speakers leads, and where two cards
+  /// become one, the one in which the user is choosing speakers stays.
+  List<Speaker> _heads() {
+    final heads = <Speaker>{for (final s in speakers.all) speakers.leaderOf(s) ?? s}.toList();
+    _cards = {
+      for (final s in heads)
+        s: () {
+          final before = [
+            ?_cards[s],
+            for (final x in speakers.together(s))
+              if (!heads.contains(x)) ?_cards[x],
+          ];
+          return before.where((c) => c.open.value).firstOrNull ?? before.firstOrNull ?? _Place();
+        }(),
+    };
+    return heads;
+  }
+
   void _open(BuildContext context, Speaker s) =>
       Navigator.push(context, MaterialPageRoute<void>(builder: (_) => SpeakerPage(speakers, s)));
-
-  /// What holding a speaker offers.
-  Future<void> _more(BuildContext context, Speaker s) => choose(
-    context,
-    title: s.name,
-    choices: [
-      Choice('Rename', () => unawaited(rename(context, s)), icon: Icons.edit_outlined),
-      Choice('Play a sound', () => unawaited(s.playSound()), icon: Icons.notifications_active_outlined),
-      Choice(
-        'Settings',
-        () => unawaited(Navigator.push(context, MaterialPageRoute<void>(builder: (_) => SettingsPage(speakers, s)))),
-        icon: Icons.settings_outlined,
-      ),
-    ],
-  );
 
   Future<void> _setUp(BuildContext context) async {
     final s = await Navigator.push(context, MaterialPageRoute<Speaker>(builder: (_) => SetupPage(speakers)));
@@ -57,12 +72,15 @@ class SpeakersPage extends StatelessWidget {
     if (s != null && context.mounted) _open(context, s);
   }
 
+  static Widget _spaced(Widget child, {Key? key}) =>
+      Padding(key: key, padding: const EdgeInsets.only(bottom: 12), child: child);
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([speakers, updater]),
     builder: (context, _) {
-      final all = speakers.all, offered = updater.offered ? 1 : 0;
-      final grouping = all.where((s) => s.id.isNotEmpty && s.status?.group != null).length > 1 ? 1 : 0;
+      final all = speakers.all;
+      final grouping = all.where((s) => s.id.isNotEmpty && s.status?.group != null).length > 1;
       return Scaffold(
         appBar: AppBar(
           title: const Text('Speakers'),
@@ -116,28 +134,26 @@ class SpeakersPage extends StatelessWidget {
                     onSetUp: () => _setUp(context),
                     onAdd: () => _add(context),
                   )
-                : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                : ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
                     physics: const AlwaysScrollableScrollPhysics(),
-                    itemCount: all.length + offered + grouping,
-                    separatorBuilder: (_, _) => const SizedBox(height: 12),
-                    itemBuilder: (context, i) {
-                      if (i < offered) return UpdateCard(updater);
-                      if (i < offered + grouping) return SavedGroups(speakers);
-                      final s = all[i - offered - grouping];
-                      return Appear(
-                        key: ObjectKey(s),
-                        child: _SpeakerCard(
-                          s,
-                          leader: speakers.leaderOf(s),
-                          followers: speakers.companionsOf(s),
-                          leads: speakers.leads(s),
-                          onOpen: () => _open(context, s),
-                          onMore: () => _more(context, s),
-                          onForget: () => speakers.forget(s),
+                    children: [
+                      if (updater.offered) _spaced(UpdateCard(updater)),
+                      if (grouping) _spaced(SavedGroups(speakers)),
+                      for (final s in _heads())
+                        _spaced(
+                          key: _cards[s]!.key,
+                          Appear(
+                            child: _SpeakerCard(
+                              speakers,
+                              s,
+                              unfolded: _cards[s]!.open,
+                              onOpen: () => _open(context, s),
+                              onForget: () => speakers.forget(s),
+                            ),
+                          ),
                         ),
-                      );
-                    },
+                    ],
                   ),
           ),
         ),
@@ -146,42 +162,43 @@ class SpeakersPage extends StatelessWidget {
   );
 }
 
+/// A card in the list, whoever is on it.
+class _Place {
+  final key = UniqueKey();
+
+  /// Whether the choice of speakers is unfolded.
+  final open = ValueNotifier(false);
+}
+
+/// A speaker, or all that play together with it.
 class _SpeakerCard extends StatelessWidget {
   const _SpeakerCard(
+    this.speakers,
     this.speaker, {
-    required this.leader,
-    required this.followers,
-    required this.leads,
+    required this.unfolded,
     required this.onOpen,
-    required this.onMore,
     required this.onForget,
   });
 
+  final Speakers speakers;
   final Speaker speaker;
-  final Speaker? leader;
-  final List<String> followers;
-  final bool leads;
-  final VoidCallback onOpen, onMore, onForget;
+  final ValueNotifier<bool> unfolded;
+  final VoidCallback onOpen, onForget;
 
   @override
   Widget build(BuildContext context) {
-    final s = speaker, d = describe(s, leader), gone = s.online == false;
+    final s = speaker, gone = s.online == false, all = speakers.together(s), name = nameOf(all);
     final line = switch (s.online) {
       null => 'Connecting…',
       false => 'Not reachable',
-      true when s.status!.active => d.title,
+      true when s.status!.active => describe(s).title,
       _ => 'Ready',
     };
-    final own = s.status?.active == true && s.status!.source != 'sync';
-    final together = leader != null && !own
-        ? 'With ${leader!.name}'
-        : followers.isNotEmpty
-        ? 'With ${inWords(followers)}'
-        : '';
     return Card(
       child: InkWell(
         onTap: gone ? null : onOpen,
-        onLongPress: s.reachable ? onMore : null,
+        // Of several, each has its own menu.
+        onLongPress: s.reachable && all.length < 2 ? () => unawaited(speakerMenu(context, speakers, s)) : null,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
           child: Column(
@@ -194,9 +211,10 @@ class _SpeakerCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        NameAndBadge(
-                          s.name,
-                          leads: leads,
+                        Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: context.texts.titleMedium?.copyWith(fontWeight: FontWeight.w700),
                         ),
                         const SizedBox(height: 2),
@@ -220,55 +238,19 @@ class _SpeakerCard extends StatelessWidget {
                     PlayButton(s, size: 48),
                 ],
               ),
-              Room(
-                child: together.isEmpty
-                    ? const SizedBox(width: double.infinity)
-                    : Padding(
-                        padding: const EdgeInsets.only(left: 68, top: 12, bottom: 4),
-                        child: Align(alignment: Alignment.centerLeft, child: _Together(together)),
-                      ),
-              ),
               const SizedBox(height: 4),
-              if (!gone) VolumeRow(s) else const SizedBox(height: 4),
+              if (gone)
+                const SizedBox(height: 4)
+              else ...[
+                Volumes(speakers, s),
+                Together(speakers, s, unfolded: unfolded),
+              ],
             ],
           ),
         ),
       ),
     );
   }
-}
-
-/// Who a speaker plays with.
-class _Together extends StatelessWidget {
-  const _Together(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: context.colours.onSurface.withValues(alpha: .07),
-      borderRadius: BorderRadius.circular(8),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(8, 5, 10, 5),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.speaker_group_rounded, size: 16, color: context.colours.onSurface),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: context.texts.bodySmall?.copyWith(color: context.colours.onSurface),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
 }
 
 class _Empty extends StatelessWidget {

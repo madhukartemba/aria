@@ -63,6 +63,9 @@ class Speaker extends ChangeNotifier {
   String service = '';
   Status? status;
 
+  /// Who plays along with it. Null unless it leads a group.
+  Group? group;
+
   /// What it plays as `tcp` or `phone` is the sound of this phone (PhoneSound).
   bool playsPhone = false;
 
@@ -121,6 +124,9 @@ class Speaker extends ChangeNotifier {
       _wantPlaying != null && DateTime.now().isBefore(_wantUntil) ? _wantPlaying! : status?.playing ?? false;
 
   bool get reachable => online ?? false;
+
+  /// Something comes in here, playing or paused, and not from the leader of its group.
+  bool get hasSource => status?.source.isNotEmpty == true && status!.source != 'sync';
 
   void setVolume(int v) => unawaited(_volume.set(v.clamp(0, volumeLimit ?? 100)));
   void setMuted(bool v) => unawaited(_muted.set(v));
@@ -257,8 +263,10 @@ class Speaker extends ChangeNotifier {
     ];
     try {
       final s = await from.status();
+      final g = (s.group ?? 0) > 0 ? await from.group().then<Group?>((g) => g, onError: (_) => group) : null;
       if (from == client) {
         status = s;
+        group = g;
         if (s.id.isNotEmpty) _id = s.id;
         online = true;
         _failures = 0;
@@ -314,14 +322,9 @@ class Speaker extends ChangeNotifier {
   }
 }
 
-/// What to show as "now playing", in the words of the web app. [leader] is the speaker that
-/// this one plays along with (Speakers.leaderOf).
-({String source, String title, String subtitle}) describe(Speaker speaker, [Speaker? leader]) {
+/// What to show as "now playing", in the words of the web app.
+({String source, String title, String subtitle}) describe(Speaker speaker) {
   final s = speaker.status;
-  if (s?.source == 'sync' && leader?.status != null) {
-    final d = describe(leader!);
-    return (source: 'With ${leader.name}', title: d.title, subtitle: d.subtitle);
-  }
   if (s == null || !s.active) {
     return (source: 'Ready', title: 'Nothing playing', subtitle: 'Waiting for AirPlay, DLNA or USB');
   }
@@ -339,7 +342,7 @@ class Speaker extends ChangeNotifier {
     'tcp' || 'phone' when speaker.playsPhone => ('This phone', 'Your apps', 'Pick the music in any of them'),
     'phone' => ('Phone', "A phone's sound", ''),
     'tcp' => ('Stream', 'Sound from the network', ''),
-    'sync' => ('Group', 'Playing together', 'In time with ${s.syncLeader}'),
+    'sync' => ('Group', 'Playing together', 'In time with the others'),
     final other => (other, 'Playing', ''),
   };
   final state = !speaker.playing && s.state != 'buffering'

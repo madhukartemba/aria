@@ -243,6 +243,14 @@ group the others get the audio already faded (`fade()` in `group.c`).
   `aria.local`), `/speaker#ID` is `web/index.html` for that speaker, and without a Wi-Fi network `/` is `index.html` as the setup. The pages talk to every speaker directly, by IP:
   `any_request()` allows that for pages from `*.local` and private addresses only, so an open page does not mind when its host goes away. The grouping in `all.html` is the
   app's (`regroup()`, `startGroup()`): change them together. Try it with `app/tool/fake_speaker.py --local` at `http://localhost:8081/`.
+- **Groups**: there can be several at once (two of two, or one of three and one alone), a speaker is in one at most. In each one speaker leads: it gets
+  the music and sends it to the others. Only the firmware and the code that groups know which: it changes by itself to the one that is played to
+  (`docs/sync.md`), so neither the website nor the app may name it or behave differently because of it. Hence, in `all.html` and `speakers.dart` alike:
+  - A group is one card, named after its speakers in alphabetical order; it stays the same card, unfolded or not, when another one leads.
+  - If a speaker that leads goes to another group or is taken out, the others stay together under a new one (`stayTogether()`).
+  - If only the speaker that joins has music, that goes on on all of them, so it leads (`lead()`, `Speakers.join()`). While music comes in at a speaker it cannot be
+    taken out, since the music would go with it: the tick says so.
+  - Status answers are of different ages. Two speakers that follow or lead each other are one group in which the lead has just changed (`together()`, `leaderOf()`).
 - `saved_groups.c`: the list of saved groups, the same on every speaker. Speakers do not talk to each other about it: the page and the app read all lists, take the newest
   (highest `rev`, then the greater text) and write it to those that are behind.
 - `name.c`: the fixed ID (`name_id`, the MAC; in `/status`, mDNS TXT) and the speaker name in NVS (`device`/`name`); `name_set` pushes it live to mDNS,
@@ -264,7 +272,8 @@ group the others get the audio already faded (`fade()` in `group.c`).
   list and polling (1 s for the speaker on screen, 3 s for the others, nothing in the
   background). A speaker is recognized by its `id` from `/status`; with older firmware by address, then by name.
 - Groups: `Speakers.regroup()` first makes other leaders give up the speakers it wants, since one speaker cannot follow two.
-  `leaderOf()` matches `sync.leader` with the addresses in the list. A follower shows its leader's song and buttons.
+  `leaderOf()` matches `sync.leader` with the addresses in the list, `together()` are all of a group. `ui/together.dart` has what the list and the page of a group share:
+  `Volumes` (of all, then of each) and `Together` (who plays along, this phone, low delay). The rules are under Groups above; this phone's `leader` moves along (`_followPhone()`).
   Saved groups (`saved_group.dart`, `ui/saved_groups.dart`, `Speakers.startGroup()`) hold speaker IDs. The speakers keep them (`Speakers.syncGroups()`); the preferences have the last list and what no speaker has yet.
   The fakes really group; as they share one address, theirs has the port as well (`10.0.2.2:8081`).
 - `speaker.dart`: one speaker; `Dragged` sends the newest value of a slider and hides older answers.

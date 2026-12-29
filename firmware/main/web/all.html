@@ -154,7 +154,8 @@ async function call(address,path,opt={},ms=5000){
   return (r.headers.get('content-type')||'').includes('json')?JSON.parse(t):t;
 }
 const post=(s,path,body,ms)=>call(s.address,path,{method:'POST',body},ms);
-const sorted=()=>[...all.values()].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})||(a.id<b.id?-1:1));
+const inOrder=a=>a.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})||(a.id<b.id?-1:1));
+const sorted=()=>inOrder([...all.values()]);
 const here=()=>sorted().filter(s=>s.ok);
 const at=a=>[...all.values()].find(s=>s.address===a);
 const member=m=>(m.id&&all.get(m.id))||at(m.address);
@@ -199,12 +200,15 @@ const refreshAll=()=>Promise.all([...all.values()].filter(s=>s.ok).map(refresh))
 
 /* ---------- who plays with whom ---------- */
 const ownSource=s=>s.st.source&&s.st.source!=='sync';
-/* leader -> its members: [{m: the leader's word on it, s: the speaker, if we know it}] */
+/* There can be several groups. In each one speaker leads: it gets the music and sends it to the others. That changes by
+   itself, to the one that is played to, so nothing on the page names it.
+   leader -> its members: [{m: the leader's word on it, s: the speaker, if we know it}] */
 function together(){
   const by=new Map(),taken=new Map(),L=here().filter(s=>s.st.group>0&&s.grp);
-  const follows=s=>s.st.sync&&s.st.sync.leader&&!ownSource(s);
+  const has=(l,s)=>l.grp.members.some(m=>member(m)===s),follows=s=>s.st.sync&&s.st.sync.leader&&!ownSource(s);
   for(const l of L){
     if(follows(l)&&L.some(x=>x!==l&&x.address===l.st.sync.leader))continue;   /* plays along itself */
+    if([...by.keys()].some(x=>has(x,l)&&has(l,x)))continue;                   /* one has just taken over from the other */
     by.set(l,[]);
   }
   for(const l of by.keys())for(const m of l.grp.members){
@@ -214,21 +218,41 @@ function together(){
     if(s&&taken.has(s)){const o=by.get(taken.get(s));o.splice(o.findIndex(x=>x.s===s),1)}
     by.get(l).push({m,s});if(s)taken.set(s,l);
   }
+  /* the same, seen the other way round: two that follow each other, since one answer is older than the change */
+  const to=s=>follows(s)&&at(s.st.sync.leader),join=(l,s)=>{by.get(l).push({m:{address:s.address,state:''},s});taken.set(s,l)};
+  for(const s of here()){const x=to(s);if(x&&x.ok&&x!==s&&to(x)===s&&![s,x].some(y=>by.has(y)||taken.has(y))){by.set(x,[]);join(x,s);
+    for(const y of here())if(y!==x&&!by.has(y)&&!taken.has(y)&&[s,x].includes(to(y)))join(x,y)}}
   return{by,taken};
 }
 
+const membersOf=async s=>(await call(s.address,'/api/group')).members.map(m=>(member(m)||m).address).filter(Boolean);
+/* They had a group with a leader that is gone from it. */
+async function stayTogether(addresses){
+  const l=here().find(s=>addresses.includes(s.address));
+  if(l&&addresses.length>1)await post(l,'/api/group',addresses.filter(a=>a!==l.address).join(' '));
+}
 /* Makes `leader` and the speakers at these addresses play together, and only them. A speaker can be in one group
-   only, so the others give them up first. */
+   only, so the others give them up first. Those that lose their leader by that go on as a group. */
 async function regroup(leader,addresses){
-  const want=new Set([leader.address,...addresses]);
+  const want=new Set([leader.address,...addresses]),left=[];
   await Promise.all(here().filter(s=>s!==leader&&s.st.group>0).map(async s=>{
-    const members=(await call(s.address,'/api/group')).members;
-    if(!members.length)return;
-    const has=members.map(m=>(member(m)||m).address).filter(Boolean);
-    if(want.has(s.address))await post(s,'/api/group','');
-    else if(has.some(a=>want.has(a)))await post(s,'/api/group',has.filter(a=>!want.has(a)).join(' '));
+    const now=await membersOf(s),rest=now.filter(a=>!want.has(a));
+    if(want.has(s.address)){if(now.length)await post(s,'/api/group','');left.push(rest)}
+    else if(rest.length<now.length)await post(s,'/api/group',rest.join(' '));
   }));
   await post(leader,'/api/group',[...addresses].join(' '));
+  await Promise.all(left.map(stayTogether));
+}
+/* The same with a leader that may have another group now, which goes on without it. */
+async function lead(leader,addresses){
+  const left=(await membersOf(leader)).filter(a=>!addresses.includes(a));
+  await regroup(leader,addresses);await stayTogether(left);
+}
+/* Takes s out of the group of l, also if it is l itself. */
+async function leave(l,s){
+  const now=await membersOf(l);
+  if(s!==l)return regroup(l,now.filter(a=>a!==s.address));
+  await post(l,'/api/group','');await stayTogether(now);
 }
 let working='';               /* the group or speaker that is being changed */
 let joins='';                 /* the one that comes to it or leaves it */
@@ -243,9 +267,13 @@ async function change(what,fn){
 const strangers=l=>l.grp?l.grp.members.filter(m=>!member(m)&&m.state!=='away').map(m=>m.address):[];
 
 function tick(l,s,on){
-  const now=l.grp?l.grp.members.map(m=>(member(m)||m).address).filter(Boolean):[];
   if(working)return;
-  joins=s.id;change(l.id,()=>regroup(l,on?[...now,s.address]:now.filter(a=>a!==s.address)));
+  joins=s.id;change(l.id,async()=>{
+    if(!on)return leave(l,s);
+    const now=await membersOf(l);
+    /* if only the new one has music, that goes on, on all of them */
+    return ownSource(s)&&!ownSource(l)?lead(s,[l.address,...now].filter(a=>a!==s.address)):regroup(l,[...now,s.address]);
+  });
 }
 
 /* ---------- saved groups: every speaker has the same list (saved_groups.h) ---------- */
@@ -301,7 +329,7 @@ function start(g){
     const them=g.ids.map(i=>all.get(i)),ok=them.filter(s=>s&&s.ok);
     if(ok.length<2)throw new Error(ok.length?'Only '+ok[0].name+' can be reached':'None of these speakers can be reached');
     const l=ok.find(s=>ownSource(s)&&playing(s))||ok.find(ownSource)||ok.find(s=>by.has(s))||ok[0];
-    await regroup(l,[...ok.filter(s=>s!==l).map(s=>s.address),...strangers(l)]);
+    await lead(l,[...ok.filter(s=>s!==l).map(s=>s.address),...strangers(l)]);
     const without=them.filter(s=>!s||!s.ok).map(s=>s?s.name:'a speaker that is gone');
     if(without.length)toast('Without '+words(without)+': not reachable');
   });
@@ -347,8 +375,8 @@ const cards=new Map(),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function gear(){const a=el('a','icon');a.innerHTML=ICON.gear;a.title='Settings and equalizer';a.onclick=e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey)a.classList.add('wait')};return a}
 addEventListener('pageshow',()=>document.querySelectorAll('a.wait').forEach(a=>a.classList.remove('wait')));   /* came back */
 function gearTo(a,s){a.href='/speaker#'+s.id;a.setAttribute('aria-label','Settings of '+s.name)}
-function makeCard(id){
-  const S=()=>all.get(id),c={el:el('article','card'),open:false,mem:new Map(),ticks:new Map()};
+function makeCard(){
+  const c={el:el('article','card'),open:false,s:null,mem:new Map(),ticks:new Map()},S=()=>c.s;
   const head=el('div','head');c.name=el('b');c.link=gear();
   head.append(c.name,c.link);
   c.body=el('div');const np=el('div','np'),art=el('div','art'),meta=el('div','meta');art.innerHTML=ICON.bars;
@@ -385,13 +413,13 @@ function memberRow(c,key){
   r.vol=volume('Volume',v=>call(S().address,'/volume?level='+v));r.note=el('span','note');
   r.set=gear();r.el.append(r.n,r.vol,r.note,r.set);c.mem.set(key,r);return r;
 }
-function drawCard(c,s,ms,taken){
+function drawCard(c,s,ms,by,taken){
+  const S=()=>c.s,teamOf=x=>{const l=taken.get(x)||x;return[l,...(by.get(l)||[]).map(y=>y.s).filter(Boolean)]};
   c.el.classList.toggle('away',!s.ok);c.body.hidden=!s.ok;c.away.hidden=s.ok;
   set(c.name,s.name);gearTo(c.link,s);c.link.hidden=s.ok&&ms.length>0;   /* in a group everybody has one below */
   if(!s.ok)return;
-  const names=ms.map(x=>x.s?x.s.name:'a phone');
-  if(names.length)set(c.name,names.length>2?s.name+' + '+names.length:[s.name,...names].join(' + '));
-  c.name.title=[s.name,...names].join(' + ');
+  const team=inOrder([s,...ms.map(x=>x.s).filter(Boolean)]),names=[...team.map(x=>x.name),...ms.filter(x=>!x.s).map(()=>'a phone')];
+  set(c.name,names.length>2?names[0]+' + '+(names.length-1):names.join(' + '));c.name.title=names.join(' + ');
   const on=playing(s),k=s.st.control||{},[a,b,d]=nowPlaying(s);
   c.el.classList.toggle('playing',on);set(c.src,a);set(c.title,b);c.title.title=b;set(c.sub,d);
   c.ctl.hidden=!k.source;c.prev.disabled=!k.prev;c.next.disabled=!k.next;
@@ -403,7 +431,7 @@ function drawCard(c,s,ms,taken){
 
   /* everybody's own volume */
   c.members.hidden=!ms.length;
-  const rows=ms.length?[{s,own:true},...ms]:[],keep=new Set;
+  const rows=ms.length?team.map(x=>x===s?{s,own:true}:ms.find(y=>y.s===x)).concat(ms.filter(x=>!x.s)):[],keep=new Set;
   rows.forEach((x,i)=>{
     const key=x.s?x.s.id:x.m.address,r=c.mem.get(key)||memberRow(c,key);keep.add(key);
     set(r.n,x.s?x.s.name:'A phone');r.n.title=r.n.textContent;r.set.style.visibility=x.s?'':'hidden';if(x.s){r.n.href='/speaker#'+x.s.id;gearTo(r.set,x.s)}
@@ -415,7 +443,7 @@ function drawCard(c,s,ms,taken){
   for(const[key,r]of c.mem)if(!keep.has(key)){r.el.remove();c.mem.delete(key)}
 
   /* who else could */
-  const others=sorted().filter(x=>x!==s&&x.ok),mine=new Set(ms.map(x=>x.s));
+  const mine=new Set(ms.length?team:[]),others=sorted().filter(x=>x!==s?x.ok||mine.has(x):ms.length>0);
   c.with.hidden=!others.length;c.with.setAttribute('aria-expanded',c.open);set(c.with.children[1],ms.length?'Add or remove speakers':'Play on other speakers too');
   c.list.hidden=!c.open||!others.length;
   if(c.list.hidden)return;
@@ -423,10 +451,10 @@ function drawCard(c,s,ms,taken){
   others.forEach((x,i)=>{
     has.add(x.id);
     let r=c.ticks.get(x.id);
-    if(!r){r={el:el('label','tick'),i:el('input'),n:el('span'),w:el('small')};r.i.type='checkbox';r.el.append(r.i,r.n,r.w);r.i.onchange=()=>{r.until=Date.now()+300;tick(all.get(s.id),all.get(x.id),r.i.checked)};c.ticks.set(x.id,r)}
-    const yes=mine.has(x),l=taken.get(x);
-    set(r.n,x.name);if(!working)r.i.checked=yes;r.i.disabled=!!working||(!yes&&full);r.el.classList.toggle('wait',joins===x.id&&working===s.id);r.el.classList.toggle('no',!yes&&full);
-    set(r.w,yes?'':full?'':l?'with '+l.name:ownSource(x)&&playing(x)?'plays something else':'');
+    if(!r){r={el:el('label','tick'),i:el('input'),n:el('span'),w:el('small')};r.i.type='checkbox';r.el.append(r.i,r.n,r.w);r.i.onchange=()=>{r.until=Date.now()+300;tick(S(),all.get(x.id),r.i.checked)};c.ticks.set(x.id,r)}
+    const yes=mine.has(x),stays=x===s&&ownSource(s),no=stays||(!yes&&full),group=yes?[]:inOrder(teamOf(x)).filter(y=>y!==x);
+    set(r.n,x.name);if(!working)r.i.checked=yes;r.i.disabled=!!working||no;r.el.classList.toggle('wait',joins===x.id&&working===s.id);r.el.classList.toggle('no',no);
+    set(r.w,stays?'the music comes in here':yes||full?'':group.length?'with '+words(group.map(y=>y.name)):ownSource(x)&&playing(x)?'plays something else':'');
     if(c.list.children[i]!==r.el)c.list.insertBefore(r.el,c.list.children[i]||null);
   });
   for(const[id,r]of c.ticks)if(!has.has(id)){r.el.remove();c.ticks.delete(id)}
@@ -450,15 +478,20 @@ function drawGroups(by){
 }
 
 function render(){
-  const{by,taken}=together(),list=sorted().filter(s=>!taken.has(s)&&(s.st||s.fails>1));
+  const{by,taken}=together(),teamOf=s=>[s,...(by.get(s)||[]).map(x=>x.s).filter(Boolean)];
+  const heads=new Set;for(const s of sorted()){const l=taken.get(s)||s;if(l.st||l.fails>1)heads.add(l)}
+  const list=[...heads];
   $('#empty').hidden=list.length>0;
-  const box=$('#cards'),keep=new Set;
+  /* A group keeps its card when another of its speakers leads, and where two become one, the one in which the user is choosing speakers stays. */
+  const box=$('#cards'),now=new Map;
+  for(const s of list){const before=[s,...teamOf(s).filter(x=>!heads.has(x))].map(x=>cards.get(x)).filter(Boolean);now.set(s,before.find(c=>c.open)||before[0]||makeCard())}
+  for(const[s,c]of cards)if(![...now.values()].includes(c))c.el.remove();
+  cards.clear();
   list.forEach((s,i)=>{
-    const c=cards.get(s.id)||makeCard(s.id);cards.set(s.id,c);keep.add(s.id);
-    drawCard(c,s,by.get(s)||[],taken);
+    const c=now.get(s);cards.set(s,c);c.s=s;
+    drawCard(c,s,by.get(s)||[],by,taken);
     if(box.children[i]!==c.el)box.insertBefore(c.el,box.children[i]||null);
   });
-  for(const[id,c]of cards)if(!keep.has(id)){c.el.remove();cards.delete(id)}
   drawGroups(by);
 }
 

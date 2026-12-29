@@ -6,6 +6,7 @@ import 'package:aria/api/status.dart';
 import 'package:aria/saved_group.dart';
 import 'package:aria/speaker.dart';
 import 'package:aria/speakers.dart';
+import 'package:aria/ui/together.dart';
 import 'package:aria/ui/widgets.dart';
 import 'package:flutter/services.dart' show MethodCall, MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
@@ -51,8 +52,8 @@ void main() {
       expect(living.status!.group, 2);
       expect((speakers.leaderOf(kitchen), speakers.leaderOf(living)), (living, null));
       expect(speakers.followersOf(living), [garden, kitchen]);
-      expect(describe(kitchen, speakers.leaderOf(kitchen)), (
-        source: 'With Living Room',
+      expect(describe(speakers.leaderOf(kitchen)!), (
+        source: 'DLNA',
         title: 'First Light',
         subtitle: 'The Paper Boats — Harbour Songs',
       ));
@@ -82,6 +83,81 @@ void main() {
       await ask();
       expect(await members(living), [bath.address]);
       expect((speakers.leaderOf(garden), speakers.leaderOf(kitchen)), (null, garden));
+    });
+
+    test('several groups, and whoever leads one leaves it', () async {
+      final [living, kitchen, bath, garden] = s;
+      Future<List<List<String>>> now() async {
+        await ask();
+        final groups = {for (final x in s) speakers.together(x).map((y) => y.name).join(' ')};
+        return [for (final g in groups) g.split(' ')]..sort((a, b) => a.join().compareTo(b.join()));
+      }
+
+      await speakers.join(living, kitchen.address);
+      await speakers.join(garden, bath.address);
+      expect(await now(), [
+        ['Bath', 'Garden'],
+        ['Kitchen', 'Living', 'Room'],
+      ]);
+      // Only the bath had music: it goes on.
+      expect((speakers.leaderOf(garden), speakers.leaderOf(kitchen)), (bath, living));
+      // To the group of either, whichever of its speakers is meant.
+      await speakers.regroup(living, {});
+      await speakers.join(garden, kitchen.address);
+      expect(await members(bath), [garden.address, kitchen.address]);
+      expect(speakers.together(kitchen), [bath, garden, kitchen]);
+      expect(speakers.together(living), [living]);
+      // Another group takes the one that leads: the others stay together.
+      await speakers.join(living, bath.address);
+      expect(await now(), [
+        ['Bath', 'Living', 'Room'],
+        ['Garden', 'Kitchen'],
+      ]);
+      // And one that has nothing to play can be taken out although it leads.
+      await speakers.regroup(living, {});
+      await speakers.regroup(garden, {bath.address, kitchen.address});
+      await speakers.leave(kitchen, garden.address);
+      expect(await now(), [
+        ['Bath', 'Kitchen'],
+        ['Garden'],
+        ['Living', 'Room'],
+      ]);
+      await speakers.leave(kitchen, bath.address);
+      expect(speakers.together(kitchen), [kitchen]);
+      // A saved group takes the leader of a larger one.
+      await speakers.regroup(garden, {bath.address, kitchen.address});
+      await ask();
+      final out = SavedGroup('Out', [garden.id, living.id]);
+      await speakers.startGroup(out);
+      expect(await now(), [
+        ['Bath', 'Kitchen'],
+        ['Garden', 'Living', 'Room'],
+      ]);
+      expect(speakers.leaderIn(out), isNotNull);
+    });
+
+    test('while one speaker takes over from another', () async {
+      final [living, kitchen, bath, _] = s;
+      await speakers.regroup(living, {kitchen.address, bath.address});
+      // Only the new leader has been asked since: they seem to follow each other.
+      await living.client.setGroup(const []);
+      await kitchen.client.setGroup([living.address, bath.address]);
+      await living.refresh();
+      expect(living.status!.syncLeader, isNotEmpty);
+      expect(kitchen.status!.syncLeader, isNotEmpty);
+      expect({
+        for (final x in [living, kitchen, bath]) speakers.leaderOf(x) ?? x,
+      }, hasLength(1));
+      expect(speakers.together(living), [bath, kitchen, living]);
+      // Only the new one has been: each says that it leads the other.
+      await speakers.regroup(living, {kitchen.address, bath.address});
+      await living.client.setGroup(const []);
+      await kitchen.client.setGroup([living.address, bath.address]);
+      await kitchen.refresh();
+      expect(speakers.together(living), [bath, kitchen, living]);
+      await ask();
+      expect(speakers.leaderOf(living), kitchen);
+      expect(speakers.together(living), [bath, kitchen, living]);
     });
 
     test('low delay for line-in', () async {
@@ -210,7 +286,7 @@ void main() {
     });
   });
 
-  testWidgets('ticking a speaker, and its leader\'s controls on its page', (t) async {
+  testWidgets('one card for all that play together, and its page', (t) async {
     t.view
       ..physicalSize = const Size(1080, 2400)
       ..devicePixelRatio = 2.625;
@@ -227,43 +303,100 @@ void main() {
 
     bool shown(Object what) => (what is Finder ? what : find.text(what as String)).evaluate().isNotEmpty;
 
-    await t.pumpWidget(await ariaApp(speakers));
-    await t.tap(find.text('Living Room'));
-    await until(() => shown('Play together') && shown('Off'));
-    await t.tap(find.text('Play together'));
-    await until(() => find.byType(CheckboxListTile).evaluate().length == 2 && !shown('Equalizer'));
-    expect(find.byType(Slider), findsOneWidget); // only the leader's volume
-    await t.tap(find.text('Kitchen'));
-    await until(() => shown('Plays along'));
-    expect(find.byType(Slider), findsNWidgets(3)); // and one for all
+    Finder tick(String name) => find.widgetWithText(CheckboxListTile, name);
+    Future<void> settle() async {
+      for (var i = 0; i < 8; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+      }
+    }
 
-    final low = find.widgetWithText(SwitchListTile, 'Low delay');
-    await until(() => shown(low) && !t.hasRunningAnimations);
+    final [living, kitchen, bath] = s;
+    await t.pumpWidget(await ariaApp(speakers));
+    await until(() => shown('Living Room') && find.text('Play on other speakers too').evaluate().length == 3);
+    expect(find.byType(Slider), findsNWidgets(3));
+    await t.tap(find.text('Play on other speakers too').last); // of the living room
+    await until(() => shown(tick('Kitchen')));
+    await settle();
+    expect(tick('Living Room'), findsNothing);
+    await t.tap(tick('Kitchen'));
+    await until(() => shown('Kitchen + Living Room') && speakers.leaderOf(kitchen) == living);
+    await until(() => find.byType(CircularProgressIndicator).evaluate().isEmpty);
+    // One card for both: a slider for all, and one for each. It is still unfolded, and nothing names a leader.
+    await settle();
+    expect(find.byType(GroupVolume), findsOneWidget);
+    expect(find.byType(Slider), findsNWidgets(4));
+    expect(shown('Add or remove speakers'), isTrue);
+    expect(find.textContaining(RegExp('lead', caseSensitive: false)), findsNothing);
+    // What has the music cannot go.
+    expect(t.widget<CheckboxListTile>(tick('Living Room')).onChanged, isNull);
+
+    final low = find.widgetWithText(SwitchListTile, 'Low delay for line-in and USB');
+    await until(() => shown(low));
+    await t.ensureVisible(low);
+    await settle();
     await t.tap(low);
     await until(() => shown('Line-in is about 60 ms behind, USB 85'));
 
-    await t.pageBack();
-    await until(() => shown('With Kitchen') && !shown('Other speakers') && shown('All 2 speakers'));
-    expect(shown('Leader'), isTrue);
-    // A slider for all, which keeps the difference between them.
-    expect((shown('All 2 speakers'), find.byType(GroupVolume).evaluate().length), (true, 1));
-    final [living, kitchen, _] = s;
+    // The slider for all keeps the difference between them.
     living.setVolume(60);
     kitchen.setVolume(40);
     await until(() => living.volume == 60 && kitchen.volume == 40);
-    final all = find.descendant(of: find.byType(GroupVolume), matching: find.byType(Slider));
-    final slider = t.widget<Slider>(all);
+    final slider = t.widget<Slider>(find.descendant(of: find.byType(GroupVolume), matching: find.byType(Slider)));
     slider.onChangeStart!(60);
     slider.onChanged!(80);
     await until(() => shown('80'));
     expect((living.volume, kitchen.volume), (80, 60));
-    await t.pageBack();
-    await until(() => shown('With Living Room') && shown('Speakers') && !shown('Play together'));
-    expect(find.text('Leader'), findsOneWidget);
-    await t.tap(find.text('Kitchen'));
+
+    // Another one leads: the same card, still unfolded.
+    final card = t.state(find.ancestor(of: tick('Kitchen'), matching: find.byType(Together)));
+    // With connections of their own: the app's may be waiting for the next frame.
+    Future<void> lead(int from, int to) => t.runAsync(() async {
+      final a = fake.client(from), b = fake.client(to);
+      await a.setGroup(const []);
+      await b.setGroup([s[from].address]);
+      a.close();
+      b.close();
+    });
+    await lead(0, 1);
+    await until(() => speakers.leaderOf(living) == kitchen);
+    await settle();
+    expect(shown('Kitchen + Living Room'), isTrue);
+    expect(t.state(find.ancestor(of: tick('Kitchen'), matching: find.byType(Together))), same(card));
+    await lead(1, 0);
+    await until(() => speakers.leaderOf(kitchen) == living);
+
+    // Its page is about all of them.
+    await t.ensureVisible(find.text('Kitchen + Living Room'));
+    await settle();
+    await t.tap(find.text('Kitchen + Living Room'));
     await until(() => shown('The Paper Boats — Harbour Songs') && shown(find.byTooltip('Next')));
-    await t.tap(find.byTooltip('Next')); // the leader's
+    await settle();
+    await t.tap(find.byTooltip('Next'));
     await until(() => shown('Überall Regen'));
+    await t.tap(find.byTooltip('Settings'));
+    await settle();
+    expect(find.widgetWithText(Choice, 'Kitchen'), findsOneWidget);
+    await t.tap(find.widgetWithText(Choice, 'Living Room'));
+    await until(() => shown('Start-up chime'));
+    await settle();
+    await t.pageBack();
+    await settle();
+    await t.ensureVisible(find.byTooltip('More for Kitchen'));
+    await t.tap(find.byTooltip('More for Kitchen'));
+    await settle();
+    expect(find.widgetWithText(Choice, 'Rename'), findsOneWidget);
+    await t.tap(find.widgetWithText(Choice, 'Mute'));
+    await until(() => kitchen.muted && !living.muted);
+    await settle();
+    await t.pageBack();
+    await until(() => shown('Speakers') && !shown('Sleep timer'));
+    await settle();
+
+    // Taken out again.
+    await t.ensureVisible(tick('Kitchen'));
+    await t.tap(tick('Kitchen'));
+    await until(() => !shown('Kitchen + Living Room') && speakers.together(living).length == 1);
+    expect(speakers.together(bath), [bath]);
 
     await t.pumpWidget(const SizedBox());
     speakers.hide();
@@ -317,11 +450,11 @@ void main() {
     await until(() => shown('Everywhere') && shown('Downstairs') && !shown('Save'));
     await settle();
     await t.tap(find.text('Downstairs'));
-    await until(() => on('Downstairs') && shown('With Kitchen') && shown('With Living Room'));
+    await until(() => on('Downstairs') && shown('Kitchen + Living Room'));
     expect(on('Everywhere'), isFalse);
     await until(() => find.byType(CircularProgressIndicator).evaluate().isEmpty);
     await t.tap(find.text('Downstairs'));
-    await until(() => !on('Downstairs') && !shown('With Kitchen'));
+    await until(() => !on('Downstairs') && !shown('Kitchen + Living Room'));
     await t.longPress(find.text('Downstairs'));
     await until(() => shown('Delete'));
     await settle();
@@ -381,7 +514,7 @@ void main() {
       for (var i = 0; i < 120 && !ok(); i++) {
         await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
         await t.pump(const Duration(milliseconds: 100));
-        if (find.text('Volume of all').evaluate().isNotEmpty) flashed.add('volume');
+        if (find.byType(GroupVolume).evaluate().isNotEmpty) flashed.add('volume');
         if (find.textContaining('Speaker at').evaluate().isNotEmpty) flashed.add('stranger');
       }
       expect(ok(), isTrue);
@@ -395,23 +528,43 @@ void main() {
       client.close();
       return list;
     }))!;
-    bool ticked() => t.widget<CheckboxListTile>(find.byType(CheckboxListTile).first).value!;
-    final phone = find.byType(CheckboxListTile).first;
-    // The page has settled: nothing is being changed.
+    final phone = find.widgetWithText(CheckboxListTile, 'This phone');
+    final kitchen = find.widgetWithText(CheckboxListTile, 'Kitchen');
+    bool ticked() => t.widget<CheckboxListTile>(phone).value!;
+    Future<void> settle() async {
+      for (var i = 0; i < 8; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    // Nothing is being changed.
     bool ready() => t.widget<CheckboxListTile>(phone).onChanged != null;
 
     await t.pumpWidget(await ariaApp(speakers));
-    await t.tap(find.text('Living Room'));
-    await until(() => shown('Play together') && shown('Off'));
-    await t.tap(find.text('Play together'));
-    await until(() => shown("At the phone's own volume") && !shown('Equalizer'));
-    await t.tap(find.text('Kitchen'));
-    await until(() => shown('Plays along') && ready());
+    await until(() => shown('Living Room') && shown('Play on other speakers too'));
+    await t.tap(find.text('Play on other speakers too').last);
+    await until(() => shown("At the phone's own volume") && ready());
+    await settle();
+    await t.tap(kitchen);
+    await until(() => shown('Kitchen + Living Room') && ready());
+    await settle();
     await t.tap(phone);
     await until(() => ticked() && speakers.phoneSpeaker.running && ready());
     expect(await led(), unorderedEquals([s[1].address, at]));
     expect(find.textContaining('Speaker at'), findsNothing); // it is not a stranger
-    expect(speakers.companionsOf(s[0]), ['Kitchen', 'this phone']);
+
+    // Another speaker leads: the phone is still in the group, and can leave it.
+    Future<void> lead(int from, int to) => t.runAsync(() async {
+      final a = fake.client(from), b = fake.client(to);
+      await a.setGroup(const []);
+      await b.setGroup([s[from].address, at]);
+      a.close();
+      b.close();
+    });
+    await lead(0, 1);
+    await until(() => speakers.phoneSpeaker.leader == s[1].address && ticked() && ready());
+    await lead(1, 0);
+    await until(() => speakers.phoneSpeaker.leader == s[0].address && ticked() && ready());
 
     await t.tap(phone); // the others stay
     await until(() => !ticked() && ready());
@@ -429,8 +582,8 @@ void main() {
 
     // Alone with the leader there is no volume of all, not even while it joins or leaves.
     await until(() => !shown('Living Room no longer sends to this phone')); // it covers the button
-    await t.tap(find.text('Kitchen'));
-    await until(() => !shown('Volume of all') && ready());
+    await t.tap(kitchen);
+    await until(() => !shown('Kitchen + Living Room') && ready());
     expect(await led(), isEmpty);
     flashed.clear();
     await t.tap(phone);
