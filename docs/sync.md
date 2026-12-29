@@ -117,7 +117,7 @@ interrupted either; the follower joins once it is free.
 11. **Whoever is played to leads** (`shall_lead()`, LEAD, LED), so that nobody has to know which speaker that is: when a REPORT says that a
    follower plays something of its own (`busy`), the leader gives the group away. Not for what a speaker was playing when it came into the group,
    which our audio cuts off. A source that had been cut off and only goes on by itself (`resumed` in `audio_stats_t`) gets it after 8 s without
-   music from the leader, or it would take over between two songs. If the source has set the volume before that, all get it (`adopt_volume()`).
+   music from the leader, or it would take over between two songs. The volume that the source sets then, before, during or after the change, is the group's: everybody gets their share once they can take it, the old leader when it has stopped its own music (`settle()`).
 
 ## Measured with an Aria as leader
 

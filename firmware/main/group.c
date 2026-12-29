@@ -74,7 +74,7 @@ static const char *TAG = "group";
 #define IDLE_LONG_US   8000000    // ...or whatever had been cut off there and goes on by itself
 #define ALONE_US       60000000   // a source has set the volume of what became the leader then
 #define HEIR_US        2000000    // so long for the next leader to answer
-#define ADOPT_US       2000000    // so long for the others to tell theirs
+#define SETTLE_US      10000000   // so long for the others to be ready for the volume of the new leader's source
 #define VOLUME_US      100000     // until a volume is sent again...
 #define VOLUME_LAST_US 3000000    // ...as long as this
 
@@ -102,6 +102,7 @@ typedef struct {
     bool free;                    // it has played nothing of its own since it is in the group
     bool has_volume;              // that can be set: not a phone's, not with older firmware
     int from, made;               // group_set_volume(): the volume it started from, and what it made of it
+    bool known, shared;           // s_settle: from is known, and it has got its share
     int volume;                   // what it has been told...
     bool muted;
     uint32_t volume_seq;          // ...with this P_VOLUME, 0 = it has done so
@@ -118,8 +119,14 @@ static int64_t s_low_not_before;
 static int s_from, s_made = -1;   // like a member's, for this speaker
 static uint32_t s_volume_seq;
 static int64_t s_alone_at;        // a source has set the volume of only this speaker, ...
-static int s_alone_from;          // ...which was that before
-static int64_t s_adopt_until;     // group_take(): the whole group is to get that volume, 0 = not (any more)
+static int s_alone_from, s_alone_to;   // ...which was that before
+
+// After group_take(): the source sets the volume for the whole group at about the same time, but the others can only take it
+// once they have told theirs, and the old leader once it has stopped playing its own.
+static struct {
+    int64_t until;                // 0 = all have it
+    int from, to;                 // this speaker's before that; what the source wants, -1 = nothing yet
+} s_settle;
 static int64_t s_played_at;       // this speaker, for the group
 static uint32_t s_gone[2 * GROUP_MAX];   // addresses that have just left: tell them to stop
 static int s_n_gone;
@@ -286,8 +293,42 @@ int group_get_volume(void)
     return v;
 }
 
-// was: that of this speaker before the source changed it, -1 = as it is
-static void set_volume(int to, int was)
+// Everybody's share of s_settle.to, from the volumes there were before. anew: it has just been set. Caller holds s_mx.
+static void settle(bool anew, int64_t now)
+{
+    bool all = true;
+    for (int i = 0; i < s_n; i++) {
+        member_t *m = &s_m[i];
+        const bool heard = m->confirmed && alive(m, now) && m->r.h.type == P_REPORT;
+        if (heard && m->has_volume && !m->known) {   // also while it is busy
+            m->known = true;
+            m->from = volume_of(m);
+            anew = true;                             // it may be the loudest
+        }
+        all &= in_volume(m, now) || (heard && !m->has_volume);
+    }
+    if (s_settle.to >= 0) {
+        int top = s_settle.from;
+        for (int i = 0; i < s_n; i++) {
+            if (s_m[i].known && s_m[i].from > top) top = s_m[i].from;
+        }
+        if (anew) {
+            s_from = s_settle.from;
+            s_made = moved(s_from, top, s_settle.to, audio_get_volume_limit());
+            audio_set_volume(s_made, true);
+        }
+        for (int i = 0; i < s_n; i++) {
+            member_t *m = &s_m[i];
+            if (!in_volume(m, now) || (m->shared && !anew)) continue;
+            m->shared = true;
+            m->made = moved(m->from, top, s_settle.to, m->r.volume_max);
+            tell_volume(m, m->made, muted(m), now);
+        }
+    }
+    if (all || now > s_settle.until) s_settle.until = 0;
+}
+
+void group_set_volume(int to)
 {
     to = to < 0 ? 0 : to > 100 ? 100 : to;
     if (!s_mx) {
@@ -296,10 +337,20 @@ static void set_volume(int to, int was)
     }
     const int64_t now = esp_timer_get_time();
     xSemaphoreTake(s_mx, portMAX_DELAY);
-    const int own = was >= 0 ? was : audio_get_volume();
-    if (!s_n && (!s_alone_at || now - s_alone_at > ALONE_US)) s_alone_from = own;
-    if (!s_n) s_alone_at = now;
-    bool same = was < 0 && own == s_made;   // nobody has touched them since: go on from the differences there were before
+    if (s_settle.until && s_n) {
+        s_settle.to = to;
+        settle(true, now);
+        xSemaphoreGive(s_mx);
+        if (s_task) xTaskNotifyGive(s_task);
+        return;
+    }
+    const int own = audio_get_volume();
+    if (!s_n) {
+        if (!s_alone_at || now - s_alone_at > ALONE_US || own != s_made) s_alone_from = own;
+        s_alone_at = now;
+        s_alone_to = to;
+    }
+    bool same = own == s_made;   // nobody has touched them since: go on from the differences there were before
     for (int i = 0; i < s_n; i++) same &= !in_volume(&s_m[i], now) || volume_of(&s_m[i]) == s_m[i].made;
     if (!same) s_from = own;
     int top = s_from;
@@ -319,24 +370,6 @@ static void set_volume(int to, int was)
     }
     xSemaphoreGive(s_mx);
     if (s_task) xTaskNotifyGive(s_task);
-}
-
-void group_set_volume(int to)
-{
-    const bool adopt = s_adopt_until != 0;
-    s_adopt_until = 0;
-    set_volume(to, adopt ? s_alone_from : -1);
-}
-
-// This speaker leads since a moment ago, and its source has set the volume before that, only here.
-static void adopt_volume(int64_t now)
-{
-    if (!s_adopt_until) return;
-    bool all = true;
-    xSemaphoreTake(s_mx, portMAX_DELAY);
-    for (int i = 0; i < s_n; i++) all &= in_volume(&s_m[i], now);   // the old leader is busy at first
-    xSemaphoreGive(s_mx);
-    if (all || now > s_adopt_until) group_set_volume(audio_get_volume());
 }
 
 void group_set_mute(bool mute)
@@ -463,11 +496,17 @@ void group_take(const void *packet, uint32_t old_leader)
         want[n++] = m;
     }
     const int64_t now = esp_timer_get_time();
-    s_adopt_until = s_alone_at && now - s_alone_at < ALONE_US && audio_get_volume() == s_made ? now + ADOPT_US : 0;
-    s_alone_at = 0;
-    s_played_at = now;
     ESP_LOGI(TAG, "the group is ours, because of what plays here");
     set_members(want, n);
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    const int own = audio_get_volume();
+    const bool set = s_alone_at && now - s_alone_at < ALONE_US && own == s_made;   // only here, before that
+    s_settle.from = set ? s_alone_from : own;
+    s_settle.to = set ? s_alone_to : -1;
+    s_settle.until = now + SETTLE_US;
+    s_alone_at = 0;
+    s_played_at = now;
+    xSemaphoreGive(s_mx);
 }
 
 void group_json(char *out, size_t n)
@@ -1147,7 +1186,9 @@ static void group_task(void *arg)
         audio_tap_get(&t);
         fit_lead(t.line, now);
         if (t.line) s_played_at = now;
-        adopt_volume(now);
+        xSemaphoreTake(s_mx, portMAX_DELAY);
+        if (s_settle.until) settle(false, now);
+        xSemaphoreGive(s_mx);
         if (t.line && (t.rate < 8000 || t.rate > 96000)) t.line = 0;
         L.ppm = t.line ? t.ppm : 0;
         if (!L.id) {

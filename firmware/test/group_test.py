@@ -629,6 +629,30 @@ def take(t):
     leads(c, "after a long pause it leads")
 
 
+def handover(t):
+    """The sender goes from one speaker of a group to another and sets the volume: that is the group's, whenever it comes."""
+    a, b, c = t.group([10, -12, 25], loss=5)
+    for x in (b, c): x.tell("lead")
+    here, there = a, c
+    here.tell("play 44100 16 pull 0 300 90 9000000")
+    time.sleep(3)
+    # when the volume comes, and when the old speaker is let go, both after the new one starts to play
+    for n, (sets, stops) in enumerate([([-.3], 0), ([.02], .3), ([.15], 1), ([-.2, .1, .4], .8), ([.3], 4), ([1.5], .2)]):
+        for x, v in ((here, 60), (b, 50), (there, 40)): x.tell(f"volume {v}")
+        time.sleep(1.5)
+        plays = [(0, there, f"play 44100 16 pull 0 300 90 {20000000 + n * 5000000}"), (stops, here, "stop")]
+        zero = 0
+        for at, x, what in sorted(plays + [(at, there, "all 33") for at in sets], key=lambda e: e[0]):
+            time.sleep(max(0, at - zero) if at >= 0 else 0)
+            x.tell(what)
+            zero = at
+        time.sleep(3)
+        now = [x.stats()["volume"] for x in (here, b, there)]
+        t.check(len(json.loads(there.ask("json"))["members"]) == 2, f"round {n}: it leads")
+        t.check(now == [33, 23, 13], f"round {n}, volume after {sets} s, old one stops after {stops}: {now}")
+        here, there = there, here
+
+
 def pair(t):
     """A stereo pair, and the sleep timer's fade for all."""
     a, b, c = t.group([14, -21, 9])
@@ -671,7 +695,7 @@ def pair(t):
     t.check(near(got := four(a, 112, 125), (.5, 0, 0, .5)), f"speaker 1 alone plays both: {got}")
 
 
-TESTS = [airplay, hires, seek, usb, join, restart, resume, unread, vanish, freeze, jam, longjam, delay, low, usblow, lowoff, volume, take, pair]
+TESTS = [airplay, hires, seek, usb, join, restart, resume, unread, vanish, freeze, jam, longjam, delay, low, usblow, lowoff, volume, take, handover, pair]
 
 
 def main():
