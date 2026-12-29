@@ -86,6 +86,7 @@ Works on two S3-PRO since 2026-12-28. Off by default: **Low delay** on the group
 - Raw packets next to the group's full stream over the router, two S3-PRO, 8 minutes: 110,000 from the leader and 33,000 from the other
   speaker, the network stayed up. 31 times on and off during line-in as well.
 - The largest output delay in the group comes on top.
+- `heard_ms` in `/status` is the delay as measured while it plays, without the converters (about 1 ms) and what a computer keeps itself.
 - Memory: 10 KB of internal RAM while off, 25 to 30 while on.
 - Open: after the output has skipped something, line-in may stay up to 30 ms later (`EXTRA_MS` in `linein.c`).
 

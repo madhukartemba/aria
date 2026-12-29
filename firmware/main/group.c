@@ -117,6 +117,7 @@ static uint32_t s_lead_ms = LEAD_MS;   // how far ahead of our own output we sen
 static uint32_t s_low_ms;         // the same for line-in and USB on the direct way; 0 = they take the router as well
 static bool s_low;                // the setting
 static int64_t s_low_not_before;
+static volatile float s_delay_ms; // group_delay_ms()
 static int s_from, s_made = -1;   // like a member's, for this speaker
 static uint32_t s_volume_seq;
 static int64_t s_alone_at;        // a source has set the volume of only this speaker, ...
@@ -1181,11 +1182,35 @@ static void answer_task(void *arg)
     }
 }
 
+// The newest sound has just come in, so the time until it is heard is the delay.
+static void measure_delay(const audio_tap_t *t, int64_t now)
+{
+    static uint32_t line;
+    static int64_t end;
+    static float us;
+    if (!t->line) {
+        s_delay_ms = line = 0;
+        return;
+    }
+    if (t->line == line && t->end == end) return;
+    const float d = sync_line_time(&t->time, t->end) + output_delay_ms() * 1000LL - now;
+    us = t->line == line ? us + (d - us) / 128 : d;   // evens out how the pieces come in
+    line = t->line;
+    end = t->end;
+    s_delay_ms = us > 0 ? us / 1000 : 0;
+}
+
+float group_delay_ms(void)
+{
+    return s_delay_ms;
+}
+
 static void group_task(void *arg)
 {
     for (;;) {
         if (!send_goodbyes()) {
             L.id = 0;
+            s_delay_ms = 0;
             audio_set_company(false);
             tell_heir(esp_timer_get_time());
             vTaskDelay(pdMS_TO_TICKS(IDLE_MS));
@@ -1202,6 +1227,7 @@ static void group_task(void *arg)
         if (s_settle.until) settle(false, now);
         xSemaphoreGive(s_mx);
         if (t.line && (t.rate < 8000 || t.rate > 96000)) t.line = 0;
+        measure_delay(&t, now);
         L.ppm = t.line ? t.ppm : 0;
         if (!L.id) {
             new_session(&t);

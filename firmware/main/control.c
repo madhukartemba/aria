@@ -201,6 +201,43 @@ static void restart_task(void *arg)
 static const char *CHANNELS[AUDIO_CHANNELS] = {"stereo", "left", "right", "mono"};
 static const char *JOIN_NAMES[] = {"idle", "trying", "ok", "failed"};
 
+// Of the music as it comes to the speaker; 0 = not known
+static unsigned source_kbps(const audio_stats_t *st)
+{
+#if CONFIG_ARIA_AIRPLAY
+    if (!strcmp(st->source, "airplay")) {
+        rtp_stats_t r;
+        rtp_get_stats(&r);
+        return (unsigned)(r.kbps + .5f);
+    }
+#endif
+#if CONFIG_ARIA_DLNA
+    if (!strcmp(st->source, "dlna")) return dlna_player_kbps();
+#endif
+    return !st->source[0] || !strcmp(st->source, "sync") ? 0 : st->sample_rate * st->bits * 2 / 1000;
+}
+
+// How long after it comes in it is heard, for sources for which that matters; 0 = not known. Others
+// are sent seconds ahead.
+static float source_delay_ms(const audio_stats_t *st)
+{
+#if CONFIG_ARIA_LINE_IN
+    const bool line = !strcmp(st->source, "linein");
+#else
+    const bool line = false;
+#endif
+    if (!strcmp(st->source, "phone")) return live_delay_ms();
+    if (!line && strcmp(st->source, "usb")) return 0;
+#if CONFIG_ARIA_SYNC
+    const float group = group_delay_ms();
+    if (group > 0) return group;
+#endif
+#if CONFIG_ARIA_LINE_IN
+    if (line) return linein_delay_ms();
+#endif
+    return st->sample_rate ? st->buffered_ms + 6 * 240 * 1000.0f / st->sample_rate : 0;   // and what the output has
+}
+
 static esp_err_t status_get(httpd_req_t *req)
 {
     audio_stats_t st;
@@ -293,7 +330,7 @@ static esp_err_t status_get(httpd_req_t *req)
              "\"received\":%lu,\"recovered\":%lu,\"lost\":%lu,\"resyncs\":%lu},"
              "\"group\":%d,\"group_volume\":%d,\"delay_ms\":%d,\"volume_limit\":%d,\"channel\":\"%s\","
              "\"track\":{\"title\":\"%s\",\"artist\":\"%s\",\"album\":\"%s\"},"
-             "\"sample_rate\":%lu,\"bits\":%u,\"paused\":%s,\"muted\":%s,"
+             "\"sample_rate\":%lu,\"bits\":%u,\"kbps\":%u,\"heard_ms\":%.0f,\"paused\":%s,\"muted\":%s,"
              "\"ip\":\"%s\",\"ssid\":\"%s\",\"hostname\":\"%s\",\"setup_ap\":\"%s\","
              "\"join\":\"%s\",\"join_reason\":%d,\"rssi\":%d,\"uptime_s\":%lld,"
              "\"usb\":{\"enabled\":%s,\"state\":\"%s\",\"host\":\"%s\",\"lost\":%lu},"
@@ -315,7 +352,7 @@ static esp_err_t status_get(httpd_req_t *req)
              (unsigned long)sy.resyncs, group, group_volume, output_delay_ms(),
              audio_get_volume_limit(), CHANNELS[audio_get_channel()],
              title_js, artist_js, album_js,
-             (unsigned long)st.sample_rate, (unsigned)st.bits,
+             (unsigned long)st.sample_rate, (unsigned)st.bits, source_kbps(&st), source_delay_ms(&st),
              st.paused ? "true" : "false", st.muted ? "true" : "false",
              net_ip(), ssid_js, net_hostname(), net_setup_ap(),
              JOIN_NAMES[join], join_reason, net_rssi(), esp_timer_get_time() / 1000000,

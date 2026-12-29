@@ -683,9 +683,9 @@ int main(int argc, char **argv)
             sync_get_stats(&s);
             printf("{\"state\":\"%s\",\"source\":\"%s\",\"buffered_ms\":%u,\"target_ms\":%u,\"underruns\":%u,\"drops\":%u,"
                    "\"rate\":%u,\"bits\":%d,\"leader\":\"%s\",\"error_us\":%d,\"received\":%u,\"recovered\":%u,\"lost\":%u,\"late\":%u,\"resyncs\":%u,"
-                   "\"volume\":%d,\"muted\":%d,\"sleep\":%d}\n",
+                   "\"volume\":%d,\"muted\":%d,\"sleep\":%d,\"heard_ms\":%.1f}\n",
                    audio_state_name(a.state), a.source, a.buffered_ms, a.target_ms, a.underruns,
-                   a.drift_drops + a.drift_repeats, (unsigned)a.sample_rate, a.bits, s.leader, s.error_us, s.received, s.recovered, s.lost, s.late, s.resyncs, a.volume, a.muted, sleep_left_s());
+                   a.drift_drops + a.drift_repeats, (unsigned)a.sample_rate, a.bits, s.leader, s.error_us, s.received, s.recovered, s.lost, s.late, s.resyncs, a.volume, a.muted, sleep_left_s(), group_delay_ms());
         } else if (!strcmp(what, "sent")) {   // speaker: how many packets with audio it was sent
             printf("%d\n", s_audio_to[atoi(rest) & 0xff]);
         } else if (!strcmp(what, "freeze")) {   // speaker, ms: the Wi-Fi to it stands still

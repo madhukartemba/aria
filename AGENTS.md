@@ -250,10 +250,14 @@ group the others get the audio already faded (`fade()` in `group.c`); if another
   - If a speaker that leads goes to another group or is taken out, the others stay together under a new one (`stayTogether()`).
   - If only the speaker that joins has music, that goes on on all of them, so it leads (`lead()`, `Speakers.join()`). While music comes in at a speaker it cannot be
     taken out, since the music would go with it: the tick says so.
+  - Speakers are picked up and put on another card, or on the place at the lower edge to leave (`ui/pick_up.dart`, `grab()` in `all.html`): the same rules and words in
+    both, with Undo. With a finger it takes a hold, since moving at once scrolls; held without moving, the app shows the speaker's menu. Everything it does the ticks can do too.
   - What is set for a group belongs to the group, not to a speaker, and its controls are on the group's card (`GroupControls`, `makeOpts()`): low delay, sleep timer,
     stereo pair (two speakers), separate. It must survive another one leading: every follower learns and keeps low delay from HELLO (`group_note_low_delay()`), the
-    sleep timer moves along in LEAD. Low delay is filled with its milliseconds only while it works (line-in or USB plays and `direct`); otherwise it is
+    sleep timer moves along in LEAD. Low delay is filled only while it works (line-in or USB plays and `direct`); otherwise it is
     outlined, with "ready" or "waiting" (not all speakers reach each other directly).
+  - A card's info line (`soundOf()`, `sound()`) is from `/status`: `kbps` is the music as it comes in (AirPlay and DLNA coded), `heard_ms` the delay of line-in, USB
+    and a phone's sound. In a group that is measured (`measure_delay()` in `group.c`): when new sound has come in, the time until its end is heard.
   - Status answers are of different ages. Two speakers that follow or lead each other are one group in which the lead has just changed (`together()`, `leaderOf()`).
 - `saved_groups.c`: the list of saved groups, the same on every speaker. Speakers do not talk to each other about it: the page and the app read all lists, take the newest
   (highest `rev`, then the greater text) and write it to those that are behind.

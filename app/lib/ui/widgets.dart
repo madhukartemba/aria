@@ -355,9 +355,18 @@ class _ProblemsState extends State<Problems> {
   Widget build(BuildContext context) => widget.child;
 }
 
-void say(BuildContext context, String text) => ScaffoldMessenger.of(context)
+void say(BuildContext context, String text, {String? action, VoidCallback? onAction}) => ScaffoldMessenger.of(context)
   ..hideCurrentSnackBar()
-  ..showSnackBar(SnackBar(content: Text(text)));
+  ..showSnackBar(
+    action == null
+        ? SnackBar(content: Text(text))
+        : SnackBar(
+            content: Text(text),
+            duration: const Duration(seconds: 8),
+            persist: false,
+            action: SnackBarAction(label: action, onPressed: onAction!),
+          ),
+  );
 
 Future<void> rename(BuildContext context, Speaker speaker) => askText<void>(
   context,

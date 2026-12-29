@@ -289,6 +289,105 @@ void main() {
     });
   });
 
+  testWidgets('speakers are picked up and put together', (t) async {
+    t.view
+      ..physicalSize = const Size(1080, 2400)
+      ..devicePixelRatio = 2.625;
+    addTearDown(t.view.reset);
+    await t.runAsync(() => start(['Living Room=dlna', 'Kitchen=idle', 'Bath=idle']));
+    addTearDown(() => fake.stop());
+    Future<void> until(bool Function() ok) async {
+      for (var i = 0; i < 120 && !ok(); i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+        await t.pump(const Duration(milliseconds: 100));
+      }
+      expect(ok(), isTrue);
+    }
+
+    bool shown(String what) => find.text(what).evaluate().isNotEmpty;
+    Future<void> settle() async {
+      for (var i = 0; i < 8; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    Future<TestGesture> hold(Finder what) async {
+      final g = await t.startGesture(t.getCenter(what));
+      await t.pump(const Duration(milliseconds: 600));
+      return g;
+    }
+
+    Future<void> to(TestGesture g, Offset where) async {
+      for (var i = 0; i < 4; i++) {
+        await g.moveTo(where + Offset(0, 3.0 - i));
+        await t.pump(const Duration(milliseconds: 50));
+      }
+      await settle();
+    }
+
+    const hint = 'Hold a speaker and put it on another, and they play together',
+        alone = 'Put it here to play on its own';
+    final [living, kitchen, bath] = s;
+    await t.pumpWidget(await ariaApp(speakers));
+    await until(() => shown('Living Room') && find.text('Play on other speakers too').evaluate().length == 3);
+    expect(shown(hint), isTrue);
+
+    // The kitchen on the living room.
+    var g = await hold(find.text('Kitchen'));
+    await to(g, t.getCenter(find.text('Living Room')));
+    expect(find.textContaining('with Living Room'), findsOneWidget);
+    expect(shown(alone), isFalse);
+    await g.up();
+    await until(() => shown('Kitchen + Living Room') && shown('Kitchen and Living Room play together'));
+    expect(speakers.leaderOf(kitchen), living);
+    expect(shown(hint), isFalse);
+
+    // Undone.
+    await settle();
+    await t.tap(find.text('Undo'));
+    await until(() => shown('Kitchen') && !shown('Kitchen + Living Room'));
+    await until(() => speakers.leaderOf(kitchen) == null && living.status!.group == 0);
+
+    // The one with the music on a silent one: it goes on, on both.
+    await settle();
+    g = await hold(find.text('Living Room'));
+    await to(g, t.getCenter(find.text('Bath')));
+    await g.up();
+    await until(() => shown('Bath + Living Room') && speakers.leaderOf(bath) == living);
+    await until(() => shown('Undo'));
+    await settle();
+
+    // It cannot leave, since the music comes in there. The bath can.
+    g = await hold(find.text('Living Room'));
+    await settle();
+    expect(shown('The music comes in at Living Room, so it stays'), isTrue);
+    await g.up();
+    await settle();
+    g = await hold(find.text('Bath'));
+    await settle();
+    await to(g, t.getCenter(find.text(alone)));
+    expect(find.textContaining('on its own', findRichText: true), findsNWidgets(2));
+    await g.up();
+    await until(() => shown('Bath is on its own') && speakers.leaderOf(bath) == null);
+    await until(() => shown('Bath') && !shown('Bath + Living Room'));
+
+    // Let go anywhere else, nothing happens.
+    await settle();
+    g = await hold(find.text('Kitchen'));
+    await to(g, const Offset(200, 12));
+    await g.up();
+    await settle();
+    expect(find.text('Play a sound'), findsNothing);
+    expect([for (final x in s) x.status!.group], [0, 0, 0]);
+    await t.pumpWidget(const SizedBox());
+    speakers.hide();
+    for (var i = 0; i < 10; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    await t.pump(const Duration(seconds: 12));
+  });
+
   testWidgets('one card for all that play together, and its page', (t) async {
     t.view
       ..physicalSize = const Size(1080, 2400)

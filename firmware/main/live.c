@@ -190,6 +190,11 @@ static void live_task(void *arg)
     }
 }
 
+float live_delay_ms(void)
+{
+    return s_core && s_audio && s_core->running ? delay_us() / 1000.0f : 0;
+}
+
 void live_json(char *out, size_t len)
 {
     const live_core_t *l = s_core;

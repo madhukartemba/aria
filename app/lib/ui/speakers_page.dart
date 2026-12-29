@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../speaker.dart';
 import '../speakers.dart';
 import '../updater.dart';
+import 'pick_up.dart';
 import 'saved_groups.dart';
 import 'setup_page.dart';
 import 'speaker_page.dart';
@@ -48,7 +49,20 @@ class _SpeakersPageState extends State<SpeakersPage> {
           return before.where((c) => c.open.value).firstOrNull ?? before.firstOrNull ?? _Place();
         }(),
     };
+    _pickUp.cards
+      ..clear()
+      ..addAll({for (final MapEntry(:key, :value) in _cards.entries) key: value.box});
     return heads;
+  }
+
+  late final _pickUp = PickUp(speakers);
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _pickUp.dispose();
+    _scroll.dispose();
+    super.dispose();
   }
 
   void _open(BuildContext context, Speaker s) =>
@@ -134,26 +148,41 @@ class _SpeakersPageState extends State<SpeakersPage> {
                     onSetUp: () => _setUp(context),
                     onAdd: () => _add(context),
                   )
-                : ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    children: [
-                      if (updater.offered) _spaced(UpdateCard(updater)),
-                      if (grouping) _spaced(SavedGroups(speakers)),
-                      for (final s in _heads())
-                        _spaced(
-                          key: _cards[s]!.key,
-                          Appear(
-                            child: _SpeakerCard(
-                              speakers,
-                              s,
-                              unfolded: _cards[s]!.open,
-                              onOpen: () => _open(context, s),
-                              onForget: () => speakers.forget(s),
+                : PickUpArea(
+                    _pickUp,
+                    scroll: _scroll,
+                    child: ListView(
+                      controller: _scroll,
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      children: [
+                        if (updater.offered) _spaced(UpdateCard(updater)),
+                        if (grouping) _spaced(SavedGroups(speakers)),
+                        for (final s in _heads())
+                          _spaced(
+                            key: _cards[s]!.key,
+                            Appear(
+                              child: _SpeakerCard(
+                                speakers,
+                                s,
+                                box: _cards[s]!.box,
+                                unfolded: _cards[s]!.open,
+                                onOpen: () => _open(context, s),
+                                onForget: () => speakers.forget(s),
+                              ),
                             ),
                           ),
-                        ),
-                    ],
+                        if (grouping && !speakers.knowsPickUp)
+                          Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Text(
+                              'Hold a speaker and put it on another, and they play together',
+                              textAlign: TextAlign.center,
+                              style: context.dim,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
           ),
         ),
@@ -165,6 +194,7 @@ class _SpeakersPageState extends State<SpeakersPage> {
 /// A card in the list, whoever is on it.
 class _Place {
   final key = UniqueKey();
+  final box = GlobalKey();
 
   /// Whether the choice of speakers is unfolded.
   final open = ValueNotifier(false);
@@ -175,6 +205,7 @@ class _SpeakerCard extends StatelessWidget {
   const _SpeakerCard(
     this.speakers,
     this.speaker, {
+    required this.box,
     required this.unfolded,
     required this.onOpen,
     required this.onForget,
@@ -182,6 +213,7 @@ class _SpeakerCard extends StatelessWidget {
 
   final Speakers speakers;
   final Speaker speaker;
+  final Key box;
   final ValueNotifier<bool> unfolded;
   final VoidCallback onOpen, onForget;
 
@@ -194,59 +226,83 @@ class _SpeakerCard extends StatelessWidget {
       true when s.status!.active => describe(s).title,
       _ => 'Ready',
     };
-    return Card(
-      child: InkWell(
-        onTap: gone ? null : onOpen,
-        // Of several, each has its own menu.
-        onLongPress: s.reachable && all.length < 2 ? () => unawaited(speakerMenu(context, speakers, s)) : null,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  SpeakerBadge(s, faded: !s.reachable),
-                  const SizedBox(width: 20), // the text starts where the volume's line does
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: context.texts.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+    final sound = gone ? '' : soundOf(s.status);
+    // Of several, each has its own menu, and is picked up by its name.
+    Widget grab(Widget child) => gone || all.length > 1 || !s.reachable
+        ? child
+        : Grab(s, onHold: () => unawaited(speakerMenu(context, speakers, s)), child: child);
+    return PutOn(
+      s,
+      child: Card(
+        key: box,
+        child: InkWell(
+          onTap: gone ? null : onOpen,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: Column(
+              children: [
+                grab(
+                  Row(
+                    children: [
+                      SpeakerBadge(s, faded: !s.reachable),
+                      const SizedBox(width: 20), // the text starts where the volume's line does
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.texts.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                            const SizedBox(height: 2),
+                            Swap(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                line,
+                                key: ValueKey(line),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.dim,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 2),
-                        Swap(
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            line,
-                            key: ValueKey(line),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: context.dim,
-                          ),
-                        ),
-                      ],
+                      ),
+                      const SizedBox(width: 8),
+                      if (gone)
+                        IconButton(
+                          tooltip: 'Forget ${s.name}',
+                          onPressed: onForget,
+                          icon: const Icon(Icons.close_rounded),
+                        )
+                      else if (s.status?.controls.available ?? false)
+                        PlayButton(s, size: 48),
+                    ],
+                  ),
+                ),
+                if (sound.isNotEmpty)
+                  Container(
+                    padding: const EdgeInsets.only(top: 10),
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      sound,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.texts.bodySmall?.merge(context.dim),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  if (gone)
-                    IconButton(tooltip: 'Forget ${s.name}', onPressed: onForget, icon: const Icon(Icons.close_rounded))
-                  else if (s.status?.controls.available ?? false)
-                    PlayButton(s, size: 48),
+                const SizedBox(height: 4),
+                if (gone)
+                  const SizedBox(height: 4)
+                else ...[
+                  Volumes(speakers, s),
+                  GroupControls(speakers, s),
+                  Together(speakers, s, unfolded: unfolded),
                 ],
-              ),
-              const SizedBox(height: 4),
-              if (gone)
-                const SizedBox(height: 4)
-              else ...[
-                Volumes(speakers, s),
-                GroupControls(speakers, s),
-                Together(speakers, s, unfolded: unfolded),
               ],
-            ],
+            ),
           ),
         ),
       ),

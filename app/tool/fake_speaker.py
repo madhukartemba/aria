@@ -261,6 +261,7 @@ class Speaker:
             "volume_limit": self.limit, "channel": self.channel,
             "track": {"title": title, "artist": artist, "album": album},
             "sample_rate": 48000 if src == "usb" else 44100, "bits": 24 if src == "usb" else 16,
+            "kbps": {"usb": 2304, "dlna": 893, "airplay": 911}.get(src, 0), "heard_ms": 0 if src != "usb" else 34 + 49 if not self.group or self.low else 281,
             "paused": bool(src) and not self.playing, "muted": self.muted,
             "ip": "192.0.2.1" if self.ssid else "", "ssid": self.ssid, "hostname": hostname(self.name),
             "setup_ap": "Aria-Setup-FA4E" if self.new else "", "join": self.join,

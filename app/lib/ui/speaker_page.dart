@@ -248,13 +248,7 @@ class _NowPlaying extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = speaker, status = s.status, d = describe(s), c = status?.controls;
-    final rate = (status?.sampleRate ?? 0) / 1000;
-    final details = [
-      if (status?.source == 'dlna' && status!.format.isNotEmpty) status.format.toUpperCase(),
-      if (status?.source == 'airplay') 'ALAC',
-      if (rate > 0) '${rate.toStringAsFixed(rate == rate.roundToDouble() ? 0 : 1)} kHz',
-      if ((status?.bits ?? 0) > 0) '${status!.bits}-bit',
-    ];
+    final sound = soundOf(status);
     return Card(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 32, 20, 24),
@@ -324,9 +318,9 @@ class _NowPlaying extends StatelessWidget {
                       ],
                     ),
             ),
-            if ((status?.source ?? '').isNotEmpty && details.isNotEmpty) ...[
+            if (sound.isNotEmpty) ...[
               const SizedBox(height: 20),
-              Text(details.join('  ·  '), style: context.texts.bodySmall?.merge(context.dim)),
+              Text(sound, textAlign: TextAlign.center, style: context.texts.bodySmall?.merge(context.dim)),
             ],
           ],
         ),

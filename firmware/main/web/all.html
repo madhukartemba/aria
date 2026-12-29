@@ -40,7 +40,7 @@ button{font:inherit;color:inherit}
 .head{min-height:2.5rem;display:flex;align-items:center;gap:.5rem;margin:-.3rem -.4rem .7rem 0}
 .head b{flex:1;min-width:0;font-size:1.05rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .head .icon{color:var(--dim)}
-.np{display:flex;gap:1rem;align-items:center}
+.np{display:flex;gap:1rem;align-items:center}.info{margin-top:.7rem;font-size:.8rem;color:var(--dim);font-variant-numeric:tabular-nums}
 .art{width:4rem;height:4rem;border-radius:1.1rem;background:#000;box-shadow:inset 0 0 0 1px #333;flex:none;display:grid;place-items:center;overflow:hidden}
 .art svg{width:100%}
 .art rect{transform-box:fill-box;transform-origin:center;transform:scaleY(.42);transition:transform .45s}
@@ -85,6 +85,20 @@ input[type=range]:disabled{cursor:default}.muted input[type=range]{opacity:.45}
 .wait{position:relative}.wait::after{content:"";width:1.1rem;height:1.1rem;border-radius:50%;border:2px solid #8888;border-top-color:currentColor;flex:none;opacity:0;animation:sp .8s linear infinite,ap .15s .2s forwards}
 .icon.wait::after,.play.wait::after{position:absolute;inset:-4px;width:auto;height:auto}.play.wait::after{border-top-color:var(--ink)}
 @keyframes ap{to{opacity:1}}
+/* Picking up a speaker (grab() below) */
+.grab{cursor:grab;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.card{transition:border-color .2s,box-shadow .2s,opacity .2s,scale .25s cubic-bezier(.3,1.6,.5,1)}
+.lifted,.lifted *{cursor:grabbing!important}.lifted{-webkit-user-select:none;user-select:none}
+.lifted .card{opacity:.4}.lifted .card.free{opacity:1;border-color:var(--dim)}
+.lifted .card.over{border-color:var(--ink);box-shadow:0 0 0 2px var(--ink);scale:1.02}
+.mem.held{opacity:.35}
+.card.busy{animation:br 1s ease-in-out infinite alternate}@keyframes br{to{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}}
+#held{position:fixed;left:0;top:0;z-index:8;pointer-events:none;display:flex;align-items:center;gap:.6rem;padding:.45rem 1.1rem .45rem .45rem;border-radius:99px;background:var(--ink);color:var(--on);font-weight:650;box-shadow:0 12px 34px #0007;white-space:nowrap}
+#held i{width:2.1rem;height:2.1rem;border-radius:50%;background:#000;display:grid;place-items:center;box-shadow:inset 0 0 0 1px #333}#held svg{width:100%}#held small{font-weight:400;opacity:.75;font-size:.85rem}#held small:empty{display:none}
+#alone{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 1.2rem);translate:-50% 0;z-index:7;padding:1.1rem 1.8rem;border-radius:99px;border:2px dashed var(--dim);background:var(--card);font-weight:600;text-align:center;max-width:calc(100vw - 2rem);transition:.2s;animation:up .25s ease-out}
+#alone.over{border:2px solid var(--ink);box-shadow:0 0 0 1px var(--ink);scale:1.08}#alone.no{color:var(--dim);font-weight:400}
+@keyframes up{from{opacity:0;translate:-50% 1.5rem}}
+#hint{color:var(--dim);font-size:.88rem;text-align:center;margin:1.4rem 0 0}
 #empty{color:var(--dim);display:flex;gap:.8rem;align-items:center;padding:2rem .4rem}
 dialog{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:var(--r);padding:1.3rem;width:min(27rem,calc(100vw - 2rem))}
 dialog::backdrop{background:#000a}
@@ -97,9 +111,10 @@ input[type=text]:focus{border-color:var(--ink)}
 .btn{font-weight:600;border:0;border-radius:.85rem;padding:.65rem 1.1rem;cursor:pointer;color:var(--on);background:var(--ink)}
 .btn.ghost{background:var(--card2);color:var(--text)}.btn.danger{background:none;color:var(--bad);padding-left:.2rem}.btn:disabled{opacity:.5;cursor:default}
 #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 1.2rem);transform:translate(-50%,1rem);opacity:0;visibility:hidden;pointer-events:none;background:var(--text);color:var(--bg);padding:.7rem 1.1rem;border-radius:1.2rem;font-size:.92rem;max-width:calc(100vw - 2rem);transition:.25s;z-index:9}
-#toast.show{transform:translate(-50%,0);opacity:1;visibility:visible}
+#toast.show{transform:translate(-50%,0);opacity:1;visibility:visible}#toast.show:has(button){pointer-events:auto;display:flex;gap:1rem;align-items:center}
+#toast button{border:0;background:none;padding:.3rem .2rem;font-weight:700;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 [hidden]{display:none!important}
-@media(prefers-reduced-motion:reduce){.playing .art rect{animation:none}}
+@media(prefers-reduced-motion:reduce){.playing .art rect,.card.busy,#alone{animation:none}.card{transition:none}}
 </style>
 </head>
 <body>
@@ -111,6 +126,7 @@ input[type=text]:focus{border-color:var(--ink)}
   <div id="groups"></div>
   <div id="empty"><i class="spin"></i>Looking for your speakers…</div>
   <div id="cards"></div>
+  <p id="hint" hidden></p>
 </main>
 <dialog id="edit"><form method="dialog">
   <h2 id="eT"></h2>
@@ -147,7 +163,11 @@ const ICON={
  next:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 6v12a1 1 0 0 0 1.6.8l8.4-6V18a1 1 0 0 0 2 0V6a1 1 0 0 0-2 0v5.2l-8.4-6A1 1 0 0 0 5 6z"/></svg>',
  bars:'<svg viewBox="0 0 100 100" fill="#fff"><rect x="21.3" y="40" width="4.6" height="20" rx="2.3"/><rect x="30.1" y="32" width="4.6" height="36" rx="2.3"/><rect x="38.9" y="25" width="4.6" height="50" rx="2.3"/><rect x="47.7" y="20" width="4.6" height="60" rx="2.3"/><rect x="56.5" y="27" width="4.6" height="46" rx="2.3"/><rect x="65.3" y="34" width="4.6" height="32" rx="2.3"/><rect x="74.1" y="41" width="4.6" height="18" rx="2.3"/></svg>'};
 const icon=(name,label,cls)=>{const b=el('button',cls||'icon');b.type='button';b.innerHTML=ICON[name];if(label)b.setAttribute('aria-label',label);return b};
-function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),3200)}
+function toast(m,name,fn){
+  const t=$('#toast'),off=()=>t.classList.remove('show');t.textContent=m;
+  if(fn){const b=el('button',null,name);b.type='button';b.onclick=()=>{off();fn()};t.append(b)}
+  t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(off,fn?8000:3200);
+}
 const words=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
 const clock=ms=>{const t=Math.round(ms/1000),h=Math.floor(t/3600),m=Math.floor(t/60)%60,x=String(t%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+x:m+':'+x};
 
@@ -268,24 +288,108 @@ async function leave(l,s){
 let working='';               /* the group or speaker that is being changed */
 let joins='';                 /* the one that comes to it or leaves it */
 async function change(what,fn){
-  if(working)return;
+  if(working)return false;
+  let ok=true;
   working=what;render();
-  try{await fn()}catch(e){toast(e.message)}
+  try{await fn()}catch(e){ok=false;toast(e.message)}
   await refreshAll();
   working=joins='';render();
+  return ok;
 }
 /* phones that play along: we know their address only */
 const strangers=l=>l.grp?l.grp.members.filter(m=>!member(m)&&m.state!=='away').map(m=>m.address):[];
 
+/* s comes to the group of l, or leaves it */
 function tick(l,s,on){
-  if(working)return;
-  joins=s.id;change(l.id,async()=>{
+  if(working)return false;
+  joins=s.id;return change(l.id,async()=>{
     if(!on)return leave(l,s);
     const now=await membersOf(l);
     /* if only the new one has music, that goes on, on all of them */
     return ownSource(s)&&!ownSource(l)?lead(s,[l.address,...now].filter(a=>a!==s.address)):regroup(l,[...now,s.address]);
   });
 }
+
+/* ---------- picking up a speaker ----------
+   Put on another card it plays along there; put on #alone it leaves its group. With a finger: hold it first, since
+   moving at once scrolls. The ticks in the card do the same, for the keyboard and for screen readers. */
+let held=null,letGo=0;
+const teamNow=s=>{const{by,taken}=together(),l=taken.get(s)||s,ms=by.get(l)||[];return{l,ms,rest:[l,...ms.map(x=>x.s)].filter(x=>x&&x!==s)}};
+function grab(e,who){
+  e.addEventListener('dragstart',x=>x.preventDefault());
+  e.addEventListener('contextmenu',x=>{if(held&&held.finger)x.preventDefault()});
+  e.addEventListener('pointerdown',x=>{
+    const s=who();
+    if(x.button||!x.isPrimary||held||working||!s||!s.ok||here().length<2||x.target.closest('.icon,input,button'))return;
+    held={s,from:e,id:x.pointerId,x:x.clientX,y:x.clientY,x0:x.clientX,y0:x.clientY,finger:x.pointerType!=='mouse'};
+    if(held.finger)held.timer=setTimeout(lift,320);
+  });
+}
+function lift(){
+  const h=held,{l,ms}=teamNow(h.s);h.up=true;$('#toast').classList.remove('show');
+  const p=h.el=el('div');p.id='held';const art=el('i');art.innerHTML=ICON.bars;p.append(art,el('span',null,h.s.name),h.says=el('small'));
+  if(ms.length){
+    h.stays=l===h.s&&ownSource(l);const a=h.alone=el('div',h.stays?'no':'',h.stays?'The music comes in at '+h.s.name+', so it stays':'Put it here to play on its own');a.id='alone';document.body.append(a);
+    h.row=h.from.closest('.mem');if(h.row)h.row.classList.add('held');
+  }
+  h.own=cards.get(l);
+  document.body.append(p);document.documentElement.classList.add('lifted');
+  if(navigator.vibrate)try{navigator.vibrate(12)}catch(e){}
+  follow();requestAnimationFrame(scrollAlong);
+}
+const room=c=>1+(c.s.grp?c.s.grp.members.length:0)<MOST;
+function follow(){
+  const h=held;
+  h.el.style.transform=`translate(${Math.max(8,Math.min(h.x-(h.finger?h.el.offsetWidth/2:20),innerWidth-h.el.offsetWidth-8))}px,${h.y-(h.finger?70:22)}px)`;
+  const on=document.elementFromPoint(h.x,h.y),card=on&&on.closest('.card');
+  h.to=null;h.out=!!(on&&on.closest('#alone'))&&!h.stays;let says='';
+  for(const c of cards.values()){
+    const other=c!==h.own&&c.s.ok,free=other&&room(c),over=other&&c.el===card;
+    c.el.classList.toggle('free',free);c.el.classList.toggle('over',free&&over);
+    if(over){if(free)h.to=c;says=free?'with '+words(teamNow(c.s).rest.concat(c.s).map(x=>x.name)):'no more than '+MOST}
+  }
+  if(h.alone)h.alone.classList.toggle('over',h.out);
+  set(h.says,h.out?'on its own':says);
+}
+function scrollAlong(){
+  if(!held||!held.up)return;
+  const edge=80,by=held.y<edge?held.y-edge:held.y>innerHeight-edge&&!held.out?held.y-innerHeight+edge:0;
+  if(by){scrollBy(0,by/5);follow()}
+  requestAnimationFrame(scrollAlong);
+}
+function drop(put){
+  const h=held;held=null;if(!h)return;
+  clearTimeout(h.timer);if(!h.up)return;
+  letGo=performance.now();h.el.remove();if(h.alone)h.alone.remove();if(h.row)h.row.classList.remove('held');
+  document.documentElement.classList.remove('lifted');
+  for(const c of cards.values())c.el.classList.remove('free','over');
+  if(!put||!h.to&&!h.out)return;
+  move(h.s,h.to?h.to.s:null);
+}
+/* to: a speaker of the group to which s goes; null = on its own */
+async function move(s,to){
+  const{l,rest}=teamNow(s),name=s.name;
+  if(!await(to?tick(teamNow(to).l,s,true):tick(l,s,false)))return;
+  try{localStorage.held=1}catch(e){}hint();
+  toast(to?words([s,...teamNow(s).rest].map(x=>x.name))+' play together':name+' is on its own','Undo',()=>{
+    const back=rest.find(x=>x.ok);back?tick(teamNow(back).l,s,true):tick(teamNow(s).l,s,false)});
+}
+function hint(){
+  let known=false;try{known=!!localStorage.held}catch(e){}
+  const p=$('#hint');p.hidden=known||here().length<2;
+  if(!p.hidden)set(p,(matchMedia('(pointer:coarse)').matches?'Hold a speaker and put it on':'Drag a speaker onto')+' another, and they play together');
+}
+addEventListener('pointermove',e=>{
+  const h=held;if(!h||e.pointerId!==h.id)return;
+  h.x=e.clientX;h.y=e.clientY;const far=Math.hypot(h.x-h.x0,h.y-h.y0);
+  if(h.up)follow();else if(h.finger){if(far>10)drop()}else if(far>6)lift();
+});
+addEventListener('pointerup',e=>{if(held&&e.pointerId===held.id)drop(true)});
+addEventListener('pointercancel',e=>{if(held&&e.pointerId===held.id)drop()});
+addEventListener('touchmove',e=>{if(held&&held.up)e.preventDefault()},{passive:false});
+addEventListener('keydown',e=>{if(e.key==='Escape')drop()});
+addEventListener('blur',()=>drop());
+addEventListener('click',e=>{if(performance.now()-letGo<80){e.preventDefault();e.stopPropagation()}},true);
 
 /* ---------- saved groups: every speaker has the same list (saved_groups.h) ---------- */
 let saved={rev:0,list:[],text:''};
@@ -373,6 +477,8 @@ function volume(label,send,muteFn){
 /* ---------- cards ---------- */
 const SRC={airplay:'AirPlay',dlna:'DLNA',tcp:'Stream',phone:'Phone',usb:'USB',linein:'Line-in',sync:'Group'};
 function playing(s){const c=s.st.control||{};return s.want&&Date.now()<s.wantUntil?s.want==='play':c.source?!!c.playing:s.st.state==='playing'&&!s.st.paused&&!!s.st.source}
+const sound=s=>!s.source?'':[s.source==='dlna'&&s.dlna.format.toUpperCase(),s.source==='airplay'&&'ALAC',s.sample_rate&&+(s.sample_rate/1000).toFixed(1)+' kHz',
+  s.bits&&s.bits+'-bit',s.kbps&&s.kbps+' kbps',s.heard_ms&&s.heard_ms+' ms delay'].filter(Boolean).join(' · ');
 function nowPlaying(s){
   const st=s.st,t=st.track||{};
   if(!st.source)return['Ready','Nothing playing','Play to it from AirPlay, DLNA or USB'];
@@ -415,7 +521,9 @@ function makeCard(){
   c.with.onclick=()=>{c.open=!c.open;render()};
   c.list=el('div','ticks');
   makeOpts(c,S);
-  c.body.append(np,c.seek,c.ctl,c.vol,c.members,c.opts,c.with,c.list);
+  c.info=el('div','info');
+  const lone=()=>c.s.st&&!c.s.st.group&&c.s;c.holds=[head,np];c.holds.forEach(h=>grab(h,lone));
+  c.body.append(np,c.info,c.seek,c.ctl,c.vol,c.members,c.opts,c.with,c.list);
   c.away=el('div','sub','Not reachable. It may be off.');
   c.el.append(head,c.body,c.away);
   return c;
@@ -445,8 +553,8 @@ function drawOpts(c,s,ms,team){
   const g=s.grp;c.team=team;c.opts.hidden=!ms.length||!g;
   if(c.opts.hidden)return;
   const show=(k,on,now,note)=>{const b=c.opt[k];b.classList.toggle('on',on);b.classList.toggle('now',now);b.setAttribute('aria-pressed',on);set(b.children[2],note)};
-  const ms_={linein:60,usb:85}[s.st.source],now=!!g.low&&g.direct&&!!ms_;
-  c.opt.low.hidden=g.low===undefined;show('low',!!g.low,now,!g.low?'':now?ms_+' ms':g.direct?'ready':'waiting');
+  const now=!!g.low&&g.direct&&['linein','usb'].includes(s.st.source);
+  c.opt.low.hidden=g.low===undefined;show('low',!!g.low,now,!g.low||now?'':g.direct?'ready':'waiting');
   c.opt.low.title=!g.low?'For films, games and instruments: line-in and USB less than 0.1 s behind instead of 0.3':now?'Works: goes straight to the other speakers':g.direct?'On, for line-in and USB':'On, but not all speakers reach each other directly now';
   const left=s.st.sleep_s;show('sleep',left>0,left>0,left>0?clock(left*1000):'');
   const two=ms.length===1&&team.length===2&&team.every(x=>x.ok),on=two&&paired(...team);c.opt.pair.hidden=!two;show('pair',on,on,'');
@@ -454,17 +562,20 @@ function drawOpts(c,s,ms,team){
 function memberRow(c,key){
   const r={el:el('div','mem'),n:el('a')},S=()=>all.get(key);
   r.vol=volume('Volume',v=>call(S().address,'/volume?level='+v),async on=>{const s=S();s.st.muted=on;render();await call(s.address,'/mute?on='+(on?1:0));await refresh(s)});r.note=el('span','note');
+  r.n.className='grab';grab(r.n,S);
   r.set=gear();r.el.append(r.n,r.vol,r.note,r.set);c.mem.set(key,r);return r;
 }
 function drawCard(c,s,ms,by,taken){
   const S=()=>c.s,teamOf=x=>{const l=taken.get(x)||x;return[l,...(by.get(l)||[]).map(y=>y.s).filter(Boolean)]};
   c.el.classList.toggle('away',!s.ok);c.body.hidden=!s.ok;c.away.hidden=s.ok;
   set(c.name,s.name);gearTo(c.link,s);c.link.hidden=s.ok&&ms.length>0;   /* in a group everybody has one below */
+  c.el.classList.toggle('busy',!!joins&&working===s.id);c.holds.forEach(h=>h.classList.toggle('grab',s.ok&&!ms.length&&here().length>1));
   if(!s.ok)return;
   const team=inOrder([s,...ms.map(x=>x.s).filter(Boolean)]),names=[...team.map(x=>x.name),...ms.filter(x=>!x.s).map(()=>'a phone')];
   set(c.name,names.length>2?names[0]+' + '+(names.length-1):names.join(' + '));c.name.title=names.join(' + ');
   const on=playing(s),k=s.st.control||{},[a,b,d]=nowPlaying(s);
   c.el.classList.toggle('playing',on);set(c.src,a);set(c.title,b);c.title.title=b;set(c.sub,d);
+  set(c.info,sound(s.st));c.info.hidden=!c.info.textContent;
   c.ctl.hidden=!k.source;c.prev.disabled=!k.prev;c.next.disabled=!k.next;
   const m=on?'pause':'play';if(c.play.dataset.m!==m){c.play.dataset.m=m;c.play.innerHTML=ICON[m];c.play.setAttribute('aria-label',on?'Pause':'Play')}
   for(const[b,x]of[[c.prev,'prev'],[c.play,'playpause'],[c.next,'next']])b.classList.toggle('wait',!!s.doing&&s.doing.x===x);
@@ -522,13 +633,17 @@ function drawGroups(by){
   const c=el('div','gr new'),b=el('button','go');b.type='button';b.innerHTML=ICON.plus;b.append('New group');b.onclick=()=>edit();c.append(b);if(saved.list.length<16)box.append(c);
 }
 
+let cardsAre='';
 function render(){
   const{by,taken}=together(),teamOf=s=>[s,...(by.get(s)||[]).map(x=>x.s).filter(Boolean)];
   const heads=new Set;for(const s of sorted()){const l=taken.get(s)||s;if(l.st||l.fails>1)heads.add(l)}
   const list=[...heads];
   $('#empty').hidden=list.length>0;
   /* A group keeps its card when another of its speakers leads, and where two become one, the one in which the user is choosing speakers stays. */
-  const box=$('#cards'),now=new Map;
+  const box=$('#cards'),now=new Map,was=new Map;
+  const who=list.map(s=>teamOf(s).map(x=>x.id).join()).join(' ');
+  if(who!==cardsAre&&!matchMedia('(prefers-reduced-motion:reduce)').matches)for(const c of cards.values())was.set(c.el,c.el.getBoundingClientRect());
+  cardsAre=who;
   for(const s of list){const before=[s,...teamOf(s).filter(x=>!heads.has(x))].map(x=>cards.get(x)).filter(Boolean);now.set(s,before.find(c=>c.open)||before[0]||makeCard())}
   for(const[s,c]of cards)if(![...now.values()].includes(c))c.el.remove();
   cards.clear();
@@ -537,6 +652,12 @@ function render(){
     drawCard(c,s,by.get(s)||[],by,taken);
     if(box.children[i]!==c.el)box.insertBefore(c.el,box.children[i]||null);
   });
+  if(was.size)for(const c of cards.values()){
+    const a=was.get(c.el),b=c.el.getBoundingClientRect();
+    if(!a)c.el.animate([{opacity:0,transform:'scale(.92)'},{opacity:1,transform:'none'}],{duration:320,easing:'cubic-bezier(.2,.8,.2,1)'});
+    else if(a.left!==b.left||a.top!==b.top)c.el.animate([{transform:`translate(${a.left-b.left}px,${a.top-b.top}px)`},{transform:'none'}],{duration:380,easing:'cubic-bezier(.2,.8,.2,1)'});
+  }
+  hint();
   drawGroups(by);
 }
 

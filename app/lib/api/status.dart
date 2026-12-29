@@ -20,6 +20,8 @@ class Status {
     this.format = '',
     this.sampleRate = 0,
     this.bits = 0,
+    this.kbps = 0,
+    this.heardAfter = 0,
     this.controls = const Controls(),
     this.eqOn = false,
     this.chime,
@@ -62,6 +64,8 @@ class Status {
       format: _text(_map(j['dlna'])['format']),
       sampleRate: _int(j['sample_rate']),
       bits: _int(j['bits']),
+      kbps: _int(j['kbps']),
+      heardAfter: _int(j['heard_ms']),
       controls: Controls.fromJson(_map(j['control'])),
       eqOn: j['eq'] == true,
       chime: _flag(j['chime']),
@@ -105,6 +109,12 @@ class Status {
   /// How many other speakers play along with this one; null when the firmware cannot do that.
   final int? group;
   final int sampleRate, bits;
+
+  /// The bitrate of the music as it comes to the speaker; 0 when it is not known.
+  final int kbps;
+
+  /// How many milliseconds after it comes in line-in, USB or a phone's sound is heard, as measured; 0 for others.
+  final int heardAfter;
   final Controls controls;
   final bool eqOn;
 

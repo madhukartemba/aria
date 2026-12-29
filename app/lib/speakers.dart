@@ -332,6 +332,23 @@ class Speakers extends ChangeNotifier {
     await _askAll();
   }
 
+  /// Puts [s] into the group of [to], or on its own. Returns what takes that back.
+  Future<Future<void> Function()> move(Speaker s, {Speaker? to}) async {
+    final before = [
+      for (final x in together(s))
+        if (x != s) x,
+    ];
+    Future<void> put(Speaker? to) => to == null ? leave(s, s.address) : join(to, s.address);
+    await put(to);
+    return () => put(before.where((x) => x.reachable).firstOrNull);
+  }
+
+  /// Whether the user has found out that speakers can be picked up.
+  bool get knowsPickUp => _prefs.getBool('picked_up') ?? false;
+  void pickedUp() {
+    if (!knowsPickUp) unawaited(_prefs.setBool('picked_up', true));
+  }
+
   /// Ends the group of [s]: each of them is on its own again.
   Future<void> separate(Speaker s) async {
     final leader = leaderOf(s) ?? s, phone = phoneSpeaker.playsWith(leader);

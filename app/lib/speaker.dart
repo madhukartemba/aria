@@ -322,6 +322,20 @@ class Speaker extends ChangeNotifier {
   }
 }
 
+/// What is known about the sound that plays, in the words of the web app.
+String soundOf(Status? s) {
+  if (s == null || s.source.isEmpty) return '';
+  final khz = s.sampleRate / 1000;
+  return [
+    if (s.source == 'dlna' && s.format.isNotEmpty) s.format.toUpperCase(),
+    if (s.source == 'airplay') 'ALAC',
+    if (khz > 0) '${khz.toStringAsFixed(khz == khz.roundToDouble() ? 0 : 1)} kHz',
+    if (s.bits > 0) '${s.bits}-bit',
+    if (s.kbps > 0) '${s.kbps} kbps',
+    if (s.heardAfter > 0) '${s.heardAfter} ms delay',
+  ].join('  ·  ');
+}
+
 /// What to show as "now playing", in the words of the web app.
 ({String source, String title, String subtitle}) describe(Speaker speaker) {
   final s = speaker.status;

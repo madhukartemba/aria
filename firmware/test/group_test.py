@@ -484,12 +484,15 @@ def low(t):
     j, sa, sb = json.loads(a.ask("json")), a.stats(), b.stats()
     t.check(first["low"] and j["direct"] and all(m["direct"] for m in j["members"]), f"it goes directly: {j}")
     t.check(sa["buffered_ms"] < 80 and sa["underruns"] == 0, f"leader {sa}")
+    t.check(75 < sa["heard_ms"] < 115, f"heard after {sa['heard_ms']} ms")   # speaker 2 has a delay of 40 ms of its own
     # Speaker 3 cannot hear it any more: all over the router again
     before = b.stats()["lost"], c.stats()["lost"]
     a.tell("air 100")
     time.sleep(9)
     j2 = json.loads(a.ask("json"))
     t.check(not j2["direct"] and a.stats()["buffered_ms"] > 200, f"without it over the router: {j2}")
+    s2 = a.stats()   # the buffer, and 25 to 30 ms in the output
+    t.check(15 < s2["heard_ms"] - s2["buffered_ms"] < 45, f"heard after {s2['heard_ms']} ms with {s2['buffered_ms']} in the buffer")
     a.tell("air 5")
     time.sleep(1)
     a.tell("play 44100 16 pull 0 1000 5 1000")   # other music does not change

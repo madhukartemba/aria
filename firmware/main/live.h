@@ -9,3 +9,4 @@
 
 esp_err_t live_start(void);
 void live_json(char *out, size_t len);   // for /status
+float live_delay_ms(void);               // 0 = it does not play

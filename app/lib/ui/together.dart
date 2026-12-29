@@ -9,6 +9,7 @@ import '../saved_group.dart';
 import '../speaker.dart';
 import '../speakers.dart';
 import 'eq_page.dart';
+import 'pick_up.dart';
 import 'settings_page.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -77,6 +78,7 @@ class _Member extends StatelessWidget {
     final s = speaker;
     return _Line(
       name: s.name,
+      speaker: s,
       start: !s.reachable || !along
           ? null
           : IconButton(
@@ -122,17 +124,27 @@ class _Member extends StatelessWidget {
 }
 
 class _Line extends StatelessWidget {
-  const _Line({required this.name, required this.child, this.start, this.end});
+  const _Line({required this.name, required this.child, this.speaker, this.start, this.end});
 
   final String name;
+
+  /// Can be picked up by its name.
+  final Speaker? speaker;
   final Widget child;
   final Widget? start, end;
+
+  Widget _name() => Container(
+    width: 86,
+    height: 48,
+    alignment: Alignment.centerLeft,
+    child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+  );
 
   @override
   Widget build(BuildContext context) => Row(
     children: [
       SizedBox(width: 48, height: 48, child: start),
-      SizedBox(width: 86, child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis)),
+      if (speaker case final s?) Grab(s, child: _name()) else _name(),
       Expanded(child: child),
       SizedBox(width: 44, height: 48, child: end),
     ],
@@ -420,22 +432,15 @@ class _GroupControlsState extends State<GroupControls> {
   }
 
   Widget _low(Speaker leader, Group group) {
-    final on = group.low!, source = leader.status?.activeSource;
-    final ms = source == 'linein'
-        ? 60
-        : source == 'usb'
-        ? 85
-        : null;
-    final now = on && group.direct && ms != null;
+    final on = group.low!;
+    final now = on && group.direct && const ['linein', 'usb'].contains(leader.status?.activeSource);
     return _chip(
       'Low delay',
       Icons.bolt_rounded,
       on: on,
       now: now,
-      note: !on
+      note: !on || now
           ? null
-          : now
-          ? '$ms ms'
           : group.direct
           ? 'ready'
           : 'waiting',

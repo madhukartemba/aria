@@ -59,6 +59,7 @@ static volatile uint32_t s_id;                 // audio session
 static volatile uint32_t s_rate;               // session sample rate
 static volatile uint64_t s_track_start;        // session frame where the audible track began
 static volatile uint32_t s_duration_ms;
+static volatile uint32_t s_kbps;
 static volatile fmt_t s_fmt;
 static volatile uint32_t s_pos_offset_ms;      // where in the track the session started (seek)
 static volatile bool s_seekable;
@@ -68,6 +69,7 @@ static uint64_t s_written;                     // frames written into the sessio
 static char *s_pending_url;
 static uint64_t s_pending_at;
 static uint32_t s_pending_duration;
+static uint32_t s_pending_kbps;
 static fmt_t s_pending_fmt;
 static bool s_pending_seekable;
 
@@ -97,6 +99,7 @@ static void check_pending(void)
     if (s_pending_url && audio_stream_played_frames(s_id) >= s_pending_at) {
         s_track_start = s_pending_at;
         s_duration_ms = s_pending_duration;
+        s_kbps = s_pending_kbps;
         s_fmt = s_pending_fmt;
         s_pos_offset_ms = 0;
         s_seekable = s_pending_seekable;
@@ -359,6 +362,8 @@ static bool track_begin(track_t *t)
             dur = (uint32_t)(t->content_len * 8000 / t->bitrate);   // exact for CBR only
         }
     }
+    const uint32_t kbps = t->fmt == F_L16 || t->fmt == F_WAV ? bytes_per_sec / 125
+                        : t->header_ms && t->content_len > 0 ? (uint32_t)(t->content_len * 8 / t->header_ms) : t->bitrate / 1000;
 
     if (!t->first && s_id && audio_stream_active(s_id) && t->rate == s_rate) {
         // Same rate: append to the running session; report it once audible.
@@ -366,6 +371,7 @@ static bool track_begin(track_t *t)
         s_pending_url = strdup(t->url);
         s_pending_at = s_written;
         s_pending_duration = dur;
+        s_pending_kbps = kbps;
         s_pending_fmt = t->fmt;
         s_pending_seekable = t->seekable;
         return true;
@@ -393,6 +399,7 @@ static bool track_begin(track_t *t)
     s_written = 0;
     s_track_start = 0;
     s_duration_ms = dur;
+    s_kbps = kbps;
     s_fmt = t->fmt;
     s_pos_offset_ms = t->start_ms;
     s_seekable = t->seekable;
@@ -873,6 +880,11 @@ uint32_t dlna_player_position_ms(void)
 uint32_t dlna_player_duration_ms(void)
 {
     return s_duration_ms;
+}
+
+uint32_t dlna_player_kbps(void)
+{
+    return s_kbps;
 }
 
 const char *dlna_player_format(void)

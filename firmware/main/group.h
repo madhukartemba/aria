@@ -17,6 +17,9 @@ esp_err_t group_start(void);
 // the group. On an error `err` says why, for people, and nothing changes.
 esp_err_t group_set(const char *list, char *err, size_t err_size);
 int group_count(void);
+// Measured: from the moment at which sound comes from the source until it is heard, on all speakers of the group.
+// Without the converters, and a computer's own buffer. 0 = nothing plays for a group.
+float group_delay_ms(void);
 // Line-in straight to the others instead of over the router, if all of them hear it (docs/link.md). Kept in NVS.
 // It is the group's: those that play along take it over from the leader, for when one of them leads.
 esp_err_t group_set_low_delay(bool on);
