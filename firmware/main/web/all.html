@@ -37,7 +37,7 @@ button{font:inherit;color:inherit}
 #cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(21rem,100%),1fr));gap:.9rem;align-items:start}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:1.1rem;min-width:0}
 .card.away{opacity:.55}
-.head{display:flex;align-items:center;gap:.5rem;margin:-.3rem -.4rem .7rem 0}
+.head{min-height:2.5rem;display:flex;align-items:center;gap:.5rem;margin:-.3rem -.4rem .7rem 0}
 .head b{flex:1;min-width:0;font-size:1.05rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .head .icon{color:var(--dim)}
 .np{display:flex;gap:1rem;align-items:center}
@@ -63,7 +63,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:1.4rem;hei
 input[type=range]::-moz-range-thumb{width:1.4rem;height:1.4rem;border:0;border-radius:50%;background:#fff;box-shadow:0 2px 8px #0006}
 input[type=range]:disabled{cursor:default}.muted input[type=range]{opacity:.45}
 .members{border-top:1px solid var(--line);margin-top:.8rem;padding-top:.5rem}
-.mem{display:grid;grid-template-columns:minmax(0,7.5rem) 1fr;align-items:center;gap:.6rem}
+.mem{display:grid;grid-template-columns:minmax(0,7rem) 1fr auto;align-items:center;gap:.5rem;margin-right:-.4rem}.mem .icon{color:var(--dim)}
 .mem .vol{margin:0}.mem input{height:2.1rem}
 .mem a,.mem .n{color:inherit;text-decoration:none;font-size:.92rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mem a:hover{text-decoration:underline}
 .mem .note{font-size:.85rem;color:var(--dim)}
@@ -338,9 +338,11 @@ function nowPlaying(s){
   return[src,title,sub];
 }
 const cards=new Map();
+function gear(){const a=el('a','icon');a.innerHTML=ICON.gear;a.title='Settings and equalizer';return a}
+function gearTo(a,s){a.href='/speaker#'+s.id;a.setAttribute('aria-label','Settings of '+s.name)}
 function makeCard(id){
   const S=()=>all.get(id),c={el:el('article','card'),open:false,mem:new Map(),ticks:new Map()};
-  const head=el('div','head');c.name=el('b');c.link=el('a','icon');c.link.innerHTML=ICON.gear;c.link.title='Settings and equalizer';
+  const head=el('div','head');c.name=el('b');c.link=gear();
   head.append(c.name,c.link);
   c.body=el('div');const np=el('div','np'),art=el('div','art'),meta=el('div','meta');art.innerHTML=ICON.bars;
   c.src=el('div','src');c.title=el('div','title');c.sub=el('div','sub');meta.append(c.src,c.title,c.sub);np.append(art,meta);
@@ -366,11 +368,11 @@ function makeCard(id){
 function memberRow(c,key){
   const r={el:el('div','mem'),n:el('a')},S=()=>all.get(key);
   r.vol=volume('Volume',v=>call(S().address,'/volume?level='+v));r.note=el('span','note');
-  r.el.append(r.n,r.vol,r.note);c.mem.set(key,r);return r;
+  r.set=gear();r.el.append(r.n,r.vol,r.note,r.set);c.mem.set(key,r);return r;
 }
 function drawCard(c,s,ms,taken){
   c.el.classList.toggle('away',!s.ok);c.body.hidden=!s.ok;c.away.hidden=s.ok;
-  set(c.name,s.name);c.link.href='/speaker#'+s.id;c.link.setAttribute('aria-label','Settings of '+s.name);
+  set(c.name,s.name);gearTo(c.link,s);c.link.hidden=s.ok&&ms.length>0;   /* in a group everybody has one below */
   if(!s.ok)return;
   const names=ms.map(x=>x.s?x.s.name:'a phone');
   if(names.length)set(c.name,names.length>2?s.name+' + '+names.length:[s.name,...names].join(' + '));
@@ -388,7 +390,7 @@ function drawCard(c,s,ms,taken){
   const rows=ms.length?[{s,own:true},...ms]:[],keep=new Set;
   rows.forEach((x,i)=>{
     const key=x.s?x.s.id:x.m.address,r=c.mem.get(key)||memberRow(c,key);keep.add(key);
-    set(r.n,x.s?x.s.name:'A phone');r.n.title=r.n.textContent;if(x.s)r.n.href='/speaker#'+x.s.id;
+    set(r.n,x.s?x.s.name:'A phone');r.n.title=r.n.textContent;r.set.style.visibility=x.s?'':'hidden';if(x.s){r.n.href='/speaker#'+x.s.id;gearTo(r.set,x.s)}
     const note=!x.s?'plays along':!x.s.ok||(x.m&&x.m.state==='away')?'not reachable':!x.own&&ownSource(x.s)?'plays something else':'';
     r.vol.hidden=!!note;r.note.hidden=!note;set(r.note,note);
     if(!note)r.vol.put(x.s.st.volume,x.s.st.muted);
