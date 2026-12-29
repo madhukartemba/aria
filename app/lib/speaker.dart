@@ -49,6 +49,8 @@ class Dragged<T extends Object> {
   }
 }
 
+enum Doing { playPause, next, previous, sleep }
+
 /// One speaker: where it is, what it last said, and what the user just asked of it.
 class Speaker extends ChangeNotifier {
   Speaker(this._name, this.client, {this._id = ''});
@@ -69,9 +71,15 @@ class Speaker extends ChangeNotifier {
   int _failures = 0;
   Future<void>? _refreshing;
   bool _commanding = false, _disposed = false;
+  int _turn = 0; // of the commands
 
   bool? _wantPlaying;
   DateTime _wantUntil = DateTime(0);
+
+  /// What it was told and has not done yet: its status does not show it. For a sign that something is happening.
+  Doing? get doing => _doing;
+  Doing? _doing;
+  static const _patience = Duration(seconds: 4), _askAgain = Duration(milliseconds: 300);
 
   /// The last thing that went wrong, for a message; whoever shows it clears it.
   final problem = ValueNotifier<String?>(null);
@@ -135,24 +143,52 @@ class Speaker extends ChangeNotifier {
     _wantPlaying = !playing;
     _wantUntil = DateTime.now().add(const Duration(seconds: 4));
     _notify();
-    return _command(client.playPause);
+    final want = _wantPlaying;
+    return _command(client.playPause, Doing.playPause, () => status?.playing == want);
   }
 
-  Future<void> next() => _command(client.next);
-  Future<void> previous() => _command(client.previous);
+  Future<void> next() => _skip(client.next, Doing.next);
+  Future<void> previous() => _skip(client.previous, Doing.previous);
+
+  /// Done once another song plays, or this one from its start.
+  Future<void> _skip(Future<void> Function() send, Doing doing) {
+    (String, String, String) song() => (status?.title ?? '', status?.artist ?? '', status?.album ?? '');
+    Duration position() => status?.controls.position ?? Duration.zero;
+    final before = song(), at = position();
+    return _command(send, doing, () => song() != before || position() < at - const Duration(milliseconds: 500));
+  }
+
   Future<void> seek(Duration to) => _command(() => client.seek(to));
 
-  Future<void> _command(Future<void> Function() send) async {
+  Future<void> _command(Future<void> Function() send, [Doing? doing, bool Function()? done]) async {
     if (_commanding) return;
     _commanding = true;
+    final until = DateTime.now().add(_patience), turn = ++_turn;
+    _doing = doing;
+    _notify();
+    var sent = false;
     try {
       await send();
+      sent = true;
     } on AriaException catch (e) {
       _wantPlaying = null;
       _report(e);
     }
     _commanding = false;
     await refreshAfterChange();
+    while (sent &&
+        done != null &&
+        turn == _turn &&
+        !_disposed &&
+        reachable &&
+        !done() &&
+        DateTime.now().isBefore(until)) {
+      await Future<void>.delayed(_askAgain);
+      if (turn == _turn) await refreshAfterChange();
+    }
+    if (turn != _turn) return;
+    _doing = null;
+    _notify();
   }
 
   Future<void> rename(String name) async {
@@ -160,7 +196,14 @@ class Speaker extends ChangeNotifier {
     await refreshAfterChange();
   }
 
-  Future<void> setSleep(int minutes) => _try(() => client.setSleep(minutes));
+  Future<void> setSleep(int minutes) async {
+    _doing = Doing.sleep;
+    _notify();
+    await _try(() => client.setSleep(minutes));
+    if (_doing == Doing.sleep) _doing = null;
+    _notify();
+  }
+
   Future<void> restart() => _try(client.restart);
 
   /// Two notes, to hear which speaker this is.

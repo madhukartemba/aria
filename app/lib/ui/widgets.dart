@@ -216,6 +216,44 @@ class Appear extends StatelessWidget {
   );
 }
 
+/// A sign that something is happening. Not for what is quick: it comes after a moment.
+class Turning extends StatelessWidget {
+  const Turning({this.size = 20, this.colour, super.key});
+
+  final double? size;
+  final Color? colour;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: TweenAnimationBuilder(
+      tween: Tween(begin: 0.0, end: 1.0),
+      duration: const Duration(milliseconds: 350),
+      curve: const Interval(.6, 1),
+      builder: (_, v, child) => Opacity(opacity: v, child: child),
+      child: CircularProgressIndicator(strokeWidth: 2.5, color: colour, semanticsLabel: 'Please wait'),
+    ),
+  );
+}
+
+/// The same around a round button.
+class Waiting extends StatelessWidget {
+  const Waiting(this.on, {required this.child, super.key});
+
+  final bool on;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    clipBehavior: Clip.none,
+    children: [
+      child,
+      if (on)
+        const Positioned(left: -5, top: -5, right: -5, bottom: -5, child: IgnorePointer(child: Turning(size: null))),
+    ],
+  );
+}
+
 class PlayButton extends StatelessWidget {
   const PlayButton(this.speaker, {this.size = 64, super.key});
 
@@ -223,7 +261,9 @@ class PlayButton extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => Semantics(
+  Widget build(BuildContext context) => Waiting(speaker.doing == Doing.playPause, child: _button(context));
+
+  Widget _button(BuildContext context) => Semantics(
     container: true,
     button: true,
     label: speaker.playing ? 'Pause' : 'Play',

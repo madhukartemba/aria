@@ -29,6 +29,9 @@ class _GroupPageState extends State<GroupPage> {
   /// The addresses asked for, while the speakers are being told.
   Set<String>? _wanted;
 
+  /// The one of them that comes or goes.
+  String? _changing;
+
   Speakers get _speakers => widget.speakers;
   Speaker get _leader => widget.leader;
   PhoneSpeaker get _phone => _speakers.phoneSpeaker;
@@ -84,14 +87,17 @@ class _GroupPageState extends State<GroupPage> {
     var well = false;
     final wanted = {..._addresses};
     on ? wanted.add(address) : wanted.remove(address);
-    setState(() => _wanted = wanted);
+    setState(() {
+      _wanted = wanted;
+      _changing = address;
+    });
     try {
       _group = await _speakers.regroup(_leader, wanted);
       well = true;
     } on AriaException catch (e) {
       if (mounted) say(context, e.message);
     }
-    if (mounted) setState(() => _wanted = null);
+    if (mounted) setState(() => _wanted = _changing = null);
     return well;
   }
 
@@ -234,7 +240,7 @@ class _GroupPageState extends State<GroupPage> {
                           const Heading('Line-in and USB'),
                           Card(
                             child: SwitchListTile(
-                              secondary: const Icon(Icons.bolt_rounded),
+                              secondary: _lowTo != null ? const Turning(size: 24) : const Icon(Icons.bolt_rounded),
                               title: const Text('Low delay'),
                               subtitle: Text(_lowNote(phone), style: context.dim),
                               value: _lowTo ?? group!.low!,
@@ -250,6 +256,7 @@ class _GroupPageState extends State<GroupPage> {
                   name: 'This phone',
                   note: _phoneNote(phone && _phoneTo != false ? members[_phone.address] ?? const GroupMember() : null),
                   chosen: _phoneTo ?? phone,
+                  waiting: _phoneTo != null,
                   onChanged: !_busy && (phone || !full) ? _setPhone : null,
                 ),
               ],
@@ -278,6 +285,7 @@ class _GroupPageState extends State<GroupPage> {
                       name: s.name,
                       note: _note(s, chosen.contains(s.address) ? members[s.address] ?? const GroupMember() : null),
                       chosen: chosen.contains(s.address),
+                      waiting: _changing == s.address,
                       onChanged: !_busy && (chosen.contains(s.address) || (s.reachable && !full))
                           ? (on) => _set(s.address, on)
                           : null,
@@ -291,6 +299,7 @@ class _GroupPageState extends State<GroupPage> {
                       name: 'Speaker at $a',
                       note: 'Not in your list',
                       chosen: true,
+                      waiting: _changing == a,
                       onChanged: _busy ? null : (on) => _set(a, on),
                     ),
                   ),
@@ -309,10 +318,17 @@ class _GroupPageState extends State<GroupPage> {
 }
 
 class _Choice extends StatelessWidget {
-  const _Choice({required this.name, required this.note, required this.chosen, this.onChanged, this.volume});
+  const _Choice({
+    required this.name,
+    required this.note,
+    required this.chosen,
+    required this.waiting,
+    this.onChanged,
+    this.volume,
+  });
 
   final String name, note;
-  final bool chosen;
+  final bool chosen, waiting;
   final ValueChanged<bool>? onChanged;
   final Widget? volume;
 
@@ -326,6 +342,7 @@ class _Choice extends StatelessWidget {
           horizontalTitleGap: 24,
           title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: note.isEmpty ? null : Text(note, style: context.dim),
+          secondary: waiting ? const Turning() : null,
           value: chosen,
           onChanged: onChanged == null ? null : (v) => onChanged!(v ?? false),
         ),

@@ -75,6 +75,10 @@ input[type=range]:disabled{cursor:default}.muted input[type=range]{opacity:.45}
 .tick.no{opacity:.5;cursor:default}
 .spin{width:1rem;height:1rem;border-radius:50%;border:2px solid #8888;border-top-color:currentColor;animation:sp .8s linear infinite;flex:none}
 @keyframes sp{to{transform:rotate(1turn)}}
+/* .wait: the speaker is still at it. A ring around a round button, at the end of anything else; not for what is quick */
+.wait{position:relative}.wait::after{content:"";width:1.1rem;height:1.1rem;border-radius:50%;border:2px solid #8888;border-top-color:currentColor;flex:none;opacity:0;animation:sp .8s linear infinite,ap .15s .2s forwards}
+.icon.wait::after,.play.wait::after{position:absolute;inset:-4px;width:auto;height:auto}.play.wait::after{border-top-color:var(--ink)}
+@keyframes ap{to{opacity:1}}
 #empty{color:var(--dim);display:flex;gap:.8rem;align-items:center;padding:2rem .4rem}
 dialog{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:var(--r);padding:1.3rem;width:min(27rem,calc(100vw - 2rem))}
 dialog::backdrop{background:#000a}
@@ -227,19 +231,21 @@ async function regroup(leader,addresses){
   await post(leader,'/api/group',[...addresses].join(' '));
 }
 let working='';               /* the group or speaker that is being changed */
+let joins='';                 /* the one that comes to it or leaves it */
 async function change(what,fn){
   if(working)return;
   working=what;render();
   try{await fn()}catch(e){toast(e.message)}
   await refreshAll();
-  working='';render();
+  working=joins='';render();
 }
 /* phones that play along: we know their address only */
 const strangers=l=>l.grp?l.grp.members.filter(m=>!member(m)&&m.state!=='away').map(m=>m.address):[];
 
 function tick(l,s,on){
   const now=l.grp?l.grp.members.map(m=>(member(m)||m).address).filter(Boolean):[];
-  change(l.id,()=>regroup(l,on?[...now,s.address]:now.filter(a=>a!==s.address)));
+  if(working)return;
+  joins=s.id;change(l.id,()=>regroup(l,on?[...now,s.address]:now.filter(a=>a!==s.address)));
 }
 
 /* ---------- saved groups: every speaker has the same list (saved_groups.h) ---------- */
@@ -337,8 +343,9 @@ function nowPlaying(s){
   if(!playing(s))src+=' · paused';else if(st.state==='buffering')src+=' · buffering';
   return[src,title,sub];
 }
-const cards=new Map();
-function gear(){const a=el('a','icon');a.innerHTML=ICON.gear;a.title='Settings and equalizer';return a}
+const cards=new Map(),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function gear(){const a=el('a','icon');a.innerHTML=ICON.gear;a.title='Settings and equalizer';a.onclick=e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey)a.classList.add('wait')};return a}
+addEventListener('pageshow',()=>document.querySelectorAll('a.wait').forEach(a=>a.classList.remove('wait')));   /* came back */
 function gearTo(a,s){a.href='/speaker#'+s.id;a.setAttribute('aria-label','Settings of '+s.name)}
 function makeCard(id){
   const S=()=>all.get(id),c={el:el('article','card'),open:false,mem:new Map(),ticks:new Map()};
@@ -350,7 +357,15 @@ function makeCard(id){
   c.seekR=slider('Position',v=>post(S(),'/api/control?cmd=seek&ms='+Math.round(v/1000*c.durMs),undefined,10000));
   c.seekR.max=1000;c.seekR.shown=v=>c.pos.textContent=clock(v/1000*(c.durMs||0));c.seek.append(c.pos,c.seekR,c.dur);
   c.ctl=el('div','ctl');c.prev=icon('prev','Previous');c.play=icon('play','Play','play');c.next=icon('next','Next');c.ctl.append(c.prev,c.play,c.next);
-  const cmd=async(x)=>{const s=S();try{await post(s,'/api/control?cmd='+x,undefined,10000);setTimeout(refresh,300,s)}catch(e){s.want='';toast(e.message);render()}};
+  const cmd=async x=>{
+    const s=S(),t=JSON.stringify(s.st.track||0),p=(s.st.control||{}).pos_ms||0,want=s.want==='play',until=Date.now()+4000;
+    const h=s.doing={x,done:()=>{const k=s.st.control||{};return x==='playpause'?!!k.playing===want:JSON.stringify(s.st.track||0)!==t||(k.pos_ms||0)<p-500}};
+    render();
+    try{await post(s,'/api/control?cmd='+x,undefined,10000);
+      do{await sleep(300);await refresh(s)}while(s.doing===h&&s.ok&&!h.done()&&Date.now()<until)
+    }catch(e){s.want='';toast(e.message)}
+    if(s.doing===h)s.doing=null;
+    render()};
   c.play.onclick=()=>{const s=S();s.want=playing(s)?'pause':'play';s.wantUntil=Date.now()+3000;render();cmd('playpause')};
   c.prev.onclick=()=>cmd('prev');c.next.onclick=()=>cmd('next');
   const many=()=>S().st.group>0;
@@ -381,6 +396,7 @@ function drawCard(c,s,ms,taken){
   c.el.classList.toggle('playing',on);set(c.src,a);set(c.title,b);c.title.title=b;set(c.sub,d);
   c.ctl.hidden=!k.source;c.prev.disabled=!k.prev;c.next.disabled=!k.next;
   const m=on?'pause':'play';if(c.play.dataset.m!==m){c.play.dataset.m=m;c.play.innerHTML=ICON[m];c.play.setAttribute('aria-label',on?'Pause':'Play')}
+  for(const[b,x]of[[c.prev,'prev'],[c.play,'playpause'],[c.next,'next']])b.classList.toggle('wait',!!s.doing&&s.doing.x===x);
   c.seek.hidden=!k.source||!k.dur_ms;
   if(k.dur_ms){c.durMs=k.dur_ms;set(c.dur,clock(k.dur_ms));c.seekR.disabled=!k.seek;c.seekR.put(Math.round(k.pos_ms/k.dur_ms*1000))}
   if(s.grp)c.vol.put(s.grp.volume,!!s.grp.muted);else c.vol.put(s.st.volume,s.st.muted);
@@ -409,7 +425,7 @@ function drawCard(c,s,ms,taken){
     let r=c.ticks.get(x.id);
     if(!r){r={el:el('label','tick'),i:el('input'),n:el('span'),w:el('small')};r.i.type='checkbox';r.el.append(r.i,r.n,r.w);r.i.onchange=()=>{r.until=Date.now()+300;tick(all.get(s.id),all.get(x.id),r.i.checked)};c.ticks.set(x.id,r)}
     const yes=mine.has(x),l=taken.get(x);
-    set(r.n,x.name);if(!working)r.i.checked=yes;r.i.disabled=!!working||(!yes&&full);r.el.classList.toggle('no',!yes&&full);
+    set(r.n,x.name);if(!working)r.i.checked=yes;r.i.disabled=!!working||(!yes&&full);r.el.classList.toggle('wait',joins===x.id&&working===s.id);r.el.classList.toggle('no',!yes&&full);
     set(r.w,yes?'':full?'':l?'with '+l.name:ownSource(x)&&playing(x)?'plays something else':'');
     if(c.list.children[i]!==r.el)c.list.insertBefore(r.el,c.list.children[i]||null);
   });

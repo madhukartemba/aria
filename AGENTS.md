@@ -285,6 +285,8 @@ group the others get the audio already faded (`fade()` in `group.c`).
 - Aria's sign is the lettering of the display's start screen (`draw_boot()`): `ui/lettering.dart`, the same path in `index.html`,
   `icon.svg` and the app's drawables, and `make_icons.py`. Change them together. Inside the apps the picture is the level bars
   (`_Bars` in `ui/widgets.dart`, `.art` in `index.html`).
+- What takes longer than a moment shows a ring where it was pressed, until the status says that it has happened: `Speaker.doing`, `Waiting` and `Turning` in the app,
+  the class `wait` in both web pages. Sliders and switches move at once and do without in the app.
 - Animations: `ui/intro.dart` (the start; Android's own start screen is left empty for it) and
   `Swap`, `Room`, `Appear`, `SpeakerBadge` in `ui/widgets.dart`. Respect `MediaQuery.disableAnimationsOf`.
 - Checks: `cd app && flutter analyze && flutter test` (needs `python3`, runs the fake speaker).

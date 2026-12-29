@@ -113,7 +113,7 @@ class _SpeakerPageState extends State<SpeakerPage> {
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(on ? clock(left) : 'Off', style: context.dim),
+              if (by.doing == Doing.sleep) const Turning() else Text(on ? clock(left) : 'Off', style: context.dim),
               const SizedBox(width: 6),
               const Icon(Icons.chevron_right_rounded),
             ],
@@ -152,7 +152,7 @@ class _SpeakerPageState extends State<SpeakerPage> {
         child: Column(
           children: [
             SwitchListTile(
-              secondary: const Icon(Icons.smartphone_rounded),
+              secondary: sound.asking ? const Turning(size: 24) : const Icon(Icons.smartphone_rounded),
               title: const Text("Play this phone's sound"),
               subtitle: Text(on ? 'The phone itself is turned down' : 'Music from your other apps', style: context.dim),
               value: on,
@@ -352,11 +352,17 @@ class _NowPlaying extends StatelessWidget {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            _SkipButton('Previous', Icons.skip_previous_rounded, c.prev ? by.previous : null),
+                            Waiting(
+                              by.doing == Doing.previous,
+                              child: _SkipButton('Previous', Icons.skip_previous_rounded, c.prev ? by.previous : null),
+                            ),
                             const SizedBox(width: 20),
                             PlayButton(by, size: 72),
                             const SizedBox(width: 20),
-                            _SkipButton('Next', Icons.skip_next_rounded, c.next ? by.next : null),
+                            Waiting(
+                              by.doing == Doing.next,
+                              child: _SkipButton('Next', Icons.skip_next_rounded, c.next ? by.next : null),
+                            ),
                           ],
                         ),
                       ],

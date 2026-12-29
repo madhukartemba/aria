@@ -84,6 +84,11 @@ input:focus{border-color:var(--ink)}
 .spin{width:1.1rem;height:1.1rem;border-radius:50%;border:2px solid #8888;border-top-color:currentColor;animation:sp .8s linear infinite}
 .spin.dark{border-color:var(--line);border-top-color:var(--ink)}
 @keyframes sp{to{transform:rotate(1turn)}}
+/* .wait: the speaker is still at it. A ring around a round button, at the end of anything else; not for what is quick */
+.wait{position:relative}.wait::after{content:"";width:1.1rem;height:1.1rem;border-radius:50%;border:2px solid #8888;border-top-color:currentColor;flex:none;opacity:0;animation:sp .8s linear infinite,ap .15s .2s forwards}
+.icon.wait::after,.play.wait::after{position:absolute;inset:-4px;width:auto;height:auto}.play.wait::after{border-top-color:var(--ink)}
+@keyframes ap{to{opacity:1}}
+.sw.wait::after{position:absolute;right:calc(100% + .6rem);top:.38rem}
 #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 1.2rem);transform:translate(-50%,1rem);opacity:0;visibility:hidden;pointer-events:none;background:var(--text);color:var(--bg);padding:.7rem 1.1rem;border-radius:99px;font-size:.9rem;font-weight:600;transition:transform .25s,opacity .25s,visibility .25s;max-width:90vw;z-index:9}
 #toast.show{transform:translate(-50%,0);opacity:1;visibility:visible}
 .sw{position:relative;width:3.1rem;height:1.85rem;flex:none}.sw input{opacity:0;width:0;height:0;position:absolute}
@@ -308,6 +313,7 @@ async function find(){const s=(await(await fetch('/api/speakers')).json()).find(
 addEventListener('hashchange',()=>location.reload());
 async function api(path,opt){if(ID&&!base&&!await find())throw new Error('This speaker is not there');const r=await fetch(base+path,opt);if(!r.ok)throw new Error((await r.text())||r.statusText);const ct=r.headers.get('content-type')||'';return ct.includes('json')?r.json():r.text()}
 const post=(p,body)=>api(p,{method:'POST',body});
+const wait=async(b,p)=>{b.classList.add('wait');try{return await p}finally{b.classList.remove('wait')}};
 const form=o=>new URLSearchParams(o).toString();
 
 const ICON={
@@ -324,7 +330,7 @@ function show(v){view=v;$('#home').hidden=v!=='home';$('#settings').hidden=v!=='
 
 /* ---------- rendering ---------- */
 function render(s){
-  S=s;
+  S=s;if(doing&&(doing.ok(s)||Date.now()>doing.until))done();
   $$('.nm').forEach(e=>e.textContent=s.name);document.title=s.name;
   if(document.activeElement!==$('#nameIn'))$('#nameIn').value=s.name;
   const setup=!!s.setup_ap&&!s.ip;
@@ -387,17 +393,23 @@ function setDly(v){const r=$('#dly');r.value=v;r.style.setProperty('--p',v/5+'%'
 let pollT;
 async function poll(){clearTimeout(pollT);try{const s=await api('/status');if(ID&&s.id!==ID){base='';throw 0}render(s)}catch(e){if(view==='setup'&&setupStep===3)lost();else{const c=$('#conn');c.className='pill warn';c.lastChild.textContent='Not reachable';if(ID)find().catch(()=>{})}}
   if(view==='eq'&&E&&!eqBusy&&!eqDirty)try{eqMeta(await api('/api/eq'))}catch(e){}
-  if(!document.hidden)pollT=setTimeout(poll,1000)}
+  if(!document.hidden)pollT=setTimeout(poll,doing?300:1000)}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
 
 /* ---------- home ---------- */
 let volT;
 $('#vol').addEventListener('input',e=>{const v=+e.target.value;setVol(v);volBusy=1;clearTimeout(volT);
   volT=setTimeout(async()=>{try{await api('/volume?level='+v)}catch(e){}volBusy=0},120)});
-$('#mute').onclick=async()=>{try{const r=await api('/mute?on='+(S.muted?0:1));S.muted=r.muted;render(S)}catch(e){toast('Could not reach Aria')}};
-async function control(q){try{await post('/api/control?'+q)}catch(e){wantUntil=0;toast(e.message||'Could not reach Aria')}setTimeout(poll,300)}
-$('#cPlay').onclick=()=>{want=$('#cPlay').dataset.m==='play';wantUntil=Date.now()+4000;render(S);control('cmd=playpause')};
-$('#cPrev').onclick=()=>control('cmd=prev');$('#cNext').onclick=()=>control('cmd=next');
+$('#mute').onclick=async()=>{try{const r=await wait($('#mute'),api('/mute?on='+(S.muted?0:1)));S.muted=r.muted;render(S)}catch(e){toast('Could not reach Aria')}};
+/* b: its button turns until the speaker's status shows that it has happened, ok(status), or for four seconds */
+let doing=null;
+function done(){if(doing){doing.b.classList.remove('wait');doing=null}}
+async function control(q,b,ok){done();
+  if(b){doing={b,ok,until:Date.now()+4000};b.classList.add('wait')}
+  try{await post('/api/control?'+q)}catch(e){wantUntil=0;done();toast(e.message||'Could not reach Aria')}setTimeout(poll,300)}
+function skip(q,b){const t=JSON.stringify(S.track||0),p=(S.control||{}).pos_ms||0;control(q,b,s=>JSON.stringify(s.track||0)!==t||((s.control||{}).pos_ms||0)<p-500)}
+$('#cPlay').onclick=()=>{want=$('#cPlay').dataset.m==='play';wantUntil=Date.now()+4000;render(S);const w=want;control('cmd=playpause',$('#cPlay'),s=>!!(s.control||{}).playing===w)};
+$('#cPrev').onclick=()=>skip('cmd=prev',$('#cPrev'));$('#cNext').onclick=()=>skip('cmd=next',$('#cNext'));
 $('#seek').addEventListener('input',e=>{seekBusy=1;setSeek(+e.target.value)});
 $('#seek').addEventListener('change',async e=>{await control('cmd=seek&ms='+Math.round(e.target.value/1000*S.control.dur_ms));setTimeout(()=>seekBusy=0,700)});
 $('#toSettings').onclick=()=>show('settings');$('#back').onclick=()=>show('home');
@@ -453,7 +465,7 @@ async function eqSend(){if(eqBusy){eqDirty=true;return}eqBusy=true;eqDirty=false
 function eqLater(){eqDirty=true;clearTimeout(eqT);eqT=setTimeout(eqSend,60)}
 const snap=()=>{const t=JSON.stringify({on:E.on,auto:E.auto,preamp:E.preamp,bands:E.bands});if(undo[undo.length-1]!==t)undo.push(t);if(undo.length>50)undo.shift()};
 function change(fn){fn();sel=clamp(sel,0,Math.max(0,E.bands.length-1));renderEq();eqLater()}
-$('#toEq').onclick=async()=>{try{E=await api('/api/eq');undo=[];sel=0;show('eq');renderEq()}catch(e){toast('Could not reach Aria')}};
+$('#toEq').onclick=async()=>{try{E=await wait($('#toEq'),api('/api/eq'));undo=[];sel=0;show('eq');renderEq()}catch(e){toast('Could not reach Aria')}};
 $('#eqBack').onclick=()=>show('home');
 $('#eqOn').onchange=e=>{snap();change(()=>E.on=e.target.checked)};
 $('#eqUndo').onclick=()=>{const u=undo.pop();if(u)change(()=>Object.assign(E,JSON.parse(u)))};
@@ -481,20 +493,20 @@ let wheelT;$('#graph').addEventListener('wheel',e=>{const n=e.target.closest('.n
   sel=+n.dataset.i;change(()=>{const b=E.bands[sel];b.q=num(clamp(b.q*Math.exp(-clamp(e.deltaY,-60,60)/300),.1,maxQ(b.type)),2)})},{passive:false});
 for(const name in PRESETS){const b=el('button','btn ghost',name);b.onclick=()=>{snap();change(()=>{E.bands=PRESETS[name].map(([type,f,g,q])=>({type,on:true,f,g,q}));E.auto=true;E.on=true;sel=0})};$('#presets').append(b)}
 $('#eqExport').onclick=()=>{$('#eqText').value=eqText(E);$('#eqText').select()};
-$('#eqImport').onclick=async()=>{const m=$('#eqMsg');try{const r=await post('/api/eq',$('#eqText').value);snap();E=r;sel=0;renderEq();m.className='note okc';m.textContent=`Applied ${r.bands.length} band${r.bands.length===1?'':'s'}.`}catch(e){m.className='note err';m.textContent=e.message}};
+$('#eqImport').onclick=async()=>{const m=$('#eqMsg');try{const r=await wait($('#eqImport'),post('/api/eq',$('#eqText').value));snap();E=r;sel=0;renderEq();m.className='note okc';m.textContent=`Applied ${r.bands.length} band${r.bands.length===1?'':'s'}.`}catch(e){m.className='note err';m.textContent=e.message}};
 
 /* ---------- settings ---------- */
 $$('[data-x]').forEach(b=>b.onclick=()=>{const x=document.getElementById(b.dataset.x);x.hidden=!x.hidden;
   if(!x.hidden&&b.dataset.x==='wifiX')wifiPicker(x.querySelector('.wifipick'),false)});
-$('#nameSave').onclick=async()=>{try{await post('/name',$('#nameIn').value.trim());toast('Renamed');$('#nameX').hidden=true;render(await api('/status'))}catch(e){toast(e.message)}};
+$('#nameSave').onclick=async()=>{try{await wait($('#nameSave'),post('/name',$('#nameIn').value.trim()));toast('Renamed');$('#nameX').hidden=true;render(await api('/status'))}catch(e){toast(e.message)}};
 $('#nameIn').onkeydown=e=>{if(e.key==='Enter')$('#nameSave').click()};
-$('#ch').onchange=async e=>{chBusy=1;try{await post('/api/channel?play='+e.target.value)}catch(x){toast(x.message)}chBusy=0};
+$('#ch').onchange=async e=>{chBusy=1;try{await wait(e.target.closest('.row'),post('/api/channel?play='+e.target.value))}catch(x){toast(x.message)}chBusy=0};
 let limT,allT;
 $('#lim').addEventListener('input',e=>{const v=+e.target.value;setLim(v);limBusy=1;clearTimeout(limT);limT=setTimeout(async()=>{try{await post('/api/limit?volume='+v)}catch(x){toast(x.message)}limBusy=0},120)});
 $('#all').addEventListener('input',e=>{const v=+e.target.value;setAll(v);allBusy=1;clearTimeout(allT);allT=setTimeout(async()=>{try{await post('/api/group?volume='+v)}catch(x){toast(x.message)}allBusy=0},120)});
-$('#optOn').onchange=async e=>{optBusy=1;try{await post('/api/optical?on='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}optBusy=0};
-for(const [id,q] of [['lineOn','linein?on'],['mixOn','linein?mix'],['lowOn','group?low']])$('#'+id).onchange=async e=>{lineBusy=1;try{await post('/api/'+q+'='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}lineBusy=0};
-$('#chimeOn').onchange=async e=>{chimeBusy=1;try{await post('/api/chime?on='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}chimeBusy=0};
+$('#optOn').onchange=async e=>{optBusy=1;try{await wait(e.target.parentNode,post('/api/optical?on='+(e.target.checked?1:0)))}catch(x){toast(x.message);e.target.checked=!e.target.checked}optBusy=0};
+for(const [id,q] of [['lineOn','linein?on'],['mixOn','linein?mix'],['lowOn','group?low']])$('#'+id).onchange=async e=>{lineBusy=1;try{await wait(e.target.parentNode,post('/api/'+q+'='+(e.target.checked?1:0)))}catch(x){toast(x.message);e.target.checked=!e.target.checked}lineBusy=0};
+$('#chimeOn').onchange=async e=>{chimeBusy=1;try{await wait(e.target.parentNode,post('/api/chime?on='+(e.target.checked?1:0)))}catch(x){toast(x.message);e.target.checked=!e.target.checked}chimeBusy=0};
 let brightNew;   /* one request at a time, always with the latest value: the display follows the finger */
 $('#bright').addEventListener('input',async e=>{brightNew=+e.target.value;setBright(brightNew);if(brightBusy)return;brightBusy=1;
   try{while(brightNew){const v=brightNew;brightNew=0;await post('/api/display?brightness='+v)}}catch(x){brightNew=0;toast(x.message||'Could not reach Aria')}brightBusy=0});
@@ -502,9 +514,9 @@ let dlyNew=-1;
 $('#dly').addEventListener('input',async e=>{dlyNew=+e.target.value;setDly(dlyNew);if(dlyBusy)return;dlyBusy=1;
   try{while(dlyNew>=0){const v=dlyNew;dlyNew=-1;await post('/api/delay?ms='+v)}}catch(x){dlyNew=-1;toast(x.message||'Could not reach Aria')}dlyBusy=0});
 $('#tone').onclick=()=>{api('/tone?freq=440&ms=800').catch(()=>{});toast('Playing a 440 Hz tone')};
-$('#reboot').onclick=async()=>{if(!confirm('Restart Aria?'))return;try{await post('/api/reboot')}catch(e){}toast('Restarting…')};
+$('#reboot').onclick=async()=>{if(!confirm('Restart Aria?'))return;try{await wait($('#reboot'),post('/api/reboot'))}catch(e){}toast('Restarting…')};
 $('#reset').onclick=async()=>{if(!confirm('Forget Wi-Fi, name, volume and equalizer, and restart?'))return;
-  try{await post('/api/reset')}catch(e){}toast('Resetting… join the Aria-Setup Wi-Fi to set it up again')};
+  try{await wait($('#reset'),post('/api/reset'))}catch(e){}toast('Resetting… join the Aria-Setup Wi-Fi to set it up again')};
 
 $('#otaFile').onchange=e=>{$('#otaGo').disabled=!e.target.files.length};
 $('#otaGo').onclick=()=>{const f=$('#otaFile').files[0];if(!f||otaBusy)return;otaBusy=true;$('#otaGo').disabled=true;
