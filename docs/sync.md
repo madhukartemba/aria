@@ -15,7 +15,11 @@ curl http://192.168.0.50/api/group
 curl -X POST http://192.168.0.50/api/group                # each on its own again
 ```
 
-- Volume, mute and equalizer stay separate for each speaker.
+- Each speaker has its own volume, mute and equalizer. What sets the volume of the music (AirPlay, DLNA, USB, the touch points)
+  sets that of all, if it goes to the leader: the loudest gets that volume, the others keep their distance (`group_set_volume()`).
+  By hand: `POST /api/group?volume=40`, `?mute=1`. A speaker that plays something of its own meanwhile is left alone.
+- `POST /api/channel?play=left` on one and `play=right` on another make a stereo pair. That only counts while they play
+  together: alone, each plays both sides.
 - With only one Aria, a Mac can be the second speaker: `firmware/test/mac_speaker.py`, then tick
   **Mac** in the phone app. It is meant for trying things out. With several addresses on the Mac
   (`sudo ifconfig en0 alias 192.168.0.61 255.255.255.255`) it is as many speakers:
@@ -106,6 +110,9 @@ interrupted either; the follower joins once it is free.
 9. **A rest for a way that is jammed** (`watch_way()`). If everything a speaker gets is too late for a second, it gets nothing for a
    second, then for two, up to 16.
 
+10. **Volume** (VOLUME). Sent again every 0.1 s until a REPORT has its number, for 3 s. Followers tell their volume, limit and mute in
+   every REPORT, at once after a change. A phone has none to set (255). The sleep timer's fade is in the audio itself (`fade()`).
+
 ## Measured with an Aria as leader
 
 One Aria over home Wi-Fi, with a computer as the follower (`group_sim` with 0 as its port), which
@@ -169,6 +176,7 @@ each stream).
 | 8 PROBE | to leader | at i64: when a click left the chip (development builds) |
 | 9 DIRECT, 10 BEACON | to everybody, without the router | see `sync_proto.h` and [link.md](link.md#low-delay-for-a-groups-line-in-and-usb) |
 | 11 GOT | to leader | next u32: one past the newest AUDIO that has arrived, 0 = none yet. Every 40 ms and after 10 packets, every 200 ms while nothing arrives |
+| 12 VOLUME | to follower | number u32 (never 0, a newer one is higher in its session), volume u8 (0 to 100), muted u8. The answer is a REPORT |
 
 - Times are microseconds on the leader's clock, which may start anywhere but must not jump.
 - `frames` is the same for the whole session (at least 64) and the samples are at most

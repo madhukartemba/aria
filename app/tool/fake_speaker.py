@@ -154,7 +154,7 @@ class Speaker:
         self.lock = threading.Lock()
         self.volume, self.muted, self.chime, self.brightness = 40, False, True, 90
         self.line_in, self.mix, self.optical = True, False, False
-        self.delay = 0
+        self.delay, self.limit, self.channel = 0, 100, "stereo"
         self.eq = {"on": False, "auto": True, "preamp": 0.0, "bands": []}
         self.playing, self.track, self.pos, self.since = self.source != "idle", 0, 30.0, time.time()
         self.started = time.time()
@@ -254,7 +254,8 @@ class Speaker:
                      "format": "flac" if dlna else ""},
             "sync": {"leader": self.leader[1] if self.leader else "", "error_us": 0, "ppm": 0.0, "clock_error_us": 0, "received": 0,
                      "recovered": 0, "lost": 0, "resyncs": 0},
-            "group": len(self.group), "delay_ms": self.delay,
+            "group": len(self.group), "group_volume": self.group_volume(), "delay_ms": self.delay,
+            "volume_limit": self.limit, "channel": self.channel,
             "track": {"title": title, "artist": artist, "album": album},
             "sample_rate": 48000 if src == "usb" else 44100, "bits": 24 if src == "usb" else 16,
             "paused": bool(src) and not self.playing, "muted": self.muted,
@@ -310,6 +311,15 @@ class Speaker:
             return self.leader[0]
         return None
 
+    def group_volume(self, to=None):
+        """Of the loudest; the others keep their distance. Unlike the firmware it forgets that at the ends."""
+        all_ = [self] + [o for o in map(Speaker.at, self.group) if o and o.source == "idle"]
+        top = max(s.volume for s in all_)
+        for s in all_ if to is not None else []:
+            v = 0 if not to else to if not top else 0 if not s.volume else max(s.volume + to - top, 1)
+            s.volume = min(v, s.limit)
+        return max(s.volume for s in all_)
+
     def group_json(self):
         members = []
         for address in self.group:
@@ -317,8 +327,9 @@ class Speaker:
             state = "away" if not other else "playing" if other.follows() is self else "ready"
             on = state == "playing"
             members.append({"address": address, "id": other.id if other else "", "state": state,
-                            "error_us": 12 if on else 0, "buffered_ms": 200 if on else 0, "recovered": 0, "lost": 0})
-        return {"id": self.id, "max": 4, "low": self.low,
+                            "error_us": 12 if on else 0, "buffered_ms": 200 if on else 0, "recovered": 0, "lost": 0,
+                            "volume": other.volume if other else -1})
+        return {"id": self.id, "max": 4, "low": self.low, "volume": self.group_volume(), "muted": self.muted,
                 "direct": self.low and bool(members) and all(m["state"] != "away" for m in members), "members": members}
 
     def eq_json(self):
@@ -389,7 +400,7 @@ class Handler(BaseHTTPRequestHandler):
 
         def volume():
             if integer("level") >= 0:
-                s.volume = min(integer("level"), 100)
+                s.volume = min(integer("level"), s.limit)
             return {"volume": s.volume}
 
         def mute():
@@ -403,7 +414,27 @@ class Handler(BaseHTTPRequestHandler):
             s.chime = integer("on") != 0
             return {"chime": s.chime}
 
+        def limit():
+            if not 10 <= integer("volume") <= 100:
+                raise Bad("volume=10 to 100")
+            s.limit = integer("volume")
+            s.volume = min(s.volume, s.limit)
+            return {"volume_limit": s.limit}
+
+        def channel():
+            if query.get("play") not in ("stereo", "left", "right", "mono"):
+                raise Bad("play=stereo, left, right or mono")
+            s.channel = query["play"]
+            return {"channel": s.channel}
+
         def group():
+            if integer("volume") >= 0 or integer("mute") >= 0:
+                if integer("volume") >= 0:
+                    s.group_volume(min(integer("volume"), 100))
+                for o in [s, *map(Speaker.at, s.group)] if integer("mute") >= 0 else []:
+                    if o:
+                        o.muted = integer("mute") > 0
+                return s.group_json()
             if integer("low", -1) < 0:
                 return s.set_group(body, self.headers["Host"])
             s.low = integer("low") > 0
@@ -464,6 +495,7 @@ class Handler(BaseHTTPRequestHandler):
             ("GET", "/api/group"): s.group_json, ("POST", "/api/group"): group,
             ("POST", "/api/sleep"): sleep, ("GET", "/tone"): tone, ("POST", "/api/reboot"): reboot,
             ("POST", "/api/linein"): linein, ("POST", "/api/optical"): optical, ("POST", "/api/delay"): delay,
+            ("POST", "/api/limit"): limit, ("POST", "/api/channel"): channel,
             ("POST", "/api/chime"): chime, ("POST", "/api/display"): display,
             ("POST", "/api/wifi"): lambda: s.wifi(body),
             ("GET", "/api/wifi/scan"): lambda: [{"ssid": n, "rssi": r, "secure": x} for n, r, x in NETWORKS],

@@ -17,6 +17,7 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "group.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/idf_additions.h"
 #include "freertos/queue.h"
@@ -52,9 +53,9 @@ typedef struct {
 
 static void change_volume(int by)
 {
-    int v = audio_get_volume() + by;
-    if (by > 0 && audio_get_mute()) audio_set_mute(false);
-    audio_set_volume(v < 0 ? 0 : v > 100 ? 100 : v, true);
+    int v = group_get_volume() + by;
+    if (by > 0 && audio_get_mute()) group_set_mute(false);
+    group_set_volume(v);
     display_show_volume();     // also when it is at its end already
 }
 

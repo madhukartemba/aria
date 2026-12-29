@@ -6,6 +6,9 @@ import 'setup_page.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
+/// What [Speaker.channel] means.
+const sides = {'stereo': 'Both sides', 'left': 'Left side', 'right': 'Right side', 'mono': 'Both sides mixed (mono)'};
+
 class SettingsPage extends StatelessWidget {
   const SettingsPage(this.speakers, this.speaker, {super.key});
 
@@ -40,6 +43,7 @@ class SettingsPage extends StatelessWidget {
     listenable: speaker,
     builder: (context, _) {
       final s = speaker, status = s.status!;
+      final limit = s.volumeLimit, channel = s.channel;
       final chime = s.chime, brightness = s.brightness;
       final lineIn = s.lineIn, mix = s.mixLineIn, optical = s.optical, delay = s.outputDelay;
       Widget info(String label, String value) => ListTile(
@@ -108,6 +112,41 @@ class SettingsPage extends StatelessWidget {
                         unit: 'ms',
                         spokenUnit: 'milliseconds',
                         onChanged: s.setOutputDelay,
+                      ),
+                    if (channel != null)
+                      MergeSemantics(
+                        child: ListTile(
+                          title: const Text('Plays'),
+                          subtitle: Text(
+                            channel == 'left' || channel == 'right'
+                                ? '${sides[channel]}, while it plays together with others'
+                                : sides[channel] ?? channel,
+                            style: context.dim,
+                          ),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () => choose(
+                            context,
+                            title: 'Plays',
+                            text:
+                                'For a stereo pair, choose the left side on one speaker and the right side on '
+                                'another, then let them play together. Alone, each plays both sides.',
+                            choices: [
+                              for (final MapEntry(:key, :value) in sides.entries)
+                                Choice(value, () => s.setChannel(key), chosen: key == channel),
+                            ],
+                          ),
+                        ),
+                      ),
+                    if (limit != null)
+                      _SliderTile(
+                        title: 'Volume limit',
+                        subtitle: 'It never gets louder than this, whoever turns it up',
+                        min: 10,
+                        max: 100,
+                        value: limit,
+                        unit: '',
+                        spokenUnit: 'of 100',
+                        onChanged: s.setVolumeLimit,
                       ),
                     if (brightness != null)
                       _SliderTile(

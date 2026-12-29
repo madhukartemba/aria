@@ -1,5 +1,7 @@
 #pragma once
 
+#include "sdkconfig.h"
+
 #include <stdbool.h>
 #include <stddef.h>
 #include "esp_err.h"
@@ -8,7 +10,7 @@
 // kept in NVS by their fixed ID, so they are found again under a new IP address.
 
 #define GROUP_MAX CONFIG_ARIA_GROUP_MAX   // besides this speaker
-#define GROUP_JSON_SIZE (96 + 196 * GROUP_MAX)
+#define GROUP_JSON_SIZE (128 + 212 * GROUP_MAX)
 
 esp_err_t group_start(void);
 // `list`: the members' IP addresses, separated by spaces, commas or line breaks; empty ends
@@ -19,5 +21,21 @@ int group_count(void);
 bool group_low_delay(void);
 esp_err_t group_set_low_delay(bool on);
 // {"id":"...","max":4,"low":the setting,"direct":it is in use,
-//  "members":[{"address","id","state","error_us","buffered_ms","recovered","lost","direct":it hears us}]}
+//  "volume":of the group,"muted",
+//  "members":[{"address","id","state","error_us","buffered_ms","recovered","lost","direct":it hears us,"volume":-1 = has none}]}
 void group_json(char *out, size_t n);
+
+// The volume of the whole group, for whatever sets that of the music: AirPlay, DLNA, a computer on USB, the touch
+// points. It is that of the loudest; the differences between the speakers stay, also after they were all at one end.
+// A speaker that plays something of its own is left alone. Without a group, or on a speaker that only plays along, it
+// is this speaker's volume.
+#if CONFIG_ARIA_SYNC
+int group_get_volume(void);
+void group_set_volume(int volume);
+void group_set_mute(bool mute);
+#else
+#include "audio.h"
+static inline int group_get_volume(void) { return audio_get_volume(); }
+static inline void group_set_volume(int volume) { audio_set_volume(volume, true); }
+static inline void group_set_mute(bool mute) { audio_set_mute(mute); }
+#endif

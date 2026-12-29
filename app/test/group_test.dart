@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:aria/api/client.dart';
 import 'package:aria/api/status.dart';
+import 'package:aria/saved_group.dart';
 import 'package:aria/speaker.dart';
 import 'package:aria/speakers.dart';
 import 'package:aria/ui/widgets.dart';
@@ -95,6 +96,57 @@ void main() {
       expect(Group.fromJson(const {'max': 4}).low, isNull); // older firmware
     });
 
+    test('saved groups', () async {
+      final [living, kitchen, bath, garden] = s;
+      expect(speakers.groups.single.name, SavedGroup.everywhere);
+      expect(speakers.groups.single.speakers, hasLength(4));
+      final wet = SavedGroup('Wet', [kitchen.id, bath.id]), out = SavedGroup('Out', [kitchen.id, garden.id]);
+      speakers
+        ..saveGroup(wet)
+        ..saveGroup(out);
+      expect([for (final g in speakers.groups) g.name], [SavedGroup.everywhere, 'Wet', 'Out']);
+
+      // The one that plays leads, although it is not the first.
+      expect(await speakers.startGroup(wet), isEmpty);
+      expect(await members(bath), [kitchen.address]);
+      expect((speakers.leaderIn(wet), speakers.leaderIn(out)), (bath, null));
+      // A speaker can be in several, but plays in one.
+      await speakers.startGroup(out);
+      expect((speakers.leaderIn(wet), speakers.leaderIn(out)), (null, kitchen));
+      await speakers.startGroup(speakers.groups.first);
+      expect(speakers.leaderIn(out), isNull);
+      expect(await members(kitchen), <String>[]); // others play something, so one of them leads
+      expect(speakers.leaderIn(speakers.groups.first), isNotNull);
+      expect(living.reachable, isTrue);
+
+      // They are still there after a restart, with the changes.
+      final other = SavedGroup('Outside', [garden.id, living.id]);
+      speakers
+        ..saveGroup(other, out)
+        ..deleteGroup(wet);
+      final again = Speakers(await SharedPreferences.getInstance());
+      expect([for (final g in again.groups) g.name], [SavedGroup.everywhere, 'Outside']);
+      expect(again.speakersOf(again.groups.last).map((s) => s.name), ['Garden', 'Living Room']);
+      await expectLater(again.startGroup(again.groups.last), throwsA(isA<AriaException>())); // not reached yet
+      again.dispose();
+    });
+
+    test('sides and limit', () async {
+      final living = s.first;
+      expect((living.channel, living.volumeLimit), ('stereo', 100));
+      living
+        ..setVolume(80)
+        ..setChannel('left')
+        ..setVolumeLimit(60);
+      expect((living.channel, living.volumeLimit, living.volume), ('left', 60, 60)); // at once
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      await living.refreshAfterChange();
+      expect((living.status!.channel, living.status!.volumeLimit, living.status!.volume), ('left', 60, 60));
+      living.setVolume(90);
+      expect(living.volume, 60);
+      expect(Status.fromJson(const {}).volumeLimit, isNull); // older firmware
+    });
+
     test('what the speaker refuses', () async {
       await expectLater(
         s[0].client.setGroup([for (var i = 1; i < 6; i++) '10.0.0.$i']),
@@ -163,6 +215,68 @@ void main() {
     await t.pumpWidget(const SizedBox());
     speakers.hide();
     // Requests still under way finish, then the unused connections close.
+    for (var i = 0; i < 10; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    await t.pump(const Duration(seconds: 12));
+  });
+
+  testWidgets('making a saved group, starting and ending it', (t) async {
+    t.view
+      ..physicalSize = const Size(1080, 2400)
+      ..devicePixelRatio = 2.625;
+    addTearDown(t.view.reset);
+    await t.runAsync(() => start(['Living Room=dlna', 'Kitchen=idle', 'Bath=idle']));
+    addTearDown(() => fake.stop());
+    Future<void> until(bool Function() ok) async {
+      for (var i = 0; i < 120 && !ok(); i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+        await t.pump(const Duration(milliseconds: 100));
+      }
+      expect(ok(), isTrue);
+    }
+
+    /// The bars of a speaker that plays never stop moving, so wait for the pages and sheets.
+    Future<void> settle() async {
+      for (var i = 0; i < 8; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    bool shown(String text) => find.text(text).evaluate().isNotEmpty;
+    bool on(String name) => t.widget<FilterChip>(find.widgetWithText(FilterChip, name)).selected;
+
+    await t.pumpWidget(await ariaApp(speakers));
+    await until(() => shown('Everywhere') && shown('New group'));
+    await t.tap(find.text('New group'));
+    await until(() => shown('Save') && !shown('Everywhere'));
+    await settle();
+    bool ready() => t.widget<FilledButton>(find.widgetWithText(FilledButton, 'Save')).onPressed != null;
+    await t.tap(find.text('Downstairs'));
+    await t.tap(find.widgetWithText(CheckboxListTile, 'Kitchen'));
+    await t.pump();
+    expect(ready(), isFalse);
+    await t.tap(find.widgetWithText(CheckboxListTile, 'Living Room'));
+    await t.pump();
+    expect(ready(), isTrue);
+    await t.tap(find.text('Save'));
+    await until(() => shown('Everywhere') && shown('Downstairs') && !shown('Save'));
+    await settle();
+    await t.tap(find.text('Downstairs'));
+    await until(() => on('Downstairs') && shown('With Kitchen') && shown('With Living Room'));
+    expect(on('Everywhere'), isFalse);
+    await until(() => find.byType(CircularProgressIndicator).evaluate().isEmpty);
+    await t.tap(find.text('Downstairs'));
+    await until(() => !on('Downstairs') && !shown('With Kitchen'));
+    await t.longPress(find.text('Downstairs'));
+    await until(() => shown('Delete'));
+    await settle();
+    await t.tap(find.text('Delete'));
+    await until(() => !shown('Downstairs') && !shown('Delete'));
+
+    await t.pumpWidget(const SizedBox());
+    speakers.hide();
     for (var i = 0; i < 10; i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
       await t.pump(const Duration(milliseconds: 100));
@@ -261,6 +375,7 @@ void main() {
     expect(shown('Living Room no longer sends to this phone'), isTrue);
 
     // Alone with the leader there is no volume of all, not even while it joins or leaves.
+    await until(() => !shown('Living Room no longer sends to this phone')); // it covers the button
     await t.tap(find.text('Kitchen'));
     await until(() => !shown('Volume of all') && ready());
     expect(await led(), isEmpty);

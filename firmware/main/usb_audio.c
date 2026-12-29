@@ -8,6 +8,7 @@
 #include "esp_log.h"
 #include "esp_mac.h"
 #include "esp_timer.h"
+#include "group.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "nvs.h"
@@ -183,14 +184,14 @@ static void watchdog(void *arg)
 static void on_volume(uint32_t volume, void *ctx)
 {
     if (s_sess && audio_stream_active(s_sess)) {
-        audio_set_volume(volume > 100 ? 100 : (int)volume, true);
+        group_set_volume(volume > 100 ? 100 : (int)volume);
     }
 }
 
 static void on_mute(uint32_t mute, void *ctx)
 {
     if (s_sess && audio_stream_active(s_sess)) {
-        audio_set_mute(mute != 0);
+        group_set_mute(mute != 0);
     }
 }
 

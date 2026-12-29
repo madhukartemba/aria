@@ -534,7 +534,93 @@ def lowoff(t):
     t.check(on["direct"] and all(m["direct"] and m["state"] == "playing" for m in on["members"]), f"directly again: {on}")
 
 
-TESTS = [airplay, hires, seek, usb, join, restart, resume, unread, vanish, freeze, jam, delay, low, usblow, lowoff]
+def volume(t):
+    """The group's volume: the differences stay, lost packets do not matter, who plays something else is left alone."""
+    a, b, c = t.group([10, -12, 25], loss=30)
+    for x, v in ((a, 60), (b, 50), (c, 40)): x.tell(f"volume {v}")
+    time.sleep(6)                # until it has heard that from both
+
+    def levels(wait=1.5):
+        time.sleep(wait)
+        return [x.stats()["volume"] for x in (a, b, c)]
+
+    def to(v, want, what):
+        a.tell(f"all {v}")
+        got = levels()
+        t.check(got == want, f"{what}: {got}")
+    to(70, [70, 60, 50], "louder, while nothing plays")
+    a.tell("play 44100 16 push 5 2000 60 1000")
+    time.sleep(3)
+    to(5, [5, 1, 1], "nearly off")
+    to(0, [0, 0, 0], "off")
+    to(60, [60, 50, 40], "the differences are back")
+    for v in range(60, 81): a.tell(f"all {v}")
+    t.check((got := levels()) == [80, 70, 60], f"a slider that moves: {got}")
+    j = json.loads(a.ask("json"))
+    t.check(j["volume"] == 80 and [m["volume"] for m in j["members"]] == [70, 60], f"it knows them: {j}")
+    b.tell("volume 90")          # on that speaker itself
+    time.sleep(5)                # it tells once a second, and a third of that gets lost
+    t.check(json.loads(a.ask("json"))["volume"] == 90, "the loudest counts")
+    to(80, [70, 80, 50], "changed on another speaker before")
+    c.tell("limit 45")
+    time.sleep(5)
+    to(100, [90, 100, 45], "with a limit")
+    a.tell("allmute 1")
+    time.sleep(1.5)
+    t.check(all(x.stats()["muted"] for x in (a, b, c)), "all muted")
+    a.tell("allmute 0")
+    time.sleep(1.5)
+    t.check(not any(x.stats()["muted"] for x in (a, b, c)), "and not any more")
+    b.tell("play 44100 16 pull 0 1000 30 1000")
+    time.sleep(5)
+    to(50, [50, 100, 25], "one plays something of its own")
+    t.check(a.ask("group 10.77.0.2") == "ok", "speaker 3 leaves")
+    to(40, [40, 100, 25], "and keeps its volume")
+
+
+def pair(t):
+    """A stereo pair, and the sleep timer's fade for all."""
+    a, b, c = t.group([14, -21, 9])
+    for x in (a, b, c): x.tell("wave")
+    a.tell("channel 1")
+    b.tell("channel 2")
+    c.tell("channel 3")
+    a.tell("usb 48000 20")
+    time.sleep(6)
+    a.tell("fade 0.25")
+    time.sleep(4)
+    a.tell("fade 1")
+    a.tell("group")              # alone it plays both sides again
+    time.sleep(3)
+    for x in t.speakers: x.quit()
+
+    def heard(x, hz, i, first, last):
+        """Middle amplitude of a frequency on one side, from one tenth of a second to another"""
+        with open(x.out + ".wave", "rb") as f:
+            data = f.read()
+        size, got, begin = 16 + 480 * 4, {}, None
+        for o in range(0, len(data) - size + 1, size):
+            at, rate = struct.unpack_from("<dd", data, o)
+            pcm = array.array("f", data[o + 16:o + size])
+            if begin is None and max(map(abs, pcm)) < 0.01: continue
+            begin = begin or at
+            k = int((at - begin) // 100000)
+            if first <= k < last:
+                got.setdefault(k, []).extend((2 * pcm[2 * n + i] * cmath.exp(-2j * math.pi * hz * (at + n * 1e6 / rate) / 1e6)) for n in range(240))
+        all_ = sorted(abs(sum(v)) / len(v) for v in got.values())
+        return all_[len(all_) // 2] if all_ else -1
+
+    def four(x, first, last):
+        return [round(heard(x, hz, i, first, last), 2) for i in (0, 1) for hz in (1000, 330)]
+    near = lambda got, want: all(abs(g - w) < 0.03 for g, w in zip(got, want))
+    for x, what, want in ((a, "left", (.5, 0, .5, 0)), (b, "right", (0, .5, 0, .5)), (c, "both together", (.25, .25, .25, .25))):
+        t.check(near(got := four(x, 20, 50), want), f"speaker {x.no} plays {what}: {got}")
+        if x is not a:
+            t.check(near(got := four(x, 70, 90), [w / 4 for w in want]), f"speaker {x.no} fades as well: {got}")
+    t.check(near(got := four(a, 112, 125), (.5, 0, 0, .5)), f"speaker 1 alone plays both: {got}")
+
+
+TESTS = [airplay, hires, seek, usb, join, restart, resume, unread, vanish, freeze, jam, delay, low, usblow, lowoff, volume, pair]
 
 
 def main():

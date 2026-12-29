@@ -93,6 +93,9 @@ class Speaker extends ChangeNotifier {
   late final _optical = Dragged<bool>((v) => client.setOptical(v), _settingChanged);
   late final _outputDelay = Dragged<int>((v) => client.setOutputDelay(v), _settingChanged);
 
+  late final _volumeLimit = Dragged<int>((v) => client.setVolumeLimit(v), _settingChanged);
+  late final _channel = Dragged<String>((v) => client.setChannel(v), _settingChanged);
+
   int get volume => _volume.value ?? status?.volume ?? 0;
   bool get muted => _muted.value ?? status?.muted ?? false;
   int? get brightness => status?.brightness == null ? null : _brightness.value ?? status!.brightness;
@@ -102,13 +105,16 @@ class Speaker extends ChangeNotifier {
   bool? get optical => status?.optical == null ? null : _optical.value ?? status!.optical;
   int? get outputDelay => status?.outputDelay == null ? null : _outputDelay.value ?? status!.outputDelay;
 
+  int? get volumeLimit => status?.volumeLimit == null ? null : _volumeLimit.value ?? status!.volumeLimit;
+  String? get channel => status?.channel == null ? null : _channel.value ?? status!.channel;
+
   /// Right after a press, what was asked for: the sender takes a moment.
   bool get playing =>
       _wantPlaying != null && DateTime.now().isBefore(_wantUntil) ? _wantPlaying! : status?.playing ?? false;
 
   bool get reachable => online ?? false;
 
-  void setVolume(int v) => unawaited(_volume.set(v.clamp(0, 100)));
+  void setVolume(int v) => unawaited(_volume.set(v.clamp(0, volumeLimit ?? 100)));
   void setMuted(bool v) => unawaited(_muted.set(v));
   void setBrightness(int v) => unawaited(_brightness.set(v.clamp(1, 100)));
   void setChime(bool v) => unawaited(_chime.set(v));
@@ -116,6 +122,13 @@ class Speaker extends ChangeNotifier {
   void setMixLineIn(bool v) => unawaited(_mixLineIn.set(v));
   void setOptical(bool v) => unawaited(_optical.set(v));
   void setOutputDelay(int v) => unawaited(_outputDelay.set(v.clamp(0, 500)));
+
+  void setVolumeLimit(int v) {
+    unawaited(_volumeLimit.set(v.clamp(10, 100)));
+    if (volume > v) _volume.value = v; // as the speaker does
+  }
+
+  void setChannel(String v) => unawaited(_channel.set(v));
 
   Future<void> playPause() {
     if (_commanding) return Future.value();
@@ -185,7 +198,19 @@ class Speaker extends ChangeNotifier {
     if (_disposed) return;
     final from = client;
     final caughtUp = [
-      for (final d in [_volume, _muted, _brightness, _chime, _lineIn, _mixLineIn, _optical, _outputDelay]) d.catchUp(),
+      for (final d in [
+        _volume,
+        _muted,
+        _brightness,
+        _chime,
+        _lineIn,
+        _mixLineIn,
+        _optical,
+        _outputDelay,
+        _volumeLimit,
+        _channel,
+      ])
+        d.catchUp(),
     ];
     try {
       final s = await from.status();

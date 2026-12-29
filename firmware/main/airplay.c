@@ -18,6 +18,7 @@
 #include "audio.h"
 #include "esp_log.h"
 #include "esp_mac.h"
+#include "group.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -466,7 +467,7 @@ static void apply_volume(float db)
     if (db > -30.0f) {
         v = (int)((db + 30.0f) / 30.0f * 100.0f + 0.5f);
     }
-    audio_set_volume(v, true);
+    group_set_volume(v);
     ESP_LOGI(TAG, "volume %.2f dB -> %d", db, v);
 }
 

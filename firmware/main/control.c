@@ -164,6 +164,7 @@ static void restart_task(void *arg)
 
 // ---- status ---------------------------------------------------------------------------
 
+static const char *CHANNELS[AUDIO_CHANNELS] = {"stereo", "left", "right", "mono"};
 static const char *JOIN_NAMES[] = {"idle", "trying", "ok", "failed"};
 
 static esp_err_t status_get(httpd_req_t *req)
@@ -221,6 +222,11 @@ static esp_err_t status_get(httpd_req_t *req)
 #if CONFIG_ARIA_SYNC
     group = group_count();
 #endif
+#if CONFIG_ARIA_SYNC
+    const int group_volume = group_get_volume();
+#else
+    const int group_volume = st.volume;
+#endif
     char live[320];
     live_json(live, sizeof(live));
     char linein[192] = "";
@@ -257,7 +263,7 @@ static esp_err_t status_get(httpd_req_t *req)
              "\"dlna\":{\"state\":\"%s\",\"format\":\"%s\"},"
              "\"sync\":{\"leader\":\"%s\",\"error_us\":%ld,\"ppm\":%.2f,\"clock_error_us\":%lu,"
              "\"received\":%lu,\"recovered\":%lu,\"lost\":%lu,\"resyncs\":%lu},"
-             "\"group\":%d,\"delay_ms\":%d,"
+             "\"group\":%d,\"group_volume\":%d,\"delay_ms\":%d,\"volume_limit\":%d,\"channel\":\"%s\","
              "\"track\":{\"title\":\"%s\",\"artist\":\"%s\",\"album\":\"%s\"},"
              "\"sample_rate\":%lu,\"bits\":%u,\"paused\":%s,\"muted\":%s,"
              "\"ip\":\"%s\",\"ssid\":\"%s\",\"hostname\":\"%s\",\"setup_ap\":\"%s\","
@@ -278,7 +284,8 @@ static esp_err_t status_get(httpd_req_t *req)
              dlna, dlna_fmt,
              sy.leader, (long)sy.error_us, sy.ppm, (unsigned long)sy.clock_error_us,
              (unsigned long)sy.received, (unsigned long)sy.recovered, (unsigned long)sy.lost,
-             (unsigned long)sy.resyncs, group, output_delay_ms(),
+             (unsigned long)sy.resyncs, group, group_volume, output_delay_ms(),
+             audio_get_volume_limit(), CHANNELS[audio_get_channel()],
              title_js, artist_js, album_js,
              (unsigned long)st.sample_rate, (unsigned)st.bits,
              st.paused ? "true" : "false", st.muted ? "true" : "false",
@@ -311,6 +318,33 @@ static esp_err_t volume_get(httpd_req_t *req)
     char out[32];
     snprintf(out, sizeof(out), "{\"volume\":%d}", audio_get_volume());
     return send_json(req, out);
+}
+
+// POST /api/limit?volume=10 to 100: it never gets louder than this.
+static esp_err_t limit_post(httpd_req_t *req)
+{
+    int limit = query_int(req, "volume", -1);
+    if (limit < AUDIO_LIMIT_MIN || limit > 100) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "volume=10 to 100");
+    audio_set_volume_limit(limit);
+    char out[40];
+    snprintf(out, sizeof(out), "{\"volume_limit\":%d}", audio_get_volume_limit());
+    return send_json(req, out);
+}
+
+// POST /api/channel?play=stereo, left, right or mono (audio_set_channel())
+static esp_err_t channel_post(httpd_req_t *req)
+{
+    char q[64], v[16];
+    if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK && httpd_query_key_value(q, "play", v, sizeof(v)) == ESP_OK) {
+        for (int i = 0; i < AUDIO_CHANNELS; i++) {
+            if (strcmp(v, CHANNELS[i])) continue;
+            audio_set_channel((audio_channel_t)i);
+            char out[32];
+            snprintf(out, sizeof(out), "{\"channel\":\"%s\"}", CHANNELS[i]);
+            return send_json(req, out);
+        }
+    }
+    return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "play=stereo, left, right or mono");
 }
 
 static esp_err_t mute_get(httpd_req_t *req)
@@ -428,10 +462,15 @@ static esp_err_t group_get(httpd_req_t *req)
     return err;
 }
 
-// POST /api/group?low=1: line-in with a low delay (group_set_low_delay()); the members stay as they are.
+// POST /api/group?low=1: line-in with a low delay (group_set_low_delay()); ?volume=0 to 100 and ?mute=1: of all
+// (group_set_volume()). The members stay as they are.
 static esp_err_t group_post(httpd_req_t *req)
 {
     int low = query_int(req, "low", -1);
+    const int volume = query_int(req, "volume", -1), mute = query_int(req, "mute", -1);
+    if (volume >= 0) group_set_volume(volume);
+    if (mute >= 0) group_set_mute(mute != 0);
+    if (volume >= 0 || mute >= 0) return group_get(req);
     if (low >= 0) {
         if (group_set_low_delay(low) != ESP_OK) {
             return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "This speaker cannot do that");
@@ -787,6 +826,7 @@ esp_err_t control_start(void)
         {.uri = "/api/eq", .method = HTTP_GET, .handler = eq_get},
         {.uri = "/api/eq", .method = HTTP_POST, .handler = eq_post},
 #if CONFIG_ARIA_SYNC
+        {.uri = "/api/channel", .method = HTTP_POST, .handler = channel_post},
         {.uri = "/api/group", .method = HTTP_GET, .handler = group_get},
         {.uri = "/api/group", .method = HTTP_POST, .handler = group_post},
         {.uri = "/api/delay", .method = HTTP_POST, .handler = delay_post},
@@ -794,6 +834,7 @@ esp_err_t control_start(void)
 #if CONFIG_FREERTOS_USE_TRACE_FACILITY && CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS
         {.uri = "/api/tasks", .method = HTTP_GET, .handler = tasks_get},
 #endif
+        {.uri = "/api/limit", .method = HTTP_POST, .handler = limit_post},
         {.uri = "/api/reboot", .method = HTTP_POST, .handler = reboot_post},
         {.uri = "/api/reset", .method = HTTP_POST, .handler = reset_post},
         {.uri = "/ota", .method = HTTP_POST, .handler = ota_post},

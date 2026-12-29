@@ -443,10 +443,10 @@ class _GroupVolumeState extends State<GroupVolume> {
         s: to == 0
             ? 0
             : top == 0
-            ? to
+            ? math.min(to, s.volumeLimit ?? 100)
             : v == 0
             ? 0
-            : (v + to - top).clamp(1, 100),
+            : math.min((v + to - top).clamp(1, 100), s.volumeLimit ?? 100),
     };
     _sent.forEach((s, v) {
       if (s.volume != v) s.setVolume(v);
@@ -458,16 +458,28 @@ class _GroupVolumeState extends State<GroupVolume> {
     listenable: Listenable.merge(widget.speakers),
     builder: (context, _) {
       final volume = _loudest(widget.speakers.map((s) => s.volume));
+      final muted = widget.speakers.every((s) => s.muted);
       return Row(
         children: [
-          const SizedBox(width: 48, child: Icon(Icons.speaker_group_rounded)),
+          IconButton(
+            tooltip: muted ? 'Unmute all' : 'Mute all',
+            onPressed: () {
+              for (final s in widget.speakers) {
+                if (s.muted == muted) s.setMuted(!muted);
+              }
+            },
+            icon: Icon(muted ? Icons.volume_off_rounded : Icons.speaker_group_rounded),
+          ),
           Expanded(
-            child: Slider(
-              value: volume.toDouble(),
-              max: 100,
-              semanticFormatterCallback: (v) => 'Volume of all ${v.round()}',
-              onChangeStart: (_) => _start(),
-              onChanged: (v) => _move(v.round()),
+            child: Opacity(
+              opacity: muted ? .4 : 1,
+              child: Slider(
+                value: volume.toDouble(),
+                max: 100,
+                semanticFormatterCallback: (v) => 'Volume of all ${v.round()}',
+                onChangeStart: (_) => _start(),
+                onChanged: (v) => _move(v.round()),
+              ),
             ),
           ),
           SizedBox(

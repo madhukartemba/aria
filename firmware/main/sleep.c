@@ -9,6 +9,7 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "group.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/idf_additions.h"
 #include "freertos/semphr.h"
@@ -59,7 +60,8 @@ static void pause_music(void)
     for (int ms = 0; ms < PAUSE_MS && sounding() && !end_time(); ms += 100) vTaskDelay(pdMS_TO_TICKS(100));
     if (!sounding() || end_time() || audio_get_mute()) return;
     ESP_LOGI(TAG, "muted until this ends");
-    audio_set_mute(true);
+    group_set_mute(true);
+    vTaskDelay(pdMS_TO_TICKS(300));   // until the others know: they would hear the end of the fade
     audio_set_fade(1);
     // Until it ends, or somebody unmutes or sets the timer again.
     audio_stats_t st;
@@ -67,7 +69,7 @@ static void pause_music(void)
         vTaskDelay(pdMS_TO_TICKS(500));
         audio_get_stats(&st);
     } while (st.source[0] && audio_get_mute() && !end_time());
-    audio_set_mute(false);
+    group_set_mute(false);
 }
 
 static void sleep_task(void *arg)

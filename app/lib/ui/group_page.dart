@@ -141,12 +141,18 @@ class _GroupPageState extends State<GroupPage> {
     _ => 'Connecting…',
   };
 
+  static String _side(Speaker s) => switch (s.channel) {
+    'left' => ', left side',
+    'right' => ', right side',
+    _ => '',
+  };
+
   /// What the user should know before or after ticking it.
   String _note(Speaker s, GroupMember? m) {
     if (s.online == false) return 'Not reachable';
     if (m != null) {
       return switch (m.state) {
-        'playing' => 'Plays along',
+        'playing' => 'Plays along${_side(s)}',
         'ready' when s.status?.source.isNotEmpty == true && s.status!.source != 'sync' => 'Plays something of its own',
         'ready' => 'Ready to play along',
         _ => 'Connecting…',

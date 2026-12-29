@@ -10,6 +10,7 @@ import 'api/status.dart';
 import 'discovery.dart';
 import 'phone_sound.dart';
 import 'phone_speaker.dart';
+import 'saved_group.dart';
 import 'speaker.dart';
 
 typedef ClientFactory = AriaClient Function(String host, int port);
@@ -46,7 +47,10 @@ class Speakers extends ChangeNotifier {
     }
   }
 
-  static const _key = 'speakers';
+  static const _key = 'speakers', _groupsKey = 'groups';
+  late final List<SavedGroup> _groups = [
+    for (final text in _prefs.getStringList(_groupsKey) ?? const <String>[]) SavedGroup.fromJson(text),
+  ];
   final SharedPreferences _prefs;
   final ClientFactory _connect;
   final Discovery? _discovery;
@@ -252,6 +256,71 @@ class Speakers extends ChangeNotifier {
         if (s.reachable) s.refreshAfterChange(),
     ]);
     return group;
+  }
+
+  // ---- saved groups ----
+
+  /// The saved groups, after one with every speaker, which is there by itself.
+  List<SavedGroup> get groups {
+    final ids = [
+      for (final s in _all)
+        if (s.id.isNotEmpty) s.id,
+    ];
+    return [if (ids.length >= 2 && ids.length <= SavedGroup.most) SavedGroup(SavedGroup.everywhere, ids), ..._groups];
+  }
+
+  List<Speaker> speakersOf(SavedGroup g) => [for (final id in g.speakers) ?_withId(id)];
+
+  /// Puts [g] in the place of [old], or adds it.
+  void saveGroup(SavedGroup g, [SavedGroup? old]) {
+    final at = old == null ? -1 : _groups.indexOf(old);
+    at < 0 ? _groups.add(g) : _groups[at] = g;
+    _groupsChanged();
+  }
+
+  void deleteGroup(SavedGroup g) {
+    _groups.remove(g);
+    _groupsChanged();
+  }
+
+  void _groupsChanged() {
+    unawaited(_prefs.setStringList(_groupsKey, [for (final g in _groups) g.toJson()]));
+    notifyListeners();
+  }
+
+  /// The one that leads [g], if exactly its speakers play together now, as far as they can be reached.
+  Speaker? leaderIn(SavedGroup g) {
+    final here = speakersOf(g).where((s) => s.reachable).toSet();
+    final leader = here.where(leads).firstOrNull;
+    if (leader == null || here.length < 2) return null;
+    final together = {leader, ...followersOf(leader)};
+    return together.length == here.length && together.containsAll(here) ? leader : null;
+  }
+
+  /// Makes the speakers of [g] play together. What one of them plays already goes on, on all of them. Returns
+  /// those that cannot be reached.
+  Future<List<String>> startGroup(SavedGroup g) async {
+    final all = speakersOf(g), here = all.where((s) => s.reachable).toList();
+    if (here.length < 2) {
+      throw AriaException(
+        here.isEmpty ? 'None of these speakers can be reached' : 'Only ${here.single.name} can be reached',
+      );
+    }
+    bool own(Speaker s) => s.status!.source.isNotEmpty && s.status!.source != 'sync';
+    final leader =
+        here.where((s) => own(s) && s.playing).firstOrNull ??
+        here.where(own).firstOrNull ??
+        here.where(leads).firstOrNull ??
+        here.first;
+    await regroup(leader, {
+      for (final s in here)
+        if (s != leader) s.address,
+      if (phoneSpeaker.playsWith(leader)) phoneSpeaker.address,
+    });
+    return [
+      for (final s in all)
+        if (!s.reachable) s.name,
+    ];
   }
 
   /// Makes [leader] give up the speakers at [addresses], or its whole group if it is one of them.

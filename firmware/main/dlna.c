@@ -25,6 +25,7 @@
 #include "esp_mac.h"
 #include "esp_random.h"
 #include "esp_timer.h"
+#include "group.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/idf_additions.h"
 #include "freertos/semphr.h"
@@ -341,7 +342,7 @@ static void build_event(sb_t *out, int svc)
         sb_add(&ev, "</InstanceID></Event>");
     } else {
         sb_add(&ev, "<Event xmlns=\"urn:schemas-upnp-org:metadata-1-0/RCS/\"><InstanceID val=\"0\">");
-        sb_addf(&ev, "<Volume channel=\"Master\" val=\"%d\"/>", audio_get_volume());
+        sb_addf(&ev, "<Volume channel=\"Master\" val=\"%d\"/>", group_get_volume());
         sb_addf(&ev, "<Mute channel=\"Master\" val=\"%d\"/>", audio_get_mute() ? 1 : 0);
         ev_var(&ev, "PresetNameList", "FactoryDefaults");
         sb_add(&ev, "</InstanceID></Event>");
@@ -570,14 +571,14 @@ static void avt_action(const char *action, const char *body, soap_t *r)
 static void rc_action(const char *action, const char *body, soap_t *r)
 {
     if (!strcmp(action, "GetVolume")) {
-        out_int(r, "CurrentVolume", audio_get_volume());
+        out_int(r, "CurrentVolume", group_get_volume());
     } else if (!strcmp(action, "SetVolume")) {
         char *v = soap_arg(body, "DesiredVolume");
         if (!v) {
             fail(r, 402, "Invalid Args");
         } else {
             int vol = atoi(v);
-            audio_set_volume(vol < 0 ? 0 : vol > 100 ? 100 : vol, true);
+            group_set_volume(vol);
             mark_dirty(SVC_RC);
         }
         free(v);
@@ -588,14 +589,14 @@ static void rc_action(const char *action, const char *body, soap_t *r)
         if (!v) {
             fail(r, 402, "Invalid Args");
         } else {
-            audio_set_mute(!strcmp(v, "1") || !strcasecmp(v, "true") || !strcasecmp(v, "yes"));
+            group_set_mute(!strcmp(v, "1") || !strcasecmp(v, "true") || !strcasecmp(v, "yes"));
             mark_dirty(SVC_RC);
         }
         free(v);
     } else if (!strcmp(action, "ListPresets")) {
         out_arg(r, "CurrentPresetNameList", "FactoryDefaults");
     } else if (!strcmp(action, "SelectPreset")) {
-        audio_set_mute(false);
+        group_set_mute(false);
         mark_dirty(SVC_RC);
     } else {
         fail(r, 401, "Invalid Action");
@@ -865,7 +866,7 @@ static void event_task(void *arg)
     int last_mute = -1;
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(200));
-        int vol = audio_get_volume(), mute = audio_get_mute();
+        int vol = group_get_volume(), mute = audio_get_mute();
         if (vol != last_vol || mute != last_mute) {
             last_vol = vol;
             last_mute = mute;

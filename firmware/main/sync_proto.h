@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { P_HELLO = 1, P_AUDIO, P_END, P_TIME_REQ, P_TIME_RESP, P_RESEND, P_REPORT, P_PROBE, P_DIRECT, P_BEACON, P_GOT };
+enum { P_HELLO = 1, P_AUDIO, P_END, P_TIME_REQ, P_TIME_RESP, P_RESEND, P_REPORT, P_PROBE, P_DIRECT, P_BEACON, P_GOT, P_VOLUME };
 enum { FMT_S16 = 1, FMT_S24 = 2, FMT_CODED = 3 };
 enum { FLAG_AGAIN = 1, FLAG_LISTEN = 2 };
 
@@ -46,6 +46,11 @@ typedef struct __attribute__((packed)) {
 #define TIME_RESP_MIN (sizeof(time_resp_t) - sizeof(float))
 typedef struct __attribute__((packed)) { hdr_t h; uint32_t seq; uint64_t mask; } resend_t;   // bit n: seq + n
 typedef struct __attribute__((packed)) { hdr_t h; uint32_t next; } got_t;   // one past the newest AUDIO, 0 = none yet
+typedef struct __attribute__((packed)) {   // sent again until a REPORT has the same seq
+    hdr_t h;
+    uint32_t seq;       // never 0; a newer one is higher
+    uint8_t volume, muted;
+} volume_t;
 typedef struct __attribute__((packed)) { hdr_t h; int64_t at; } probe_t;
 typedef struct __attribute__((packed)) {
     hdr_t h;
@@ -64,6 +69,12 @@ typedef struct __attribute__((packed)) {
     char id[12];        // the speaker's fixed ID (name.h); older firmware leaves this and the rest out
     uint16_t delay_ms;  // it plays everything this much before its time (output_delay.h)
     uint8_t direct;     // it hears the leader's direct packets
+    uint8_t volume;     // 0..100, 255 = has none that can be set (a phone)
+    uint8_t volume_max; // its volume limit
+    uint8_t muted;
+    uint8_t busy;       // plays something of its own
+    uint32_t volume_seq;   // the last P_VOLUME of this session, 0 = none
 } report_t;
 #define REPORT_MIN offsetof(report_t, id)
 #define REPORT_WITH_ID offsetof(report_t, delay_ms)
+#define REPORT_WITH_VOLUME sizeof(report_t)

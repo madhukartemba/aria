@@ -27,6 +27,8 @@ class Status {
     this.mixLineIn,
     this.optical,
     this.outputDelay,
+    this.volumeLimit,
+    this.channel,
     this.liveDelay,
     this.sleep,
     this.brightness,
@@ -67,6 +69,8 @@ class Status {
       mixLineIn: _flag(_map(j['linein'])['mix']),
       optical: _flag(j['optical']),
       outputDelay: j['delay_ms'] is int ? j['delay_ms'] as int : null,
+      volumeLimit: j['volume_limit'] is int ? (j['volume_limit'] as int).clamp(10, 100) : null,
+      channel: j['channel'] is String ? j['channel'] as String : null,
       liveDelay: _map(j['live'])['active'] is bool ? _int(_map(j['live'])['delay_ms']) : null,
       sleep: j['sleep_s'] is int ? Duration(seconds: j['sleep_s'] as int) : null,
       brightness: display['present'] == true ? _int(display['brightness']).clamp(1, 100) : null,
@@ -110,6 +114,13 @@ class Status {
   /// How much later its sound is heard because of what is connected to its output, in milliseconds: a
   /// group makes up for it. Null when the firmware cannot do that.
   final int? outputDelay;
+
+  /// It never gets louder than this. Null when the firmware cannot do that.
+  final int? volumeLimit;
+
+  /// `stereo`, `left`, `right` or `mono`. Left and right only count while others play along. Null when the
+  /// firmware cannot do that.
+  final String? channel;
 
   /// Whether it listens to its line-in, and adds that to other music instead of taking turns; null
   /// without one.

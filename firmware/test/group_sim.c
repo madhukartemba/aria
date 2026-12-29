@@ -668,9 +668,10 @@ int main(int argc, char **argv)
             audio_get_stats(&a);
             sync_get_stats(&s);
             printf("{\"state\":\"%s\",\"source\":\"%s\",\"buffered_ms\":%u,\"target_ms\":%u,\"underruns\":%u,\"drops\":%u,"
-                   "\"rate\":%u,\"bits\":%d,\"leader\":\"%s\",\"error_us\":%d,\"received\":%u,\"recovered\":%u,\"lost\":%u,\"late\":%u,\"resyncs\":%u}\n",
+                   "\"rate\":%u,\"bits\":%d,\"leader\":\"%s\",\"error_us\":%d,\"received\":%u,\"recovered\":%u,\"lost\":%u,\"late\":%u,\"resyncs\":%u,"
+                   "\"volume\":%d,\"muted\":%d}\n",
                    audio_state_name(a.state), a.source, a.buffered_ms, a.target_ms, a.underruns,
-                   a.drift_drops + a.drift_repeats, (unsigned)a.sample_rate, a.bits, s.leader, s.error_us, s.received, s.recovered, s.lost, s.late, s.resyncs);
+                   a.drift_drops + a.drift_repeats, (unsigned)a.sample_rate, a.bits, s.leader, s.error_us, s.received, s.recovered, s.lost, s.late, s.resyncs, a.volume, a.muted);
         } else if (!strcmp(what, "sent")) {   // speaker: how many packets with audio it was sent
             printf("%d\n", s_audio_to[atoi(rest) & 0xff]);
         } else if (!strcmp(what, "freeze")) {   // speaker, ms: the Wi-Fi to it stands still
@@ -737,6 +738,16 @@ int main(int argc, char **argv)
             s_cut = atoi(rest);
         } else if (!strcmp(what, "delay")) {
             s_delay_ms = atoi(rest);
+        } else if (!strcmp(what, "all")) {     // the group's volume
+            group_set_volume(atoi(rest));
+        } else if (!strcmp(what, "allmute")) {
+            group_set_mute(atoi(rest));
+        } else if (!strcmp(what, "limit")) {
+            audio_set_volume_limit(atoi(rest));
+        } else if (!strcmp(what, "channel")) {
+            audio_set_channel(atoi(rest));
+        } else if (!strcmp(what, "fade")) {
+            audio_set_fade(atof(rest));
         } else if (!strcmp(what, "volume")) {
             audio_set_volume(atoi(rest), false);
         } else if (!strcmp(what, "mute")) {

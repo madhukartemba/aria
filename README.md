@@ -67,15 +67,20 @@ An Android app (7.0 or newer) that finds every Aria on the Wi-Fi by itself:
 - all speakers in one list, with volume and play/pause for each
 - now playing, previous/next, seek (DLNA) and mute
 - equalizer with presets and a curve you can drag
+- saved groups at the top of the list ("Bedroom", "Upstairs", and "Everywhere" by itself): a tap makes these speakers
+  play together, another one ends it, holding one changes it. If one of them plays something already, that goes on.
+  They are kept on this phone
 - playing together: tick the speakers that play along with one (up to four), each with its own volume,
-  and one slider for all of them
+  and one slider and a mute button for all of them
+- a stereo pair: one speaker plays the left side, another the right, when they play together (alone, each plays both); or mono
+- a volume limit for each speaker
 - this phone in the group too: it plays along in time, at its own volume, also with the screen off (Android 8 or newer)
-- sleep timer: the music fades out and pauses
+- sleep timer: the music fades out, on all speakers of a group, and pauses
 - output delay: for a speaker that is late in a group because of what is connected to it (an Echo's line-in, a TV)
 - line-in and optical output: on or off, and whether line-in is mixed into other music
 - low delay for line-in and USB in a group: about 60 and 85 ms instead of 280, for films, games and instruments
 - playing this phone's sound: what YouTube Music and other apps play is heard on Aria, half a second later, or with "Low delay" about 0.15 s later (for videos; a Wi-Fi that hangs is heard then)
-  (Android 10 or newer; some apps do not allow it). Its notification has the speaker's volume, in a group also that of all speakers, and Stop, so the app can stay closed
+  (Android 10 or newer; some apps do not allow it). Its notification has the speaker's volume, or in a group that of all speakers, and Stop, so the app can stay closed
 - rename a speaker: tap its name, or hold it in the list
 - play a sound to hear which speaker is which
 - startup sound, display brightness, another Wi-Fi, signal strength, restart
@@ -112,6 +117,8 @@ flutter install
   of silence. It runs at 24-bit, at 44.1 or 48 kHz as the computer
   picks (on a Mac: Audio MIDI Setup), and paces the computer to its own clock, so
   nothing is dropped or repeated to keep in step.
+- **Volume in a group**: AirPlay, DLNA, a computer on USB and the touch points turn all speakers that play together up or
+  down, when the music goes to the one that leads. The differences between them stay.
 - **Switching sources**: the newest source plays. When it ends and the one it interrupted
   (AirPlay or USB) is still sending, Aria goes back to that one after a second.
 - **Controls**: play/pause, previous and next in the web app act on whatever is playing.
@@ -133,7 +140,8 @@ flutter install
   `POST /api/chime?on=0` (startup sound), `POST /api/display?brightness=60` (1 to 100), `GET|POST /api/eq` (equalizer),
   `POST /api/control?cmd=playpause` (or `next`, `prev`, `seek&ms=90000`),
   `POST /api/delay?ms=200` (what is connected to the output is that late, up to 500: a group makes up for it),
-  `POST /api/group?low=1` (low delay for line-in and USB in this speaker's group),
+  `POST /api/group?low=1` (low delay for line-in and USB in this speaker's group), `POST /api/group?volume=40` and `?mute=1` (of the whole group),
+  `POST /api/limit?volume=70` (it never gets louder, 10 to 100), `POST /api/channel?play=left` (or `right`, `mono`, `stereo`),
   `POST /api/sleep?minutes=30` (sleep timer, up to 600; 0 turns it off),
   `POST /ota` (firmware), `POST /api/reboot`, `POST /api/reset`.
 - **Display** (optional, 0.91" OLED, `docs/wiring.md`): title and artist, level bars and progress while playing, the volume when it

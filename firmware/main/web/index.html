@@ -149,6 +149,11 @@ a{color:var(--ink)}
       <input type="range" id="vol" min="0" max="100" value="50" aria-label="Volume">
       <output id="volv">50</output>
     </div>
+    <div class="vol" id="allRow" hidden>
+      <span class="sub" style="font-size:.8rem;width:2.6rem;text-align:center">All</span>
+      <input type="range" id="all" min="0" max="100" value="50" aria-label="Volume of all speakers">
+      <output id="allv">50</output>
+    </div>
   </div>
   <button class="card link" id="toEq">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 21v-6M5 11V3M12 21v-9M12 8V3M19 21v-4M19 13V3M2.5 15h5M9.5 8h5M16.5 17h5"/></svg>
@@ -222,6 +227,10 @@ a{color:var(--ink)}
       <label class="sw"><input type="checkbox" id="optOn"><i></i></label></div>
     <div class="row" id="dlyRow" style="flex-wrap:wrap" hidden><span class="k" style="flex:1 0 100%;white-space:normal">Output delay<div class="sub" style="font-size:.8rem;white-space:normal">Raise it if this speaker is behind the others in a group, for example through an Echo's line-in</div></span>
       <input type="range" id="dly" min="0" max="500" step="5" value="0" aria-label="Output delay in milliseconds"><span class="v" id="dlyV" style="min-width:3.6rem;text-align:right">0 ms</span></div>
+    <div class="row" id="chRow" hidden><span class="k" style="white-space:normal">Plays<div class="sub" style="font-size:.8rem;white-space:normal">Left on one speaker and right on another make a stereo pair when they play together. Alone, each plays both</div></span>
+      <select id="ch" aria-label="Side of the music"><option value="stereo">Both sides</option><option value="left">Left</option><option value="right">Right</option><option value="mono">Mono</option></select></div>
+    <div class="row" id="limRow" style="flex-wrap:wrap" hidden><span class="k" style="flex:1 0 100%;white-space:normal">Volume limit<div class="sub" style="font-size:.8rem;white-space:normal">It never gets louder than this, whoever turns it up</div></span>
+      <input type="range" id="lim" min="10" max="100" value="100" aria-label="Volume limit"><span class="v" id="limV" style="min-width:3.6rem;text-align:right">100</span></div>
     <div class="row" id="dispRow" hidden><span class="k">Display brightness</span>
       <input type="range" id="bright" min="1" max="100" value="90" aria-label="Display brightness" style="max-width:11rem"></div>
     <button class="row" id="tone"><span class="k">Play test tone</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12h3l3-8 4 16 3-8h7"/></svg></button>
@@ -289,7 +298,7 @@ a{color:var(--ink)}
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const el=(t,c,txt)=>{const e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e};
 let want=false,wantUntil=0,seekBusy=0;
-let S={},volBusy=0,chimeBusy=0,lineBusy=0,optBusy=0,brightBusy=0,dlyBusy=0,view='home',setupStep=1,joinTarget='',otaBusy=false;
+let S={},volBusy=0,chimeBusy=0,lineBusy=0,optBusy=0,brightBusy=0,dlyBusy=0,limBusy=0,chBusy=0,allBusy=0,view='home',setupStep=1,joinTarget='',otaBusy=false;
 
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2600)}
 async function api(path,opt){const r=await fetch(path,opt);if(!r.ok)throw new Error((await r.text())||r.statusText);const ct=r.headers.get('content-type')||'';return ct.includes('json')?r.json():r.text()}
@@ -355,6 +364,9 @@ function render(s){
   const d=s.display||{};$('#dispRow').hidden=!d.present;if(d.present&&!brightBusy)setBright(d.brightness);
   $('#dlyRow').hidden=s.delay_ms===undefined;if(s.delay_ms!==undefined&&!dlyBusy)setDly(s.delay_ms);
   if(!chimeBusy&&s.chime!==undefined)$('#chimeOn').checked=s.chime;
+  $('#chRow').hidden=!s.channel;if(s.channel&&!chBusy)$('#ch').value=s.channel;
+  $('#limRow').hidden=!s.volume_limit;if(s.volume_limit&&!limBusy)setLim(s.volume_limit);
+  $('#allRow').hidden=!s.group;if(s.group&&!allBusy)setAll(s.group_volume);
   $('#optRow').hidden=s.optical===undefined;if(!optBusy)$('#optOn').checked=!!s.optical;
   $('#lineRow').hidden=!s.linein;$('#mixRow').hidden=!s.linein||!s.linein.enabled;if(s.linein&&!lineBusy){$('#lineOn').checked=s.linein.enabled;$('#mixOn').checked=s.linein.mix;$('#lowOn').checked=!!s.linein.low}$('#lowRow').hidden=!s.linein||s.linein.low===undefined||!s.group;
 }
@@ -364,6 +376,8 @@ function setVol(v){const r=$('#vol');r.value=v;r.style.setProperty('--p',v+'%');
 
 function setBright(v){const r=$('#bright');r.value=v;r.style.setProperty('--p',(v-1)/.99+'%')}
 
+function setLim(v){const r=$('#lim');r.value=v;r.style.setProperty('--p',(v-10)/.9+'%');$('#limV').textContent=v}
+function setAll(v){const r=$('#all');r.value=v;r.style.setProperty('--p',v+'%');$('#allv').textContent=v}
 function setDly(v){const r=$('#dly');r.value=v;r.style.setProperty('--p',v/5+'%');$('#dlyV').textContent=v+' ms'}
 let pollT;
 async function poll(){clearTimeout(pollT);try{render(await api('/status'))}catch(e){if(view==='setup'&&setupStep===3)lost()}
@@ -471,6 +485,10 @@ $('#nameSave').onclick=async()=>{try{await post('/name',$('#nameIn').value.trim(
 /* its address follows its name: go there if this page was opened by the old one */
 function moved(s){const h=s.hostname+'.local';if(/\.local$/.test(location.hostname)&&location.hostname!==h){toast('Now at '+h);setTimeout(()=>location.host=h,2500)}}
 $('#nameIn').onkeydown=e=>{if(e.key==='Enter')$('#nameSave').click()};
+$('#ch').onchange=async e=>{chBusy=1;try{await post('/api/channel?play='+e.target.value)}catch(x){toast(x.message)}chBusy=0};
+let limT,allT;
+$('#lim').addEventListener('input',e=>{const v=+e.target.value;setLim(v);limBusy=1;clearTimeout(limT);limT=setTimeout(async()=>{try{await post('/api/limit?volume='+v)}catch(x){toast(x.message)}limBusy=0},120)});
+$('#all').addEventListener('input',e=>{const v=+e.target.value;setAll(v);allBusy=1;clearTimeout(allT);allT=setTimeout(async()=>{try{await post('/api/group?volume='+v)}catch(x){toast(x.message)}allBusy=0},120)});
 $('#optOn').onchange=async e=>{optBusy=1;try{await post('/api/optical?on='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}optBusy=0};
 for(const [id,q] of [['lineOn','linein?on'],['mixOn','linein?mix'],['lowOn','group?low']])$('#'+id).onchange=async e=>{lineBusy=1;try{await post('/api/'+q+'='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}lineBusy=0};
 $('#chimeOn').onchange=async e=>{chimeBusy=1;try{await post('/api/chime?on='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}chimeBusy=0};

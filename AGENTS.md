@@ -125,6 +125,8 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 - The welcome chime plays at startup unless turned off (NVS `audio`/`chime`, default
   `CONFIG_ARIA_BOOT_CHIME`; `POST /api/chime?on=`). It is queued like `audio_play_tone`,
   resampled from 44.1 kHz when the I2S clock is elsewhere, and cached per rate in PSRAM.
+- A source sets the volume with `group_set_volume()` and `group_set_mute()` (`group.h`), not `audio_set_volume()`: they are for the whole group.
+- `apply_sides()`: left, right or mono, before the equalizer. Left and right only while others play along (`audio_set_company()`, or a follower).
 - Volume 0..100 is 0.5 dB per step (100 = 0 dB, 1 = -49.5 dB, 0 = off) and persists in NVS 2 s after the last change.
 
 ### Optical output (`optical.c`, `spdif.h`)
@@ -193,7 +195,7 @@ since senders may keep streaming silence while paused.
 
 `sleep_set(minutes)`; `sleep_s` in `/status` is the time left. The last 30 s fade with `audio_set_fade` (not the volume
 setting, which stays), then it pauses through `transport.c`; a source that cannot be paused is muted until it ends. In a
-group only the leader fades: the others play on until the pause.
+group the others get the audio already faded (`fade()` in `group.c`).
 
 ### Display (`display.c`, `screen/`)
 
@@ -231,11 +233,11 @@ group only the leader fades: the others play on until the pause.
   AirPlay and DLNA (SSDP byebye + alive).
 - `control.c`: HTTP server on port 80: the web app and assets, `GET /status` (JSON
   with everything the UI shows), `/volume?level=`, `/mute?on=`, `/tone`, `GET|POST
-  /name`, `GET /api/wifi/scan`, `POST /api/wifi`, `POST /api/usb?on=`, `POST /api/chime?on=`, `POST /api/linein?on=` and `?mix=`, `POST /api/optical?on=`, `POST /api/delay?ms=`, `POST /api/display?brightness=`, `GET|POST /api/touch` (S3 only),
+  /name`, `GET /api/wifi/scan`, `POST /api/wifi`, `POST /api/usb?on=`, `POST /api/chime?on=`, `POST /api/linein?on=` and `?mix=`, `POST /api/optical?on=`, `POST /api/delay?ms=`, `POST /api/limit?volume=`, `POST /api/channel?play=`, `POST /api/display?brightness=`, `GET|POST /api/touch` (S3 only),
   `GET|POST /api/eq`, `GET|POST /api/group`, `POST /api/control?cmd=`, `POST /api/sleep?minutes=`,
   `POST /api/reboot`, `POST /api/reset` (erases NVS), `POST /ota`. While the setup AP is up,
   unknown URLs redirect to the setup page.
-- NVS namespaces: `audio` (volume, chime, eq), `device` (name, usb_audio, brightness, delay_ms), `wifi` (ssid, pass),
+- NVS namespaces: `audio` (volume, limit, chime, eq), `device` (name, usb_audio, brightness, delay_ms, channel), `wifi` (ssid, pass),
   `group` (members).
 
 ## Phone app (`app/`)
@@ -247,6 +249,7 @@ group only the leader fades: the others play on until the pause.
   background). A speaker is recognized by its `id` from `/status`; with older firmware by address, then by name.
 - Groups: `Speakers.regroup()` first makes other leaders give up the speakers it wants, since one speaker cannot follow two.
   `leaderOf()` matches `sync.leader` with the addresses in the list. A follower shows its leader's song and buttons.
+  Saved groups (`saved_group.dart`, `ui/saved_groups.dart`, `Speakers.startGroup()`) hold speaker IDs in the app's preferences.
   The fakes really group; as they share one address, theirs has the port as well (`10.0.2.2:8081`).
 - `speaker.dart`: one speaker; `Dragged` sends the newest value of a slider and hides older answers.
 - `phone_speaker.dart` + `PhoneSpeaker.kt`, `PhoneSpeakerService.kt`, `cpp/`: this phone as a member of a group. It is the firmware's
@@ -259,7 +262,7 @@ group only the leader fades: the others play on until the pause.
 - No media session or notification for the speaker, on purpose: it took over the phone's volume keys and showed a second player.
 - `phone_sound.dart` + `PhoneSound.kt`, `PhoneSoundService.kt`: what other apps play, captured (`AudioPlaybackCapture`) and sent to
   the TCP port, or with "Low delay" as UDP packets to `live.c`; without an answer in 1.5 s, or with a group, it goes on over TCP by itself. Of its delay about 80 ms are Android's (`phone_ms` in `/status`): the capture keeps a queue 59 ms full on purpose (`MonoPipe`'s setpoint in the remote submix), at every rate, and a new recording only empties it for some seconds. Never add a virtual display: Android 15 and newer stop the capture at the lock screen if there is one. The captured
-  level does not depend on the phone's volume, which is 0 meanwhile. Its notification has the speaker's volume, and in a group that of all of them, as `GroupVolume` in `ui/widgets.dart` does it (`SpeakerVolume.kt`): a bar to tap on
+  level does not depend on the phone's volume, which is 0 meanwhile. Its notification has the speaker's volume, or in a group that of all of them, as `GroupVolume` in `ui/widgets.dart` does it (`SpeakerVolume.kt`): a bar to tap on
   and two buttons, since Android gives a slider only to media sessions, see above. `fake_speaker.py --stream FILE` keeps what arrives.
 - `setup_wifi.dart` + `SetupWifi.kt`: joins `Aria-Setup-XXXX` for the app only and binds its sockets to it.
 - Black and white like the display, light and dark (`ui/theme.dart`); keep it in step with the web app's variables. Only errors have a colour.

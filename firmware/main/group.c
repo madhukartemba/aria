@@ -69,6 +69,8 @@ static const char *TAG = "group";
 #define LOW_BAD        10         // pieces lost in a second (5 %)...
 #define LOW_BAD_TIMES  4          // ...in so many reports in a row: over the router for a while
 #define LOW_AGAIN_US   60000000
+#define VOLUME_US      100000     // until a volume is sent again...
+#define VOLUME_LAST_US 3000000    // ...as long as this
 
 typedef struct {
     uint32_t seq;
@@ -91,6 +93,12 @@ typedef struct {
     int again;                    // so many may be sent again until the next P_GOT
     int64_t late_us, well_us;     // since when everything gets there too late, or in time; 0 = it does not
     int64_t rest_until, rest_us;  // it gets no audio until then; how long the last rest was
+    bool has_volume;              // that can be set: not a phone's, not with older firmware
+    int from, made;               // group_set_volume(): the volume it started from, and what it made of it
+    int volume;                   // what it has been told...
+    bool muted;
+    uint32_t volume_seq;          // ...with this P_VOLUME, 0 = it has done so
+    int64_t volume_next, volume_until;
 } member_t;
 
 static SemaphoreHandle_t s_mx;    // the members
@@ -100,6 +108,8 @@ static uint32_t s_lead_ms = LEAD_MS;   // how far ahead of our own output we sen
 static uint32_t s_low_ms;         // the same for line-in and USB on the direct way; 0 = they take the router as well
 static bool s_low;                // the setting
 static int64_t s_low_not_before;
+static int s_from, s_made = -1;   // like a member's, for this speaker
+static uint32_t s_volume_seq;
 static uint32_t s_gone[2 * GROUP_MAX];   // addresses that have just left: tell them to stop
 static int s_n_gone;
 static TaskHandle_t s_task;
@@ -198,6 +208,106 @@ static void load(void)
 static bool alive(const member_t *m, int64_t now)
 {
     return m->ip && m->heard_us && now - m->heard_us < ALIVE_US;
+}
+
+// ---- volume -------------------------------------------------------------------------------
+
+// Its volume belongs to the group's. Caller holds s_mx for all of these.
+static bool in_volume(const member_t *m, int64_t now)
+{
+    return m->has_volume && m->confirmed && alive(m, now) && !m->r.busy;
+}
+
+static int volume_of(const member_t *m)
+{
+    return m->volume_seq ? m->volume : m->r.volume;
+}
+
+static bool muted(const member_t *m)
+{
+    return m->volume_seq ? m->muted : m->r.muted;
+}
+
+static void tell_volume(member_t *m, int volume, bool mute, int64_t now)
+{
+    if (volume == volume_of(m) && mute == muted(m)) return;
+    m->volume = volume;
+    m->muted = mute;
+    if (!s_volume_seq) s_volume_seq = esp_random() | 1;   // not those of before a restart
+    if (!++s_volume_seq) s_volume_seq = 1;
+    m->volume_seq = s_volume_seq;
+    m->volume_next = now;
+    m->volume_until = now + VOLUME_LAST_US;
+}
+
+static int loudest(int64_t now)
+{
+    int top = audio_get_volume();
+    for (int i = 0; i < s_n; i++) {
+        if (in_volume(&s_m[i], now) && volume_of(&s_m[i]) > top) top = volume_of(&s_m[i]);
+    }
+    return top;
+}
+
+// As GroupVolume in the app does it. A step is half a dB, so the balance stays when all move by as many.
+static int moved(int from, int top, int to, int limit)
+{
+    int v = !to ? 0 : !top ? to : !from ? 0 : from + to - top < 1 ? 1 : from + to - top;
+    return v < limit ? v : limit;
+}
+
+int group_get_volume(void)
+{
+    if (!s_mx) return audio_get_volume();
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    int v = loudest(esp_timer_get_time());
+    xSemaphoreGive(s_mx);
+    return v;
+}
+
+void group_set_volume(int to)
+{
+    to = to < 0 ? 0 : to > 100 ? 100 : to;
+    if (!s_mx) {
+        audio_set_volume(to, true);
+        return;
+    }
+    const int64_t now = esp_timer_get_time();
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    const int own = audio_get_volume();
+    bool same = own == s_made;   // nobody has touched them since: go on from the differences there were before
+    for (int i = 0; i < s_n; i++) same &= !in_volume(&s_m[i], now) || volume_of(&s_m[i]) == s_m[i].made;
+    if (!same) s_from = own;
+    int top = s_from;
+    for (int i = 0; i < s_n; i++) {
+        member_t *m = &s_m[i];
+        if (!in_volume(m, now)) continue;
+        if (!same) m->from = volume_of(m);
+        if (m->from > top) top = m->from;
+    }
+    s_made = moved(s_from, top, to, audio_get_volume_limit());
+    audio_set_volume(s_made, true);
+    for (int i = 0; i < s_n; i++) {
+        member_t *m = &s_m[i];
+        if (!in_volume(m, now)) continue;
+        m->made = moved(m->from, top, to, m->r.volume_max);
+        tell_volume(m, m->made, muted(m), now);
+    }
+    xSemaphoreGive(s_mx);
+    if (s_task) xTaskNotifyGive(s_task);
+}
+
+void group_set_mute(bool mute)
+{
+    audio_set_mute(mute);
+    if (!s_mx) return;
+    const int64_t now = esp_timer_get_time();
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    for (int i = 0; i < s_n; i++) {
+        if (in_volume(&s_m[i], now)) tell_volume(&s_m[i], volume_of(&s_m[i]), mute, now);
+    }
+    xSemaphoreGive(s_mx);
+    if (s_task) xTaskNotifyGive(s_task);
 }
 
 bool group_low_delay(void)
@@ -301,21 +411,22 @@ void group_json(char *out, size_t n)
         xSemaphoreGive(s_mx);
     }
     int64_t now = esp_timer_get_time();
+    const int volume = group_get_volume();
     size_t o = snprintf(out, n, "{\"id\":\"%s\",\"max\":%d,", name_id(), GROUP_MAX);
 #if CONFIG_ARIA_LOW_DELAY
     o += snprintf(out + o, n - o, "\"low\":%s,\"direct\":%s,", s_low ? "true" : "false", s_low_ms ? "true" : "false");
 #endif
-    o += snprintf(out + o, n - o, "\"members\":[");
+    o += snprintf(out + o, n - o, "\"volume\":%d,\"muted\":%s,\"members\":[", volume, audio_get_mute() ? "true" : "false");
     for (int i = 0; i < count && o < n; i++) {
         char ip[16];
         ip_str(m[i].ip, ip);
         bool here = alive(&m[i], now) && m[i].confirmed;
         o += snprintf(out + o, n - o,
                       "%s{\"address\":\"%s\",\"id\":\"%s\",\"state\":\"%s\",\"error_us\":%" PRId32
-                      ",\"buffered_ms\":%" PRIu32 ",\"recovered\":%" PRIu32 ",\"lost\":%" PRIu32 ",\"direct\":%s}",
+                      ",\"buffered_ms\":%" PRIu32 ",\"recovered\":%" PRIu32 ",\"lost\":%" PRIu32 ",\"direct\":%s,\"volume\":%d}",
                       i ? "," : "", ip, m[i].id, !here ? "away" : m[i].r.playing ? "playing" : "ready",
                       here ? m[i].r.error_us : 0, here ? m[i].r.buffered_ms : 0, m[i].r.recovered, m[i].r.lost,
-                      here && m[i].r.direct ? "true" : "false");
+                      here && m[i].r.direct ? "true" : "false", here && m[i].has_volume ? volume_of(&m[i]) : -1);
     }
     if (o < n) snprintf(out + o, n - o, "]}");
 }
@@ -379,9 +490,13 @@ static void fit_lead(bool plays, int64_t now)
 {
     xSemaphoreTake(s_mx, portMAX_DELAY);
     int early = 0;
+    bool company = false;
     for (int i = 0; i < s_n; i++) {
-        if (s_m[i].confirmed && alive(&s_m[i], now) && s_m[i].r.delay_ms > early) early = s_m[i].r.delay_ms;
+        if (!s_m[i].confirmed || !alive(&s_m[i], now)) continue;
+        company = true;
+        if (s_m[i].r.delay_ms > early) early = s_m[i].r.delay_ms;
     }
+    audio_set_company(company);
     early -= output_delay_ms();   // the others get our own delay on top (send_audio)
     uint32_t lead = LEAD_MS + (early > 0 ? (early + LEAD_STEP_MS - 1) / LEAD_STEP_MS * LEAD_STEP_MS : 0);
     if (s_n && (lead > s_lead_ms || (lead < s_lead_ms && !plays))) {
@@ -553,6 +668,43 @@ static void tell_audio(int64_t now)
     }
 }
 
+// The sleep timer fades out this speaker's output; the others get it faded.
+static void fade(int32_t *pcm, int frames)
+{
+    static int32_t now = 1 << 30;
+    const int32_t to = audio_get_fade();
+    if (now == to && to == 1 << 30) return;
+    const int32_t step = (to - now) / frames;
+    for (int i = 0; i < frames; i++, now += step) {
+        pcm[2 * i] = (int32_t)((int64_t)pcm[2 * i] * now >> 30);
+        pcm[2 * i + 1] = (int32_t)((int64_t)pcm[2 * i + 1] * now >> 30);
+    }
+    now = to;
+}
+
+static void send_volumes(int64_t now)
+{
+    for (int i = 0; i < GROUP_MAX; i++) {
+        volume_t p;
+        uint32_t ip = 0;
+        xSemaphoreTake(s_mx, portMAX_DELAY);
+        member_t *m = &s_m[i];
+        if (i < s_n && m->volume_seq && now >= m->volume_next) {
+            if (now > m->volume_until) {
+                m->volume_seq = 0;   // it is not there; what it says next counts
+            } else {
+                ip = m->ip;
+                p = (volume_t){.seq = m->volume_seq, .volume = (uint8_t)m->volume, .muted = m->muted};
+                m->volume_next = now + VOLUME_US;
+            }
+        }
+        xSemaphoreGive(s_mx);
+        if (!ip) continue;
+        header(&p, P_VOLUME);
+        tell(ip, &p, sizeof(p));
+    }
+}
+
 static void new_session(const audio_tap_t *t)
 {
     send_goodbyes();
@@ -617,6 +769,7 @@ static void send_audio(const audio_tap_t *t, int64_t now)
         if (frames) {
             if (!audio_tap_read(t->line, frame, pcm, frames)) return;
             memset(pcm + 2 * frames, 0, (L.frames - frames) * 8);
+            fade(pcm, L.frames);
             sent_t *s = &s_sent[L.seq % SENT];
             xSemaphoreTake(s_sent_mx, portMAX_DELAY);
             audio_pkt_t *p = (audio_pkt_t *)s->data;
@@ -697,6 +850,7 @@ static void send_coded(const audio_tap_t *t)
             return;
         }
         if (!audio_tap_read(t->line, frame, C->pcm, L.frames)) return;
+        fade(C->pcm, L.frames);
         if (!L.coded) link_enc_init(&C->enc, L.rate);
         for (int k = 0; k < 2 * L.frames; k++) C->in[k] = C->pcm[k] / 2147483648.0f;
         uint8_t *piece = C->pieces[L.seq % DIRECT_COPIES];
@@ -756,6 +910,8 @@ static void on_report(member_t *m, const report_t *r, int len)
     memset(&m->r, 0, sizeof(m->r));
     memcpy(&m->r, r, len < (int)sizeof(m->r) ? len : sizeof(m->r));
     if (m->r.delay_ms > OUTPUT_DELAY_MAX_MS) m->r.delay_ms = OUTPUT_DELAY_MAX_MS;
+    m->has_volume = len >= (int)REPORT_WITH_VOLUME && m->r.volume <= 100 && m->r.volume_max <= 100;
+    if (m->volume_seq && m->r.volume_seq == m->volume_seq) m->volume_seq = 0;
     m->bad = L.format == FMT_CODED && m->r.lost > lost + LOW_BAD ? m->bad + 1 : 0;
 }
 
@@ -849,6 +1005,7 @@ static void group_task(void *arg)
     for (;;) {
         if (!send_goodbyes()) {
             L.id = 0;
+            audio_set_company(false);
             vTaskDelay(pdMS_TO_TICKS(IDLE_MS));
             continue;
         }
@@ -869,6 +1026,7 @@ static void group_task(void *arg)
             if (!wait) new_session(&t);
         }
         send_hello(now);
+        send_volumes(now);
 #if CONFIG_ARIA_LOW_DELAY
         send_beacon(now);
         answer_direct();

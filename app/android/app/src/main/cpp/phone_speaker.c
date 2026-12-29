@@ -356,6 +356,19 @@ void audio_trim_rate(uint32_t id, double ppm)
     atomic_store(&s_ppm, ppm);
 }
 
+// The phone has its own volume, which is not the group's
+int audio_get_volume(void) { return -1; }
+void audio_set_volume(int volume, bool persist) {}
+int audio_get_volume_limit(void) { return 100; }
+bool audio_get_mute(void) { return false; }
+void audio_set_mute(bool mute) {}
+
+void audio_get_stats(audio_stats_t *out)
+{
+    memset(out, 0, sizeof(*out));
+    out->source = "";
+}
+
 #ifdef __ANDROID__     // else it is phone_speaker_test.py
 // ---- for PhoneSpeakerService.kt ------------------------------------------------------------------
 

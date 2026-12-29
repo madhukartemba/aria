@@ -91,6 +91,12 @@ class AriaClient {
   /// How late the sound of what is connected to the speaker's output is, 0 to 500 ms.
   Future<void> setOutputDelay(int ms) => _send('POST', '/api/delay', query: {'ms': '${ms.clamp(0, 500)}'});
 
+  /// It never gets louder than this, 10 to 100.
+  Future<void> setVolumeLimit(int level) => _send('POST', '/api/limit', query: {'volume': '${level.clamp(10, 100)}'});
+
+  /// Which side of the music it plays ([Status.channel]).
+  Future<void> setChannel(String channel) => _send('POST', '/api/channel', query: {'play': channel});
+
   Future<void> setBrightness(int percent) =>
       _send('POST', '/api/display', query: {'brightness': '${percent.clamp(1, 100)}'});
 

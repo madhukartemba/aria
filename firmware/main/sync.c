@@ -570,6 +570,26 @@ void sync_get_stats(sync_stats_t *out)
 }
 
 static int s_told_delay;         // to the leader
+static int s_told_volume, s_told_mute;
+static uint32_t s_volume_seq, s_volume_session;   // of the last P_VOLUME
+
+// Plays something of its own, which the group's volume is not for
+static bool busy(void)
+{
+    audio_stats_t st;
+    audio_get_stats(&st);
+    return st.source[0] && strcmp(st.source, "sync");
+}
+
+static void take_volume(const volume_t *p)
+{
+    if (s_volume_session == S.id && (int32_t)(p->seq - s_volume_seq) <= 0) return;   // again: the answer got lost
+    s_volume_session = S.id;
+    s_volume_seq = p->seq;
+    if (busy()) return;
+    if (p->volume <= 100) audio_set_volume(p->volume, true);
+    audio_set_mute(p->muted != 0);
+}
 
 static void send_report(void)
 {
@@ -581,8 +601,14 @@ static void send_report(void)
         .clock_error_us = st.clock_error_us, .rtt_min_us = st.rtt_min_us,
         .received = st.received, .recovered = st.recovered, .lost = st.lost, .late = st.late,
         .resend_requests = st.resend_requests, .resyncs = st.resyncs, .buffered_ms = st.buffered_ms,
-        .delay_ms = s_told_delay = output_delay_ms(),
+        .delay_ms = s_told_delay = output_delay_ms(), .busy = busy(),
+        .volume_seq = s_volume_session == S.id ? s_volume_seq : 0,
     };
+    s_told_volume = audio_get_volume();
+    s_told_mute = audio_get_mute();
+    r.volume = s_told_volume < 0 ? 255 : (uint8_t)s_told_volume;
+    r.volume_max = (uint8_t)audio_get_volume_limit();
+    r.muted = s_told_mute;
 #if CONFIG_ARIA_LOW_DELAY
     r.direct = s_direct_us && esp_timer_get_time() - s_direct_us < DIRECT_US;
 #endif
@@ -660,6 +686,9 @@ static void sync_task(void *arg)
                     xSemaphoreTake(s_mx, portMAX_DELAY);
                     S.end = ((end_pkt_t *)buf)->seq;
                     xSemaphoreGive(s_mx);
+                } else if (h->type == P_VOLUME && n >= (int)sizeof(volume_t)) {
+                    take_volume((const volume_t *)buf);
+                    next_report = now;   // which is the answer
                 } else if (h->type == P_TIME_RESP && n >= (int)TIME_RESP_MIN) {
 #if CONFIG_ARIA_LOW_DELAY
                     if (s_clock_us && now - s_clock_us < DIRECT_US) continue;   // the direct ones are better, and may differ
@@ -701,7 +730,8 @@ static void sync_task(void *arg)
             send_leader(&g, sizeof(g), P_GOT);
         }
         if (S.dec && S.any && !s_audio_id) begin_audio();
-        if (now >= next_report || output_delay_ms() != s_told_delay) {   // the leader may have to send earlier
+        if (now >= next_report || output_delay_ms() != s_told_delay ||   // the leader may have to send earlier
+            audio_get_volume() != s_told_volume || audio_get_mute() != s_told_mute) {
             next_report = now + 1000000;
             send_report();
         }

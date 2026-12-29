@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../speaker.dart';
 import '../speakers.dart';
 import '../updater.dart';
+import 'saved_groups.dart';
 import 'settings_page.dart';
 import 'setup_page.dart';
 import 'speaker_page.dart';
@@ -61,6 +62,7 @@ class SpeakersPage extends StatelessWidget {
     listenable: Listenable.merge([speakers, updater]),
     builder: (context, _) {
       final all = speakers.all, offered = updater.offered ? 1 : 0;
+      final grouping = all.where((s) => s.id.isNotEmpty && s.status?.group != null).length > 1 ? 1 : 0;
       return Scaffold(
         appBar: AppBar(
           title: const Text('Speakers'),
@@ -117,11 +119,12 @@ class SpeakersPage extends StatelessWidget {
                 : ListView.separated(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                     physics: const AlwaysScrollableScrollPhysics(),
-                    itemCount: all.length + offered,
+                    itemCount: all.length + offered + grouping,
                     separatorBuilder: (_, _) => const SizedBox(height: 12),
                     itemBuilder: (context, i) {
                       if (i < offered) return UpdateCard(updater);
-                      final s = all[i - offered];
+                      if (i < offered + grouping) return SavedGroups(speakers);
+                      final s = all[i - offered - grouping];
                       return Appear(
                         key: ObjectKey(s),
                         child: _SpeakerCard(
