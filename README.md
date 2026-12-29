@@ -33,7 +33,7 @@ cd firmware
 printf 'CONFIG_ARIA_WIFI_SSID="..."\nCONFIG_ARIA_WIFI_PASSWORD="..."\n' > sdkconfig.secrets   # git-ignored
 idf.py build
 idf.py -p /dev/ttyUSB0 flash monitor          # over USB, the port marked "UART"
-curl --data-binary @build/aria.bin http://aria.local/ota   # or over Wi-Fi
+curl --data-binary @build/aria.bin http://aria.local/ota   # or over Wi-Fi (several speakers: use its own address)
 ```
 
 The port marked "PROG" is the USB speaker, so it is no longer a serial port: flash and
@@ -52,8 +52,9 @@ With no Wi-Fi set up (or if it can't reach its network for 45 s), Aria opens an 
 Wi-Fi network called **Aria-Setup-XXXX**. Join it with a phone: the setup page opens on
 its own (or go to `http://192.168.4.1/`). Name the speaker, pick your Wi-Fi, enter the
 password. Aria saves the network once it has joined, and the setup network closes a
-minute later. Then open `http://aria.local/` on your own Wi-Fi. The address follows the
-name: a speaker called "Living Room" is at `http://living-room.local/`.
+minute later. Then open `http://aria.local/` on your own Wi-Fi: it is the website of all your speakers.
+Each speaker also has an address after its name, for the API: "Living Room" is `living-room.local`, one that is
+just called "Aria" is `aria-xxxx.local`.
 
 A network Aria can't join is never saved: it goes back to the one that worked.
 Settings → Reset to factory settings forgets the network, name and volume.
@@ -69,7 +70,7 @@ An Android app (7.0 or newer) that finds every Aria on the Wi-Fi by itself:
 - equalizer with presets and a curve you can drag
 - saved groups at the top of the list ("Bedroom", "Upstairs", and "Everywhere" by itself): a tap makes these speakers
   play together, another one ends it, holding one changes it. If one of them plays something already, that goes on.
-  They are kept on this phone
+  The speakers keep them, so every phone and the page for all speakers have the same ones
 - playing together: tick the speakers that play along with one (up to four), each with its own volume,
   and one slider and a mute button for all of them
 - a stereo pair: one speaker plays the left side, another the right, when they play together (alone, each plays both); or mono
@@ -130,7 +131,13 @@ flutter install
   `curl --data-binary @ParametricEQ.txt http://aria.local/api/eq`. "Automatic level"
   lowers the volume just enough that boosts don't distort. When off, audio passes through
   untouched.
-- **Web app**: `http://aria.local/` (its name with `.local`, or the speaker's IP). Now playing (with track
+- **Website**: `http://aria.local/` in any browser at home, on a computer or a phone, for all speakers at once: what plays where, volume, who
+  plays together, and saved groups ("Bedroom", "Everywhere"), which are the same in the phone app. The sliders sign opens one speaker's
+  equalizer and settings. It does not matter which speakers are on: one of them hosts the website, one that is idle and has a good reception if
+  possible, and if it is switched off another takes over within a quarter of a minute (at once if it only restarts). A speaker's own address
+  (`http://living-room.local/`) leads there; its IP address shows the same website, for devices that cannot find names with `.local`.
+  No internet or account needed.
+- **One speaker's page**: now playing (with track
   details, if the sender shares them; a Mac sending all its sound over AirPlay does not), volume and mute; Settings has rename, the startup sound, Wi-Fi, firmware update
   from a `.bin` file, restart and factory reset. On a phone, "Add to Home
   Screen" makes it an app icon.
@@ -143,7 +150,9 @@ flutter install
   `POST /api/group?low=1` (low delay for line-in and USB in this speaker's group), `POST /api/group?volume=40` and `?mute=1` (of the whole group),
   `POST /api/limit?volume=70` (it never gets louder, 10 to 100), `POST /api/channel?play=left` (or `right`, `mono`, `stereo`),
   `POST /api/sleep?minutes=30` (sleep timer, up to 600; 0 turns it off),
+  `GET /api/speakers` (all on this network), `GET|POST /api/groups` (the saved groups, see `firmware/main/saved_groups.h`),
   `POST /ota` (firmware), `POST /api/reboot`, `POST /api/reset`.
+  With several speakers use the address of the one you mean: `aria.local` is any of them.
 - **Display** (optional, 0.91" OLED, `docs/wiring.md`): title and artist, level bars and progress while playing, the volume when it
   changes, name and IP address when idle. It turns off after a minute without sound. Its brightness is in the web app's Settings.
 - **Rename**: on the web app, or `curl --data-binary 'Living Room' http://aria.local/name`.

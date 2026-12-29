@@ -69,6 +69,12 @@ class AriaClient {
   Future<Group> setGroup(Iterable<String> addresses) async =>
       Group.fromJson(_object(await _send('POST', '/api/group', body: addresses.join(' '))));
 
+  /// The saved groups as the speaker keeps them (`SavedList`).
+  Future<String> savedGroups() => _send('GET', '/api/groups');
+
+  /// It refuses a list that is older than its own.
+  Future<void> setSavedGroups(String text) => _send('POST', '/api/groups', body: text);
+
   /// Line-in reaches the group with a low delay ([Group.low]).
   Future<Group> setLowDelay(bool on) async =>
       Group.fromJson(_object(await _send('POST', '/api/group', query: {'low': on ? '1' : '0'})));

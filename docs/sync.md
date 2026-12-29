@@ -108,7 +108,9 @@ interrupted either; the follower joins once it is free.
    within two seconds of ending the group. Measured by cutting off a playing speaker for 14 s: with the high priority the other
    devices lost 14 to 100 % of their pings in three tries, with the normal one none in five.
 9. **A rest for a way that is jammed** (`watch_way()`). If everything a speaker gets is too late for a second, it gets nothing for a
-   second, then for two, up to 16.
+   second, then for two, up to 16. A follower therefore has to take the next packet however far ahead of the last one it is: until
+   2026-12-29 it ignored those more than 2048 packets ahead (16.3 s at 44.1 kHz, 5 s at 96 kHz), and stayed silent for good after a
+   long rest (`longjam` in `group_test.py`). When comparing losses, keep in mind that one short jam costs a whole rest: hundreds of packets.
 
 10. **Volume** (VOLUME). Sent again every 0.1 s until a REPORT has its number, for 3 s. Followers tell their volume, limit and mute in
    every REPORT, at once after a change. A phone has none to set (255). The sleep timer's fade is in the audio itself (`fade()`).

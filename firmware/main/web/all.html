@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Aria">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<title>Aria</title>
+<!-- All speakers of a home on one page. It comes from one of them (home.c) and talks to each of them directly.
+     Its look is that of index.html: keep the variables in step. -->
+<style>
+:root{--bg:#000;--card:#101010;--card2:#1c1c1c;--line:#262626;--text:#f5f5f5;--dim:#9b9b9b;--ink:#fff;--on:#000;--bad:#ff5c6c;--r:22px;color-scheme:dark}
+@media (prefers-color-scheme:light){:root{--bg:#f4f4f4;--card:#fff;--card2:#ededed;--line:#e0e0e0;--text:#111;--dim:#666;--ink:#000;--on:#fff;color-scheme:light}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:74rem;margin:0 auto;padding:calc(env(safe-area-inset-top) + 1rem) 1rem calc(env(safe-area-inset-bottom) + 5rem)}
+header{display:flex;align-items:center;gap:.75rem;margin:.25rem 0 1.25rem}
+.logo{width:2.25rem;height:2.25rem;border-radius:.7rem;background:#000;box-shadow:inset 0 0 0 1px #333;display:grid;place-items:center;flex:none}
+.logo svg{width:82%}
+h1{font-size:1.45rem;margin:0;font-weight:700;letter-spacing:-.02em;flex:1}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.icon{background:none;border:0;padding:0;width:2.5rem;height:2.5rem;border-radius:50%;display:grid;place-items:center;cursor:pointer;flex:none}
+.icon:hover{background:var(--card2)}.icon svg{width:1.35rem;height:1.35rem}
+#groups{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:1.25rem}
+.gr{display:flex;border-radius:99px;background:var(--card);border:1px solid var(--line);overflow:hidden}
+.gr button{background:none;border:0;cursor:pointer;padding:.5rem 1rem;font-size:.92rem;font-weight:600;display:flex;align-items:center;gap:.5rem}
+.gr button:hover{background:var(--card2)}.gr .more{padding:.5rem .8rem .5rem .3rem;color:var(--dim)}.gr .go{padding-right:.5rem}.gr .go:only-child{padding-right:1rem}
+.gr.on{background:var(--ink);border-color:var(--ink);color:var(--on)}.gr.on button:hover{background:none}.gr.on .more{color:inherit}
+.gr svg{width:1.05rem;height:1.05rem}.gr.new{border-style:dashed;background:none}.gr button:disabled{cursor:default}
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(21rem,100%),1fr));gap:.9rem;align-items:start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:1.1rem;min-width:0}
+.card.away{opacity:.55}
+.head{display:flex;align-items:center;gap:.5rem;margin:-.3rem -.4rem .7rem 0}
+.head b{flex:1;min-width:0;font-size:1.05rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.head .icon{color:var(--dim)}
+.np{display:flex;gap:1rem;align-items:center}
+.art{width:4rem;height:4rem;border-radius:1.1rem;background:#000;box-shadow:inset 0 0 0 1px #333;flex:none;display:grid;place-items:center;overflow:hidden}
+.art svg{width:100%}
+.art rect{transform-box:fill-box;transform-origin:center;transform:scaleY(.42);transition:transform .45s}
+.playing .art rect{animation:lv .9s ease-in-out infinite alternate}
+.playing .art rect:nth-child(2n){animation-duration:.74s;animation-delay:-.9s}.playing .art rect:nth-child(3n){animation-duration:1.04s;animation-delay:-.4s}
+@keyframes lv{0%{transform:scaleY(.3)}35%{transform:scaleY(.8)}60%{transform:scaleY(.5)}100%{transform:scaleY(1)}}
+.meta{min-width:0;flex:1}.meta div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.src{font-size:.8rem;font-weight:600;color:var(--dim)}.title{font-size:1.08rem;font-weight:650}.sub{color:var(--dim);font-size:.88rem}
+.ctl{display:flex;align-items:center;justify-content:center;gap:1.2rem;margin-top:.8rem}
+.ctl .icon{width:2.8rem;height:2.8rem}.ctl .icon svg{width:1.5rem;height:1.5rem}.ctl button:disabled{opacity:.3;cursor:default}
+.ctl .play{width:3.3rem;height:3.3rem;border-radius:50%;border:0;padding:0;color:var(--on);background:var(--ink);display:grid;place-items:center;cursor:pointer}.ctl .play svg{width:1.6rem;height:1.6rem}
+.seek{display:flex;align-items:center;gap:.6rem;margin-top:.5rem;color:var(--dim);font-size:.8rem;font-variant-numeric:tabular-nums}
+.vol{display:flex;align-items:center;gap:.5rem;margin:.6rem 0 0 -.4rem}
+.vol output{min-width:1.9rem;text-align:right;font-variant-numeric:tabular-nums;color:var(--dim)}
+input[type=range]{-webkit-appearance:none;appearance:none;flex:1;min-width:0;height:2.5rem;margin:0;background:none;cursor:pointer;--p:50%}
+input[type=range]::-webkit-slider-runnable-track{height:.45rem;border-radius:99px;background:linear-gradient(var(--ink),var(--ink)) 0/var(--p) 100% no-repeat,var(--card2)}
+input[type=range]::-moz-range-track{height:.45rem;border-radius:99px;background:var(--card2)}
+input[type=range]::-moz-range-progress{height:.45rem;border-radius:99px;background:var(--ink)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:1.4rem;height:1.4rem;border-radius:50%;background:#fff;margin-top:-.48rem;box-shadow:0 2px 8px #0006}
+input[type=range]::-moz-range-thumb{width:1.4rem;height:1.4rem;border:0;border-radius:50%;background:#fff;box-shadow:0 2px 8px #0006}
+input[type=range]:disabled{cursor:default}.muted input[type=range]{opacity:.45}
+.members{border-top:1px solid var(--line);margin-top:.8rem;padding-top:.5rem}
+.mem{display:grid;grid-template-columns:minmax(0,7.5rem) 1fr;align-items:center;gap:.6rem}
+.mem .vol{margin:0}.mem input{height:2.1rem}
+.mem a,.mem .n{color:inherit;text-decoration:none;font-size:.92rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mem a:hover{text-decoration:underline}
+.mem .note{font-size:.85rem;color:var(--dim)}
+.with{display:flex;align-items:center;gap:.6rem;width:calc(100% + 1rem);margin:.7rem -.5rem -.5rem;padding:.55rem .5rem;border:0;border-radius:.8rem;background:none;cursor:pointer;color:var(--dim);font-size:.92rem;text-align:left}
+.with:hover{background:var(--card2)}.with span{flex:1}.with svg{width:1.1rem;height:1.1rem;transition:transform .2s}.with[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
+.ticks{margin:.5rem -.5rem -.4rem}
+.tick{display:flex;align-items:center;gap:.8rem;padding:.55rem .5rem;border-radius:.8rem;cursor:pointer}.tick:hover{background:var(--card2)}
+.tick input{width:1.2rem;height:1.2rem;margin:0;accent-color:var(--ink);flex:none}.tick span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tick small{color:var(--dim)}
+.tick.no{opacity:.5;cursor:default}
+.spin{width:1rem;height:1rem;border-radius:50%;border:2px solid #8888;border-top-color:currentColor;animation:sp .8s linear infinite;flex:none}
+@keyframes sp{to{transform:rotate(1turn)}}
+#empty{color:var(--dim);display:flex;gap:.8rem;align-items:center;padding:2rem .4rem}
+dialog{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:var(--r);padding:1.3rem;width:min(27rem,calc(100vw - 2rem))}
+dialog::backdrop{background:#000a}
+dialog h2{margin:0 0 1rem;font-size:1.2rem}
+input[type=text]{width:100%;font:inherit;color:var(--text);background:var(--card2);border:1px solid var(--line);border-radius:.85rem;padding:.75rem .9rem;outline:none}
+input[type=text]:focus{border-color:var(--ink)}
+.ideas{display:flex;flex-wrap:wrap;gap:.4rem;margin:.7rem 0 1rem}.ideas button{font-size:.82rem;padding:.25rem .7rem;border-radius:99px;border:0;background:var(--card2);cursor:pointer}
+.note{color:var(--dim);font-size:.86rem;margin:.8rem .2rem}.err{color:var(--bad)}
+.btns{display:flex;gap:.5rem;margin-top:1rem}.btns i{flex:1}
+.btn{font-weight:600;border:0;border-radius:.85rem;padding:.65rem 1.1rem;cursor:pointer;color:var(--on);background:var(--ink)}
+.btn.ghost{background:var(--card2);color:var(--text)}.btn.danger{background:none;color:var(--bad);padding-left:.2rem}.btn:disabled{opacity:.5;cursor:default}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 1.2rem);transform:translate(-50%,1rem);opacity:0;visibility:hidden;pointer-events:none;background:var(--text);color:var(--bg);padding:.7rem 1.1rem;border-radius:1.2rem;font-size:.92rem;max-width:calc(100vw - 2rem);transition:.25s;z-index:9}
+#toast.show{transform:translate(-50%,0);opacity:1;visibility:visible}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){.playing .art rect{animation:none}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="logo"><svg viewBox="-2.26 -.58 4.52 1.16" fill="none" stroke="#fff" stroke-width=".16" stroke-linecap="round" stroke-linejoin="round"><path d="M-2.18 .5L-1.72-.5L-1.26 .5M-.64 .5V-.5H-.27a.29 .29 0 0 1 0 .58H-.64M-.28 .08L.04 .5M.64 .5V-.5M1.26 .5L1.72-.5L2.18 .5"/></svg></div>
+    <h1>Speakers</h1>
+  </header>
+  <div id="groups"></div>
+  <div id="empty"><i class="spin"></i>Looking for your speakers…</div>
+  <div id="cards"></div>
+</main>
+<dialog id="edit"><form method="dialog">
+  <h2 id="eT"></h2>
+  <input type="text" id="eN" maxlength="30" placeholder="Name" aria-label="Name" autocomplete="off">
+  <div class="ideas" id="eI"></div>
+  <div class="ticks" id="eS"></div>
+  <p class="note" id="eM"></p>
+  <div class="btns"><button class="btn danger" type="button" id="eD">Delete</button><i></i><button class="btn ghost" type="button" id="eC">Cancel</button><button class="btn" id="eOk">Save</button></div>
+</form></dialog>
+<div id="toast" role="status"></div>
+
+<script>
+const $=s=>document.querySelector(s);
+const el=(t,c,txt)=>{const e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e};
+const set=(e,t)=>{if(e.textContent!==t)e.textContent=t};
+const line='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">';
+const ICON={
+ spk:line+'<path d="M11 5L6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>',
+ mute:line+'<path d="M11 5L6 9H2v6h4l5 4z"/><path d="M22 9l-6 6M16 9l6 6"/></svg>',
+ home:line+'<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>',
+ group:line+'<rect x="3" y="3" width="10" height="18" rx="2"/><circle cx="8" cy="14" r="2.5"/><path d="M8 7h.01M17 5h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-2"/></svg>',
+ plus:line+'<path d="M12 5v14M5 12h14"/></svg>',
+ dots:line+'<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg>',
+ down:line+'<path d="M6 9l6 6 6-6"/></svg>',
+ gear:line+'<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg>',
+ play:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.9l12-7.2a1 1 0 0 0 0-1.8l-12-7.2A1 1 0 0 0 7 4.8z"/></svg>',
+ pause:'<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4.4" height="15" rx="1.3"/><rect x="13.6" y="4.5" width="4.4" height="15" rx="1.3"/></svg>',
+ prev:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 6v12a1 1 0 0 1-1.6.8L9 12.8V18a1 1 0 0 1-2 0V6a1 1 0 0 1 2 0v5.2l8.4-6A1 1 0 0 1 19 6z"/></svg>',
+ next:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 6v12a1 1 0 0 0 1.6.8l8.4-6V18a1 1 0 0 0 2 0V6a1 1 0 0 0-2 0v5.2l-8.4-6A1 1 0 0 0 5 6z"/></svg>',
+ bars:'<svg viewBox="0 0 100 100" fill="#fff"><rect x="21.3" y="40" width="4.6" height="20" rx="2.3"/><rect x="30.1" y="32" width="4.6" height="36" rx="2.3"/><rect x="38.9" y="25" width="4.6" height="50" rx="2.3"/><rect x="47.7" y="20" width="4.6" height="60" rx="2.3"/><rect x="56.5" y="27" width="4.6" height="46" rx="2.3"/><rect x="65.3" y="34" width="4.6" height="32" rx="2.3"/><rect x="74.1" y="41" width="4.6" height="18" rx="2.3"/></svg>'};
+const icon=(name,label,cls)=>{const b=el('button',cls||'icon');b.type='button';b.innerHTML=ICON[name];if(label)b.setAttribute('aria-label',label);return b};
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),3200)}
+const words=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
+const clock=ms=>{const t=Math.round(ms/1000),h=Math.floor(t/3600),m=Math.floor(t/60)%60,x=String(t%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+x:m+':'+x};
+
+/* ---------- the speakers ---------- */
+const MOST=5;                 /* that can play together (ARIA_GROUP_MAX + 1) */
+const all=new Map();          /* by ID: {id,name,address,st: /status,grp: /api/group of a leader,ok,fails} */
+let looked=false;
+
+async function call(address,path,opt={},ms=5000){
+  let r;
+  try{r=await fetch((address?'http://'+address:'')+path,{cache:'no-store',signal:AbortSignal.timeout(ms),...opt})}
+  catch(e){const x=new Error('Could not reach the speaker');x.away=true;throw x}
+  const t=await r.text();
+  if(!r.ok){const x=new Error(t||r.statusText);x.code=r.status;x.text=t;throw x}
+  return (r.headers.get('content-type')||'').includes('json')?JSON.parse(t):t;
+}
+const post=(s,path,body,ms)=>call(s.address,path,{method:'POST',body},ms);
+const sorted=()=>[...all.values()].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})||(a.id<b.id?-1:1));
+const here=()=>sorted().filter(s=>s.ok);
+const at=a=>[...all.values()].find(s=>s.address===a);
+const member=m=>(m.id&&all.get(m.id))||at(m.address);
+
+/* Any of them knows who else is there. */
+async function look(){
+  for(const a of ['',...here().map(s=>s.address)]){
+    try{
+      const list=await call(a,'/api/speakers');
+      for(const x of list){
+        if(!x.address)continue;
+        const s=all.get(x.id);
+        if(!s){const n={...x,ok:false,fails:0};all.set(x.id,n);poll(n)}
+        else if(s.address!==x.address){s.address=x.address;s.fails=0;refresh(s)}
+      }
+      /* gone for a quarter of an hour, or another speaker's address */
+      for(const s of [...all.values()])if(!s.ok&&s.fails>2&&!list.some(x=>x.id===s.id))all.delete(s.id);
+      looked=true;render();return;
+    }catch(e){}
+  }
+}
+
+async function refresh(s){
+  const turn=s.turn=(s.turn||0)+1;
+  try{
+    const st=await call(s.address,'/status');
+    if(st.id&&st.id!==s.id){const x=new Error();x.away=true;throw x}
+    const grp=st.group>0?await call(s.address,'/api/group'):null;
+    if(turn!==s.turn)return;
+    const first=!s.ok;
+    s.st=st;s.grp=grp;s.name=st.name;s.ok=true;s.fails=0;
+    if(first)loadGroups();
+  }catch(e){if(turn!==s.turn)return;if(++s.fails>2||!s.st)s.ok=false}
+  render();
+}
+async function poll(s){
+  if(all.get(s.id)!==s)return;
+  if(!document.hidden)await refresh(s);
+  setTimeout(poll,s.ok?1500:4000,s);
+}
+const refreshAll=()=>Promise.all([...all.values()].filter(s=>s.ok).map(refresh));
+
+/* ---------- who plays with whom ---------- */
+const ownSource=s=>s.st.source&&s.st.source!=='sync';
+/* leader -> its members: [{m: the leader's word on it, s: the speaker, if we know it}] */
+function together(){
+  const by=new Map(),taken=new Map(),L=here().filter(s=>s.st.group>0&&s.grp);
+  const follows=s=>s.st.sync&&s.st.sync.leader&&!ownSource(s);
+  for(const l of L){
+    if(follows(l)&&L.some(x=>x!==l&&x.address===l.st.sync.leader))continue;   /* plays along itself */
+    by.set(l,[]);
+  }
+  for(const l of by.keys())for(const m of l.grp.members){
+    const s=member(m);
+    if(s===l||(s&&by.has(s)))continue;
+    if(s&&taken.has(s)&&!(s.ok&&s.st.sync.leader===l.address))continue;
+    if(s&&taken.has(s)){const o=by.get(taken.get(s));o.splice(o.findIndex(x=>x.s===s),1)}
+    by.get(l).push({m,s});if(s)taken.set(s,l);
+  }
+  return{by,taken};
+}
+
+/* Makes `leader` and the speakers at these addresses play together, and only them. A speaker can be in one group
+   only, so the others give them up first. */
+async function regroup(leader,addresses){
+  const want=new Set([leader.address,...addresses]);
+  await Promise.all(here().filter(s=>s!==leader&&s.st.group>0).map(async s=>{
+    const members=(await call(s.address,'/api/group')).members;
+    if(!members.length)return;
+    const has=members.map(m=>(member(m)||m).address).filter(Boolean);
+    if(want.has(s.address))await post(s,'/api/group','');
+    else if(has.some(a=>want.has(a)))await post(s,'/api/group',has.filter(a=>!want.has(a)).join(' '));
+  }));
+  await post(leader,'/api/group',[...addresses].join(' '));
+}
+let working='';               /* the group or speaker that is being changed */
+async function change(what,fn){
+  if(working)return;
+  working=what;render();
+  try{await fn()}catch(e){toast(e.message)}
+  await refreshAll();
+  working='';render();
+}
+/* phones that play along: we know their address only */
+const strangers=l=>l.grp?l.grp.members.filter(m=>!member(m)&&m.state!=='away').map(m=>m.address):[];
+
+function tick(l,s,on){
+  const now=l.grp?l.grp.members.map(m=>(member(m)||m).address).filter(Boolean):[];
+  change(l.id,()=>regroup(l,on?[...now,s.address]:now.filter(a=>a!==s.address)));
+}
+
+/* ---------- saved groups: every speaker has the same list (saved_groups.h) ---------- */
+let saved={rev:0,list:[],text:''};
+const bytes=t=>new TextEncoder().encode(t);
+function parse(text){
+  const L=text.split('\n'),m=/^rev (\d{1,10})$/.exec(L[0]);
+  if(!m)return null;
+  return{rev:+m[1],text,list:L.slice(1).filter(Boolean).map(l=>{const[name,ids]=l.split('\t');return{name,ids:(ids||'').split(' ')}})};
+}
+const write=(rev,list)=>'rev '+rev+'\n'+list.map(g=>g.name+'\t'+g.ids.join(' ')+'\n').join('');
+function newer(a,b){           /* does list a count, not b? */
+  if(a.rev!==b.rev)return a.rev>b.rev;
+  const x=bytes(a.text),y=bytes(b.text);
+  for(let i=0;i<Math.max(x.length,y.length);i++)if(x[i]!==y[i])return (x[i]||0)>(y[i]||0);
+  return false;
+}
+let loading=null;
+function loadGroups(){return loading||(loading=(async()=>{
+  const got=await Promise.all(here().map(async s=>{try{const g=parse(await call(s.address,'/api/groups'));return g&&{s,g}}catch(e){return null}}));
+  for(const x of got)if(x&&newer(x.g,saved))saved=x.g;
+  await Promise.all(got.map(async x=>{if(x&&newer(saved,x.g))try{await post(x.s,'/api/groups',saved.text)}catch(e){}}));
+  render();
+})().finally(()=>loading=null))}
+async function saveGroups(edit){
+  await loading;await loadGroups();     /* somebody else may have changed them */
+  const list=saved.list.map(g=>({...g}));edit(list);
+  const text=write(saved.rev+1,list);
+  const done=await Promise.allSettled(here().map(s=>post(s,'/api/groups',text)));
+  if(!done.some(d=>d.status==='fulfilled'))throw done.length?done[0].reason:new Error('No speaker can be reached');
+  saved=parse(text);render();
+}
+
+const EVERY='Everywhere';
+function groups(){
+  const ids=sorted().map(s=>s.id);
+  return[...(ids.length>1&&ids.length<=MOST?[{name:EVERY,ids,every:true}]:[]),...saved.list];
+}
+/* the one that leads the group, if exactly its speakers play together now, as far as they can be reached */
+function leaderIn(g,by){
+  const set=new Set(g.ids.map(i=>all.get(i)).filter(s=>s&&s.ok));
+  if(set.size<2)return null;
+  for(const[l,ms]of by){
+    const now=[l,...ms.map(x=>x.s).filter(s=>s&&s.ok)];
+    if(set.has(l)&&now.length===set.size&&now.every(s=>set.has(s)))return l;
+  }
+  return null;
+}
+function start(g){
+  const{by}=together(),on=leaderIn(g,by);
+  change('g:'+g.name,async()=>{
+    if(on)return regroup(on,strangers(on));
+    const them=g.ids.map(i=>all.get(i)),ok=them.filter(s=>s&&s.ok);
+    if(ok.length<2)throw new Error(ok.length?'Only '+ok[0].name+' can be reached':'None of these speakers can be reached');
+    const l=ok.find(s=>ownSource(s)&&playing(s))||ok.find(ownSource)||ok.find(s=>by.has(s))||ok[0];
+    await regroup(l,[...ok.filter(s=>s!==l).map(s=>s.address),...strangers(l)]);
+    const without=them.filter(s=>!s||!s.ok).map(s=>s?s.name:'a speaker that is gone');
+    if(without.length)toast('Without '+words(without)+': not reachable');
+  });
+}
+
+/* ---------- sliders ---------- */
+/* One request at a time, always with the newest value; what the speaker says counts again a moment later. */
+function slider(label,send){
+  const r=el('input');r.type='range';r.min=0;r.max=100;r.setAttribute('aria-label',label);
+  let next=null,busy=false,until=0;
+  const show=v=>{r.value=v;r.style.setProperty('--p',(v-r.min)/(r.max-r.min)*100+'%');if(r.shown)r.shown(+v)};
+  r.put=v=>{if(!busy&&Date.now()>until&&+r.value!==v||!r.style.length)show(v)};
+  r.oninput=async()=>{
+    next=+r.value;show(next);
+    if(busy)return;
+    busy=true;
+    try{while(next!==null){const v=next;next=null;await send(v)}}catch(e){next=null;toast(e.message)}
+    busy=false;until=Date.now()+1200;
+  };
+  return r;
+}
+function volume(label,send,muteFn){
+  const box=el('div','vol'),out=el('output');box.r=slider(label,send);box.r.shown=v=>out.textContent=v;
+  if(muteFn){box.b=icon('spk','Mute');box.b.onclick=async()=>{try{await muteFn(!box.muted)}catch(e){toast(e.message)}};box.append(box.b)}
+  box.append(box.r,out);
+  box.put=(v,muted)=>{box.r.put(v);box.classList.toggle('muted',muted);if(box.b&&box.muted!==muted){box.muted=muted;box.b.innerHTML=ICON[muted?'mute':'spk'];box.b.setAttribute('aria-label',muted?'Sound on':'Mute')}};
+  return box;
+}
+
+/* ---------- cards ---------- */
+const SRC={airplay:'AirPlay',dlna:'DLNA',tcp:'Stream',phone:'Phone',usb:'USB',linein:'Line-in',sync:'Group'};
+function playing(s){const c=s.st.control||{};return s.want&&Date.now()<s.wantUntil?s.want==='play':c.source?!!c.playing:s.st.state==='playing'&&!s.st.paused&&!!s.st.source}
+function nowPlaying(s){
+  const st=s.st,t=st.track||{};
+  if(!st.source)return['Ready','Nothing playing','Play to it from AirPlay, DLNA or USB'];
+  let title=t.title||'',sub=[t.artist,t.album].filter(Boolean).join(' — '),src=SRC[st.source]||st.source;
+  if(!title)title={airplay:'Streaming',phone:"A phone's sound",usb:'A computer',linein:'Line-in',sync:'Plays along'}[st.source]||'Playing';
+  if(!sub&&st.source==='airplay')sub=st.airplay_name?'from '+st.airplay_name:'';
+  if(!playing(s))src+=' · paused';else if(st.state==='buffering')src+=' · buffering';
+  return[src,title,sub];
+}
+const cards=new Map();
+function makeCard(id){
+  const S=()=>all.get(id),c={el:el('article','card'),open:false,mem:new Map(),ticks:new Map()};
+  const head=el('div','head');c.name=el('b');c.link=el('a','icon');c.link.innerHTML=ICON.gear;c.link.title='Settings and equalizer';
+  head.append(c.name,c.link);
+  c.body=el('div');const np=el('div','np'),art=el('div','art'),meta=el('div','meta');art.innerHTML=ICON.bars;
+  c.src=el('div','src');c.title=el('div','title');c.sub=el('div','sub');meta.append(c.src,c.title,c.sub);np.append(art,meta);
+  c.seek=el('div','seek');c.pos=el('span');c.dur=el('span');
+  c.seekR=slider('Position',v=>post(S(),'/api/control?cmd=seek&ms='+Math.round(v/1000*c.durMs),undefined,10000));
+  c.seekR.max=1000;c.seekR.shown=v=>c.pos.textContent=clock(v/1000*(c.durMs||0));c.seek.append(c.pos,c.seekR,c.dur);
+  c.ctl=el('div','ctl');c.prev=icon('prev','Previous');c.play=icon('play','Play','play');c.next=icon('next','Next');c.ctl.append(c.prev,c.play,c.next);
+  const cmd=async(x)=>{const s=S();try{await post(s,'/api/control?cmd='+x,undefined,10000);setTimeout(refresh,300,s)}catch(e){s.want='';toast(e.message);render()}};
+  c.play.onclick=()=>{const s=S();s.want=playing(s)?'pause':'play';s.wantUntil=Date.now()+3000;render();cmd('playpause')};
+  c.prev.onclick=()=>cmd('prev');c.next.onclick=()=>cmd('next');
+  const many=()=>S().st.group>0;
+  c.vol=volume('Volume',v=>many()?post(S(),'/api/group?volume='+v):call(S().address,'/volume?level='+v),
+    async on=>{const s=S();await(many()?post(s,'/api/group?mute='+(on?1:0)):call(s.address,'/mute?on='+(on?1:0)));await refreshAll()});
+  c.members=el('div','members');
+  c.with=el('button','with');c.with.type='button';c.with.innerHTML=ICON.group+'<span></span>'+ICON.down;
+  c.with.onclick=()=>{c.open=!c.open;render()};
+  c.list=el('div','ticks');
+  c.body.append(np,c.seek,c.ctl,c.vol,c.members,c.with,c.list);
+  c.away=el('div','sub','Not reachable. It may be off.');
+  c.el.append(head,c.body,c.away);
+  return c;
+}
+function memberRow(c,key){
+  const r={el:el('div','mem'),n:el('a')},S=()=>all.get(key);
+  r.vol=volume('Volume',v=>call(S().address,'/volume?level='+v));r.note=el('span','note');
+  r.el.append(r.n,r.vol,r.note);c.mem.set(key,r);return r;
+}
+function drawCard(c,s,ms,taken){
+  c.el.classList.toggle('away',!s.ok);c.body.hidden=!s.ok;c.away.hidden=s.ok;
+  set(c.name,s.name);c.link.href='/speaker#'+s.id;c.link.setAttribute('aria-label','Settings of '+s.name);
+  if(!s.ok)return;
+  const names=ms.map(x=>x.s?x.s.name:'a phone');
+  if(names.length)set(c.name,names.length>2?s.name+' + '+names.length:[s.name,...names].join(' + '));
+  c.name.title=[s.name,...names].join(' + ');
+  const on=playing(s),k=s.st.control||{},[a,b,d]=nowPlaying(s);
+  c.el.classList.toggle('playing',on);set(c.src,a);set(c.title,b);c.title.title=b;set(c.sub,d);
+  c.ctl.hidden=!k.source;c.prev.disabled=!k.prev;c.next.disabled=!k.next;
+  const m=on?'pause':'play';if(c.play.dataset.m!==m){c.play.dataset.m=m;c.play.innerHTML=ICON[m];c.play.setAttribute('aria-label',on?'Pause':'Play')}
+  c.seek.hidden=!k.source||!k.dur_ms;
+  if(k.dur_ms){c.durMs=k.dur_ms;set(c.dur,clock(k.dur_ms));c.seekR.disabled=!k.seek;c.seekR.put(Math.round(k.pos_ms/k.dur_ms*1000))}
+  if(s.grp)c.vol.put(s.grp.volume,!!s.grp.muted);else c.vol.put(s.st.volume,s.st.muted);
+
+  /* everybody's own volume */
+  c.members.hidden=!ms.length;
+  const rows=ms.length?[{s,own:true},...ms]:[],keep=new Set;
+  rows.forEach((x,i)=>{
+    const key=x.s?x.s.id:x.m.address,r=c.mem.get(key)||memberRow(c,key);keep.add(key);
+    set(r.n,x.s?x.s.name:'A phone');r.n.title=r.n.textContent;if(x.s)r.n.href='/speaker#'+x.s.id;
+    const note=!x.s?'plays along':!x.s.ok||(x.m&&x.m.state==='away')?'not reachable':!x.own&&ownSource(x.s)?'plays something else':'';
+    r.vol.hidden=!!note;r.note.hidden=!note;set(r.note,note);
+    if(!note)r.vol.put(x.s.st.volume,x.s.st.muted);
+    if(c.members.children[i]!==r.el)c.members.insertBefore(r.el,c.members.children[i]||null);
+  });
+  for(const[key,r]of c.mem)if(!keep.has(key)){r.el.remove();c.mem.delete(key)}
+
+  /* who else could */
+  const others=sorted().filter(x=>x!==s&&x.ok),mine=new Set(ms.map(x=>x.s));
+  c.with.hidden=!others.length;c.with.setAttribute('aria-expanded',c.open);set(c.with.children[1],ms.length?'Add or remove speakers':'Play on other speakers too');
+  c.list.hidden=!c.open||!others.length;
+  if(c.list.hidden)return;
+  const full=ms.length>=MOST-1,has=new Set;
+  others.forEach((x,i)=>{
+    has.add(x.id);
+    let r=c.ticks.get(x.id);
+    if(!r){r={el:el('label','tick'),i:el('input'),n:el('span'),w:el('small')};r.i.type='checkbox';r.el.append(r.i,r.n,r.w);r.i.onchange=()=>{r.until=Date.now()+300;tick(all.get(s.id),all.get(x.id),r.i.checked)};c.ticks.set(x.id,r)}
+    const yes=mine.has(x),l=taken.get(x);
+    set(r.n,x.name);if(!working)r.i.checked=yes;r.i.disabled=!!working||(!yes&&full);r.el.classList.toggle('no',!yes&&full);
+    set(r.w,yes?'':full?'':l?'with '+l.name:ownSource(x)&&playing(x)?'plays something else':'');
+    if(c.list.children[i]!==r.el)c.list.insertBefore(r.el,c.list.children[i]||null);
+  });
+  for(const[id,r]of c.ticks)if(!has.has(id)){r.el.remove();c.ticks.delete(id)}
+}
+
+let chipsAre='';
+function drawGroups(by){
+  const G=groups().map(g=>({g,on:!!leaderIn(g,by),busy:working==='g:'+g.name}));
+  const now=JSON.stringify([G,!!working,all.size>1]);
+  if(now===chipsAre)return;
+  chipsAre=now;
+  const box=$('#groups');box.hidden=all.size<2;box.replaceChildren();
+  for(const{g,on,busy}of G){
+    const c=el('div','gr'+(on?' on':'')),b=el('button','go');b.type='button';b.setAttribute('aria-pressed',on);b.disabled=!!working;
+    b.title=words(g.ids.map(i=>all.get(i)?.name).filter(Boolean));
+    b.innerHTML=busy?'<i class="spin"></i>':ICON[g.every?'home':'group'];b.append(g.name);b.onclick=()=>start(g);c.append(b);
+    if(!g.every){const m=icon('dots','Change '+g.name,'more');m.onclick=()=>edit(g);c.append(m)}
+    box.append(c);
+  }
+  const c=el('div','gr new'),b=el('button','go');b.type='button';b.innerHTML=ICON.plus;b.append('New group');b.onclick=()=>edit();c.append(b);if(saved.list.length<16)box.append(c);
+}
+
+function render(){
+  const{by,taken}=together(),list=sorted().filter(s=>!taken.has(s)&&(s.st||s.fails>1));
+  $('#empty').hidden=list.length>0;
+  const box=$('#cards'),keep=new Set;
+  list.forEach((s,i)=>{
+    const c=cards.get(s.id)||makeCard(s.id);cards.set(s.id,c);keep.add(s.id);
+    drawCard(c,s,by.get(s)||[],taken);
+    if(box.children[i]!==c.el)box.insertBefore(c.el,box.children[i]||null);
+  });
+  for(const[id,c]of cards)if(!keep.has(id)){c.el.remove();cards.delete(id)}
+  drawGroups(by);
+}
+
+/* ---------- making and changing a group ---------- */
+const IDEAS=['Bedroom','Living room','Kitchen','Dining room','Office','Upstairs','Downstairs','Outside','Home theatre','Party'];
+function edit(g){
+  const d=$('#edit'),name=$('#eN'),chosen=new Set(g?g.ids:[]);
+  const taken=n=>n.toLowerCase()===EVERY.toLowerCase()||saved.list.some(x=>x.name!==g?.name&&x.name.toLowerCase()===n.toLowerCase());
+  const clean=()=>name.value.replace(/[\x00-\x1f\x7f]/g,' ').trim();
+  $('#eT').textContent=g?'Change group':'New group';$('#eD').hidden=!g;name.value=g?g.name:'';
+  const show=()=>{
+    const n=clean(),full=chosen.size>=MOST;
+    $('#eI').replaceChildren(...IDEAS.filter(t=>t!==n&&!taken(t)).map(t=>{const b=el('button',null,t);b.type='button';b.onclick=()=>{name.value=t;show()};return b}));
+    $('#eS').querySelectorAll('input').forEach(i=>{i.disabled=full&&!i.checked;i.parentNode.classList.toggle('no',i.disabled)});
+    const bad=n&&taken(n)?'There is a group with this name.':bytes(n).length>48?'This name is too long.':'';
+    $('#eM').className='note'+(bad?' err':'');
+    $('#eM').textContent=bad||(full?'That is as many as can play together.':'At least two. If one of them plays something when you start the group, all go on with that.');
+    $('#eOk').disabled=!n||!!bad||chosen.size<2;
+  };
+  const gone=[...chosen].filter(i=>!all.has(i)).map(id=>({id,name:'A speaker that is gone'}));
+  $('#eS').replaceChildren(...[...sorted(),...gone].map(s=>{
+    const l=el('label','tick'),i=el('input');i.type='checkbox';i.checked=chosen.has(s.id);
+    i.onchange=()=>{i.checked?chosen.add(s.id):chosen.delete(s.id);show()};l.append(i,el('span',null,s.name));return l}));
+  name.oninput=show;show();
+  const at=(list)=>list.findIndex(x=>x.name===g?.name);
+  const done=async fn=>{d.close();try{await saveGroups(fn)}catch(e){toast(e.message)}};
+  $('#eC').onclick=()=>d.close();
+  $('#eD').onclick=()=>done(list=>{const i=at(list);if(i>=0)list.splice(i,1)});
+  $('#eOk').onclick=e=>{e.preventDefault();const x={name:clean(),ids:[...chosen]};done(list=>{const i=g?at(list):-1;i<0?list.push(x):list[i]=x})};
+  d.showModal();if(!g)name.focus();
+}
+
+look();
+setInterval(()=>document.hidden||look(),6000);
+setInterval(()=>document.hidden||loadGroups(),10000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){look();refreshAll()}});
+</script>
+</body>
+</html>

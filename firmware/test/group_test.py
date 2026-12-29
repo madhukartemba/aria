@@ -378,6 +378,24 @@ def jam(t):
     for x in t.speakers: x.quit()
 
 
+def longjam(t):
+    """The same for so long that the pauses are longer than what a speaker can keep: it must play again after them."""
+    a, b, c = t.group([10, -15, 20], loss=0)
+    time.sleep(1)
+    a.tell("play 96000 24 pull 0 1000 60 1000")
+    time.sleep(3)
+    a.tell("slow 2 400")
+    time.sleep(17)
+    a.tell("slow 2 0")
+    time.sleep(17)
+    one = b.stats()
+    time.sleep(3)
+    two = b.stats()
+    t.check(two["received"] - one["received"] > 1000 and two["lost"] == one["lost"], f"plays again: {one}, {two}")
+    t.check(c.stats()["lost"] == 0, f"the third did not notice: {c.stats()}")
+    for x in t.speakers: x.quit()
+
+
 def delay(t):
     """Something slow is connected to a speaker's output: it plays that much before the others."""
     a, b, c = t.group([15, -20, 10])
@@ -620,7 +638,7 @@ def pair(t):
     t.check(near(got := four(a, 112, 125), (.5, 0, 0, .5)), f"speaker 1 alone plays both: {got}")
 
 
-TESTS = [airplay, hires, seek, usb, join, restart, resume, unread, vanish, freeze, jam, delay, low, usblow, lowoff, volume, pair]
+TESTS = [airplay, hires, seek, usb, join, restart, resume, unread, vanish, freeze, jam, longjam, delay, low, usblow, lowoff, volume, pair]
 
 
 def main():

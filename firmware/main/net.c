@@ -202,7 +202,7 @@ static void on_ip_event(void *arg, esp_event_base_t base, int32_t id, void *data
 }
 
 // The speaker's name as an address: "Küche 1" is kuche-1.local. A name without a usable letter
-// gives CONFIG_ARIA_HOSTNAME.
+// gives CONFIG_ARIA_HOSTNAME and the end of the ID.
 static void hostname_from(const char *name, char *out, size_t size)
 {
     // U+00C0 to U+00FF without their accents
@@ -217,7 +217,13 @@ static void hostname_from(const char *name, char *out, size_t size)
     }
     while (n && out[n - 1] == '-') n--;
     out[n] = '\0';
-    if (!n) strlcpy(out, CONFIG_ARIA_HOSTNAME, size);
+    // All speakers share aria.local (home.c): one that is called just "Aria" is aria-34b0.
+    if (!n || !strcmp(out, CONFIG_ARIA_HOSTNAME)) {
+        n = snprintf(out, size, "%s-%s", CONFIG_ARIA_HOSTNAME, name_id() + 8);
+        for (char *c = out; *c; c++) {
+            if (*c >= 'A' && *c <= 'Z') *c += 'a' - 'A';
+        }
+    }
 }
 
 void net_name_changed(void)

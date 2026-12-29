@@ -47,10 +47,27 @@ class Speakers extends ChangeNotifier {
     }
   }
 
-  static const _key = 'speakers', _groupsKey = 'groups';
-  late final List<SavedGroup> _groups = [
-    for (final text in _prefs.getStringList(_groupsKey) ?? const <String>[]) SavedGroup.fromJson(text),
+  static const _key = 'speakers', _listKey = 'saved_groups', _groupsKey = 'groups';
+
+  /// The saved groups as the speakers had them last, ...
+  late SavedList _list = SavedList.parse(_prefs.getString(_listKey) ?? SavedList.empty.text);
+
+  /// ... and what has been changed since, which the speakers do not know yet. The preferences keep all groups as they
+  /// are then.
+  late final List<void Function(List<SavedGroup>)> _changes = [
+    if (_prefs.getStringList(_groupsKey) case final kept?)
+      _putBack(_list.text, [for (final text in kept) SavedGroup.fromJson(text)]),
   ];
+
+  /// The groups as they were when the app was closed. If somebody else has changed them since, only new ones count.
+  static void Function(List<SavedGroup>) _putBack(String then, List<SavedGroup> kept) => (list) {
+    if (SavedList(0, list).text.split('\n').skip(1).join('\n') == then.split('\n').skip(1).join('\n')) list.clear();
+    list.addAll([
+      for (final g in kept)
+        if (!list.any((x) => x.name == g.name)) g,
+    ]);
+  };
+  bool _syncing = false, _disposed = false;
   final SharedPreferences _prefs;
   final ClientFactory _connect;
   final Discovery? _discovery;
@@ -104,6 +121,7 @@ class Speakers extends ChangeNotifier {
     for (final s in [..._all]) {
       if (s == focus || t % 3 == 0) unawaited(s.refresh());
     }
+    if (t % 10 == 2) unawaited(syncGroups());
   }
 
   /// A speaker announced itself.
@@ -266,26 +284,82 @@ class Speakers extends ChangeNotifier {
       for (final s in _all)
         if (s.id.isNotEmpty) s.id,
     ];
-    return [if (ids.length >= 2 && ids.length <= SavedGroup.most) SavedGroup(SavedGroup.everywhere, ids), ..._groups];
+    return [
+      if (ids.length >= 2 && ids.length <= SavedGroup.most) SavedGroup(SavedGroup.everywhere, ids),
+      ...savedGroups,
+    ];
+  }
+
+  List<SavedGroup> get savedGroups => _withChanges(_list);
+
+  List<SavedGroup> _withChanges(SavedList l) {
+    final list = [...l.groups];
+    for (final change in _changes) {
+      change(list);
+    }
+    return list;
   }
 
   List<Speaker> speakersOf(SavedGroup g) => [for (final id in g.speakers) ?_withId(id)];
 
   /// Puts [g] in the place of [old], or adds it.
   void saveGroup(SavedGroup g, [SavedGroup? old]) {
-    final at = old == null ? -1 : _groups.indexOf(old);
-    at < 0 ? _groups.add(g) : _groups[at] = g;
-    _groupsChanged();
+    _changeGroups((list) {
+      final at = list.indexWhere((x) => x.name == (old ?? g).name);
+      at < 0 ? list.add(g) : list[at] = g;
+    });
   }
 
   void deleteGroup(SavedGroup g) {
-    _groups.remove(g);
-    _groupsChanged();
+    _changeGroups((list) => list.removeWhere((x) => x.name == g.name));
   }
 
-  void _groupsChanged() {
-    unawaited(_prefs.setStringList(_groupsKey, [for (final g in _groups) g.toJson()]));
+  void _changeGroups(void Function(List<SavedGroup>) change) {
+    _changes.add(change);
+    unawaited(_prefs.setStringList(_groupsKey, [for (final g in savedGroups) g.toJson()]));
     notifyListeners();
+    unawaited(syncGroups());
+  }
+
+  /// All speakers have the same list, which the web page for all of them (`all.html`) changes as well. Takes the
+  /// newest one, makes the changes of this app in it and gives it to the speakers that have another one.
+  Future<void> syncGroups() async {
+    if (_syncing) return;
+    _syncing = true;
+    var again = false;
+    try {
+      final lists = <Speaker, SavedList>{};
+      await Future.wait([
+        for (final s in _all)
+          if (s.reachable)
+            () async {
+              try {
+                lists[s] = SavedList.parse(await s.client.savedGroups());
+              } on AriaException {
+                // away
+              } on FormatException {
+                // something else answers there
+              }
+            }(),
+      ]);
+      if (lists.isEmpty || _disposed) return;
+      var newest = lists.values.fold(_list, (a, b) => b.counts(a) ? b : a);
+      final groups = _withChanges(newest), made = _changes.length, before = SavedList(0, savedGroups).text;
+      if (SavedList(newest.rev, groups).text != newest.text) newest = SavedList(newest.rev + 1, groups);
+      _list = newest;
+      _changes.clear();
+      unawaited(_prefs.setString(_listKey, newest.text));
+      if (made > 0) unawaited(_prefs.remove(_groupsKey));
+      if (SavedList(0, savedGroups).text != before) notifyListeners();
+      await Future.wait([
+        for (final MapEntry(key: s, value: l) in lists.entries)
+          if (newest.counts(l)) s.client.setSavedGroups(newest.text).onError<AriaException>((_, _) {}), // the next time
+      ]);
+      again = _changes.isNotEmpty;
+    } finally {
+      _syncing = false;
+    }
+    if (again) await syncGroups();
   }
 
   /// The one that leads [g], if exactly its speakers play together now, as far as they can be reached.
@@ -367,6 +441,7 @@ class Speakers extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _timer?.cancel();
     for (final s in _all) {
       s.dispose();

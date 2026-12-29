@@ -15,14 +15,15 @@ real network or anything else personal.
 | `firmware/` | ESP-IDF v6.1 project (`project(aria)`, image `build/aria.bin`) |
 | `firmware/main/` | All application code (one component) |
 | `firmware/main/sounds/` | `chime.raw`, the welcome chime (embedded); regenerate it with `make_chime.py` (plain Python, `make_chime.py preview.wav` also writes a WAV to listen to) |
-| `firmware/main/web/` | Web app embedded into the image (`EMBED_FILES`): `index.html` (HTML, CSS and JS in one file), manifest and icons; `make_icons.py` regenerates the PNGs, the app's too |
+| `firmware/main/web/` | Web app embedded into the image (`EMBED_FILES`): `all.html` (all speakers) and `index.html` (one speaker, and the setup), each with HTML, CSS and JS in one file, manifest and icons; `make_icons.py` regenerates the PNGs, the app's too |
 | `firmware/test/eq_test.c` | PC test of the equalizer (build command at the top): response, noise, clicks, stability. Run it after any change to `eq_dsp.c` |
 | `firmware/test/screen_preview.c`, `.py` | Runs the display's screens on a PC, checks them and makes a GIF. Run it after any change in `main/screen/` |
+| `firmware/test/home_test.c` | PC simulation of who answers to `aria.local`. Run it after any change to `home_core.c` |
 | `firmware/test/touch_test.c` | PC test of the touch gestures. Run it after any change to `touch_gesture.c` |
 | `firmware/test/sync_test.c` | PC simulation of two synchronized speakers. Run it after any change to `sync_core.c` |
 | `firmware/test/linein/` | Test program for an S3 with a PCM1808 module and `run.py`, which loads it, measures the line-in's noise with Wi-Fi off and busy, and brings Aria back |
 | `firmware/test/optical/` | Test program for an S3 with a red LED on GPIO 17: S/PDIF for an optical cable, to try the board's optical output; checks its own signal. `main/spdif.h` is the encoder, `spdif_check.c` its test on a PC |
-| `firmware/test/group_test.py`, `group_sim.*` | Runs the real `audio.c`, `sync.c` and `group.c` as several speakers on a PC and compares what they play when (a minute; not on a busy computer). Run it after any change to these files |
+| `firmware/test/group_test.py`, `group_sim.*` | Runs the real `audio.c`, `sync.c` and `group.c` as several speakers on a PC and compares what they play when (a minute; not on a busy computer: if even the leader has gaps, run the tests one at a time by name). Run it after any change to these files |
 | `firmware/test/mac_speaker.py`, `mac_out.*` | Makes a Mac a speaker of a real Aria's group, heard on its built-in speakers and found by the app: `group_sim` with a sound output and the fake speaker's HTTP API |
 | `firmware/test/codec_test.c` | PC test of the direct link's codec, also codes and compares files. Run it after any change to `link_codec.c`; see `docs/link.md` |
 | `firmware/test/spdif_test.c` | PC test of the optical output's encoder. Run it after any change to `spdif.h` |
@@ -55,7 +56,7 @@ real network or anything else personal.
 . ~/esp/esp-idf/export.sh        # ESP-IDF v6.1
 cd firmware
 idf.py build
-curl --data-binary @build/aria.bin http://aria.local/ota     # OTA, the usual way
+curl --data-binary @build/aria.bin http://aria-1.local/ota   # OTA, the usual way; the speaker's own address
 idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" port
 ```
 
@@ -229,16 +230,31 @@ group the others get the audio already faded (`fade()` in `group.c`).
   `net_set_wifi` tries a new network and reverts to the previous one on failure, saving
   only on success. mDNS: `<hostname>.local`, where the hostname follows the speaker's name
   (`hostname_from()`: "Living Room" is `living-room.local`), `_aria._tcp` (TCP port) and `_http._tcp`.
+- `home.c`, `home_core.c`: `aria.local` (`CONFIG_ARIA_HOSTNAME`), the address all speakers share, and the list for `GET /api/speakers`. Speakers find each other with mDNS
+  after joining the network and then hardly ever, since its packets go to everything on the Wi-Fi. From then on
+  each tells the others every 4 s that it is there (UDP 7779, `hello_t`), and one that went quiet is asked. To and from speakers that play in a group it is once a minute
+  (`HELLO_PLAYS`): with a speaker behind a repeater, 40 pairs of 24 s had a median of 9 lost packets with a hello every 4 s and 2 without. So a holder that loses its power while
+  a group plays is replaced after up to a minute and a half. `home_step()` picks who answers to the name: good reception first, then
+  one that does not lead a group, then the lower ID; it changes only when the holder is gone (8 s measured) or says goodbye before a restart (1 s).
+  After any change run `test/home_test.c`. The answer comes from the mDNS library (a delegated host name), which does not announce it: `announce_cb()` does, or
+  computers would keep a dead speaker's address for two minutes. The library also hides others' answers for a name it has ever had, and the name is never removed, only
+  left without an address. No speaker may have `aria` as its own host name (`hostname_from()` adds the end of the ID).
+- **One website for all speakers**: every speaker has all of it, since any may host it. `/` is `web/all.html` (`root_get()`; a speaker's own `.local` name is forwarded to
+  `aria.local`), `/speaker#ID` is `web/index.html` for that speaker, and without a Wi-Fi network `/` is `index.html` as the setup. The pages talk to every speaker directly, by IP:
+  `any_request()` allows that for pages from `*.local` and private addresses only, so an open page does not mind when its host goes away. The grouping in `all.html` is the
+  app's (`regroup()`, `startGroup()`): change them together. Try it with `app/tool/fake_speaker.py --local` at `http://localhost:8081/`.
+- `saved_groups.c`: the list of saved groups, the same on every speaker. Speakers do not talk to each other about it: the page and the app read all lists, take the newest
+  (highest `rev`, then the greater text) and write it to those that are behind.
 - `name.c`: the fixed ID (`name_id`, the MAC; in `/status`, mDNS TXT) and the speaker name in NVS (`device`/`name`); `name_set` pushes it live to mDNS,
   AirPlay and DLNA (SSDP byebye + alive).
 - `control.c`: HTTP server on port 80: the web app and assets, `GET /status` (JSON
   with everything the UI shows), `/volume?level=`, `/mute?on=`, `/tone`, `GET|POST
   /name`, `GET /api/wifi/scan`, `POST /api/wifi`, `POST /api/usb?on=`, `POST /api/chime?on=`, `POST /api/linein?on=` and `?mix=`, `POST /api/optical?on=`, `POST /api/delay?ms=`, `POST /api/limit?volume=`, `POST /api/channel?play=`, `POST /api/display?brightness=`, `GET|POST /api/touch` (S3 only),
-  `GET|POST /api/eq`, `GET|POST /api/group`, `POST /api/control?cmd=`, `POST /api/sleep?minutes=`,
+  `GET|POST /api/eq`, `GET|POST /api/group`, `GET /api/speakers`, `GET|POST /api/groups`, `POST /api/control?cmd=`, `POST /api/sleep?minutes=`,
   `POST /api/reboot`, `POST /api/reset` (erases NVS), `POST /ota`. While the setup AP is up,
   unknown URLs redirect to the setup page.
 - NVS namespaces: `audio` (volume, limit, chime, eq), `device` (name, usb_audio, brightness, delay_ms, channel), `wifi` (ssid, pass),
-  `group` (members).
+  `group` (members, saved).
 
 ## Phone app (`app/`)
 
@@ -249,7 +265,7 @@ group the others get the audio already faded (`fade()` in `group.c`).
   background). A speaker is recognized by its `id` from `/status`; with older firmware by address, then by name.
 - Groups: `Speakers.regroup()` first makes other leaders give up the speakers it wants, since one speaker cannot follow two.
   `leaderOf()` matches `sync.leader` with the addresses in the list. A follower shows its leader's song and buttons.
-  Saved groups (`saved_group.dart`, `ui/saved_groups.dart`, `Speakers.startGroup()`) hold speaker IDs in the app's preferences.
+  Saved groups (`saved_group.dart`, `ui/saved_groups.dart`, `Speakers.startGroup()`) hold speaker IDs. The speakers keep them (`Speakers.syncGroups()`); the preferences have the last list and what no speaker has yet.
   The fakes really group; as they share one address, theirs has the port as well (`10.0.2.2:8081`).
 - `speaker.dart`: one speaker; `Dragged` sends the newest value of a slider and hides older answers.
 - `phone_speaker.dart` + `PhoneSpeaker.kt`, `PhoneSpeakerService.kt`, `cpp/`: this phone as a member of a group. It is the firmware's
@@ -287,7 +303,7 @@ group the others get the audio already faded (`fade()` in `group.c`).
   `ARIA_` prefix.
 - User-facing names: the product is "Aria"; DLNA/HTTP identify as `Aria/1.0`.
 - The web app is plain HTML/CSS/JS with no build step and no external requests (it must
-  work on the setup AP without internet). Keep it one file and small; it ships inside
+  work on the setup AP without internet). Keep it two files and small; it ships inside
   the firmware image.
 - Update `README.md` (user-facing) and `docs/wiring.md` (hardware) with any change
   they describe.

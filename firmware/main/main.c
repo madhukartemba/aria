@@ -10,6 +10,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "group.h"
+#include "home.h"
 #include "leds.h"
 #include "linein.h"
 #include "live.h"
@@ -17,6 +18,7 @@
 #include "net.h"
 #include "nvs_flash.h"
 #include "output_delay.h"
+#include "saved_groups.h"
 #include "sync.h"
 #include "tcp_stream.h"
 #include "touch.h"
@@ -67,6 +69,8 @@ void app_main(void)
         if (live_start() != ESP_OK) {
             ESP_LOGE(TAG, "low-delay sound failed to start");
         }
+        ESP_ERROR_CHECK(saved_groups_init());
+        ESP_ERROR_CHECK(home_start());
         ESP_ERROR_CHECK(control_start());
 #if CONFIG_ARIA_SYNC
         if (sync_start() != ESP_OK) {

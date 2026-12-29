@@ -371,11 +371,9 @@ static void on_audio(const audio_pkt_t *p, int len)
     if (p->rate != S.rate || p->frames != S.frames || p->format != S.format) return;
     int bytes = len - (int)sizeof(*p);
     if (bytes != S.frames * (S.format == FMT_S16 ? 4 : 6)) return;
-    if (!S.any || (int32_t)(p->seq - S.newest) > 0) {
-        if (S.any && p->seq - S.newest > RING * 4) return;
-    } else if (S.newest - p->seq >= RING) {
-        return;
-    }
+    // However far ahead: the leader may have left us alone for longer than the ring holds (watch_way() in group.c), and
+    // without the first packet after that all others would be too far ahead as well, for good.
+    if (S.any && (int32_t)(p->seq - S.newest) <= -RING) return;
     xSemaphoreTake(s_mx, portMAX_DELAY);
     S.st.received++;
     if (S.aligned && ((int64_t)p->seq + 1) * S.frames <= S.pos) {
@@ -450,7 +448,7 @@ static void on_direct(const uint8_t *data, int len)   // Wi-Fi task
 static void take_pieces(const direct_pkt_t *p, int len)
 {
     xSemaphoreTake(s_mx, portMAX_DELAY);
-    if (S.open && S.dec && p->h.session == S.id && (!S.any || p->seq - S.newest + RING < RING * 5)) {
+    if (S.open && S.dec && p->h.session == S.id && (!S.any || (int32_t)(p->seq - S.newest) > -RING)) {
         S.st.received++;
         S.last_rx = esp_timer_get_time();
         const uint8_t *at = p->pieces, *end = (const uint8_t *)p + len;

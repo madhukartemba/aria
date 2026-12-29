@@ -12,6 +12,7 @@
 #include "dlna_player.h"
 #include "eq.h"
 #include "group.h"
+#include "home.h"
 #include "linein.h"
 #include "link_test.h"
 #include "live.h"
@@ -29,6 +30,7 @@
 #include "freertos/task.h"
 #include "name.h"
 #include "net.h"
+#include "saved_groups.h"
 #include "sleep.h"
 #include "nvs_flash.h"
 #include "sync.h"
@@ -41,6 +43,7 @@ static const char *TAG = "control";
 
 #define ASSET(sym) extern const uint8_t _binary_##sym##_start[], _binary_##sym##_end[]
 ASSET(index_html_gz);
+ASSET(all_html_gz);
 ASSET(manifest_json);
 #if CONFIG_ARIA_TOUCH
 ASSET(touch_html);
@@ -56,6 +59,7 @@ typedef struct {
 } asset_t;
 
 static const asset_t A_INDEX = {_binary_index_html_gz_start, _binary_index_html_gz_end, "text/html; charset=utf-8", false, true};
+static const asset_t A_ALL = {_binary_all_html_gz_start, _binary_all_html_gz_end, "text/html; charset=utf-8", false, true};
 static const asset_t A_MANIFEST = {_binary_manifest_json_start, _binary_manifest_json_end, "application/manifest+json", true, false};
 #if CONFIG_ARIA_TOUCH
 static const asset_t A_TOUCH = {_binary_touch_html_start, _binary_touch_html_end, "text/html; charset=utf-8", false, false};
@@ -64,12 +68,12 @@ static const asset_t A_SVG = {_binary_icon_svg_start, _binary_icon_svg_end, "ima
 static const asset_t A_180 = {_binary_icon_180_png_start, _binary_icon_180_png_end, "image/png", true, false};
 static const asset_t A_512 = {_binary_icon_512_png_start, _binary_icon_512_png_end, "image/png", true, false};
 
-static esp_err_t asset_get(httpd_req_t *req)
+static esp_err_t asset_send(httpd_req_t *req, const asset_t *a)
 {
-    const asset_t *a = req->user_ctx;
     // The assets change only with the firmware: a browser that has them gets "304".
-    char tag[20], have[24] = "";
-    snprintf(tag, sizeof(tag), "\"%.16s\"", esp_app_get_elf_sha256_str());
+    // At / there is one of two pages, hence the address of the asset.
+    char tag[32], have[32] = "";
+    snprintf(tag, sizeof(tag), "\"%.16s%x\"", esp_app_get_elf_sha256_str(), (unsigned)(uintptr_t)a->start);
     httpd_resp_set_hdr(req, "ETag", tag);
     httpd_req_get_hdr_value_str(req, "If-None-Match", have, sizeof(have));
     if (!strcmp(have, tag)) {
@@ -80,6 +84,36 @@ static esp_err_t asset_get(httpd_req_t *req)
     httpd_resp_set_type(req, a->type);
     httpd_resp_set_hdr(req, "Cache-Control", a->cache ? "max-age=86400" : "no-cache");
     return httpd_resp_send(req, (const char *)a->start, a->end - a->start);
+}
+
+static esp_err_t asset_get(httpd_req_t *req)
+{
+    return asset_send(req, req->user_ctx);
+}
+
+// There is one website for all speakers. A speaker's own name leads to it; its IP address shows it as well, for
+// devices that cannot find aria.local. Without a Wi-Fi network there is the setup instead.
+static esp_err_t root_get(httpd_req_t *req)
+{
+    char host[72] = "";
+    httpd_req_get_hdr_value_str(req, "Host", host, sizeof(host));
+    if (!net_is_connected() || !strncmp(host, "192.168.4.1", 11)) return asset_send(req, &A_INDEX);
+    if (strcasestr(host, ".local") && !home_is_shared_host(host)) {
+        httpd_resp_set_status(req, "302 Found");
+        httpd_resp_set_hdr(req, "Location", "http://" CONFIG_ARIA_HOSTNAME ".local/");
+        httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+        return httpd_resp_send(req, NULL, 0);
+    }
+    return asset_send(req, &A_ALL);
+}
+
+// The website sends new firmware to a speaker other than the one it came from: the browser asks first.
+static esp_err_t ota_options(httpd_req_t *req)
+{
+    httpd_resp_set_status(req, "204 No Content");
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Methods", "POST");
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Headers", "Content-Type");
+    return httpd_resp_send(req, NULL, 0);
 }
 
 // ---- helpers --------------------------------------------------------------------------
@@ -498,6 +532,48 @@ static esp_err_t i2s_get(httpd_req_t *req)
     return httpd_resp_sendstr(req, out);
 }
 
+// ---- all speakers ---------------------------------------------------------------------
+
+// GET /api/speakers -> [{"id","name","address"}]: this one and the others on the network (home.h)
+static esp_err_t speakers_get(httpd_req_t *req)
+{
+    char *json = heap_caps_malloc(HOME_JSON_SIZE, MALLOC_CAP_SPIRAM);
+    if (!json) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no memory");
+    home_json(json, HOME_JSON_SIZE);
+    esp_err_t err = send_json(req, json);
+    free(json);
+    return err;
+}
+
+// GET /api/groups: the saved groups as text (saved_groups.h). POST a newer list; 409 and ours if ours counts.
+static esp_err_t groups_send(httpd_req_t *req, char *buf)
+{
+    saved_groups_get(buf, SAVED_GROUPS_SIZE);
+    httpd_resp_set_type(req, "text/plain; charset=utf-8");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    return httpd_resp_send(req, buf, HTTPD_RESP_USE_STRLEN);
+}
+
+static esp_err_t groups_handler(httpd_req_t *req)
+{
+    char *buf = heap_caps_malloc(SAVED_GROUPS_SIZE, MALLOC_CAP_SPIRAM);
+    if (!buf) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no memory");
+    esp_err_t set = ESP_OK, err;
+    if (req->method == HTTP_POST) {
+        set = read_body(req, buf, SAVED_GROUPS_SIZE) < 0 ? ESP_ERR_INVALID_ARG : saved_groups_set(buf);
+    }
+    if (set == ESP_ERR_INVALID_ARG) {
+        err = httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "This is not a list of groups, or it is too long");
+    } else if (set != ESP_OK && set != ESP_ERR_INVALID_VERSION) {
+        err = httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "The groups could not be saved");
+    } else {
+        if (set != ESP_OK) httpd_resp_set_status(req, "409 Conflict");
+        err = groups_send(req, buf);
+    }
+    free(buf);
+    return err;
+}
+
 // ---- name -----------------------------------------------------------------------------
 
 // GET /name -> {"name":"..."}; POST /name with the new name as the body (UTF-8 text):
@@ -780,20 +856,50 @@ static esp_err_t not_found(httpd_req_t *req, httpd_err_code_t code)
     return ESP_FAIL;
 }
 
+// The page for all speakers comes from one of them and talks to each. Browsers allow that only if the others say so:
+// for pages from this network, not from the internet.
+static bool is_home_origin(const char *origin)
+{
+    if (strncmp(origin, "http://", 7)) return false;
+    const char *host = origin + 7;
+    const size_t n = strcspn(host, ":/");
+    if (n > 6 && !strncmp(host + n - 6, ".local", 6)) return true;
+    unsigned a, b, c, d;
+    int len = 0;
+    if (sscanf(host, "%3u.%3u.%3u.%3u%n", &a, &b, &c, &d, &len) != 4 || (size_t)len != n) return false;
+    return a == 10 || (a == 172 && b >= 16 && b < 32) || (a == 192 && b == 168) || (a == 169 && b == 254);
+}
+
+static esp_err_t any_request(httpd_req_t *req)
+{
+    static char origin[80];   // sent with the answer; the server handles one request at a time
+    const httpd_uri_t *u = req->user_ctx;
+    if (httpd_req_get_hdr_value_str(req, "Origin", origin, sizeof(origin)) == ESP_OK && is_home_origin(origin)) {
+        httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", origin);
+        httpd_resp_set_hdr(req, "Vary", "Origin");
+    }
+    req->user_ctx = u->user_ctx;
+    return u->handler(req);
+}
+
 esp_err_t control_start(void)
 {
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.stack_size = 8192;
     cfg.recv_wait_timeout = 15;
-    cfg.max_uri_handlers = 40;
+    cfg.max_uri_handlers = 48;
     cfg.lru_purge_enable = true;   // phones open many sockets while probing a portal
     httpd_handle_t server;
     esp_err_t err = httpd_start(&server, &cfg);
     if (err != ESP_OK) {
         return err;
     }
-    const httpd_uri_t uris[] = {
-        {.uri = "/", .method = HTTP_GET, .handler = asset_get, .user_ctx = (void *)&A_INDEX},
+    static const httpd_uri_t uris[] = {
+        {.uri = "/", .method = HTTP_GET, .handler = root_get},
+        {.uri = "/speaker", .method = HTTP_GET, .handler = asset_get, .user_ctx = (void *)&A_INDEX},
+        {.uri = "/api/speakers", .method = HTTP_GET, .handler = speakers_get},
+        {.uri = "/api/groups", .method = HTTP_GET, .handler = groups_handler},
+        {.uri = "/api/groups", .method = HTTP_POST, .handler = groups_handler},
         {.uri = "/manifest.json", .method = HTTP_GET, .handler = asset_get, .user_ctx = (void *)&A_MANIFEST},
         {.uri = "/icon.svg", .method = HTTP_GET, .handler = asset_get, .user_ctx = (void *)&A_SVG},
         {.uri = "/icon-180.png", .method = HTTP_GET, .handler = asset_get, .user_ctx = (void *)&A_180},
@@ -838,9 +944,13 @@ esp_err_t control_start(void)
         {.uri = "/api/reboot", .method = HTTP_POST, .handler = reboot_post},
         {.uri = "/api/reset", .method = HTTP_POST, .handler = reset_post},
         {.uri = "/ota", .method = HTTP_POST, .handler = ota_post},
+        {.uri = "/ota", .method = HTTP_OPTIONS, .handler = ota_options},
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) {
-        httpd_register_uri_handler(server, &uris[i]);
+        httpd_uri_t u = uris[i];
+        u.handler = any_request;
+        u.user_ctx = (void *)&uris[i];
+        ESP_ERROR_CHECK(httpd_register_uri_handler(server, &u));
     }
     link_test_register(server);
     httpd_register_err_handler(server, HTTPD_404_NOT_FOUND, not_found);

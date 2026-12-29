@@ -131,6 +131,59 @@ void main() {
       again.dispose();
     });
 
+    test('saved groups are the same everywhere', () async {
+      final [living, kitchen, bath, garden] = s;
+      final wet = SavedGroup('Wet', [kitchen.id, bath.id]);
+      speakers.saveGroup(wet);
+      Future<List<String>> lists() async => [for (final x in s) await x.client.savedGroups()];
+      Future<void> settled(String text) async {
+        for (var i = 0; i < 100 && !(await lists()).every((l) => l == text); i++) {
+          await speakers.syncGroups();
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        expect(await lists(), everyElement(text));
+      }
+
+      final wetLine = 'Wet\t${kitchen.id} ${bath.id}\n';
+      await settled('rev 1\n$wetLine');
+
+      // Changed on a computer, at one of them only: the app gets it and tells the others, and keeps its own changes.
+      final outLine = 'Ünten\t${garden.id} ${living.id}\n';
+      await garden.client.setSavedGroups('rev 4\n$wetLine$outLine');
+      await expectLater(garden.client.setSavedGroups('rev 3\n'), throwsA(isA<AriaException>()));
+      speakers.saveGroup(SavedGroup('Damp', [bath.id, garden.id]), wet);
+      final all = 'Damp\t${bath.id} ${garden.id}\n$outLine';
+      await settled('rev 5\n$all');
+      expect([for (final g in speakers.savedGroups) g.name], ['Damp', 'Ünten']);
+
+      // Groups that were made while no speaker could be reached are added.
+      SharedPreferences.setMockInitialValues({
+        'groups': [
+          SavedGroup('Old', [living.id, bath.id]).toJson(),
+          wet.toJson(),
+        ],
+      });
+      final old = Speakers(await SharedPreferences.getInstance());
+      expect([for (final g in old.savedGroups) g.name], ['Old', 'Wet']);
+      await old.add('127.0.0.1:${living.port}');
+      await old.syncGroups();
+      expect([for (final g in old.savedGroups) g.name], ['Damp', 'Ünten', 'Old', 'Wet']);
+      expect((await SharedPreferences.getInstance()).getStringList('groups'), isNull);
+      old.dispose();
+      await settled('rev 6\n${all}Old\t${living.id} ${bath.id}\n$wetLine');
+    });
+
+    test('which list counts', () {
+      const a = SavedList(2, []),
+          b = SavedList(2, [
+            SavedGroup('A', ['0']),
+          ]);
+      expect((a.counts(b), b.counts(a), a.counts(a)), (false, true, false));
+      expect(const SavedList(3, []).counts(b), isTrue);
+      expect(SavedList.parse(b.text).text, b.text);
+      expect(() => SavedList.parse('<html>'), throwsFormatException);
+    });
+
     test('sides and limit', () async {
       final living = s.first;
       expect((living.channel, living.volumeLimit), ('stereo', 100));

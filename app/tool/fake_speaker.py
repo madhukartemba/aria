@@ -16,6 +16,7 @@ is "wrong password". Plain Python, nothing to install.
 import argparse
 import json
 import math
+import os
 import re
 import shutil
 import signal
@@ -27,6 +28,7 @@ import unicodedata
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
+WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../firmware/main/web")
 TRACKS = [
     ("First Light", "The Paper Boats", "Harbour Songs", 214),
     ("Überall Regen", "Jonas & Mér", "Städte", 187),
@@ -160,6 +162,7 @@ class Speaker:
         self.started = time.time()
         self.sleep_at = 0                   # 0 = no sleep timer
         self.announced, self.announcing = [], False
+        self.saved = "rev 0\n"              # the saved groups (saved_groups.h)
 
     # -- playback ---------------------------------------------------------------------
 
@@ -332,6 +335,25 @@ class Speaker:
         return {"id": self.id, "max": 4, "low": self.low, "volume": self.group_volume(), "muted": self.muted,
                 "direct": self.low and bool(members) and all(m["state"] != "away" for m in members), "members": members}
 
+    def save_groups(self, body):
+        """saved_groups_set(): a list with a higher number wins, with the same number the greater text."""
+        text = body.decode("utf-8", "replace")
+        line = r"[^\t\n\x00-\x1f\x7f]+\t[0-9A-F]{12}(?: [0-9A-F]{12})*\n"
+        if len(body) >= 2048 or not re.fullmatch(rf"rev \d{{1,10}}\n(?:{line})*", text) or \
+                any(len(x.split("\t")[0].encode()) > 48 for x in text.split("\n")):
+            raise Bad("This is not a list of groups, or it is too long")
+        order = lambda t: (int(t[4:t.index("\n")]), t.encode())
+        if order(text) < order(self.saved):
+            raise Bad(self.saved, 409)
+        self.saved = text
+        return text
+
+    @classmethod
+    def everybody(cls, me):
+        """/api/speakers. `me` as in set_group()."""
+        host = me.partition(":")[0]
+        return [{"id": s.id, "name": s.name, "address": f"{host}:{s.port}"} for s in cls.running.values() if s.ssid]
+
     def eq_json(self):
         e = self.eq
         boost = max([b["g"] for b in e["bands"] if b["on"]] + [0])   # the firmware uses the summed curve
@@ -386,6 +408,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
+        if re.match(r"http://([^:/]+\.local|localhost|127\.|10\.|192\.168\.)", self.headers.get("Origin") or ""):
+            self.send_header("Access-Control-Allow-Origin", self.headers["Origin"])
         self.end_headers()
         self.wfile.write(body)
 
@@ -499,15 +523,24 @@ class Handler(BaseHTTPRequestHandler):
             ("POST", "/api/chime"): chime, ("POST", "/api/display"): display,
             ("POST", "/api/wifi"): lambda: s.wifi(body),
             ("GET", "/api/wifi/scan"): lambda: [{"ssid": n, "rssi": r, "secure": x} for n, r, x in NETWORKS],
+            ("GET", "/api/speakers"): lambda: s.everybody(self.headers["Host"]),
+            ("GET", "/api/groups"): lambda: s.saved, ("POST", "/api/groups"): lambda: s.save_groups(body),
             ("POST", "/api/control"): lambda: s.control(query.get("cmd", ""), integer("ms")),
         }
+        page = {"/": "all.html" if s.ssid else "index.html", "/speaker": "index.html", "/icon.svg": "icon.svg"}.get(url.path)
+        if page:
+            with open(os.path.join(WEB, page), "rb") as f:
+                return self.answer(200, f.read(), "image/svg+xml" if page.endswith("svg") else "text/html; charset=utf-8")
         try:
             route = routes.get((self.command, url.path))
             if not route:
                 raise Bad("not found", 404)
             with s.lock:
-                out = json.dumps(route(), ensure_ascii=False).encode()
-            self.answer(200, out, "application/json")
+                out = route()
+            if url.path == "/api/groups":
+                self.answer(200, out.encode(), "text/plain; charset=utf-8")
+            else:
+                self.answer(200, json.dumps(out, ensure_ascii=False).encode(), "application/json")
         except Bad as e:
             self.answer(e.code, str(e).encode(), "text/html")   # the type the firmware sends
 

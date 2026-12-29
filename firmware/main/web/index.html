@@ -119,7 +119,7 @@ a{color:var(--ink)}
 <!-- ============ home ============ -->
 <div id="home">
   <header>
-    <div class="logo"><svg viewBox="-2.26 -.58 4.52 1.16" fill="none" stroke="#fff" stroke-width=".16" stroke-linecap="round" stroke-linejoin="round"><path d="M-2.18 .5L-1.72-.5L-1.26 .5M-.64 .5V-.5H-.27a.29 .29 0 0 1 0 .58H-.64M-.28 .08L.04 .5M.64 .5V-.5M1.26 .5L1.72-.5L2.18 .5"/></svg></div>
+    <a class="icon" href="/" aria-label="All speakers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></a>
     <h1 class="nm">Aria</h1>
     <span class="pill" id="conn"><i></i><span>…</span></span>
     <button class="icon" id="toSettings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
@@ -301,7 +301,12 @@ let want=false,wantUntil=0,seekBusy=0;
 let S={},volBusy=0,chimeBusy=0,lineBusy=0,optBusy=0,brightBusy=0,dlyBusy=0,limBusy=0,chBusy=0,allBusy=0,view='home',setupStep=1,joinTarget='',otaBusy=false;
 
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2600)}
-async function api(path,opt){const r=await fetch(path,opt);if(!r.ok)throw new Error((await r.text())||r.statusText);const ct=r.headers.get('content-type')||'';return ct.includes('json')?r.json():r.text()}
+/* The website comes from one speaker and is for all of them (all.html): #ID says which one this page is about.
+   Without it, in the setup, it is the one the page comes from. */
+const ID=location.hash.slice(1);let base='';
+async function find(){const s=(await(await fetch('/api/speakers')).json()).find(x=>x.id===ID);if(s)base='http://'+s.address;return !!s}
+addEventListener('hashchange',()=>location.reload());
+async function api(path,opt){if(ID&&!base&&!await find())throw new Error('This speaker is not there');const r=await fetch(base+path,opt);if(!r.ok)throw new Error((await r.text())||r.statusText);const ct=r.headers.get('content-type')||'';return ct.includes('json')?r.json():r.text()}
 const post=(p,body)=>api(p,{method:'POST',body});
 const form=o=>new URLSearchParams(o).toString();
 
@@ -358,7 +363,7 @@ function render(s){
   $('#volcard').classList.toggle('muted',s.muted);$('#mute').innerHTML=s.muted?ICON.mute:ICON.spk;
 
   $('#wssid').textContent=s.ssid||'–';setBars($('#wbars'),s.rssi);
-  $('#waddr').textContent=s.ip?`${s.ip} · ${s.hostname}.local`:'not connected';
+  $('#waddr').textContent=s.ip||'not connected';
   $('#ver').textContent=s.version;
   $('#eqState').textContent=s.eq?'On':'Off';
   const d=s.display||{};$('#dispRow').hidden=!d.present;if(d.present&&!brightBusy)setBright(d.brightness);
@@ -380,7 +385,7 @@ function setLim(v){const r=$('#lim');r.value=v;r.style.setProperty('--p',(v-10)/
 function setAll(v){const r=$('#all');r.value=v;r.style.setProperty('--p',v+'%');$('#allv').textContent=v}
 function setDly(v){const r=$('#dly');r.value=v;r.style.setProperty('--p',v/5+'%');$('#dlyV').textContent=v+' ms'}
 let pollT;
-async function poll(){clearTimeout(pollT);try{render(await api('/status'))}catch(e){if(view==='setup'&&setupStep===3)lost()}
+async function poll(){clearTimeout(pollT);try{const s=await api('/status');if(ID&&s.id!==ID){base='';throw 0}render(s)}catch(e){if(view==='setup'&&setupStep===3)lost();else{const c=$('#conn');c.className='pill warn';c.lastChild.textContent='Not reachable';if(ID)find().catch(()=>{})}}
   if(view==='eq'&&E&&!eqBusy&&!eqDirty)try{eqMeta(await api('/api/eq'))}catch(e){}
   if(!document.hidden)pollT=setTimeout(poll,1000)}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
@@ -481,9 +486,7 @@ $('#eqImport').onclick=async()=>{const m=$('#eqMsg');try{const r=await post('/ap
 /* ---------- settings ---------- */
 $$('[data-x]').forEach(b=>b.onclick=()=>{const x=document.getElementById(b.dataset.x);x.hidden=!x.hidden;
   if(!x.hidden&&b.dataset.x==='wifiX')wifiPicker(x.querySelector('.wifipick'),false)});
-$('#nameSave').onclick=async()=>{try{await post('/name',$('#nameIn').value.trim());toast('Renamed');$('#nameX').hidden=true;const s=await api('/status');render(s);moved(s)}catch(e){toast(e.message)}};
-/* its address follows its name: go there if this page was opened by the old one */
-function moved(s){const h=s.hostname+'.local';if(/\.local$/.test(location.hostname)&&location.hostname!==h){toast('Now at '+h);setTimeout(()=>location.host=h,2500)}}
+$('#nameSave').onclick=async()=>{try{await post('/name',$('#nameIn').value.trim());toast('Renamed');$('#nameX').hidden=true;render(await api('/status'))}catch(e){toast(e.message)}};
 $('#nameIn').onkeydown=e=>{if(e.key==='Enter')$('#nameSave').click()};
 $('#ch').onchange=async e=>{chBusy=1;try{await post('/api/channel?play='+e.target.value)}catch(x){toast(x.message)}chBusy=0};
 let limT,allT;
@@ -506,7 +509,7 @@ $('#reset').onclick=async()=>{if(!confirm('Forget Wi-Fi, name, volume and equali
 $('#otaFile').onchange=e=>{$('#otaGo').disabled=!e.target.files.length};
 $('#otaGo').onclick=()=>{const f=$('#otaFile').files[0];if(!f||otaBusy)return;otaBusy=true;$('#otaGo').disabled=true;
   const bar=$('#otaBar'),msg=$('#otaMsg'),from=S.version;bar.hidden=false;
-  const x=new XMLHttpRequest();x.open('POST','/ota');
+  const x=new XMLHttpRequest();x.open('POST',base+'/ota');
   x.upload.onprogress=e=>{if(e.lengthComputable){bar.firstChild.style.width=(e.loaded/e.total*100)+'%';msg.textContent='Uploading… '+Math.round(e.loaded/e.total*100)+'%'}};
   x.onload=()=>{if(x.status!==200){msg.textContent='Failed: '+x.responseText;otaBusy=false;$('#otaGo').disabled=false;return}
     msg.textContent='Installed. Restarting…';const t0=Date.now();
@@ -534,7 +537,7 @@ async function wifiPicker(box,inSetup){
       if(p&&p.length<8){status.className='note err';status.textContent='Wi-Fi passwords are at least 8 characters';return}
       go.disabled=true;status.className='note';status.textContent='';
       try{await post('/api/wifi',form({ssid:s,password:p}));joinTarget=s;
-        if(inSetup)setStep(3);else{status.textContent=`Switching to ${s}… if it's a different network, connect this device to it and open http://${S.hostname}.local`;}
+        if(inSetup)setStep(3);else{status.textContent=`Switching to ${s}… if it's a different network, connect this device to it and open http://aria.local`;}
       }catch(e){status.className='note err';status.textContent=e.message;go.disabled=false}};
     go.onclick=submit;pw.onkeydown=e=>{if(e.key==='Enter')submit()}}
   async function scan(){re.disabled=true;lbl.textContent='Looking for networks…';const sp=el('div','spin dark');lbl.prepend(sp);
@@ -558,13 +561,13 @@ const REASON={201:'Network not found.',202:'Wrong password?',204:'Wrong password
 function joinProgress(s){
   if(s.join==='ok'||s.ip){$('#s3h').textContent='Aria is on '+(s.ssid||joinTarget);$('#s3spin').hidden=true;
     const p=$('#s3p');p.replaceChildren('Reconnect this phone to ',el('b',null,s.ssid||joinTarget),', then open ');
-    const a=el('a',null,`http://${s.hostname}.local`);a.href=`http://${s.hostname}.local`;p.append(a);
+    const a=el('a',null,'http://aria.local');a.href='http://aria.local';p.append(a);
     if(s.ip){p.append(' or ');const b=el('a',null,'http://'+s.ip);b.href='http://'+s.ip;p.append(b)}p.append('. This setup network closes in a minute.')}
   else if(s.join==='failed'){$('#s3h').textContent="Couldn't join "+joinTarget;$('#s3spin').hidden=true;
     $('#s3p').textContent=REASON[s.join_reason]||('Error '+s.join_reason+'.');$('#s3back').hidden=false}}
 function lost(){$('#s3h').textContent='Almost done';$('#s3spin').hidden=true;
   const p=$('#s3p');p.replaceChildren('Aria has probably joined ',el('b',null,joinTarget),' and closed its setup network. Reconnect this phone to it and open ');
-  const a=el('a',null,`http://${S.hostname||'aria'}.local`);a.href=a.textContent;p.append(a,'.')}
+  const a=el('a',null,'http://aria.local');a.href='http://aria.local';p.append(a,'.')}
 
 poll();
 </script>

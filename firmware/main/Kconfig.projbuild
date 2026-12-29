@@ -13,11 +13,11 @@ menu "Aria"
         default "Aria"
 
     config ARIA_HOSTNAME
-        string "Hostname if the speaker's name has no usable letters"
+        string "Hostname that all speakers share"
         default "aria"
         help
             The hostname (DHCP and mDNS, <hostname>.local) follows the speaker's name: "Living Room" is
-            living-room.local.
+            living-room.local. One of the speakers answers to this one as well, with a page for all of them.
 
     config ARIA_LINK_TEST
         bool "Development: test direct packets between speakers (/api/link, tools/link_test.py)"

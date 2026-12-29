@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -77,7 +78,8 @@ class _SavedGroupsState extends State<SavedGroups> {
               onSelected: (_) => unawaited(_tap(g)),
             ),
           ),
-        ActionChip(avatar: const Icon(Icons.add_rounded, size: 18), label: const Text('New group'), onPressed: _edit),
+        if (_speakers.savedGroups.length < SavedGroup.mostGroups)
+          ActionChip(avatar: const Icon(Icons.add_rounded, size: 18), label: const Text('New group'), onPressed: _edit),
       ],
     ),
   );
@@ -106,18 +108,22 @@ class _SavedGroupPageState extends State<SavedGroupPage> {
     super.dispose();
   }
 
+  String get _cleanName => _name.text.replaceAll(RegExp(r'[\x00-\x1f\x7f]'), ' ').trim();
+
   bool _taken(String name) => widget.speakers.groups.any(
     (g) => g != widget.group && g.name != widget.group?.name && g.name.toLowerCase() == name.toLowerCase(),
   );
 
   void _save() {
-    widget.speakers.saveGroup(SavedGroup(_name.text.trim(), [..._chosen]), widget.group);
+    widget.speakers.saveGroup(SavedGroup(_cleanName, [..._chosen]), widget.group);
     Navigator.pop(context);
   }
 
   @override
   Widget build(BuildContext context) {
-    final name = _name.text.trim(), full = _chosen.length >= SavedGroup.most;
+    final name = _cleanName,
+        long = utf8.encode(name).length > SavedGroup.longest,
+        full = _chosen.length >= SavedGroup.most;
     final known = [
       for (final s in widget.speakers.all)
         if (s.id.isNotEmpty) s,
@@ -134,7 +140,11 @@ class _SavedGroupPageState extends State<SavedGroupPage> {
             decoration: InputDecoration(
               labelText: 'Name',
               counterText: '',
-              errorText: _taken(name) ? 'There is a group with this name' : null,
+              errorText: _taken(name)
+                  ? 'There is a group with this name'
+                  : long
+                  ? 'This name is too long'
+                  : null,
             ),
           ),
           const SizedBox(height: 12),
@@ -171,7 +181,7 @@ class _SavedGroupPageState extends State<SavedGroupPage> {
             ),
           ),
           FilledButton(
-            onPressed: name.isNotEmpty && !_taken(name) && _chosen.length >= 2 ? _save : null,
+            onPressed: name.isNotEmpty && !long && !_taken(name) && _chosen.length >= 2 ? _save : null,
             child: const Text('Save'),
           ),
         ],
