@@ -228,15 +228,8 @@ def join(t):
     a.ask("group 10.77.0.3")
     time.sleep(2)
     t.check(b.stats()["leader"] == "" and c.stats()["source"] == "sync", "speaker 2 has left, speaker 3 plays on")
-    # Speaker 3 gets music of its own; afterwards it comes back.
-    c.tell("play 44100 16 pull 0 300 3 9000000")
+    a.tell("flush")
     time.sleep(2)
-    t.check(c.stats()["source"] == "pull", f"speaker 3 plays something else: {c.stats()}")
-    a.tell("flush")   # a seek on the leader must not interrupt that
-    time.sleep(0.5)
-    t.check(c.stats()["source"] == "pull", "also after a seek on the leader")
-    time.sleep(6)
-    t.check(c.stats()["source"] == "sync", "speaker 3 is back")
     c.tell("cut 1")   # off the network for longer than the timeout
     time.sleep(5)
     away = json.loads(a.ask("json"))["members"][0]["state"]
@@ -589,11 +582,51 @@ def volume(t):
     a.tell("allmute 0")
     time.sleep(1.5)
     t.check(not any(x.stats()["muted"] for x in (a, b, c)), "and not any more")
-    b.tell("play 44100 16 pull 0 1000 30 1000")
-    time.sleep(5)
-    to(50, [50, 100, 25], "one plays something of its own")
     t.check(a.ask("group 10.77.0.2") == "ok", "speaker 3 leaves")
-    to(40, [40, 100, 25], "and keeps its volume")
+    to(50, [40, 50, 45], "and keeps its volume")
+
+
+def take(t):
+    """Whoever is played to leads the group from then on, with the volume it was given; but not what only goes on in a pause."""
+    a, b, c = t.group([10, -12, 25], loss=10, lead=False)
+    for x in (b, c): x.tell("lead")
+    for x in (a, b, c): x.tell("volume 70")
+
+    def leads(x, what):
+        rest = [y for y in (a, b, c) if y is not x]
+        j = json.loads(x.ask("json"))
+        t.check([m["state"] for m in j["members"]] == ["playing"] * 2 and all(y.stats()["source"] == "sync" for y in rest)
+                and all(not json.loads(y.ask("json"))["members"] for y in rest), f"{what}: {j}, {[y.stats() for y in (a, b, c)]}")
+    c.tell("play 44100 16 pull 0 300 90 9000000")
+    a.tell("play 44100 16 push 0 1000 60 1000")
+    time.sleep(3)
+    t.check(a.ask("group 10.77.0.2 10.77.0.3") == "ok", "grouped, while two of them play")
+    time.sleep(4)
+    leads(a, "it keeps the group that it was given")
+    c.tell("all 30")             # its source sets the volume, then plays
+    c.tell("play 48000 16 pull 0 300 6 20000000")
+    time.sleep(4)
+    leads(c, "speaker 3 is played to")
+    t.check([x.stats()["volume"] for x in (a, b, c)] == [30] * 3, f"with its volume: {[x.stats()['volume'] for x in (a, b, c)]}")
+    time.sleep(4)
+    b.tell("play 44100 16 push 0 1000 5 30000000")   # nothing else plays
+    time.sleep(3.5)
+    leads(b, "then speaker 2")
+    c.tell("play 44100 16 pull 0 300 60 40000000")
+    time.sleep(3)
+    leads(c, "then speaker 3 again")
+    a.tell("play 44100 16 pull 0 300 4 50000000")
+    time.sleep(1)
+    c.tell("back")
+    time.sleep(5.5)              # that is over, speaker 3 goes on by itself
+    t.check(c.stats()["source"] == "back", f"what was cut off goes on: {c.stats()}")
+    t.check(len(json.loads(a.ask("json"))["members"]) == 2, "but only there for now")
+    a.tell("play 44100 16 pull 0 300 4 60000000")
+    time.sleep(2)
+    leads(a, "the next song, a moment later")
+    c.tell("back")
+    time.sleep(16)
+    leads(c, "after a long pause it leads")
 
 
 def pair(t):
@@ -638,7 +671,7 @@ def pair(t):
     t.check(near(got := four(a, 112, 125), (.5, 0, 0, .5)), f"speaker 1 alone plays both: {got}")
 
 
-TESTS = [airplay, hires, seek, usb, join, restart, resume, unread, vanish, freeze, jam, longjam, delay, low, usblow, lowoff, volume, pair]
+TESTS = [airplay, hires, seek, usb, join, restart, resume, unread, vanish, freeze, jam, longjam, delay, low, usblow, lowoff, volume, take, pair]
 
 
 def main():

@@ -31,6 +31,7 @@
 #include "nvs.h"
 #include "output_delay.h"
 #include "sdkconfig.h"
+#include "sync.h"
 #include "sync_proto.h"
 
 #if CONFIG_ARIA_SYNC
@@ -69,6 +70,11 @@ static const char *TAG = "group";
 #define LOW_BAD        10         // pieces lost in a second (5 %)...
 #define LOW_BAD_TIMES  4          // ...in so many reports in a row: over the router for a while
 #define LOW_AGAIN_US   60000000
+#define IDLE_US        2000000    // nothing played here for this long: whoever starts something leads...
+#define IDLE_LONG_US   8000000    // ...or whatever had been cut off there and goes on by itself
+#define ALONE_US       60000000   // a source has set the volume of what became the leader then
+#define HEIR_US        2000000    // so long for the next leader to answer
+#define ADOPT_US       2000000    // so long for the others to tell theirs
 #define VOLUME_US      100000     // until a volume is sent again...
 #define VOLUME_LAST_US 3000000    // ...as long as this
 
@@ -93,6 +99,7 @@ typedef struct {
     int again;                    // so many may be sent again until the next P_GOT
     int64_t late_us, well_us;     // since when everything gets there too late, or in time; 0 = it does not
     int64_t rest_until, rest_us;  // it gets no audio until then; how long the last rest was
+    bool free;                    // it has played nothing of its own since it is in the group
     bool has_volume;              // that can be set: not a phone's, not with older firmware
     int from, made;               // group_set_volume(): the volume it started from, and what it made of it
     int volume;                   // what it has been told...
@@ -110,6 +117,10 @@ static bool s_low;                // the setting
 static int64_t s_low_not_before;
 static int s_from, s_made = -1;   // like a member's, for this speaker
 static uint32_t s_volume_seq;
+static int64_t s_alone_at;        // a source has set the volume of only this speaker, ...
+static int s_alone_from;          // ...which was that before
+static int64_t s_adopt_until;     // group_take(): the whole group is to get that volume, 0 = not (any more)
+static int64_t s_played_at;       // this speaker, for the group
 static uint32_t s_gone[2 * GROUP_MAX];   // addresses that have just left: tell them to stop
 static int s_n_gone;
 static TaskHandle_t s_task;
@@ -117,6 +128,16 @@ static esp_timer_handle_t s_save_timer;
 static volatile bool s_searching;
 static int s_fd = -1;
 static SemaphoreHandle_t s_fd_mx; // its priority
+
+// The group was given to another speaker, until that says so. Ours has ended before: with two leaders for a moment some
+// speakers went from one to the other and back, and stayed with neither.
+static struct {
+    uint32_t ip;                  // 0 = nobody
+    int64_t until;
+    lead_t p;
+    member_t m[GROUP_MAX];        // to have the group back if it does not answer
+    int n;
+} s_heir;
 
 // The current session; group task only.
 static struct {
@@ -265,7 +286,8 @@ int group_get_volume(void)
     return v;
 }
 
-void group_set_volume(int to)
+// was: that of this speaker before the source changed it, -1 = as it is
+static void set_volume(int to, int was)
 {
     to = to < 0 ? 0 : to > 100 ? 100 : to;
     if (!s_mx) {
@@ -274,8 +296,10 @@ void group_set_volume(int to)
     }
     const int64_t now = esp_timer_get_time();
     xSemaphoreTake(s_mx, portMAX_DELAY);
-    const int own = audio_get_volume();
-    bool same = own == s_made;   // nobody has touched them since: go on from the differences there were before
+    const int own = was >= 0 ? was : audio_get_volume();
+    if (!s_n && (!s_alone_at || now - s_alone_at > ALONE_US)) s_alone_from = own;
+    if (!s_n) s_alone_at = now;
+    bool same = was < 0 && own == s_made;   // nobody has touched them since: go on from the differences there were before
     for (int i = 0; i < s_n; i++) same &= !in_volume(&s_m[i], now) || volume_of(&s_m[i]) == s_m[i].made;
     if (!same) s_from = own;
     int top = s_from;
@@ -295,6 +319,24 @@ void group_set_volume(int to)
     }
     xSemaphoreGive(s_mx);
     if (s_task) xTaskNotifyGive(s_task);
+}
+
+void group_set_volume(int to)
+{
+    const bool adopt = s_adopt_until != 0;
+    s_adopt_until = 0;
+    set_volume(to, adopt ? s_alone_from : -1);
+}
+
+// This speaker leads since a moment ago, and its source has set the volume before that, only here.
+static void adopt_volume(int64_t now)
+{
+    if (!s_adopt_until) return;
+    bool all = true;
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    for (int i = 0; i < s_n; i++) all &= in_volume(&s_m[i], now);   // the old leader is busy at first
+    xSemaphoreGive(s_mx);
+    if (all || now > s_adopt_until) group_set_volume(audio_get_volume());
 }
 
 void group_set_mute(bool mute)
@@ -344,6 +386,31 @@ static void leaves(uint32_t ip)
     if (ip && s_n_gone < 2 * GROUP_MAX) s_gone[s_n_gone++] = ip;
 }
 
+static void set_members(member_t want[GROUP_MAX], int n)
+{
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    for (int i = 0; i < s_n; i++) {
+        bool stays = false;
+        for (int k = 0; k < n; k++) {
+            if (want[k].ip == s_m[i].ip) {
+                stays = true;
+                if (s_m[i].confirmed) want[k] = s_m[i];
+            }
+        }
+        if (!stays) leaves(s_m[i].ip);
+    }
+    memcpy(s_m, want, sizeof(s_m));
+    s_n = n;
+    if (!n) {
+        s_lead_ms = LEAD_MS;
+        s_low_ms = 0;
+    }
+    audio_tap_enable(n ? s_lead_ms : 0, s_low_ms);
+    xSemaphoreGive(s_mx);
+    ESP_LOGI(TAG, "%d other speakers", n);
+    save_soon();
+}
+
 esp_err_t group_set(const char *list, char *err, size_t err_size)
 {
     if (!s_task) {
@@ -376,28 +443,31 @@ esp_err_t group_set(const char *list, char *err, size_t err_size)
         }
         want[n++] = (member_t){.ip = a.s_addr, .confirmed = true};
     }
-    xSemaphoreTake(s_mx, portMAX_DELAY);
-    for (int i = 0; i < s_n; i++) {
-        bool stays = false;
-        for (int k = 0; k < n; k++) {
-            if (want[k].ip == s_m[i].ip) {
-                stays = true;
-                if (s_m[i].confirmed) want[k] = s_m[i];
-            }
-        }
-        if (!stays) leaves(s_m[i].ip);
-    }
-    memcpy(s_m, want, sizeof(s_m));
-    s_n = n;
-    if (!n) {
-        s_lead_ms = LEAD_MS;
-        s_low_ms = 0;
-    }
-    audio_tap_enable(n ? s_lead_ms : 0, s_low_ms);
-    xSemaphoreGive(s_mx);
-    ESP_LOGI(TAG, "%d other speakers", n);
-    save_soon();
+    s_heir.ip = 0;
+    set_members(want, n);
     return ESP_OK;
+}
+
+void group_take(const void *packet, uint32_t old_leader)
+{
+    lead_t p;
+    memcpy(&p, packet, sizeof(p));
+    if (!s_task || s_n || !p.n || p.n > LEAD_MAX) return;   // the answer to it got lost
+    member_t want[GROUP_MAX] = {0};
+    int n = 0;
+    for (int i = 0; i < p.n && n < GROUP_MAX; i++) {
+        member_t m = {.ip = p.m[i].ip ? p.m[i].ip : old_leader, .confirmed = true};   // a wrong ID still counts (on_report())
+        if (!net_is_neighbour(m.ip)) continue;
+        memcpy(m.id, p.m[i].id, 12);
+        if (strspn(m.id, "0123456789ABCDEF") != strlen(m.id)) continue;
+        want[n++] = m;
+    }
+    const int64_t now = esp_timer_get_time();
+    s_adopt_until = s_alone_at && now - s_alone_at < ALONE_US && audio_get_volume() == s_made ? now + ADOPT_US : 0;
+    s_alone_at = 0;
+    s_played_at = now;
+    ESP_LOGI(TAG, "the group is ours, because of what plays here");
+    set_members(want, n);
 }
 
 void group_json(char *out, size_t n)
@@ -912,7 +982,58 @@ static void on_report(member_t *m, const report_t *r, int len)
     if (m->r.delay_ms > OUTPUT_DELAY_MAX_MS) m->r.delay_ms = OUTPUT_DELAY_MAX_MS;
     m->has_volume = len >= (int)REPORT_WITH_VOLUME && m->r.volume <= 100 && m->r.volume_max <= 100;
     if (m->volume_seq && m->r.volume_seq == m->volume_seq) m->volume_seq = 0;
+    if (!m->r.busy) m->free = true;
     m->bad = L.format == FMT_CODED && m->r.lost > lost + LOW_BAD ? m->bad + 1 : 0;
+}
+
+// Whatever somebody plays to any speaker of a group is for the whole group, so that nobody has to know which one leads.
+// Not what it had been playing when it came into the group (its reports are busy until our audio gets there), and
+// not at once what had been cut off by the group and only goes on in a pause between two songs.
+static bool shall_lead(const member_t *m, int64_t now)
+{
+    if (!m->confirmed || !m->r.busy) return false;
+    const int64_t idle = now - s_played_at;
+    return m->r.busy == BUSY_RESUMED ? idle > IDLE_LONG_US : m->free || idle > IDLE_US;
+}
+
+// Caller holds s_mx.
+static void give_away(const member_t *heir, int64_t now)
+{
+    lead_t *p = &s_heir.p;
+    p->n = 0;
+    memset(p->m, 0, sizeof(p->m));
+    header(p, P_LEAD);
+    memcpy(s_heir.m, s_m, sizeof(s_m));
+    s_heir.n = s_n;
+    s_heir.until = now + HEIR_US;
+    s_heir.ip = heir->ip;
+    memcpy(p->m[p->n++].id, name_id(), 12);
+    for (int i = 0; i < s_n && p->n < LEAD_MAX; i++) {
+        if (&s_m[i] == heir || !s_m[i].ip) continue;
+        p->m[p->n].ip = s_m[i].ip;
+        memcpy(p->m[p->n++].id, s_m[i].id, 12);
+    }
+}
+
+// Without a group: group task, every IDLE_MS
+static void tell_heir(int64_t now)
+{
+    if (!s_heir.ip) return;
+    if (now < s_heir.until) {
+        tell(s_heir.ip, &s_heir.p, sizeof(s_heir.p));
+        return;
+    }
+    ESP_LOGW(TAG, "it does not answer: the group is ours again");
+    s_heir.ip = 0;
+    set_members(s_heir.m, s_heir.n);
+}
+
+static bool heir_leads(const uint8_t *buf, int n, const struct sockaddr_in *from)
+{
+    const hdr_t *h = (const hdr_t *)buf;
+    if (n < (int)sizeof(hdr_t) || h->type != P_LED) return false;
+    if (from->sin_addr.s_addr == s_heir.ip && h->session == s_heir.p.h.session) s_heir.ip = 0;
+    return true;
 }
 
 static void on_packet(const uint8_t *buf, int n, const struct sockaddr_in *from, int64_t now)
@@ -932,6 +1053,7 @@ static void on_packet(const uint8_t *buf, int n, const struct sockaddr_in *from,
         xSemaphoreGive(s_sent_mx);
     }
     member_t *m = NULL;
+    bool given = false;
     int again = 0;
     xSemaphoreTake(s_mx, portMAX_DELAY);
     for (int i = 0; i < s_n && !m; i++) {
@@ -942,6 +1064,7 @@ static void on_packet(const uint8_t *buf, int n, const struct sockaddr_in *from,
         if (h->type == P_REPORT && n >= (int)REPORT_MIN) {
             on_report(m, (const report_t *)buf, n);
             if (now - m->got_us > 3000000) m->got_us = 0;   // it has older firmware now
+            if ((given = shall_lead(m, now))) give_away(m, now);
         } else if (got) {
             m->got = next;
             m->got_us = now;
@@ -956,6 +1079,12 @@ static void on_packet(const uint8_t *buf, int n, const struct sockaddr_in *from,
     }
     xSemaphoreGive(s_mx);
     if (!m) return;
+    if (given) {
+        member_t nobody[GROUP_MAX] = {0};
+        ESP_LOGI(TAG, "another speaker of the group plays something: it is to lead");
+        set_members(nobody, 0);
+        return;
+    }
 
     if (h->type == P_TIME_REQ && n >= (int)sizeof(time_req_t)) {
         time_resp_t r = {.t1 = ((const time_req_t *)buf)->t1, .t2 = now, .speed_ppm = L.ppm};
@@ -991,6 +1120,7 @@ static void answer_task(void *arg)
         struct sockaddr_in from;
         socklen_t flen = sizeof(from);
         int n = recvfrom(s_fd, buf, sizeof(buf), 0, (struct sockaddr *)&from, &flen);
+        if (n > 0 && heir_leads(buf, n, &from)) continue;
         if (n > 0 && L.id) {
             on_packet(buf, n, &from, esp_timer_get_time());
             if (s_task) xTaskNotifyGive(s_task);   // so that it catches up sooner when it was held up
@@ -1006,6 +1136,7 @@ static void group_task(void *arg)
         if (!send_goodbyes()) {
             L.id = 0;
             audio_set_company(false);
+            tell_heir(esp_timer_get_time());
             vTaskDelay(pdMS_TO_TICKS(IDLE_MS));
             continue;
         }
@@ -1015,6 +1146,8 @@ static void group_task(void *arg)
         audio_tap_t t;
         audio_tap_get(&t);
         fit_lead(t.line, now);
+        if (t.line) s_played_at = now;
+        adopt_volume(now);
         if (t.line && (t.rate < 8000 || t.rate > 96000)) t.line = 0;
         L.ppm = t.line ? t.ppm : 0;
         if (!L.id) {

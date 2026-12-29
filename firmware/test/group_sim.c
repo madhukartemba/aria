@@ -615,6 +615,17 @@ static void *usb_thread(void *arg)
     return NULL;
 }
 
+// What AirPlay and USB do after something else has cut them off.
+static void *back_thread(void *arg)
+{
+    while (!audio_stream_may_resume(s_src.id)) usleep(20000);
+    const audio_stream_cfg_t cfg = {.source = "back", .prebuffer_ms = 300, .max_fill_ms = 600,
+        .sample_rate = s_src.rate, .format = AUDIO_FMT_S32, .bits = s_src.bits};
+    s_src_gen++;
+    s_src.id = audio_stream_begin(&cfg);
+    return source_thread(NULL);
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 7) return 1;
@@ -699,6 +710,8 @@ int main(int argc, char **argv)
             };
             s_src.id = audio_stream_begin(&cfg);
             pthread_create(&th, NULL, source_thread, NULL);
+        } else if (!strcmp(what, "back")) {
+            pthread_create(&th, NULL, back_thread, NULL);
         } else if (!strcmp(what, "line")) {   // rate
             s_src_gen++;
             s_src.rate = atoi(rest);

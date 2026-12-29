@@ -363,6 +363,8 @@ int audio_get_volume_limit(void) { return 100; }
 bool audio_get_mute(void) { return false; }
 void audio_set_mute(bool mute) {}
 
+void group_take(const void *packet, uint32_t old_leader) {}   // a phone never leads
+
 void audio_get_stats(audio_stats_t *out)
 {
     memset(out, 0, sizeof(*out));

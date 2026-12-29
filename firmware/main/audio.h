@@ -61,6 +61,7 @@ typedef struct {
     const char *last_source; // like source, but kept after it ends; "" before the first
     uint32_t quiet_ms;       // how long the output has been silent
     bool mixing;             // line-in is added to it (audio_mix())
+    bool resumed;            // the source had been cut off and went on by itself
 } audio_stats_t;
 
 esp_err_t audio_init(void);

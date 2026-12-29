@@ -5,9 +5,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { P_HELLO = 1, P_AUDIO, P_END, P_TIME_REQ, P_TIME_RESP, P_RESEND, P_REPORT, P_PROBE, P_DIRECT, P_BEACON, P_GOT, P_VOLUME };
+enum { P_HELLO = 1, P_AUDIO, P_END, P_TIME_REQ, P_TIME_RESP, P_RESEND, P_REPORT, P_PROBE, P_DIRECT, P_BEACON, P_GOT, P_VOLUME, P_LEAD, P_LED };
 enum { FMT_S16 = 1, FMT_S24 = 2, FMT_CODED = 3 };
 enum { FLAG_AGAIN = 1, FLAG_LISTEN = 2 };
+enum { BUSY_NEW = 1, BUSY_RESUMED = 2 };
 
 // FMT_CODED: the samples come in P_DIRECT packets, straight from the leader to everybody in reach, coded by
 // link_codec.c. Nobody can ask for them again: each packet has the last few pieces as well. P_TIME_REQ and
@@ -51,6 +52,13 @@ typedef struct __attribute__((packed)) {   // sent again until a REPORT has the 
     uint32_t seq;       // never 0; a newer one is higher
     uint8_t volume, muted;
 } volume_t;
+// "The group is yours": to a follower that plays something of its own, until it answers with a P_LED.
+#define LEAD_MAX 8
+typedef struct __attribute__((packed)) {
+    hdr_t h;
+    uint8_t n;
+    struct __attribute__((packed)) { uint32_t ip; char id[12]; } m[LEAD_MAX];   // ip 0: the leader itself; id: may be all 0
+} lead_t;
 typedef struct __attribute__((packed)) { hdr_t h; int64_t at; } probe_t;
 typedef struct __attribute__((packed)) {
     hdr_t h;
@@ -72,7 +80,7 @@ typedef struct __attribute__((packed)) {
     uint8_t volume;     // 0..100, 255 = has none that can be set (a phone)
     uint8_t volume_max; // its volume limit
     uint8_t muted;
-    uint8_t busy;       // plays something of its own
+    uint8_t busy;       // plays something of its own: BUSY_NEW, or BUSY_RESUMED if that had only been cut off
     uint32_t volume_seq;   // the last P_VOLUME of this session, 0 = none
 } report_t;
 #define REPORT_MIN offsetof(report_t, id)

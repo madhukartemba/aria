@@ -114,6 +114,10 @@ interrupted either; the follower joins once it is free.
 
 10. **Volume** (VOLUME). Sent again every 0.1 s until a REPORT has its number, for 3 s. Followers tell their volume, limit and mute in
    every REPORT, at once after a change. A phone has none to set (255). The sleep timer's fade is in the audio itself (`fade()`).
+11. **Whoever is played to leads** (`shall_lead()`, LEAD, LED), so that nobody has to know which speaker that is: when a REPORT says that a
+   follower plays something of its own (`busy`), the leader gives the group away. Not for what a speaker was playing when it came into the group,
+   which our audio cuts off. A source that had been cut off and only goes on by itself (`resumed` in `audio_stats_t`) gets it after 8 s without
+   music from the leader, or it would take over between two songs. If the source has set the volume before that, all get it (`adopt_volume()`).
 
 ## Measured with an Aria as leader
 
@@ -179,6 +183,8 @@ each stream).
 | 9 DIRECT, 10 BEACON | to everybody, without the router | see `sync_proto.h` and [link.md](link.md#low-delay-for-a-groups-line-in-and-usb) |
 | 11 GOT | to leader | next u32: one past the newest AUDIO that has arrived, 0 = none yet. Every 40 ms and after 10 packets, every 200 ms while nothing arrives |
 | 12 VOLUME | to follower | number u32 (never 0, a newer one is higher in its session), volume u8 (0 to 100), muted u8. The answer is a REPORT |
+| 13 LEAD | to follower | "the group is yours": count u8, then for each of 8 places address u32 (0 = the leader itself) and ID. Every 50 ms until there is a LED. The leader has ended its group before |
+| 14 LED | to leader | it leads now. Its HELLO makes the old one a follower. Without a LED in 2 s the old one has its group back |
 
 - Times are microseconds on the leader's clock, which may start anywhere but must not jump.
 - `frames` is the same for the whole session (at least 64) and the samples are at most

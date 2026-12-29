@@ -118,6 +118,8 @@ flutter install
   of silence. It runs at 24-bit, at 44.1 or 48 kHz as the computer
   picks (on a Mac: Audio MIDI Setup), and paces the computer to its own clock, so
   nothing is dropped or repeated to keep in step.
+- **Play to any speaker of a group** (AirPlay, DLNA, USB, line-in): the whole group plays it. To play something on one speaker only, take
+  it out of the group first.
 - **Volume in a group**: AirPlay, DLNA, a computer on USB and the touch points turn all speakers that play together up or
   down, when the music goes to the one that leads. The differences between them stay.
 - **Switching sources**: the newest source plays. When it ends and the one it interrupted

@@ -572,11 +572,11 @@ static int s_told_volume, s_told_mute;
 static uint32_t s_volume_seq, s_volume_session;   // of the last P_VOLUME
 
 // Plays something of its own, which the group's volume is not for
-static bool busy(void)
+static int busy(void)
 {
     audio_stats_t st;
     audio_get_stats(&st);
-    return st.source[0] && strcmp(st.source, "sync");
+    return !st.source[0] || !strcmp(st.source, "sync") ? 0 : st.resumed ? BUSY_RESUMED : BUSY_NEW;
 }
 
 static void take_volume(const volume_t *p)
@@ -589,6 +589,8 @@ static void take_volume(const volume_t *p)
     audio_set_mute(p->muted != 0);
 }
 
+static int s_told_busy;
+
 static void send_report(void)
 {
     sync_stats_t st;
@@ -599,7 +601,7 @@ static void send_report(void)
         .clock_error_us = st.clock_error_us, .rtt_min_us = st.rtt_min_us,
         .received = st.received, .recovered = st.recovered, .lost = st.lost, .late = st.late,
         .resend_requests = st.resend_requests, .resyncs = st.resyncs, .buffered_ms = st.buffered_ms,
-        .delay_ms = s_told_delay = output_delay_ms(), .busy = busy(),
+        .delay_ms = s_told_delay = output_delay_ms(), .busy = (uint8_t)(s_told_busy = busy()),
         .volume_seq = s_volume_session == S.id ? s_volume_seq : 0,
     };
     s_told_volume = audio_get_volume();
@@ -672,6 +674,11 @@ static void sync_task(void *arg)
                 next_time = next_report = next_got = now;
                 asked = sync_clock_ready(&S.clock) ? 45 : 0;
             }
+            if (h->type == P_LEAD && n >= (int)sizeof(lead_t) && h->session == S.id && from.sin_addr.s_addr == S.leader.sin_addr.s_addr) {
+                group_take(buf, S.leader.sin_addr.s_addr);   // it has left us before
+                hdr_t a;
+                send_leader(&a, sizeof(a), P_LED);
+            }
             if (S.open && h->session == S.id && from.sin_addr.s_addr == S.leader.sin_addr.s_addr) {
                 S.last_rx = now;
 #if CONFIG_ARIA_LOW_DELAY
@@ -729,9 +736,9 @@ static void sync_task(void *arg)
         }
         if (S.dec && S.any && !s_audio_id) begin_audio();
         if (now >= next_report || output_delay_ms() != s_told_delay ||   // the leader may have to send earlier
-            audio_get_volume() != s_told_volume || audio_get_mute() != s_told_mute) {
-            next_report = now + 1000000;
+            audio_get_volume() != s_told_volume || audio_get_mute() != s_told_mute || busy() != s_told_busy) {
             send_report();
+            next_report = now + (s_told_busy == BUSY_NEW ? 200000 : 1000000);   // it is to make us the leader
         }
         // Another source took the speaker: come back when it has finished.
         if (S.any && s_audio_id && !audio_stream_active(s_audio_id) && audio_stream_may_resume(s_audio_id)) {

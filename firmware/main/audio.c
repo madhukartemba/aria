@@ -225,6 +225,8 @@ static int32_t *s_track;         // stereo, in PSRAM
 static uint32_t s_track_line;    // whose
 static int64_t s_track_from, s_track_to;   // frames of the line that are in it
 static bool s_yields;
+static uint32_t s_allowed_ms;       // when audio_stream_may_resume() last said yes, 0 = never
+static bool s_resumed;
 
 static volatile bool s_paused, s_muted;
 static volatile uint64_t s_session_frames;   // frames of the current session played
@@ -862,6 +864,8 @@ uint32_t audio_stream_begin(const audio_stream_cfg_t *cfg)
     s_drift_correct = cfg->drift_correct;
     s_direct = cfg->direct && !s_tap_lead_ms;
     s_yields = cfg->yields;
+    s_resumed = s_allowed_ms && esp_log_timestamp() + 1 - s_allowed_ms < 500;   // + 1: see the | 1
+    s_allowed_ms = 0;
     s_render = cfg->render;
     s_near = cfg->near && cfg->render && !s_tap_lead_ms;
     s_format = cfg->format;
@@ -886,8 +890,10 @@ bool audio_stream_active(uint32_t id)
 bool audio_stream_may_resume(uint32_t id)
 {
     if (!id || id == s_session) return false;
-    if (s_yields && s_session && id == s_cut_off) return true;
-    return s_state == AUDIO_IDLE && esp_log_timestamp() - s_idle_since >= (id == s_cut_off ? 1000 : 3000);
+    const bool may = (s_yields && s_session && id == s_cut_off) ||
+                     (s_state == AUDIO_IDLE && esp_log_timestamp() - s_idle_since >= (id == s_cut_off ? 1000 : 3000));
+    if (may) s_allowed_ms = esp_log_timestamp() | 1;
+    return may;
 }
 
 void audio_stream_end(uint32_t id)
@@ -1092,6 +1098,7 @@ void audio_get_stats(audio_stats_t *out)
     out->last_source = s_source;
     out->quiet_ms = esp_log_timestamp() - s_last_loud;
     out->mixing = false;
+    out->resumed = s_resumed;
 #if CONFIG_ARIA_LINE_IN
     out->mixing = s_mix && s_rate <= AUDIO_CAPTURE_MAX_RATE;
 #endif
