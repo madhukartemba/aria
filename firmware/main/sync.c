@@ -682,7 +682,11 @@ static void sync_task(void *arg)
             if (S.open && h->session == S.id && from.sin_addr.s_addr == S.leader.sin_addr.s_addr) {
                 S.last_rx = now;
 #if CONFIG_ARIA_LOW_DELAY
-                if (h->type == P_HELLO && n >= (int)sizeof(audio_pkt_t) && (((audio_pkt_t *)buf)->flags & FLAG_LISTEN)) listen_direct();
+                if (h->type == P_HELLO && n >= (int)sizeof(audio_pkt_t)) {
+                    const bool low = ((audio_pkt_t *)buf)->flags & FLAG_LISTEN;
+                    if (low) listen_direct();
+                    group_note_low_delay(low);
+                }
 #endif
                 if (h->type == P_AUDIO && n >= (int)sizeof(audio_pkt_t)) {
                     on_audio((audio_pkt_t *)buf, n);

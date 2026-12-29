@@ -243,6 +243,7 @@ class _SpeakerCard extends StatelessWidget {
                 const SizedBox(height: 4)
               else ...[
                 Volumes(speakers, s),
+                GroupControls(speakers, s),
                 Together(speakers, s, unfolded: unfolded),
               ],
             ],

@@ -23,7 +23,7 @@ body{min-height:100vh}
 main{max-width:30rem;margin:0 auto;padding:calc(env(safe-area-inset-top) + 1rem) 1rem calc(env(safe-area-inset-bottom) + 2rem)}
 header{display:flex;align-items:center;gap:.75rem;margin:.25rem 0 1.25rem}
 .logo{width:2.25rem;height:2.25rem;border-radius:.7rem;background:#000;box-shadow:inset 0 0 0 1px #333;display:grid;place-items:center;flex:none}
-.logo svg{width:82%}
+.logo svg{width:66%}
 h1{font-size:1.45rem;margin:0;font-weight:700;letter-spacing:-.02em;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin:1.6rem .4rem .6rem;font-weight:600}
 .pill{font-size:.75rem;padding:.25rem .6rem;border-radius:99px;background:var(--card2);color:var(--dim);display:flex;align-items:center;gap:.35rem;white-space:nowrap}
@@ -109,7 +109,9 @@ input:focus{border-color:var(--ink)}
 .graph .node text{fill:var(--text);text-anchor:middle;font-weight:700;pointer-events:none}.graph .node.sel text{fill:var(--on)}.graph .node.off{opacity:.4}
 .graph.bypass .sum{opacity:.35}
 .bandhead{display:flex;align-items:center;gap:.6rem;margin-bottom:.4rem}.bandhead b{flex:1}
-select{font:inherit;color:var(--text);background:var(--card2);border:1px solid var(--line);border-radius:.7rem;padding:.45rem .6rem;outline:none}
+/* The browser's own arrow sticks to the edge, whatever the padding */
+select{font:inherit;color:var(--text);-webkit-appearance:none;appearance:none;border:1px solid var(--line);border-radius:.7rem;padding:.45rem 2.1rem .45rem .8rem;outline:none;
+  background:var(--card2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right .7rem center/1rem}
 .param{display:flex;align-items:center;gap:.6rem}.param label{width:2.6rem;color:var(--dim);font-size:.85rem}
 .param input[type=number]{width:5.4rem;font:inherit;font-size:.9rem;text-align:right;color:var(--text);background:var(--card2);border:1px solid var(--line);border-radius:.6rem;padding:.35rem .5rem;outline:none;-moz-appearance:textfield}
 .param input::-webkit-inner-spin-button{display:none}.param .u{width:1.4rem;color:var(--dim);font-size:.8rem}
@@ -226,8 +228,6 @@ a{color:var(--ink)}
       <label class="sw"><input type="checkbox" id="lineOn"><i></i></label></div>
     <div class="row" id="mixRow" hidden><span class="k">Always mix line-in<div class="sub" style="font-size:.8rem">Together with other music</div></span>
       <label class="sw"><input type="checkbox" id="mixOn"><i></i></label></div>
-    <div class="row" id="lowRow" hidden><span class="k" style="white-space:normal">Low delay in the group<div class="sub" style="font-size:.8rem;white-space:normal">Line-in and USB on all speakers after less than 0.1 s instead of 0.3, for films, games and instruments. Not while the phone plays along</div></span>
-      <label class="sw"><input type="checkbox" id="lowOn"><i></i></label></div>
     <div class="row" id="optRow" hidden><span class="k">Optical output<div class="sub" style="font-size:.8rem">The same sound, for a receiver</div></span>
       <label class="sw"><input type="checkbox" id="optOn"><i></i></label></div>
     <div class="row" id="dlyRow" style="flex-wrap:wrap" hidden><span class="k" style="flex:1 0 100%;white-space:normal">Output delay<div class="sub" style="font-size:.8rem;white-space:normal">Raise it if this speaker is behind the others in a group, for example through an Echo's line-in</div></span>
@@ -379,7 +379,7 @@ function render(s){
   $('#limRow').hidden=!s.volume_limit;if(s.volume_limit&&!limBusy)setLim(s.volume_limit);
   $('#allRow').hidden=!s.group;if(s.group&&!allBusy)setAll(s.group_volume);
   $('#optRow').hidden=s.optical===undefined;if(!optBusy)$('#optOn').checked=!!s.optical;
-  $('#lineRow').hidden=!s.linein;$('#mixRow').hidden=!s.linein||!s.linein.enabled;if(s.linein&&!lineBusy){$('#lineOn').checked=s.linein.enabled;$('#mixOn').checked=s.linein.mix;$('#lowOn').checked=!!s.linein.low}$('#lowRow').hidden=!s.linein||s.linein.low===undefined||!s.group;
+  $('#lineRow').hidden=!s.linein;$('#mixRow').hidden=!s.linein||!s.linein.enabled;if(s.linein&&!lineBusy){$('#lineOn').checked=s.linein.enabled;$('#mixOn').checked=s.linein.mix;}
 }
 const clock=ms=>{const t=Math.round(ms/1000),h=Math.floor(t/3600),m=Math.floor(t/60)%60,x=String(t%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+x:m+':'+x};
 function setSeek(v){const r=$('#seek');r.value=v;r.style.setProperty('--p',v/10+'%');$('#posT').textContent=clock(v/1000*S.control.dur_ms)}
@@ -505,7 +505,7 @@ let limT,allT;
 $('#lim').addEventListener('input',e=>{const v=+e.target.value;setLim(v);limBusy=1;clearTimeout(limT);limT=setTimeout(async()=>{try{await post('/api/limit?volume='+v)}catch(x){toast(x.message)}limBusy=0},120)});
 $('#all').addEventListener('input',e=>{const v=+e.target.value;setAll(v);allBusy=1;clearTimeout(allT);allT=setTimeout(async()=>{try{await post('/api/group?volume='+v)}catch(x){toast(x.message)}allBusy=0},120)});
 $('#optOn').onchange=async e=>{optBusy=1;try{await wait(e.target.parentNode,post('/api/optical?on='+(e.target.checked?1:0)))}catch(x){toast(x.message);e.target.checked=!e.target.checked}optBusy=0};
-for(const [id,q] of [['lineOn','linein?on'],['mixOn','linein?mix'],['lowOn','group?low']])$('#'+id).onchange=async e=>{lineBusy=1;try{await wait(e.target.parentNode,post('/api/'+q+'='+(e.target.checked?1:0)))}catch(x){toast(x.message);e.target.checked=!e.target.checked}lineBusy=0};
+for(const [id,q] of [['lineOn','linein?on'],['mixOn','linein?mix']])$('#'+id).onchange=async e=>{lineBusy=1;try{await wait(e.target.parentNode,post('/api/'+q+'='+(e.target.checked?1:0)))}catch(x){toast(x.message);e.target.checked=!e.target.checked}lineBusy=0};
 $('#chimeOn').onchange=async e=>{chimeBusy=1;try{await wait(e.target.parentNode,post('/api/chime?on='+(e.target.checked?1:0)))}catch(x){toast(x.message);e.target.checked=!e.target.checked}chimeBusy=0};
 let brightNew;   /* one request at a time, always with the latest value: the display follows the finger */
 $('#bright').addEventListener('input',async e=>{brightNew=+e.target.value;setBright(brightNew);if(brightBusy)return;brightBusy=1;

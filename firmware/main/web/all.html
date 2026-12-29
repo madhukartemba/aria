@@ -22,7 +22,7 @@ html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-
 main{max-width:74rem;margin:0 auto;padding:calc(env(safe-area-inset-top) + 1rem) 1rem calc(env(safe-area-inset-bottom) + 5rem)}
 header{display:flex;align-items:center;gap:.75rem;margin:.25rem 0 1.25rem}
 .logo{width:2.25rem;height:2.25rem;border-radius:.7rem;background:#000;box-shadow:inset 0 0 0 1px #333;display:grid;place-items:center;flex:none}
-.logo svg{width:82%}
+.logo svg{width:66%}
 h1{font-size:1.45rem;margin:0;font-weight:700;letter-spacing:-.02em;flex:1}
 button{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--ink);outline-offset:2px}
@@ -63,10 +63,16 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:1.4rem;hei
 input[type=range]::-moz-range-thumb{width:1.4rem;height:1.4rem;border:0;border-radius:50%;background:#fff;box-shadow:0 2px 8px #0006}
 input[type=range]:disabled{cursor:default}.muted input[type=range]{opacity:.45}
 .members{border-top:1px solid var(--line);margin-top:.8rem;padding-top:.5rem}
-.mem{display:grid;grid-template-columns:minmax(0,7rem) 1fr auto;align-items:center;gap:.5rem;margin-right:-.4rem}.mem .icon{color:var(--dim)}
-.mem .vol{margin:0}.mem input{height:2.1rem}
+.mem{display:grid;grid-template-columns:minmax(0,5.9rem) 1fr auto;align-items:center;gap:.4rem;margin-right:-.4rem}.mem .icon{color:var(--dim)}
+.mem .vol{margin:0;gap:.3rem}.mem .vol .icon{width:2rem;height:2rem}.mem .vol svg{width:1.15rem;height:1.15rem}.mem input{height:2.1rem}
 .mem a,.mem .n{color:inherit;text-decoration:none;font-size:.92rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mem a:hover{text-decoration:underline}
 .mem .note{font-size:.85rem;color:var(--dim)}
+.opts{display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.6rem}
+/* .on: outlined; .now: solid, it does something at this moment */
+.opt{display:flex;align-items:center;gap:.4rem;padding:.38rem .8rem .38rem .6rem;border-radius:99px;border:1px solid var(--line);background:none;cursor:pointer;font-size:.86rem;font-weight:600}
+.opt:hover{background:var(--card2)}.opt svg{width:1rem;height:1rem}.opt.on{border-color:var(--ink);box-shadow:inset 0 0 0 .5px var(--ink)}
+.opt.now,.opt.now:hover{background:var(--ink);color:var(--on)}.opt small:empty{display:none}.opt small{font-size:inherit;font-weight:400;font-variant-numeric:tabular-nums}
+#pick .row{display:block;width:100%;text-align:left;border:0;border-radius:.8rem;background:none;padding:.7rem;cursor:pointer}#pick .row:hover{background:var(--card2)}#pick .row.is{font-weight:700;background:var(--card2)}
 .with{display:flex;align-items:center;gap:.6rem;width:calc(100% + 1rem);margin:.7rem -.5rem -.5rem;padding:.55rem .5rem;border:0;border-radius:.8rem;background:none;cursor:pointer;color:var(--dim);font-size:.92rem;text-align:left}
 .with:hover{background:var(--card2)}.with span{flex:1}.with svg{width:1.1rem;height:1.1rem;transition:transform .2s}.with[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
 .ticks{margin:.5rem -.5rem -.4rem}
@@ -114,6 +120,7 @@ input[type=text]:focus{border-color:var(--ink)}
   <p class="note" id="eM"></p>
   <div class="btns"><button class="btn danger" type="button" id="eD">Delete</button><i></i><button class="btn ghost" type="button" id="eC">Cancel</button><button class="btn" id="eOk">Save</button></div>
 </form></dialog>
+<dialog id="pick"><h2 id="pT"></h2><p class="note" id="pM"></p><div id="pL"></div><div class="btns"><i></i><button class="btn ghost" type="button" id="pC">Cancel</button></div></dialog>
 <div id="toast" role="status"></div>
 
 <script>
@@ -128,6 +135,10 @@ const ICON={
  group:line+'<rect x="3" y="3" width="10" height="18" rx="2"/><circle cx="8" cy="14" r="2.5"/><path d="M8 7h.01M17 5h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-2"/></svg>',
  plus:line+'<path d="M12 5v14M5 12h14"/></svg>',
  dots:line+'<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg>',
+ bolt:line+'<path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>',
+ moon:line+'<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg>',
+ pair:line+'<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M3 12h18"/></svg>',
+ split:line+'<path d="M12 21v-8L5 6M12 13l7-7M5 11V6h5M19 11V6h-5"/></svg>',
  down:line+'<path d="M6 9l6 6 6-6"/></svg>',
  gear:line+'<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg>',
  play:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.9l12-7.2a1 1 0 0 0 0-1.8l-12-7.2A1 1 0 0 0 7 4.8z"/></svg>',
@@ -403,14 +414,46 @@ function makeCard(){
   c.with=el('button','with');c.with.type='button';c.with.innerHTML=ICON.group+'<span></span>'+ICON.down;
   c.with.onclick=()=>{c.open=!c.open;render()};
   c.list=el('div','ticks');
-  c.body.append(np,c.seek,c.ctl,c.vol,c.members,c.with,c.list);
+  makeOpts(c,S);
+  c.body.append(np,c.seek,c.ctl,c.vol,c.members,c.opts,c.with,c.list);
   c.away=el('div','sub','Not reachable. It may be off.');
   c.el.append(head,c.body,c.away);
   return c;
 }
+/* one of a few: list = [[text, what it does, it is so now]] */
+function pick(title,text,list){
+  const d=$('#pick');$('#pT').textContent=title;$('#pM').textContent=text;
+  $('#pL').replaceChildren(...list.filter(Boolean).map(([t,fn,is])=>{const b=el('button','row'+(is?' is':''),t);b.type='button';b.onclick=()=>{d.close();fn()};return b}));
+  $('#pC').onclick=()=>d.close();d.showModal();
+}
+/* What is for the whole group. */
+function makeOpts(c,S){
+  c.opts=el('div','opts');c.opt={};
+  const add=(k,ic,name,fn)=>{const b=el('button','opt');b.type='button';b.innerHTML=ICON[ic];b.append(el('span',null,name),el('small'));b.onclick=fn;c.opt[k]=b;c.opts.append(b)};
+  const run=async(k,fn)=>{const b=c.opt[k];if(b.busy)return;b.busy=true;b.classList.add('wait');try{await fn()}catch(e){toast(e.message)}await refreshAll();b.busy=false;b.classList.remove('wait')};
+  add('low','bolt','Low delay',()=>{const s=S(),on=!s.grp.low;run('low',async()=>{await post(s,'/api/group?low='+(on?1:0));if(on)toast('Line-in and USB are less than 0.1 s behind now instead of 0.3. Other music stays as it is')})});
+  add('sleep','moon','Sleep timer',()=>{const s=S(),set=m=>run('sleep',()=>post(S(),'/api/sleep?minutes='+m));
+    pick('Sleep timer','The music fades out and pauses after this time.',[s.st.sleep_s>0&&['Turn off',()=>set(0)],...[[15,'15 minutes'],[30,'30 minutes'],[45,'45 minutes'],[60,'1 hour'],[90,'1½ hours'],[120,'2 hours']].map(([m,t])=>[t,()=>set(m)])])});
+  add('pair','pair','Stereo pair',()=>{const[a,b]=c.team,on=paired(a,b),set=(x,y)=>run('pair',()=>Promise.all([post(a,'/api/channel?play='+x),post(b,'/api/channel?play='+y)]));
+    pick('Stereo pair','One speaker plays the left side of the music, the other the right.',[
+      [a.name+' left, '+b.name+' right',()=>set('left','right'),on&&a.st.channel==='left'],[b.name+' left, '+a.name+' right',()=>set('right','left'),on&&b.st.channel==='left'],
+      ['Off: both play both sides',()=>set('stereo','stereo'),a.st.channel==='stereo'&&b.st.channel==='stereo']])});
+  add('split','split','Separate',()=>run('split',()=>post(S(),'/api/group','')));
+}
+const paired=(a,b)=>[a,b].some(x=>x.st.channel==='left')&&[a,b].some(x=>x.st.channel==='right');
+function drawOpts(c,s,ms,team){
+  const g=s.grp;c.team=team;c.opts.hidden=!ms.length||!g;
+  if(c.opts.hidden)return;
+  const show=(k,on,now,note)=>{const b=c.opt[k];b.classList.toggle('on',on);b.classList.toggle('now',now);b.setAttribute('aria-pressed',on);set(b.children[2],note)};
+  const ms_={linein:60,usb:85}[s.st.source],now=!!g.low&&g.direct&&!!ms_;
+  c.opt.low.hidden=g.low===undefined;show('low',!!g.low,now,!g.low?'':now?ms_+' ms':g.direct?'ready':'waiting');
+  c.opt.low.title=!g.low?'For films, games and instruments: line-in and USB less than 0.1 s behind instead of 0.3':now?'Works: goes straight to the other speakers':g.direct?'On, for line-in and USB':'On, but not all speakers reach each other directly now';
+  const left=s.st.sleep_s;show('sleep',left>0,left>0,left>0?clock(left*1000):'');
+  const two=ms.length===1&&team.length===2&&team.every(x=>x.ok),on=two&&paired(...team);c.opt.pair.hidden=!two;show('pair',on,on,'');
+}
 function memberRow(c,key){
   const r={el:el('div','mem'),n:el('a')},S=()=>all.get(key);
-  r.vol=volume('Volume',v=>call(S().address,'/volume?level='+v));r.note=el('span','note');
+  r.vol=volume('Volume',v=>call(S().address,'/volume?level='+v),async on=>{const s=S();s.st.muted=on;render();await call(s.address,'/mute?on='+(on?1:0));await refresh(s)});r.note=el('span','note');
   r.set=gear();r.el.append(r.n,r.vol,r.note,r.set);c.mem.set(key,r);return r;
 }
 function drawCard(c,s,ms,by,taken){
@@ -441,6 +484,8 @@ function drawCard(c,s,ms,by,taken){
     if(c.members.children[i]!==r.el)c.members.insertBefore(r.el,c.members.children[i]||null);
   });
   for(const[key,r]of c.mem)if(!keep.has(key)){r.el.remove();c.mem.delete(key)}
+
+  drawOpts(c,s,ms,team);
 
   /* who else could */
   const mine=new Set(ms.length?team:[]),others=sorted().filter(x=>x!==s?x.ok||mine.has(x):ms.length>0);

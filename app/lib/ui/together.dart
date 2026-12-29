@@ -13,7 +13,7 @@ import 'settings_page.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-// What a card shows of the speakers that play together, as the website does (all.html). Nothing here says which of
+// What a card shows and does for the speakers that play together, as the website does (all.html). Nothing here says which of
 // them leads: that changes by itself, and nobody has to know.
 
 /// "Kitchen + Living Room", or "Bath + 3"
@@ -30,11 +30,6 @@ Future<void> speakerMenu(BuildContext context, Speakers speakers, Speaker s) => 
   choices: [
     Choice('Equalizer', () => _push(context, EqPage(s)), icon: Icons.tune_rounded),
     Choice('Settings', () => _push(context, SettingsPage(speakers, s)), icon: Icons.settings_outlined),
-    Choice(
-      s.muted ? 'Unmute' : 'Mute',
-      () => s.setMuted(!s.muted),
-      icon: s.muted ? Icons.volume_up_rounded : Icons.volume_off_rounded,
-    ),
     Choice('Rename', () => unawaited(rename(context, s)), icon: Icons.edit_outlined),
     Choice('Play a sound', () => unawaited(s.playSound()), icon: Icons.notifications_active_outlined),
   ],
@@ -82,6 +77,13 @@ class _Member extends StatelessWidget {
     final s = speaker;
     return _Line(
       name: s.name,
+      start: !s.reachable || !along
+          ? null
+          : IconButton(
+              tooltip: '${s.muted ? 'Unmute' : 'Mute'} ${s.name}',
+              onPressed: () => s.setMuted(!s.muted),
+              icon: Icon(s.muted ? Icons.volume_off_rounded : Icons.volume_up_rounded, size: 20),
+            ),
       end: IconButton(
         tooltip: 'More for ${s.name}',
         onPressed: s.reachable ? () => unawaited(speakerMenu(context, speakers, s)) : null,
@@ -120,22 +122,20 @@ class _Member extends StatelessWidget {
 }
 
 class _Line extends StatelessWidget {
-  const _Line({required this.name, required this.child, this.end});
+  const _Line({required this.name, required this.child, this.start, this.end});
 
   final String name;
   final Widget child;
-  final Widget? end;
+  final Widget? start, end;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(left: 12),
-    child: Row(
-      children: [
-        SizedBox(width: 92, child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis)),
-        Expanded(child: child),
-        SizedBox(width: 48, height: 48, child: end),
-      ],
-    ),
+  Widget build(BuildContext context) => Row(
+    children: [
+      SizedBox(width: 48, height: 48, child: start),
+      SizedBox(width: 86, child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis)),
+      Expanded(child: child),
+      SizedBox(width: 44, height: 48, child: end),
+    ],
   );
 }
 
@@ -175,11 +175,8 @@ class _TogetherState extends State<Together> {
   String? _changing;
   bool _to = false;
 
-  /// The low delay asked for, while the speaker is being told.
-  bool? _lowTo;
-
   static const _phonesKey = 'phone';
-  bool get _busy => _changing != null || _lowTo != null;
+  bool get _busy => _changing != null;
 
   Speakers get _speakers => widget.speakers;
   PhoneSpeaker get _phone => _speakers.phoneSpeaker;
@@ -191,12 +188,7 @@ class _TogetherState extends State<Together> {
     } on AriaException catch (e) {
       if (mounted) say(context, e.message);
     }
-    if (mounted) {
-      setState(() {
-        _changing = null;
-        _lowTo = null;
-      });
-    }
+    if (mounted) setState(() => _changing = null);
   }
 
   void _set(String address, bool on) {
@@ -238,25 +230,6 @@ class _TogetherState extends State<Together> {
       }),
     );
   }
-
-  void _setLow(bool on) {
-    if (_busy) return;
-    setState(() => _lowTo = on);
-    unawaited(
-      _do(() async {
-        final leader = _leader;
-        await leader.client.setLowDelay(on);
-        await leader.refreshAfterChange();
-      }),
-    );
-  }
-
-  String _lowNote(Group group, bool phone) => switch (group) {
-    Group(low: true) when phone => 'Not while this phone plays along',
-    Group(low: true, direct: true) => 'Line-in is about 60 ms behind, USB 85',
-    Group(low: true) => 'Not all speakers reach each other directly yet',
-    _ => 'For films, games and instruments: less than 0.1 s behind instead of 0.3',
-  };
 
   String _phoneNote(Speaker leader) {
     if (_changing == _phonesKey && _to) return 'Connecting…';
@@ -330,17 +303,6 @@ class _TogetherState extends State<Together> {
           padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
           child: Text('That is as many as can play together.', style: context.dim),
         ),
-      if (group?.low case final low? when count > 1) ...[
-        const Divider(height: 17, indent: 12, endIndent: 12),
-        SwitchListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-          secondary: _lowTo != null ? const Turning(size: 24) : const Icon(Icons.bolt_rounded),
-          title: const Text('Low delay for line-in and USB'),
-          subtitle: Text(_lowNote(group!, phone), style: context.dim),
-          value: _lowTo ?? low,
-          onChanged: _busy ? null : _setLow,
-        ),
-      ],
     ];
   }
 
@@ -381,6 +343,181 @@ class _TogetherState extends State<Together> {
           ),
           if (_open) ..._choices(leader),
         ],
+      ),
+    );
+  }
+}
+
+/// Turns [by] and all that play along off after a time.
+Future<void> chooseSleep(BuildContext context, Speaker by) => choose(
+  context,
+  title: 'Sleep timer',
+  text: 'The music fades out and pauses after this time.',
+  choices: [
+    if ((by.status?.sleep ?? Duration.zero) > Duration.zero)
+      Choice('Turn off', () => by.setSleep(0), icon: Icons.close_rounded),
+    for (final (minutes, text) in const [
+      (15, '15 minutes'),
+      (30, '30 minutes'),
+      (45, '45 minutes'),
+      (60, '1 hour'),
+      (90, '1½ hours'),
+      (120, '2 hours'),
+    ])
+      Choice(text, () => by.setSleep(minutes)),
+  ],
+);
+
+/// What is for the whole group of [speaker]. Nothing if it plays alone.
+class GroupControls extends StatefulWidget {
+  const GroupControls(this.speakers, this.speaker, {super.key});
+
+  final Speakers speakers;
+  final Speaker speaker;
+
+  @override
+  State<GroupControls> createState() => _GroupControlsState();
+}
+
+class _GroupControlsState extends State<GroupControls> {
+  /// The one that has been pressed, while the speakers are being told.
+  String? _busy;
+
+  Speakers get _speakers => widget.speakers;
+  Speaker get _leader => _speakers.leaderOf(widget.speaker) ?? widget.speaker;
+
+  Future<void> _do(String what, Future<void> Function() change) async {
+    if (_busy != null) return;
+    setState(() => _busy = what);
+    try {
+      await change();
+    } on AriaException catch (e) {
+      if (mounted) say(context, e.message);
+    }
+    if (mounted) setState(() => _busy = null);
+  }
+
+  /// Solid only while it does something, so that one sees whether it works.
+  Widget _chip(
+    String name,
+    IconData icon, {
+    required VoidCallback onTap,
+    bool on = false,
+    bool now = false,
+    String? note,
+  }) {
+    final colour = now ? context.colours.onPrimary : context.colours.onSurface;
+    return Semantics(
+      toggled: on,
+      child: FilterChip(
+        avatar: _busy == name ? Turning(size: null, colour: colour) : Icon(icon, size: 18, color: colour),
+        label: Text(note == null ? name : '$name · $note'),
+        selected: now,
+        side: on ? BorderSide(color: context.colours.primary, width: 1.5) : null,
+        onSelected: (_) => onTap(),
+      ),
+    );
+  }
+
+  Widget _low(Speaker leader, Group group) {
+    final on = group.low!, source = leader.status?.activeSource;
+    final ms = source == 'linein'
+        ? 60
+        : source == 'usb'
+        ? 85
+        : null;
+    final now = on && group.direct && ms != null;
+    return _chip(
+      'Low delay',
+      Icons.bolt_rounded,
+      on: on,
+      now: now,
+      note: !on
+          ? null
+          : now
+          ? '$ms ms'
+          : group.direct
+          ? 'ready'
+          : 'waiting',
+      onTap: () => _do('Low delay', () async {
+        await leader.client.setLowDelay(!on);
+        await leader.refreshAfterChange();
+        if (!mounted || on) return;
+        say(
+          context,
+          _speakers.phoneSpeaker.playsWith(leader)
+              ? 'Low delay waits until this phone does not play along any more'
+              : 'Line-in and USB are less than 0.1 s behind now instead of 0.3. Other music stays as it is',
+        );
+      }),
+    );
+  }
+
+  Widget _stereo(Speaker a, Speaker b) {
+    final on = {a.channel, b.channel}.containsAll(const ['left', 'right']);
+    void pair(String one, String two) {
+      a.setChannel(one);
+      b.setChannel(two);
+    }
+
+    return _chip(
+      'Stereo pair',
+      Icons.compare_arrows_rounded,
+      on: on,
+      now: on,
+      onTap: () => choose(
+        context,
+        title: 'Stereo pair',
+        text: 'One speaker plays the left side of the music, the other the right.',
+        choices: [
+          for (final (l, r, one, two) in [(a, b, 'left', 'right'), (b, a, 'right', 'left')])
+            Choice(
+              '${l.name} left, ${r.name} right',
+              () => pair(one, two),
+              icon: Icons.speaker_group_rounded,
+              chosen: on && l.channel == 'left',
+            ),
+          Choice(
+            'Off: both play both sides',
+            () => pair('stereo', 'stereo'),
+            icon: Icons.close_rounded,
+            chosen: a.channel == 'stereo' && b.channel == 'stereo',
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final leader = _leader, count = leader.status?.group ?? 0, all = _speakers.together(leader), group = leader.group;
+    if (count == 0 || !leader.reachable) return const SizedBox(width: double.infinity);
+    final sleep = leader.status?.sleep;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Wrap(
+          spacing: 8,
+          children: [
+            if (group?.low != null) _low(leader, group!),
+            if (sleep != null)
+              _chip(
+                'Sleep timer',
+                Icons.bedtime_outlined,
+                on: sleep > Duration.zero,
+                now: sleep > Duration.zero,
+                note: sleep > Duration.zero ? clock(sleep) : null,
+                onTap: () => unawaited(chooseSleep(context, leader)),
+              ),
+            if (all case [final a, final b] when count == 1 && a.channel != null && b.channel != null) _stereo(a, b),
+            _chip(
+              'Separate',
+              Icons.call_split_rounded,
+              onTap: () => unawaited(_do('Separate', () => _speakers.separate(leader))),
+            ),
+          ],
+        ),
       ),
     );
   }

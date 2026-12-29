@@ -268,7 +268,7 @@ class Speaker:
             "usb": {"enabled": True, "state": "streaming" if src == "usb" else "idle", "host": "macos" if src == "usb" else ""},
             "sleep_s": math.ceil(max(self.sleep_at - time.time(), 0)) if self.sleep_at else 0,
             "live": {"active": False, "delay_ms": 0.0},
-            "linein": {"enabled": self.line_in, "mix": self.mix, "state": "waiting" if self.line_in else "off", "level_db": -80.0, "low": self.low, "delay_ms": 0.0},
+            "linein": {"enabled": self.line_in, "mix": self.mix, "state": "waiting" if self.line_in else "off", "level_db": -80.0, "delay_ms": 0.0},
             "optical": self.optical, "optical_gaps": 0,
             "chime": self.chime, "eq": self.eq["on"],
             "display": {"present": True, "brightness": self.brightness},
@@ -301,6 +301,7 @@ class Speaker:
         for address in members:
             if Speaker.at(address):
                 Speaker.at(address).leader = (self, me)     # the newest leader wins
+                Speaker.at(address).low = self.low
         return self.group_json()
 
     @classmethod
@@ -461,7 +462,9 @@ class Handler(BaseHTTPRequestHandler):
                 return s.group_json()
             if integer("low", -1) < 0:
                 return s.set_group(body, self.headers["Host"])
-            s.low = integer("low") > 0
+            for o in [s, *map(Speaker.at, s.group)]:         # it is the group's, whoever leads
+                if o:
+                    o.low = integer("low") > 0
             return s.group_json()
 
         def linein():

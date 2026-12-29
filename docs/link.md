@@ -68,8 +68,8 @@ every time; with Opus 11 of 13 times, and right twice.
 
 ## Low delay for a group's line-in and USB
 
-Works on two S3-PRO since 2026-12-28. Off by default: **Low delay** in the app's "Play together" and in the web app's settings (both
-once there is a group), or `POST /api/group?low=1` on the leader.
+Works on two S3-PRO since 2026-12-28. Off by default: **Low delay** on the group's card in the app and on the website, or
+`POST /api/group?low=1` on the leader. It belongs to the group: the others learn it from HELLO and keep it if one of them leads later.
 
 - Only line-in and USB, the sources for which it matters (`cfg.direct` and `cfg.low` in `audio.h`). Reports and the rest stay on the
   router. DLNA and AirPlay have seconds of buffer of their own; the phone's sound has 80 ms of Android's and would go through the air twice.

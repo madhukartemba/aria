@@ -21,3 +21,4 @@ esp_err_t sync_start(void);
 void sync_get_stats(sync_stats_t *out);
 // The leader makes this speaker the leader, since it plays something of its own (group.c). `packet`: a lead_t
 void group_take(const void *packet, uint32_t old_leader);
+void group_note_low_delay(bool on);   // what the leader has set (group_set_low_delay())

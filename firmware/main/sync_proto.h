@@ -31,7 +31,7 @@ typedef struct __attribute__((packed)) {   // HELLO (no samples) and AUDIO
     uint32_t rate;
     uint16_t frames;    // per packet, the same for the whole session
     uint8_t format;
-    uint8_t flags;      // FLAG_AGAIN; in a HELLO FLAG_LISTEN: tell me whether you hear my P_BEACONs
+    uint8_t flags;      // FLAG_AGAIN; in a HELLO FLAG_LISTEN: the group's low delay is on, so tell me whether you hear my P_BEACONs
     int64_t play_at;    // leader's clock, us: when the first frame is to be heard
     uint8_t pcm[];      // stereo, s16le or s24le
 } audio_pkt_t;
@@ -58,6 +58,7 @@ typedef struct __attribute__((packed)) {
     hdr_t h;
     uint8_t n;
     struct __attribute__((packed)) { uint32_t ip; char id[12]; } m[LEAD_MAX];   // ip 0: the leader itself; id: may be all 0
+    uint32_t sleep_s;       // left of the group's sleep timer, 0 = off
 } lead_t;
 typedef struct __attribute__((packed)) { hdr_t h; int64_t at; } probe_t;
 typedef struct __attribute__((packed)) {

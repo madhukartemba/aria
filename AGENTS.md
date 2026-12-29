@@ -196,7 +196,7 @@ since senders may keep streaming silence while paused.
 
 `sleep_set(minutes)`; `sleep_s` in `/status` is the time left. The last 30 s fade with `audio_set_fade` (not the volume
 setting, which stays), then it pauses through `transport.c`; a source that cannot be paused is muted until it ends. In a
-group the others get the audio already faded (`fade()` in `group.c`).
+group the others get the audio already faded (`fade()` in `group.c`); if another one leads, the time left goes there (`sleep_set_s()`).
 
 ### Display (`display.c`, `screen/`)
 
@@ -250,6 +250,10 @@ group the others get the audio already faded (`fade()` in `group.c`).
   - If a speaker that leads goes to another group or is taken out, the others stay together under a new one (`stayTogether()`).
   - If only the speaker that joins has music, that goes on on all of them, so it leads (`lead()`, `Speakers.join()`). While music comes in at a speaker it cannot be
     taken out, since the music would go with it: the tick says so.
+  - What is set for a group belongs to the group, not to a speaker, and its controls are on the group's card (`GroupControls`, `makeOpts()`): low delay, sleep timer,
+    stereo pair (two speakers), separate. It must survive another one leading: every follower learns and keeps low delay from HELLO (`group_note_low_delay()`), the
+    sleep timer moves along in LEAD. Low delay is filled with its milliseconds only while it works (line-in or USB plays and `direct`); otherwise it is
+    outlined, with "ready" or "waiting" (not all speakers reach each other directly).
   - Status answers are of different ages. Two speakers that follow or lead each other are one group in which the lead has just changed (`together()`, `leaderOf()`).
 - `saved_groups.c`: the list of saved groups, the same on every speaker. Speakers do not talk to each other about it: the page and the app read all lists, take the newest
   (highest `rev`, then the greater text) and write it to those that are behind.
@@ -273,7 +277,7 @@ group the others get the audio already faded (`fade()` in `group.c`).
   background). A speaker is recognized by its `id` from `/status`; with older firmware by address, then by name.
 - Groups: `Speakers.regroup()` first makes other leaders give up the speakers it wants, since one speaker cannot follow two.
   `leaderOf()` matches `sync.leader` with the addresses in the list, `together()` are all of a group. `ui/together.dart` has what the list and the page of a group share:
-  `Volumes` (of all, then of each) and `Together` (who plays along, this phone, low delay). The rules are under Groups above; this phone's `leader` moves along (`_followPhone()`).
+  `Volumes` (of all, then of each, with a mute button), `GroupControls` (what is set for the group) and `Together` (who plays along, this phone). The rules are under Groups above; this phone's `leader` moves along (`_followPhone()`).
   Saved groups (`saved_group.dart`, `ui/saved_groups.dart`, `Speakers.startGroup()`) hold speaker IDs. The speakers keep them (`Speakers.syncGroups()`); the preferences have the last list and what no speaker has yet.
   The fakes really group; as they share one address, theirs has the port as well (`10.0.2.2:8081`).
 - `speaker.dart`: one speaker; `Dragged` sends the newest value of a slider and hides older answers.

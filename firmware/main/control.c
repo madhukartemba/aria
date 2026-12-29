@@ -266,14 +266,8 @@ static esp_err_t status_get(httpd_req_t *req)
     char linein[192] = "";
 #if CONFIG_ARIA_LINE_IN
     snprintf(linein, sizeof(linein), "\"linein\":{\"enabled\":%s,\"mix\":%s,\"state\":\"%s\",\"level_db\":%.1f,"
-#if CONFIG_ARIA_LOW_DELAY
-             "\"low\":%s,"
-#endif
              "\"delay_ms\":%.1f},",
              linein_enabled() ? "true" : "false", linein_mix() ? "true" : "false", linein_state(), linein_level(),
-#if CONFIG_ARIA_LOW_DELAY
-             group_low_delay() ? "true" : "false",
-#endif
              linein_delay_ms());
 #endif
 #if CONFIG_ARIA_OPTICAL

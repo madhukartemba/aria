@@ -30,6 +30,7 @@
 #include "net.h"
 #include "nvs.h"
 #include "output_delay.h"
+#include "sleep.h"
 #include "sdkconfig.h"
 #include "sync.h"
 #include "sync_proto.h"
@@ -196,7 +197,11 @@ static void save(void *arg)
     xSemaphoreGive(s_mx);
     nvs_handle_t h;
     if (nvs_open("group", NVS_READWRITE, &h) != ESP_OK) return;
-    if (nvs_set_str(h, "members", text) != ESP_OK || nvs_commit(h) != ESP_OK) {
+    esp_err_t err = nvs_set_str(h, "members", text);
+#if CONFIG_ARIA_LOW_DELAY
+    if (err == ESP_OK) err = nvs_set_u8(h, "low", s_low);
+#endif
+    if (err != ESP_OK || nvs_commit(h) != ESP_OK) {
         ESP_LOGW(TAG, "could not save the group");
     }
     nvs_close(h);
@@ -385,9 +390,11 @@ void group_set_mute(bool mute)
     if (s_task) xTaskNotifyGive(s_task);
 }
 
-bool group_low_delay(void)
+void group_note_low_delay(bool on)
 {
-    return s_low;
+    if (!s_task || s_n || s_low == on) return;
+    s_low = on;
+    save_soon();
 }
 
 esp_err_t group_set_low_delay(bool on)
@@ -497,6 +504,7 @@ void group_take(const void *packet, uint32_t old_leader)
     }
     const int64_t now = esp_timer_get_time();
     ESP_LOGI(TAG, "the group is ours, because of what plays here");
+    if (p.sleep_s) sleep_set_s(p.sleep_s < SLEEP_MAX_MIN * 60 ? (int)p.sleep_s : SLEEP_MAX_MIN * 60);
     set_members(want, n);
     xSemaphoreTake(s_mx, portMAX_DELAY);
     const int own = audio_get_volume();
@@ -1046,6 +1054,7 @@ static void give_away(const member_t *heir, int64_t now)
     s_heir.n = s_n;
     s_heir.until = now + HEIR_US;
     s_heir.ip = heir->ip;
+    p->sleep_s = sleep_left_s();
     memcpy(p->m[p->n++].id, name_id(), 12);
     for (int i = 0; i < s_n && p->n < LEAD_MAX; i++) {
         if (&s_m[i] == heir || !s_m[i].ip) continue;
@@ -1071,7 +1080,10 @@ static bool heir_leads(const uint8_t *buf, int n, const struct sockaddr_in *from
 {
     const hdr_t *h = (const hdr_t *)buf;
     if (n < (int)sizeof(hdr_t) || h->type != P_LED) return false;
-    if (from->sin_addr.s_addr == s_heir.ip && h->session == s_heir.p.h.session) s_heir.ip = 0;
+    if (from->sin_addr.s_addr == s_heir.ip && h->session == s_heir.p.h.session) {
+        s_heir.ip = 0;
+        sleep_set_s(0);           // the new one has it
+    }
     return true;
 }
 

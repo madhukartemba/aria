@@ -18,7 +18,7 @@ esp_err_t group_start(void);
 esp_err_t group_set(const char *list, char *err, size_t err_size);
 int group_count(void);
 // Line-in straight to the others instead of over the router, if all of them hear it (docs/link.md). Kept in NVS.
-bool group_low_delay(void);
+// It is the group's: those that play along take it over from the leader, for when one of them leads.
 esp_err_t group_set_low_delay(bool on);
 // {"id":"...","max":4,"low":the setting,"direct":it is in use,
 //  "volume":of the group,"muted",

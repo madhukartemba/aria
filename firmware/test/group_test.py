@@ -18,7 +18,7 @@ lwip/sockets.h mdns.h name.h net.h nvs.h sdkconfig.h soc/i2s_struct.h""".split()
 def build(tmp, *extra):
     src = os.path.join(tmp, "src")     # copies, so that "name.h" and "net.h" can be stubs as well
     os.makedirs(src)
-    for f in "audio.c audio.h sync.c sync.h sync_core.c sync_core.h sync_proto.h group.c group.h eq.h leds.h output_delay.h direct.h link_codec.c link_codec.h".split():
+    for f in "audio.c audio.h sync.c sync.h sync_core.c sync_core.h sync_proto.h group.c group.h sleep.h eq.h leds.h output_delay.h direct.h link_codec.c link_codec.h".split():
         shutil.copy(os.path.join(MAIN, f), src)
     for s in STUBS:
         path = os.path.join(src, s)
@@ -653,6 +653,24 @@ def handover(t):
         here, there = there, here
 
 
+def options(t):
+    """Low delay and the sleep timer are the group's: another leader has them as well."""
+    a, b, c = t.group([10, -12, 25])
+    for x in (b, c): x.tell("lead")
+    low = lambda: [json.loads(x.ask("json"))["low"] for x in (a, b, c)]
+    a.tell("low 1")
+    a.tell("sleep 100")
+    time.sleep(2)
+    t.check(low() == [True] * 3, f"all know about the low delay: {low()}")
+    c.tell("play 44100 16 pull 0 300 30 20000000")
+    time.sleep(3)
+    left = [x.stats()["sleep"] for x in (a, b, c)]
+    t.check(len(json.loads(c.ask("json"))["members"]) == 2 and left[:2] == [0, 0] and 90 <= left[2] <= 97, f"the timer goes on with the new leader: {left}")
+    c.tell("low 0")
+    time.sleep(2)
+    t.check(low() == [False] * 3, f"off everywhere: {low()}")
+
+
 def pair(t):
     """A stereo pair, and the sleep timer's fade for all."""
     a, b, c = t.group([14, -21, 9])
@@ -695,7 +713,7 @@ def pair(t):
     t.check(near(got := four(a, 112, 125), (.5, 0, 0, .5)), f"speaker 1 alone plays both: {got}")
 
 
-TESTS = [airplay, hires, seek, usb, join, restart, resume, unread, vanish, freeze, jam, longjam, delay, low, usblow, lowoff, volume, take, handover, pair]
+TESTS = [airplay, hires, seek, usb, join, restart, resume, unread, vanish, freeze, jam, longjam, delay, low, usblow, lowoff, volume, take, handover, options, pair]
 
 
 def main():

@@ -332,6 +332,17 @@ class Speakers extends ChangeNotifier {
     await _askAll();
   }
 
+  /// Ends the group of [s]: each of them is on its own again.
+  Future<void> separate(Speaker s) async {
+    final leader = leaderOf(s) ?? s, phone = phoneSpeaker.playsWith(leader);
+    await leader.client.setGroup(const []);
+    if (phone) {
+      await phoneSpeaker.stop();
+      await phoneLeaves();
+    }
+    await _askAll();
+  }
+
   /// Without this phone if it has stopped, although the leader does not know yet.
   Future<Set<String>> _membersOf(Speaker leader) async => {
     for (final m in (await leader.client.group()).members)

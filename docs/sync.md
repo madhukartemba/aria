@@ -7,7 +7,7 @@ it goes through the home router.
 Every Aria can lead and follow. `POST /api/group` on one of them, with the IP addresses of up
 to four others as the body, makes these play whatever the first one plays: AirPlay, DLNA, USB
 or TCP. An empty body ends the group. `GET /api/group` shows who is there. The phone app
-does this with **Play together** on a speaker's page; the web app cannot yet.
+and the website do this with **Play on other speakers too** on a speaker's card.
 
 ```bash
 curl --data-binary '192.168.0.51 192.168.0.52' http://192.168.0.50/api/group
@@ -172,7 +172,7 @@ each stream).
 
 | Type | Direction | Fields after the header |
 | --- | --- | --- |
-| 1 HELLO | to follower | As AUDIO, without samples: lets followers learn the clock before the audio |
+| 1 HELLO | to follower | As AUDIO, without samples: lets followers learn the clock before the audio, and whether the group has a low delay (`FLAG_LISTEN`) |
 | 2 AUDIO | to follower | seq u32 (from 0), rate u32, frames u16, format u8 (1 = s16, 2 = s24), flags u8 (bit 0: sent again), play_at i64, samples (stereo) |
 | 3 END | to follower | seq u32: one past the last packet; 0 = stop now |
 | 4 TIME_REQ | to leader | t1 i64 |
@@ -183,7 +183,7 @@ each stream).
 | 9 DIRECT, 10 BEACON | to everybody, without the router | see `sync_proto.h` and [link.md](link.md#low-delay-for-a-groups-line-in-and-usb) |
 | 11 GOT | to leader | next u32: one past the newest AUDIO that has arrived, 0 = none yet. Every 40 ms and after 10 packets, every 200 ms while nothing arrives |
 | 12 VOLUME | to follower | number u32 (never 0, a newer one is higher in its session), volume u8 (0 to 100), muted u8. The answer is a REPORT |
-| 13 LEAD | to follower | "the group is yours": count u8, then for each of 8 places address u32 (0 = the leader itself) and ID. Every 50 ms until there is a LED. The leader has ended its group before |
+| 13 LEAD | to follower | "the group is yours": count u8, then for each of 8 places address u32 (0 = the leader itself) and ID. At the end the seconds left of the sleep timer u32 (0 = off). Every 50 ms until there is a LED. The leader has ended its group before |
 | 14 LED | to leader | it leads now. Its HELLO makes the old one a follower. Without a LED in 2 s the old one has its group back |
 
 - Times are microseconds on the leader's clock, which may start anywhere but must not jump.

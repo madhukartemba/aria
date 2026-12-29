@@ -64,17 +64,18 @@ class _SpeakerPageState extends State<SpeakerPage> {
       child: Column(
         children: [
           Volumes(widget.speakers, _s),
+          GroupControls(widget.speakers, _s),
           Together(widget.speakers, _speaker, onLeft: (stays) => setState(() => _speaker = stays)),
         ],
       ),
     ),
   );
 
-  /// The others stop with the one that has the music, so the timer is that one's.
+  /// Of a group it is in GroupControls.
   List<Widget> _sleep() {
     final by = _s;
     final left = by.status?.sleep;
-    if (left == null) return const [];
+    if (left == null || (by.status?.group ?? 0) > 0) return const [];
     final on = left > Duration.zero;
     return [
       const SizedBox(height: 12),
@@ -91,23 +92,7 @@ class _SpeakerPageState extends State<SpeakerPage> {
               const Icon(Icons.chevron_right_rounded),
             ],
           ),
-          onTap: () => choose(
-            context,
-            title: 'Sleep timer',
-            text: 'The music fades out and pauses after this time.',
-            choices: [
-              if (on) Choice('Turn off', () => by.setSleep(0), icon: Icons.close_rounded),
-              for (final (minutes, text) in const [
-                (15, '15 minutes'),
-                (30, '30 minutes'),
-                (45, '45 minutes'),
-                (60, '1 hour'),
-                (90, '1½ hours'),
-                (120, '2 hours'),
-              ])
-                Choice(text, () => by.setSleep(minutes)),
-            ],
-          ),
+          onTap: () => chooseSleep(context, by),
         ),
       ),
     ];

@@ -72,14 +72,16 @@ An Android app (7.0 or newer) that finds every Aria on the Wi-Fi by itself:
   play together, another one ends it, holding one changes it. If one of them plays something already, that goes on.
   The speakers keep them, so every phone and the page for all speakers have the same ones
 - playing together: "Play on other speakers too" on a card, then tick them (up to five in a group). One slider and a mute button for all,
-  and a slider for each. Music that one of them plays goes on, on all of them. To take a speaker from another group, just tick it; the others there stay together
+  and the same for each. Music that one of them plays goes on, on all of them. To take a speaker from another group, just tick it; the others there stay together
 - a stereo pair: one speaker plays the left side, another the right, when they play together (alone, each plays both); or mono
 - a volume limit for each speaker
 - this phone in the group too: it plays along in time, at its own volume, also with the screen off (Android 8 or newer)
+- on a group's card also what is set for the whole group: low delay, sleep timer, stereo pair (two speakers) and Separate
 - sleep timer: the music fades out, on all speakers of a group, and pauses
 - output delay: for a speaker that is late in a group because of what is connected to it (an Echo's line-in, a TV)
 - line-in and optical output: on or off, and whether line-in is mixed into other music
-- low delay for line-in and USB in a group: about 60 and 85 ms instead of 280, for films, games and instruments
+- low delay for line-in and USB in a group: about 60 and 85 ms instead of 280, for films, games and instruments. Its button on
+  the group's card is filled and shows the delay while it works; "ready" waits for such sound, "waiting" for speakers that do not reach each other
 - playing this phone's sound: what YouTube Music and other apps play is heard on Aria, half a second later, or with "Low delay" about 0.15 s later (for videos; a Wi-Fi that hangs is heard then)
   (Android 10 or newer; some apps do not allow it). Its notification has the speaker's volume, or in a group that of all speakers, and Stop, so the app can stay closed
 - rename a speaker: tap its name, or hold it in the list (in a group: the sliders sign beside it)
@@ -133,8 +135,8 @@ flutter install
   `curl --data-binary @ParametricEQ.txt http://aria.local/api/eq`. "Automatic level"
   lowers the volume just enough that boosts don't distort. When off, audio passes through
   untouched.
-- **Website**: `http://aria.local/` in any browser at home, on a computer or a phone, for all speakers at once: what plays where, volume, who
-  plays together, and saved groups ("Bedroom", "Everywhere"), which are the same in the phone app. The sliders sign opens one speaker's
+- **Website**: `http://aria.local/` in any browser at home, on a computer or a phone, for all speakers at once: what plays where, volume and mute, who
+  plays together, low delay, sleep timer and stereo pair of a group, and saved groups ("Bedroom", "Everywhere"), which are the same in the phone app. The sliders sign opens one speaker's
   equalizer and settings. It does not matter which speakers are on: one of them hosts the website, one that is idle and has a good reception if
   possible, and if it is switched off another takes over within a quarter of a minute (at once if it only restarts). A speaker's own address
   (`http://living-room.local/`) leads there; its IP address shows the same website, for devices that cannot find names with `.local`.

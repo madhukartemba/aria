@@ -101,17 +101,23 @@ static void sleep_task(void *arg)
 
 void sleep_set(int minutes)
 {
-    if (minutes < 0) minutes = 0;
-    if (minutes > SLEEP_MAX_MIN) minutes = SLEEP_MAX_MIN;
+    sleep_set_s(minutes < 0 ? 0 : minutes > SLEEP_MAX_MIN ? SLEEP_MAX_MIN * 60 : minutes * 60);
+}
+
+void sleep_set_s(int seconds)
+{
+    static bool made;            // the web server's task and those of a group call this
     portENTER_CRITICAL(&s_mux);
-    s_end = minutes ? esp_timer_get_time() + minutes * 60000000LL : 0;
+    s_end = seconds ? esp_timer_get_time() + seconds * 1000000LL : 0;
+    const bool make = seconds && !made;
+    if (make) made = true;
     portEXIT_CRITICAL(&s_mux);
-    // Only the web server's task calls this. The task never writes flash.
-    if (!s_task && minutes &&
-        xTaskCreatePinnedToCoreWithCaps(sleep_task, "sleep", 6144, NULL, 4, &s_task, 0, MALLOC_CAP_SPIRAM) != pdPASS) {
+    // The task never writes flash.
+    if (make && xTaskCreatePinnedToCoreWithCaps(sleep_task, "sleep", 6144, NULL, 4, &s_task, 0, MALLOC_CAP_SPIRAM) != pdPASS) {
         s_task = NULL;
         portENTER_CRITICAL(&s_mux);
         s_end = 0;
+        made = false;
         portEXIT_CRITICAL(&s_mux);
         return;
     }

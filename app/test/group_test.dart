@@ -168,7 +168,10 @@ void main() {
       expect((g.low, g.direct, g.members.length), (true, true, 1));
       // Another choice of speakers does not change it.
       expect((await speakers.regroup(living, {})).low, isTrue);
+      await speakers.regroup(living, {kitchen.address});
+      expect((await kitchen.client.group()).low, isTrue); // it is the group's
       expect((await living.client.setLowDelay(false)).low, isFalse);
+      expect((await kitchen.client.group()).low, isFalse);
       expect(Group.fromJson(const {'max': 4}).low, isNull); // older firmware
     });
 
@@ -330,12 +333,22 @@ void main() {
     // What has the music cannot go.
     expect(t.widget<CheckboxListTile>(tick('Living Room')).onChanged, isNull);
 
-    final low = find.widgetWithText(SwitchListTile, 'Low delay for line-in and USB');
-    await until(() => shown(low));
-    await t.ensureVisible(low);
+    // What is for the whole group is on the card as well.
+    Finder chip(String text) => find.widgetWithText(FilterChip, text);
+    bool solid(String text) => t.widget<FilterChip>(chip(text)).selected;
+    await t.tap(chip('Low delay'));
+    await until(() => shown(chip('Low delay · ready')));
+    expect(solid('Low delay · ready'), isFalse); // DLNA does not go that way
+    await t.tap(chip('Sleep timer'));
     await settle();
-    await t.tap(low);
-    await until(() => shown('Line-in is about 60 ms behind, USB 85'));
+    await t.tap(find.text('30 minutes'));
+    await until(() => shown(find.textContaining('Sleep timer · ')));
+    await settle();
+    await t.tap(chip('Stereo pair'));
+    await settle();
+    await t.tap(find.text('Living Room left, Kitchen right'));
+    await until(() => living.status!.channel == 'left' && kitchen.status!.channel == 'right' && solid('Stereo pair'));
+    await settle();
 
     // The slider for all keeps the difference between them.
     living.setVolume(60);
@@ -385,8 +398,10 @@ void main() {
     await t.tap(find.byTooltip('More for Kitchen'));
     await settle();
     expect(find.widgetWithText(Choice, 'Rename'), findsOneWidget);
-    await t.tap(find.widgetWithText(Choice, 'Mute'));
-    await until(() => kitchen.muted && !living.muted);
+    await t.tapAt(const Offset(200, 60)); // beside it
+    await settle();
+    await t.tap(find.byTooltip('Mute Kitchen'));
+    await until(() => kitchen.status!.muted && !living.muted && shown(find.byTooltip('Unmute Kitchen')));
     await settle();
     await t.pageBack();
     await until(() => shown('Speakers') && !shown('Sleep timer'));
@@ -394,9 +409,24 @@ void main() {
 
     // Taken out again.
     await t.ensureVisible(tick('Kitchen'));
+    await settle();
     await t.tap(tick('Kitchen'));
     await until(() => !shown('Kitchen + Living Room') && speakers.together(living).length == 1);
     expect(speakers.together(bath), [bath]);
+
+    // All at once.
+    await t.runAsync(() async {
+      final a = fake.client(0);
+      await a.setGroup([kitchen.address, bath.address]);
+      a.close();
+    });
+    await until(() => shown('Bath + 2'));
+    expect(chip('Stereo pair'), findsNothing); // of three
+    await settle();
+    await t.ensureVisible(chip('Separate'));
+    await settle();
+    await t.tap(chip('Separate'));
+    await until(() => !shown('Bath + 2') && speakers.together(bath).length == 1);
 
     await t.pumpWidget(const SizedBox());
     speakers.hide();

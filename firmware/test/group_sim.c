@@ -529,6 +529,9 @@ bool direct_send(const uint8_t *data, int len)
 
 static volatile int s_delay_ms;
 int output_delay_ms(void) { return s_delay_ms; }
+static double s_sleep_end;
+void sleep_set_s(int seconds) { s_sleep_end = seconds ? pc_us() + seconds * 1e6 : 0; }
+int sleep_left_s(void) { return s_sleep_end > pc_us() ? (int)((s_sleep_end - pc_us()) / 1e6 + 1) : 0; }
 
 // ---- the rest of the firmware -------------------------------------------------------------------------
 
@@ -680,9 +683,9 @@ int main(int argc, char **argv)
             sync_get_stats(&s);
             printf("{\"state\":\"%s\",\"source\":\"%s\",\"buffered_ms\":%u,\"target_ms\":%u,\"underruns\":%u,\"drops\":%u,"
                    "\"rate\":%u,\"bits\":%d,\"leader\":\"%s\",\"error_us\":%d,\"received\":%u,\"recovered\":%u,\"lost\":%u,\"late\":%u,\"resyncs\":%u,"
-                   "\"volume\":%d,\"muted\":%d}\n",
+                   "\"volume\":%d,\"muted\":%d,\"sleep\":%d}\n",
                    audio_state_name(a.state), a.source, a.buffered_ms, a.target_ms, a.underruns,
-                   a.drift_drops + a.drift_repeats, (unsigned)a.sample_rate, a.bits, s.leader, s.error_us, s.received, s.recovered, s.lost, s.late, s.resyncs, a.volume, a.muted);
+                   a.drift_drops + a.drift_repeats, (unsigned)a.sample_rate, a.bits, s.leader, s.error_us, s.received, s.recovered, s.lost, s.late, s.resyncs, a.volume, a.muted, sleep_left_s());
         } else if (!strcmp(what, "sent")) {   // speaker: how many packets with audio it was sent
             printf("%d\n", s_audio_to[atoi(rest) & 0xff]);
         } else if (!strcmp(what, "freeze")) {   // speaker, ms: the Wi-Fi to it stands still
@@ -759,6 +762,8 @@ int main(int argc, char **argv)
             audio_set_volume_limit(atoi(rest));
         } else if (!strcmp(what, "channel")) {
             audio_set_channel(atoi(rest));
+        } else if (!strcmp(what, "sleep")) {
+            sleep_set_s(atoi(rest));
         } else if (!strcmp(what, "fade")) {
             audio_set_fade(atof(rest));
         } else if (!strcmp(what, "volume")) {
