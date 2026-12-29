@@ -96,7 +96,12 @@ void main() {
     await until(t, () => shown(find.text('+5.0 dB')));
     await t.pumpWidget(const SizedBox());
     speakers.hide();
-    await t.pump(const Duration(seconds: 12)); // until the unused connection is closed
+    // Requests still under way finish, then the unused connections close.
+    for (var i = 0; i < 10; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    await t.pump(const Duration(seconds: 12));
   });
 
   testWidgets('light, dark or as the phone, and remembered', (t) async {
