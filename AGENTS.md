@@ -227,7 +227,7 @@ group the others get the audio already faded (`fade()` in `group.c`); if another
 ### Networking and control
 
 - `net.c`: Wi-Fi station with credentials from NVS (`wifi`/`ssid`,`pass`) or Kconfig.
-  After 45 s offline it opens an open AP `Aria-Setup-XXXX` (APSTA) with a captive DNS
+  It never stops trying to connect. After five minutes offline (at once without credentials) it opens an open AP `Aria-Setup-XXXX` (APSTA) with a captive DNS
   (`captive.c`) and the web app's setup wizard; it closes 60 s after connecting.
   `net_set_wifi` tries a new network and reverts to the previous one on failure, saving
   only on success. mDNS: `<hostname>.local`, where the hostname follows the speaker's name

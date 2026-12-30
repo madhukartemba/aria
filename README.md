@@ -48,7 +48,7 @@ Names, ports and features are in `idf.py menuconfig` under "Aria".
 
 ## First-time setup
 
-With no Wi-Fi set up (or if it can't reach its network for 45 s), Aria opens an open
+With no Wi-Fi set up (or if it can't reach its network for five minutes), Aria opens an open
 Wi-Fi network called **Aria-Setup-XXXX**. Join it with a phone: the setup page opens on
 its own (or go to `http://192.168.4.1/`). Name the speaker, pick your Wi-Fi, enter the
 password. Aria saves the network once it has joined, and the setup network closes a
