@@ -64,7 +64,7 @@ cp "$OUT/release.txt" firmware/release.txt
 git add firmware/release.txt
 git commit -qm "Firmware $VERSION"
 git push -q origin main
-git fetch -q --tags origin   # or the next build here calls itself older than this release, and speakers with it go back to that
+git fetch -q origin tag "$TAG"   # or the next build here calls itself older than this release, and speakers with it go back to that
 for _ in $(seq 40); do   # GitHub keeps the old one for up to five minutes
     curl -fsL "https://raw.githubusercontent.com/$REPO/main/firmware/release.txt" | cmp -s - firmware/release.txt && { echo "  speakers find it"; exit 0; }
     sleep 10
