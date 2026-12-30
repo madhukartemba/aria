@@ -138,6 +138,7 @@ def hostname(name):
 
 class Speaker:
     join_seconds = 3.0
+    weak = []
     kind = "fake"                           # added to the announced name
     running = {}                            # by port
     address = ""                            # "" = whatever the computer has
@@ -374,7 +375,7 @@ class Speaker:
             on = state == "playing"
             members.append({"address": address, "id": other.id if other else "", "state": state,
                             "error_us": 12 if on else 0, "buffered_ms": 200 if on else 0, "recovered": 0, "lost": 0,
-                            "volume": other.volume if other else -1})
+                            "coded": on and self.source != "idle" and other.name in self.weak, "volume": other.volume if other else -1})
         return {"id": self.id, "max": 4, "low": self.low, "volume": self.group_volume(), "muted": self.muted,
                 "direct": self.low and bool(members) and all(m["state"] != "away" for m in members), "members": members}
 
@@ -609,9 +610,11 @@ def main():
     ap.add_argument("--join-seconds", type=float, default=3, help="how long joining a Wi-Fi network takes")
     ap.add_argument("--update", metavar="X.Y.Z", default="", help="there is this new firmware; the speakers have 1.0.0")
     ap.add_argument("--update-fails", action="store_true", help="it does not work, and they go back")
+    ap.add_argument("--weak", metavar="NAME", action="append", default=[], help="the Wi-Fi to this one is weak: in a group it gets compressed sound")
     ap.add_argument("--stream", metavar="FILE", help="the first speaker takes raw sound on TCP 7777 and writes it to this file")
     args = ap.parse_args()
     Speaker.join_seconds = args.join_seconds
+    Speaker.weak = args.weak
     Speaker.release, Speaker.release_fails = args.update, args.update_fails
     signal.signal(signal.SIGTERM, signal.default_int_handler)   # so that the announcements end too
     running = []

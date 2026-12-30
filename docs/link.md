@@ -46,7 +46,7 @@ Not tested yet: greater distances, walls, more than two speakers.
 
 ## The codec
 
-`firmware/main/link_codec.c`: 5 ms of stereo at 48 kHz in 230 bytes (about 370 kbit/s), so that four copies of every
+`firmware/main/link_codec.c` (over the router it is for speakers that are [hard to reach](sync.md#how-a-leader-does-it-groupc)): 5 ms of stereo at 48 kHz in 230 bytes (about 370 kbit/s), so that four copies of every
 piece fit into packets of 950 bytes. Plain C, float, tested on a PC with `firmware/test/codec_test.c`.
 
 - MDCT of 240 samples with 120 samples of overlap: 5 ms plus 2.5 ms of delay. At 44.1 kHz a packet is 5.4 ms.

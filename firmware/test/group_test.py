@@ -18,7 +18,7 @@ lwip/sockets.h mdns.h name.h net.h nvs.h sdkconfig.h soc/i2s_struct.h""".split()
 def build(tmp, *extra):
     src = os.path.join(tmp, "src")     # copies, so that "name.h" and "net.h" can be stubs as well
     os.makedirs(src)
-    for f in "audio.c audio.h sync.c sync.h sync_core.c sync_core.h sync_proto.h group.c group.h sleep.h eq.h leds.h output_delay.h direct.h link_codec.c link_codec.h".split():
+    for f in "audio.c audio.h sync.c sync.h sync_core.c sync_core.h sync_proto.h group.c group.h sleep.h eq.h leds.h output_delay.h direct.h link_codec.c link_codec.h stretch.c stretch.h".split():
         shutil.copy(os.path.join(MAIN, f), src)
     for s in STUBS:
         path = os.path.join(src, s)
@@ -28,7 +28,7 @@ def build(tmp, *extra):
     exe = os.path.join(tmp, "group_sim")
     subprocess.run(["cc", "-std=gnu11", "-O2", "-g", "-Wall", "-Wno-unknown-warning-option", "-Wno-format", "-D_GNU_SOURCE",
                     "-I", src, "-I", HERE, os.path.join(HERE, "group_sim.c"),
-                    *(os.path.join(src, f) for f in ("audio.c", "sync.c", "sync_core.c", "group.c", "link_codec.c")),
+                    *(os.path.join(src, f) for f in ("audio.c", "sync.c", "sync_core.c", "group.c", "link_codec.c", "stretch.c")),
                     *extra, "-lm", "-lpthread", "-o", exe], check=True)
     return exe
 
@@ -449,7 +449,7 @@ def waves(speaker):
     return out
 
 
-def same_waves(t, a, others, first, last):
+def same_waves(t, a, others, first, last, limit_us=300):
     """Whether the others play what `a` does, at the same time. `others`: (speaker, how much earlier, us);
     from the tenth of a second `first` after its beginning to `last`"""
     wa = waves(a)
@@ -463,7 +463,7 @@ def same_waves(t, a, others, first, last):
             fine, rough = turn(0, 1000), turn(1, 330)
             errors.append(fine if abs(rough - fine) < 300 else rough)
             rest.append(max(0.0, w[k][3]))
-        t.check(seen > (last - first) * 5 // 8 and max(map(abs, errors), default=1e9) < 300,
+        t.check(seen > (last - first) * 5 // 8 and max(map(abs, errors), default=1e9) < limit_us,
                 f"speaker {x.no}: at most {max(errors, key=abs, default=0):+.0f} us off in {seen} tenths of a second")
         good = sorted(rest)[len(rest) * 8 // 10] if rest else 1
         t.check(good < 0.25 * 1e-3, f"speaker {x.no}: noise {10 * math.log10(good / 0.25 + 1e-12):.0f} dB")
@@ -546,6 +546,43 @@ def lowoff(t):
     time.sleep(8)
     on = json.loads(a.ask("json"))
     t.check(on["direct"] and all(m["direct"] and m["state"] == "playing" for m in on["members"]), f"directly again: {on}")
+
+
+def narrow(t, rate=48000):
+    """The Wi-Fi to one speaker gets too narrow for the original: it gets coded sound, in time and without a gap. The other
+    one does not. Then there is room again."""
+    a, b, c = t.group([14, -21, 9], loss=0.3)
+    for x in (a, b, c):
+        x.tell("wave")
+        x.tell("coded 1")
+    time.sleep(1)
+    a.tell(f"line {rate}")
+    coded = lambda: [m["coded"] for m in json.loads(a.ask("json"))["members"]]
+    time.sleep(5)
+    t.check(coded() == [False, False], "original for both")
+    a.tell("narrow 2 1300")
+    time.sleep(4)
+    t.check(coded() == [True, rate > 48000], f"coded for the one that needs it, at 96 kHz for all: {coded()}")
+    before = b.stats()
+    time.sleep(12)               # meanwhile it finds out that there is still no room
+    after = b.stats()
+    t.check(after["lost"] <= before["lost"] and after["resyncs"] <= before["resyncs"] and coded()[0], f"no gaps with it: {before}, {after}")
+    a.tell("narrow 2 0")
+    for _ in range(80):
+        time.sleep(0.5)
+        if not any(coded()): break
+    if rate == 48000: t.check(coded() == [False, False], "the original again")   # at 96 kHz a PC's own hiccups look like no room
+    time.sleep(3)
+    end = b.stats()
+    t.check(end["lost"] <= after["lost"] and end["resyncs"] <= after["resyncs"], f"no gap there either: {end}")
+    t.check(c.stats()["lost"] == 0, f"the other one did not notice: {c.stats()}")
+    for x in t.speakers: x.quit()
+    same_waves(t, a, ((b, 0), (c, 0)), 100, 200, 1000)   # what is on its way holds up the questions about the time
+
+
+def narrow96(t):
+    """The same at 96 kHz, which needs three times as much."""
+    narrow(t, 96000)
 
 
 def volume(t):
@@ -716,7 +753,7 @@ def pair(t):
     t.check(near(got := four(a, 112, 125), (.5, 0, 0, .5)), f"speaker 1 alone plays both: {got}")
 
 
-TESTS = [airplay, hires, seek, usb, join, restart, resume, unread, vanish, freeze, jam, longjam, delay, low, usblow, lowoff, volume, take, handover, options, pair]
+TESTS = [airplay, hires, seek, usb, join, restart, resume, unread, vanish, freeze, jam, longjam, delay, low, usblow, lowoff, narrow, narrow96, volume, take, handover, options, pair]
 
 
 def main():
@@ -739,7 +776,7 @@ def main():
     awake = shutil.which("caffeinate")   # a Mac that goes to sleep stops all speakers
     awake = awake and subprocess.Popen([awake, "-i", "-w", str(os.getpid())])
     for alone in False, True:   # coding needs the computer, the others mostly wait
-        threads = [threading.Thread(target=one, args=ft) for ft in run if (ft[0] in (low, usblow, lowoff)) == alone]
+        threads = [threading.Thread(target=one, args=ft) for ft in run if (ft[0] in (low, usblow, lowoff, narrow, narrow96)) == alone]
         for th in threads:
             th.start()
             if alone: th.join()

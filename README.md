@@ -77,6 +77,8 @@ An Android app (7.0 or newer) that finds every Aria on the Wi-Fi by itself:
 - a stereo pair: one speaker plays the left side, another the right, when they play together (alone, each plays both); or mono
 - a volume limit for each speaker
 - this phone in the group too: it plays along in time, at its own volume, also with the screen off (Android 8 or newer)
+- weak Wi-Fi in a group: a speaker or phone that it does not reach well gets compressed sound for as long as that lasts, all others the original.
+  The card says so ("compressed for Kitchen")
 - on a group's card also what is set for the whole group: low delay, sleep timer, stereo pair (two speakers) and Separate
 - sleep timer: the music fades out, on all speakers of a group, and pauses
 - output delay: for a speaker that is late in a group because of what is connected to it (an Echo's line-in, a TV)

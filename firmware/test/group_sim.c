@@ -358,6 +358,7 @@ static flying_t *s_air;
 static pthread_mutex_t s_air_m = PTHREAD_MUTEX_INITIALIZER;
 static volatile bool s_cut;   // off the network
 static volatile double s_frozen[256];   // until then nothing gets there, by the last byte of the address
+static volatile double s_narrow[256];   // kbit/s that get there, 0 = all; what waits longer than 0.4 s is thrown away
 static volatile double s_slow[256];     // us that everything takes longer to there
 static volatile int s_audio_to[256];   // packets with audio, by the last byte of the address
 
@@ -376,6 +377,8 @@ int sim_bind(int fd, const struct sockaddr *a, socklen_t len)
     return bind(fd, (struct sockaddr *)&r, sizeof(r));
 }
 
+static volatile bool s_takes_coded;     // most tests put numbers into the samples, which only the original keeps
+
 ssize_t sim_sendto(int fd, const void *buf, size_t len, int flags, const struct sockaddr *to, socklen_t tolen)
 {
     const struct sockaddr_in *a = (const struct sockaddr_in *)to;
@@ -389,10 +392,21 @@ ssize_t sim_sendto(int fd, const void *buf, size_t len, int flags, const struct 
     if (thaw[host] != s_frozen[host]) queued[host] = thaw[host] = s_frozen[host];
     f->at += s_slow[host];
     if (f->at < queued[host]) f->at = queued[host] += 30;
+    static double busy[256];                // for the bytes of all before it
+    if (s_narrow[host]) {
+        const double from = busy[host] > pc_us() ? busy[host] : pc_us();
+        if (from > pc_us() + 400000) {
+            free(f);
+            return len;
+        }
+        busy[host] = from + (len + 60) * 8000.0 / s_narrow[host];
+        if (f->at < busy[host]) f->at = busy[host];
+    }
     f->fd = fd;
     f->port = s_base + 4 * (ntohl(a->sin_addr.s_addr) & 0xff) + (ntohs(a->sin_port) == CONFIG_ARIA_SYNC_PORT ? 0 : 1);
     f->len = len;
     memcpy(f->data, buf, len);
+    if (f->data[3] == P_REPORT && !s_takes_coded) ((report_t *)f->data)->coded = 0;
     pthread_mutex_lock(&s_air_m);
     flying_t **p = &s_air;
     while (*p && (*p)->at < f->at) p = &(*p)->next;
@@ -696,6 +710,12 @@ int main(int argc, char **argv)
             int to = 0, ms = 0;
             sscanf(rest, "%d %d", &to, &ms);
             s_slow[to & 0xff] = ms * 1e3;
+        } else if (!strcmp(what, "coded")) {
+            s_takes_coded = atoi(rest);
+        } else if (!strcmp(what, "narrow")) {   // speaker, kbit/s: no more gets there
+            int to = 0, kbps = 0;
+            sscanf(rest, "%d %d", &to, &kbps);
+            s_narrow[to & 0xff] = kbps;
         } else if (!strcmp(what, "saved")) {
             for (char *c = s_nvs; *c; c++) putchar(*c == '\n' ? '|' : *c);
             putchar('\n');

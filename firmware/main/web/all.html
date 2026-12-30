@@ -581,7 +581,10 @@ function drawCard(c,s,ms,by,taken){
   set(c.name,names.length>2?names[0]+' + '+(names.length-1):names.join(' + '));c.name.title=names.join(' + ');
   const on=playing(s),k=s.st.control||{},[a,b,d]=nowPlaying(s);
   c.el.classList.toggle('playing',on);set(c.src,a);set(c.title,b);c.title.title=b;set(c.sub,d);
-  set(c.info,sound(s.st));c.info.hidden=!c.info.textContent;
+  const weak=ms.filter(x=>x.m&&x.m.coded).map(x=>x.s?x.s.name:'a phone');
+  set(c.info,[sound(s.st),weak.length&&'compressed for '+(weak.length>1?weak.length+' speakers':weak[0])].filter(Boolean).join(' · '));
+  c.info.title=weak.length?'The Wi-Fi to '+words(weak)+' is weak right now. With compressed sound it plays on without gaps; the original comes back by itself':'';
+ c.info.hidden=!c.info.textContent;
   c.ctl.hidden=!k.source;c.prev.disabled=!k.prev;c.next.disabled=!k.next;
   const m=on?'pause':'play';if(c.play.dataset.m!==m){c.play.dataset.m=m;c.play.innerHTML=ICON[m];c.play.setAttribute('aria-label',on?'Pause':'Play')}
   for(const[b,x]of[[c.prev,'prev'],[c.play,'playpause'],[c.next,'next']])b.classList.toggle('wait',!!s.doing&&s.doing.x===x);

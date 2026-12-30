@@ -296,6 +296,12 @@ class Speakers extends ChangeNotifier {
     }
   }
 
+  /// Who gets the sound of [leader]'s group compressed, since the Wi-Fi there does not carry more right now.
+  List<String> weak(Speaker leader) => [
+    for (final m in leader.group?.members ?? const <GroupMember>[])
+      if (m.coded) phoneSpeaker.isMember(m) ? 'this phone' : member(m)?.name ?? 'a phone',
+  ];
+
   /// The speaker a member of a group is, if it is in the list.
   Speaker? member(GroupMember m) => _withId(m.id) ?? _all.where((s) => s.address == m.address).firstOrNull;
 

@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { P_HELLO = 1, P_AUDIO, P_END, P_TIME_REQ, P_TIME_RESP, P_RESEND, P_REPORT, P_PROBE, P_DIRECT, P_BEACON, P_GOT, P_VOLUME, P_LEAD, P_LED };
+enum { P_HELLO = 1, P_AUDIO, P_END, P_TIME_REQ, P_TIME_RESP, P_RESEND, P_REPORT, P_PROBE, P_DIRECT, P_BEACON, P_GOT, P_VOLUME, P_LEAD, P_LED, P_CODED };
 enum { FMT_S16 = 1, FMT_S24 = 2, FMT_CODED = 3 };
 enum { FLAG_AGAIN = 1, FLAG_LISTEN = 2 };
 enum { BUSY_NEW = 1, BUSY_RESUMED = 2 };
@@ -35,6 +35,15 @@ typedef struct __attribute__((packed)) {   // HELLO (no samples) and AUDIO
     int64_t play_at;    // leader's clock, us: when the first frame is to be heard
     uint8_t pcm[];      // stereo, s16le or s24le
 } audio_pkt_t;
+
+// Instead of the AUDIO packets with the same sound, for one that is hard to reach (stretch.h): STRETCH_FRAMES / frames of them
+typedef struct __attribute__((packed)) {
+    hdr_t h;
+    uint32_t seq;       // of the first one, a multiple of their number
+    int64_t play_at;    // its time
+    uint8_t flags;      // FLAG_AGAIN
+    uint8_t data[];
+} coded_pkt_t;
 
 typedef struct __attribute__((packed)) { hdr_t h; uint32_t seq; } end_pkt_t;   // seq: one past the last
 typedef struct __attribute__((packed)) { hdr_t h; int64_t t1; } time_req_t;
@@ -83,7 +92,8 @@ typedef struct __attribute__((packed)) {
     uint8_t muted;
     uint8_t busy;       // plays something of its own: BUSY_NEW, or BUSY_RESUMED if that had only been cut off
     uint32_t volume_seq;   // the last P_VOLUME of this session, 0 = none
+    uint8_t coded;      // it understands CODED
 } report_t;
 #define REPORT_MIN offsetof(report_t, id)
 #define REPORT_WITH_ID offsetof(report_t, delay_ms)
-#define REPORT_WITH_VOLUME sizeof(report_t)
+#define REPORT_WITH_VOLUME offsetof(report_t, coded)

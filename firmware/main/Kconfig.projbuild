@@ -118,6 +118,11 @@ menu "Aria"
         depends on ARIA_SYNC
         default n
 
+    config ARIA_CODED_ALWAYS
+        bool "Development: send coded sound to all speakers of a group, as if they were hard to reach"
+        depends on ARIA_SYNC
+        default n
+
     config ARIA_I2S_BCK_GPIO
         int "I2S BCK GPIO (PCM5102 BCK)"
         default 37 if IDF_TARGET_ESP32S31

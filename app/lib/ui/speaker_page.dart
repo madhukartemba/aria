@@ -210,7 +210,7 @@ class _SpeakerPageState extends State<SpeakerPage> {
                     style: TextStyle(color: context.colours.error),
                   ),
                 ),
-              _NowPlaying(_s),
+              _NowPlaying(_s, widget.speakers.weak(_s)),
               const SizedBox(height: 12),
               _volume(),
               const SizedBox(height: 12),
@@ -241,14 +241,15 @@ class _SpeakerPageState extends State<SpeakerPage> {
 }
 
 class _NowPlaying extends StatelessWidget {
-  const _NowPlaying(this.speaker);
+  const _NowPlaying(this.speaker, this.weak);
 
   final Speaker speaker;
+  final List<String> weak;
 
   @override
   Widget build(BuildContext context) {
     final s = speaker, status = s.status, d = describe(s), c = status?.controls;
-    final sound = soundOf(status);
+    final sound = soundOf(status, weak);
     return Card(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 32, 20, 24),

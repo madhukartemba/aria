@@ -396,8 +396,8 @@ class Speaker extends ChangeNotifier {
   }
 }
 
-/// What is known about the sound that plays, in the words of the web app.
-String soundOf(Status? s) {
+/// What is known about the sound that plays, in the words of the web app. [weak]: Speakers.weak()
+String soundOf(Status? s, [List<String> weak = const []]) {
   if (s == null || s.source.isEmpty) return '';
   final khz = s.sampleRate / 1000;
   return [
@@ -407,6 +407,7 @@ String soundOf(Status? s) {
     if (s.bits > 0) '${s.bits}-bit',
     if (s.kbps > 0) '${s.kbps} kbps',
     if (s.heardAfter > 0) '${s.heardAfter} ms delay',
+    if (weak.isNotEmpty) 'compressed for ${weak.length > 1 ? '${weak.length} speakers' : weak.first}',
   ].join('  ·  ');
 }
 

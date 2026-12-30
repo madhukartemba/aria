@@ -21,16 +21,31 @@ void main() {
   late Speakers speakers;
   late List<Speaker> s;
 
-  Future<void> start(List<String> which) async {
+  Future<void> start(List<String> which, [List<String> options = const []]) async {
     HttpOverrides.global = null;
     SharedPreferences.setMockInitialValues({});
     speakers = Speakers(await SharedPreferences.getInstance());
-    fake = await FakeSpeakers.start(which);
+    fake = await FakeSpeakers.start(which, options);
     s = [for (final p in fake.ports) await speakers.add('127.0.0.1:$p')];
   }
 
   Future<void> ask() => Future.wait([for (final x in s) x.refresh()]);
   Future<List<String>> members(Speaker x) async => [for (final m in (await x.client.group()).members) m.address];
+
+  test('says who gets compressed sound', () async {
+    await start(['Living Room=dlna', 'Kitchen=idle', 'Bath=idle'], ['--weak', 'Kitchen']);
+    addTearDown(() {
+      fake.stop();
+      speakers.dispose();
+    });
+    final [living, kitchen, bath] = s;
+    expect(speakers.weak(living), isEmpty);
+    await speakers.regroup(living, {kitchen.address, bath.address});
+    await ask();
+    expect(speakers.weak(living), ['Kitchen']);
+    expect(soundOf(living.status, speakers.weak(living)), endsWith('  ·  compressed for Kitchen'));
+    expect(soundOf(living.status, ['Kitchen', 'this phone']), endsWith('compressed for 2 speakers'));
+  });
 
   group('regrouping', () {
     setUp(() => start(['Living Room=dlna', 'Kitchen=idle', 'Bath=airplay', 'Garden=idle']));

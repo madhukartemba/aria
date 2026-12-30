@@ -30,6 +30,7 @@
 #define CONFIG_ARIA_I2S_WS_GPIO 5
 #define CONFIG_ARIA_I2S_DOUT_GPIO 6
 #define CONFIG_ARIA_DAC_MUTE_GPIO 48
+#define CALM_US 5000000   // group.c: a minute is too long for a test
 
 // ---- errors, log, memory --------------------------------------------------------------------
 typedef int esp_err_t;

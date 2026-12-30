@@ -118,6 +118,17 @@ interrupted either; the follower joins once it is free.
    follower plays something of its own (`busy`), the leader gives the group away. Not for what a speaker was playing when it came into the group,
    which our audio cuts off. A source that had been cut off and only goes on by itself (`resumed` in `audio_stats_t`) gets it after 8 s without
    music from the leader, or it would take over between two songs. The volume that the source sets then, before, during or after the change, is the group's: everybody gets their share once they can take it, the old leader when it has stopped its own music (`settle()`).
+12. **Coded sound for who is hard to reach** (CODED, `struggles()`, `calm()`, `code_task()`; `stretch.c` around the codec of [link.md](link.md)).
+   Everybody gets the original, until sound is missing at a speaker or phone, or a packet has twice in 10 s taken more than 0.1 s. That one
+   then gets 0.5 Mbit/s instead of 1.4 (44.1 kHz/16-bit) to 4.6 (96 kHz/24-bit), in a half to a sixth of the packets. Above 48 kHz all go together,
+   since mostly it is the leader's own Wi-Fi that has too much to carry.
+   - A packet has 15 ms and can be decoded without any other. The follower turns it into the same packets that it would have got (`on_coded()`), so asking
+     again, timing and playing are as always, and it can change with every packet.
+   - After a minute without trouble the original is tried: it is sent as well, first every fourth part of it, then more, for 8 s, to one speaker at a
+     time. So trying cannot be heard. If packets are slow three times, or sound is missing, the next try is after 2 minutes, then 4, up to 16.
+   - Above 48 kHz every second sample is sent and the rest worked out again, so nothing above 20 kHz is left.
+   - It is not for a Wi-Fi that stands still: nothing gets through then, coded or not, and after 0.2 s there is a gap.
+   - `members[].coded` in `/api/group`; the group's card says "compressed for Kitchen". `CONFIG_ARIA_CODED_ALWAYS` is for measuring.
 
 ## Measured with an Aria as leader
 
@@ -138,6 +149,23 @@ How many followers (`ARIA_GROUP_MAX`, 4 unless changed): simulated ones on one M
 5 GHz Wi-Fi, the leader on 2.4 GHz with 20 MHz, CD quality over TCP, 8 to 14 s each. With 8
 nothing was lost, with 9 and 10 up to 2 %, and from 11 on none of them played and the leader's own
 music broke off. Followers on 2.4 GHz share the air with the leader, so expect fewer.
+
+Three speakers at home (2.4 GHz, 2026-12-30), DLNA:
+
+| Music | Original | Coded |
+| --- | --- | --- |
+| 44.1 kHz/16-bit | nothing lost in 170 s | nothing lost in 40 s |
+| 96 kHz/24-bit | the leader's own buffer ran empty; about a second of sound lost in the first 7 s | nothing lost in 175 s; it took over after 0.6 s |
+
+Load of the S3 with coded sound, of one core each:
+
+| | Leader: coding (core 1) | Leader: core 0 in all | Follower: receiving and decoding (core 0) |
+| --- | --- | --- | --- |
+| 44.1 kHz FLAC or MP3 | 23 % | 50 % | 20 % |
+| 96 kHz/24-bit FLAC | 43 % | 99 % | 35 % |
+
+The equalizer is on core 1 as well: ten bands at 96 kHz (53 %) and coding are more than it can do, and the others then lose a lot. The
+original does not get through to two speakers at 96 kHz either.
 
 ## Measured with a computer as leader (one speaker)
 
@@ -185,10 +213,11 @@ each stream).
 | 12 VOLUME | to follower | number u32 (never 0, a newer one is higher in its session), volume u8 (0 to 100), muted u8. The answer is a REPORT |
 | 13 LEAD | to follower | "the group is yours": count u8, then for each of 8 places address u32 (0 = the leader itself) and ID. At the end the seconds left of the sleep timer u32 (0 = off). Every 50 ms until there is a LED. The leader has ended its group before |
 | 14 LED | to leader | it leads now. Its HELLO makes the old one a follower. Without a LED in 2 s the old one has its group back |
+| 15 CODED | to follower | instead of the 2 to 6 AUDIO packets with the same sound, if its REPORT says that it understands them (`coded`): seq u32 of the first (a multiple of their number), play_at i64, flags u8 (bit 0: sent again), then 4 pieces, or 5 above 48 kHz: each its length u8 and its bytes (`stretch.h`) |
 
 - Times are microseconds on the leader's clock, which may start anywhere but must not jump.
 - `frames` is the same for the whole session (at least 64) and the samples are at most
-  1440 bytes: 352 frames for s16, 240 for s24. Rates from 8 to 96 kHz.
+  1440 bytes: 360 frames for s16, 240 for s24. Rates from 8 to 96 kHz.
 - Send 200 ms ahead, plus the largest `delay_ms` in the reports. A follower holds 512 packets, 1.3 s at 96 kHz/24-bit.
 - Never have more than about 120 ms of audio on its way to a follower that has not said GOT and send audio at the normal priority (why: [above](#how-a-leader-does-it-groupc)).
 - A new session replaces the old one. A follower gives up 3 s after the last packet.

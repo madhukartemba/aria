@@ -23,6 +23,7 @@
 #include "sdkconfig.h"
 #include "name.h"
 #include "output_delay.h"
+#include "stretch.h"
 #include "link_codec.h"
 #include "sync_core.h"
 #include "sync_proto.h"
@@ -84,6 +85,8 @@ static struct {
     link_dec_t *dec;             // FMT_CODED: slots hold a length and coded samples
     float *decoded;              // piece dec_seq
     int64_t dec_seq;             // -1 = none yet
+    stretch_dec_t *stretch;      // for CODED; network task only
+    float *room;                 // a decoded stretch, then what decoding it needs
 } S = {.end = -1};
 static uint32_t s_audio_id;      // network task and render only. Kept when another source has
                                  // interrupted us, so that the leader's next song does not
@@ -299,7 +302,11 @@ static void close_session(const char *why, bool again)
     heap_caps_free(S.ring);
     heap_caps_free(S.dec);
     heap_caps_free(S.decoded);
+    heap_caps_free(S.stretch);
+    heap_caps_free(S.room);
     S.ring = NULL;
+    S.stretch = NULL;
+    S.room = NULL;
     S.dec = NULL;
     S.decoded = NULL;
     xSemaphoreGive(s_mx);
@@ -366,35 +373,95 @@ static bool open_session(const audio_pkt_t *p, const struct sockaddr_in *from)
     return true;
 }
 
+// However far ahead: the leader may have left us alone for longer than the ring holds (watch_way() in group.c), and
+// without the first packet after that all others would be too far ahead as well, for good.
+static bool in_reach(uint32_t seq)
+{
+    return !S.any || (int32_t)(seq - S.newest) > -RING;
+}
+
+// A place for the samples of a packet; NULL: not needed. Caller holds s_mx.
+static uint8_t *store(uint32_t seq, int64_t play_at, bool again)
+{
+    uint8_t *pcm = NULL;
+    if (S.aligned && ((int64_t)seq + 1) * S.frames <= S.pos) {
+        S.st.late++;
+    } else {
+        slot_t *s = &S.ring[seq % RING];
+        if (!s->have || s->seq != seq) {
+            pcm = s->pcm;
+            s->play_at = play_at;
+            s->seq = seq;
+            s->have = true;
+            s->asked_ms = 0;
+            if (again) S.st.recovered++;
+        }
+    }
+    if (!S.any) S.first = seq > 16 ? seq - 16 : 0;   // joined in the middle
+    if (!S.any || (int32_t)(seq - S.newest) > 0) {
+        S.newest = seq;
+        S.newest_at = play_at;
+        S.any = true;
+    }
+    return pcm;
+}
+
+// The sound of several packets in one, for a Wi-Fi that does not carry more. It becomes packets again right here.
+static void on_coded(const coded_pkt_t *p, int len)
+{
+    const int all = STRETCH_FRAMES(S.rate), n = all / S.frames;
+    if (S.format == FMT_CODED || all % S.frames || p->seq % n || !in_reach(p->seq)) return;
+    bool needed = false;
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    S.st.received++;
+    for (int k = 0; k < n; k++) needed |= !slot_of((int64_t)p->seq + k) && ((int64_t)p->seq + k + 1) * S.frames > S.pos;
+    if (!needed) S.st.late++;
+    xSemaphoreGive(s_mx);
+    if (!needed) return;
+    if (!S.stretch) {
+        S.stretch = heap_caps_malloc(sizeof(*S.stretch), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+        if (!S.stretch) S.stretch = heap_caps_malloc(sizeof(*S.stretch), MALLOC_CAP_SPIRAM);   // slower
+        S.room = heap_caps_malloc((all + 960) * 2 * sizeof(float), MALLOC_CAP_SPIRAM);
+        if (!S.stretch || !S.room) {
+            ESP_LOGE(TAG, "no memory for coded sound");
+            heap_caps_free(S.stretch);
+            heap_caps_free(S.room);
+            S.stretch = NULL;
+            S.room = NULL;
+            return;
+        }
+        stretch_dec_init(S.stretch);
+    }
+    if (!stretch_decode(S.stretch, S.rate, p->data, len - (int)sizeof(*p), S.room, S.room + 2 * all)) return;
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    const uint32_t before = S.st.recovered;
+    for (int k = 0; k < n; k++) {
+        uint8_t *to = store(p->seq + k, p->play_at + (int64_t)k * S.frames * 1000000 / S.rate, p->flags & FLAG_AGAIN);
+        const float *in = S.room + 2 * k * S.frames;
+        const float top = S.format == FMT_S16 ? 32767 : 8388607;
+        for (int i = 0; to && i < 2 * S.frames; i++) {
+            const float v = in[i] * (top + 1);
+            const int32_t x = (int32_t)(v >= top ? top : v <= -top ? -top : v < 0 ? v - 0.5f : v + 0.5f);
+            *to++ = x;
+            *to++ = x >> 8;
+            if (S.format == FMT_S24) *to++ = x >> 16;
+        }
+    }
+    if (S.st.recovered > before) S.st.recovered = before + 1;   // one packet
+    xSemaphoreGive(s_mx);
+    if (!s_audio_id) begin_audio();
+}
+
 static void on_audio(const audio_pkt_t *p, int len)
 {
     if (p->rate != S.rate || p->frames != S.frames || p->format != S.format) return;
     int bytes = len - (int)sizeof(*p);
     if (bytes != S.frames * (S.format == FMT_S16 ? 4 : 6)) return;
-    // However far ahead: the leader may have left us alone for longer than the ring holds (watch_way() in group.c), and
-    // without the first packet after that all others would be too far ahead as well, for good.
-    if (S.any && (int32_t)(p->seq - S.newest) <= -RING) return;
+    if (!in_reach(p->seq)) return;
     xSemaphoreTake(s_mx, portMAX_DELAY);
     S.st.received++;
-    if (S.aligned && ((int64_t)p->seq + 1) * S.frames <= S.pos) {
-        S.st.late++;
-    } else {
-        slot_t *s = &S.ring[p->seq % RING];
-        if (!s->have || s->seq != p->seq) {
-            memcpy(s->pcm, p->pcm, bytes);
-            s->play_at = p->play_at;
-            s->seq = p->seq;
-            s->have = true;
-            s->asked_ms = 0;
-            if (p->flags & FLAG_AGAIN) S.st.recovered++;
-        }
-    }
-    if (!S.any) S.first = p->seq > 16 ? p->seq - 16 : 0;   // joined in the middle
-    if (!S.any || (int32_t)(p->seq - S.newest) > 0) {
-        S.newest = p->seq;
-        S.newest_at = p->play_at;
-        S.any = true;
-    }
+    uint8_t *pcm = store(p->seq, p->play_at, p->flags & FLAG_AGAIN);
+    if (pcm) memcpy(pcm, p->pcm, bytes);
     xSemaphoreGive(s_mx);
     if (!s_audio_id) begin_audio();
 }
@@ -602,7 +669,7 @@ static void send_report(void)
         .received = st.received, .recovered = st.recovered, .lost = st.lost, .late = st.late,
         .resend_requests = st.resend_requests, .resyncs = st.resyncs, .buffered_ms = st.buffered_ms,
         .delay_ms = s_told_delay = output_delay_ms(), .busy = (uint8_t)(s_told_busy = busy()),
-        .volume_seq = s_volume_session == S.id ? s_volume_seq : 0,
+        .volume_seq = s_volume_session == S.id ? s_volume_seq : 0, .coded = 1,
     };
     s_told_volume = audio_get_volume();
     s_told_mute = audio_get_mute();
@@ -691,6 +758,9 @@ static void sync_task(void *arg)
                 if (h->type == P_AUDIO && n >= (int)sizeof(audio_pkt_t)) {
                     on_audio((audio_pkt_t *)buf, n);
                     last_audio = now;
+                } else if (h->type == P_CODED && n > (int)sizeof(coded_pkt_t)) {
+                    on_coded((coded_pkt_t *)buf, n);
+                    last_audio = now;
                 } else if (h->type == P_END && n >= (int)sizeof(end_pkt_t)) {
                     xSemaphoreTake(s_mx, portMAX_DELAY);
                     S.end = ((end_pkt_t *)buf)->seq;
@@ -756,6 +826,7 @@ static void sync_task(void *arg)
 
 esp_err_t sync_start(void)
 {
+    stretch_prepare();   // 0.1 s: not while something plays
     s_mx = xSemaphoreCreateMutex();
     s_fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     struct sockaddr_in addr = {

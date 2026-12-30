@@ -230,10 +230,14 @@ class Group {
 }
 
 class GroupMember {
-  const GroupMember({this.address = '', this.id = '', this.state = ''});
+  const GroupMember({this.address = '', this.id = '', this.state = '', this.coded = false});
 
-  factory GroupMember.fromJson(Map<String, dynamic> j) =>
-      GroupMember(address: _text(j['address']), id: _text(j['id']), state: _text(j['state']));
+  factory GroupMember.fromJson(Map<String, dynamic> j) => GroupMember(
+    address: _text(j['address']),
+    id: _text(j['id']),
+    state: _text(j['state']),
+    coded: j['coded'] == true,
+  );
 
   /// Empty while the leader is looking for its new one.
   final String address;
@@ -241,6 +245,9 @@ class GroupMember {
 
   /// `playing`, `ready` (nothing plays, or it plays something of its own) or `away`.
   final String state;
+
+  /// It gets the sound compressed, since the Wi-Fi to it is weak.
+  final bool coded;
 }
 
 /// A network the speaker can see.

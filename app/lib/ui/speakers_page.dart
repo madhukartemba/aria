@@ -228,7 +228,7 @@ class _SpeakerCard extends StatelessWidget {
       true when s.status!.active => describe(s).title,
       _ => 'Ready',
     };
-    final sound = gone ? '' : soundOf(s.status);
+    final sound = gone ? '' : soundOf(s.status, speakers.weak(s));
     // Of several, each has its own menu, and is picked up by its name.
     Widget grab(Widget child) => gone || all.length > 1 || !s.reachable
         ? child

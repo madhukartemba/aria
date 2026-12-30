@@ -27,6 +27,7 @@ real network or anything else personal.
 | `firmware/test/group_test.py`, `group_sim.*` | Runs the real `audio.c`, `sync.c` and `group.c` as several speakers on a PC and compares what they play when (a minute; not on a busy computer: if even the leader has gaps, run the tests one at a time by name). Run it after any change to these files |
 | `firmware/test/mac_speaker.py`, `mac_out.*` | Makes a Mac a speaker of a real Aria's group, heard on its built-in speakers and found by the app: `group_sim` with a sound output and the fake speaker's HTTP API |
 | `firmware/test/codec_test.c` | PC test of the direct link's codec, also codes and compares files. Run it after any change to `link_codec.c`; see `docs/link.md` |
+| `firmware/test/stretch_test.c` | PC test of the coded sound for speakers that are hard to reach. Run it after any change to `stretch.c` or `link_codec.c` |
 | `firmware/test/spdif_test.c` | PC test of the optical output's encoder. Run it after any change to `spdif.h` |
 | `firmware/components/alac/` | Apple's ALAC decoder (Apache 2.0), vendored; bounds checks and a fast `lead()` added (marked `Aria`) |
 | `firmware/components/usb_device_uac/` | Espressif's UAC2 device driver 1.3.2 (Apache 2.0), vendored with Aria changes (marked `Aria:`; list in its README) |
@@ -165,6 +166,7 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 | `dlna.c`, `dlna_player.c`, `dlna_xml.h` | UPnP MediaRenderer on 49152 | SSDP, SOAP for AVTransport / RenderingControl / ConnectionManager, GENA events; the player streams HTTP(S) and decodes with `esp_audio_codec`; seek via HTTP Range |
 | `sync.c`, `sync_core.c` | Follower of a leader that plays in time on several speakers, UDP 7778 | `docs/sync.md`; `/status` has `sync.error_us` |
 | `group.c` | Not a source: the leader. Sends what this speaker plays to the others of its group, and gives the group to a follower that is played to | `docs/sync.md`, `sync_proto.h` |
+| `stretch.c` | Not a source: 15 ms of a group's sound coded in one packet, for a speaker or phone whose Wi-Fi does not carry the original; `group.c` decides, `sync.c` turns it into normal packets again | `docs/sync.md`, point 12. Coding is on core 1 (`code_task()`), since core 0 has none to spare at 96 kHz. The codec's 8 KB in internal RAM are shared with low delay |
 | `direct.c`, `link_codec.c` | Not a source: line-in and USB (`cfg.low`) straight to the group with a low delay, without the router, coded | `docs/link.md`. Never use `esp_now_send()`, it hangs Wi-Fi. Memory is only taken while it is on. The followers' decoder runs in the audio task |
 | `linein.c` | Line-in: PCM1808 ADC | On I2S0 as well, full duplex, so ADC and DAC share the clocks and never drift. Starts on sound (above -50 dBFS), ends after 20 s below -66; otherwise like USB. Plays without a stream buffer, see Direct below. Uses the rate the clock has, since the ADC starts over after a change. Off by default (NVS `device`/`line_in`); while on, the clocks do not stop when idle. The ADC's master clock is off above 48 kHz: at 96 kHz it breaks Wi-Fi (harmonics), so line-in cannot interrupt such music |
 | `usb_audio.c` | USB Audio Class 2 speaker (`components/usb_device_uac`) | 44.1/48 kHz, 24-bit; see below |
@@ -260,6 +262,7 @@ group the others get the audio already faded (`fade()` in `group.c`); if another
     outlined, with "ready" or "waiting" (not all speakers reach each other directly).
   - A card's info line (`soundOf()`, `sound()`) is from `/status`: `kbps` is the music as it comes in (AirPlay and DLNA coded), `heard_ms` the delay of line-in, USB
     and a phone's sound. In a group that is measured (`measure_delay()` in `group.c`): when new sound has come in, the time until its end is heard.
+    "compressed for Kitchen" is a member with `coded`: its Wi-Fi is weak right now.
   - Status answers are of different ages. Two speakers that follow or lead each other are one group in which the lead has just changed (`together()`, `leaderOf()`).
 - `update.c`, `update_core.c`: new firmware from the internet, by itself or with "Update now": [docs/firmware-release.md](docs/firmware-release.md) has the rules. The download
   runs in a task of its own with its stack in internal RAM, since it writes the flash memory; TLS takes its 40 KB from PSRAM. `update` in `/status` is what lists
@@ -291,7 +294,7 @@ group the others get the audio already faded (`fade()` in `group.c`); if another
   The fakes really group; as they share one address, theirs has the port as well (`10.0.2.2:8081`).
 - `speaker.dart`: one speaker; `Dragged` sends the newest value of a slider and hides older answers.
 - `phone_speaker.dart` + `PhoneSpeaker.kt`, `PhoneSpeakerService.kt`, `cpp/`: this phone as a member of a group. It is the firmware's
-  own `sync.c` and `sync_core.c` with `cpp/phone_speaker.c` (AAudio, resampling instead of a trimmed DAC clock) in the place of
+  own `sync.c` and `sync_core.c` (and `stretch.c`, `link_codec.c`) with `cpp/phone_speaker.c` (AAudio, resampling instead of a trimmed DAC clock) in the place of
   `audio.c`; run `app/tool/phone_speaker_test.py` after any change to these. With an Aria on the phone's USB port it plays on the phone's own
   speaker, else the Aria would get back what it sends. It takes no audio focus, which would pause the app whose music is played.
   The leader forgets the phone only when the app tells it (`Speakers.phoneLeaves`, at the latest when the app is opened again).

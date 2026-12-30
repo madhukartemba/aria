@@ -10,7 +10,7 @@
 // kept in NVS by their fixed ID, so they are found again under a new IP address.
 
 #define GROUP_MAX CONFIG_ARIA_GROUP_MAX   // besides this speaker
-#define GROUP_JSON_SIZE (128 + 212 * GROUP_MAX)
+#define GROUP_JSON_SIZE (128 + 228 * GROUP_MAX)
 
 esp_err_t group_start(void);
 // `list`: the members' IP addresses, separated by spaces, commas or line breaks; empty ends

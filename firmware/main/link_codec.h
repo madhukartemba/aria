@@ -40,6 +40,9 @@ typedef struct {
     } work;
 } link_dec_t;
 
+// Makes the tables, which takes a while; without it the first init does
+void link_codec_prepare(void);
+
 // Both structs belong in internal RAM: they are used all the time.
 void link_enc_init(link_enc_t *e, int rate);
 void link_dec_init(link_dec_t *d);
