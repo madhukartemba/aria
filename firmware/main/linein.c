@@ -9,6 +9,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "line_quiet.h"
 #include "nvs.h"
 #include "sdkconfig.h"
 
@@ -17,7 +18,6 @@
 static const char *TAG = "linein";
 
 #define START_LEVEL    0.0032f      // -50 dBFS: an empty input is below -70
-#define KEEP_LEVEL     0.0005f      // -66 dBFS: quiet passages belong to the music
 #define START_BLOCKS   4            // this many in a row (20 ms), so that a click does not count
 #define RELEASE_US     20000000LL   // silent for this long: let go of the speaker
 #define SETTLE_US      1500000LL    // after its clock has started, the ADC first has to calm down
@@ -90,6 +90,7 @@ static void linein_task(void *arg)
     int64_t settled = 0;
     bool open = false;             // mixing: there has been sound lately
     int64_t others = 0;            // mixing: when something else played last
+    line_quiet_t quiet = {0};
 
     for (;;) {
         if (!s_on) {
@@ -119,7 +120,9 @@ static void linein_task(void *arg)
         float p = power(pcm, frames, rate);
         s_level += (p - s_level) / 8;
         loud = p > START_LEVEL * START_LEVEL ? loud + 1 : 0;
-        bool sound = s_sess || open ? p > KEEP_LEVEL * KEEP_LEVEL : loud >= START_BLOCKS && now > settled;
+        bool sound = loud >= START_BLOCKS && now > settled;
+        if (!s_sess && !open) quiet = (line_quiet_t){0};
+        else if (line_quiet_sound(&quiet, p, frames, rate)) sound = true;   // quiet passages belong to the music
         if (sound) {
             if (now - last > GAP_US) since = now;
             last = now;
