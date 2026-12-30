@@ -41,6 +41,9 @@ class Status {
     this.joinReason = 0,
     this.rssi = 0,
     this.version = '',
+    this.newFirmware = '',
+    this.updateState = '',
+    this.updateProgress = 0,
   });
 
   factory Status.fromJson(Map<String, dynamic> j) {
@@ -85,6 +88,9 @@ class Status {
       joinReason: _int(j['join_reason']),
       rssi: _int(j['rssi']),
       version: _text(j['version']),
+      newFirmware: _text(_map(j['update'])['newer']),
+      updateState: _text(_map(j['update'])['state']),
+      updateProgress: _int(_map(j['update'])['progress']),
     );
   }
 
@@ -146,6 +152,12 @@ class Status {
   /// Null when the speaker has no display.
   final int? brightness;
   final String ip, ssid, setupAp, version;
+
+  /// The version it could be updated to, or empty; the rest is in `Firmware`.
+  final String newFirmware, updateState;
+  final int updateProgress;
+
+  bool get updating => updateState == 'loading' || updateState == 'restarting';
 
   /// `idle`, `trying`, `ok` or `failed`: the network change asked for last.
   final String join;

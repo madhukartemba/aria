@@ -1,4 +1,6 @@
 firmware/build/
+firmware/build-release/
+firmware/sdkconfig.release*
 firmware/build-s31/
 firmware/managed_components/
 firmware/sdkconfig

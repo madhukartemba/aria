@@ -189,6 +189,17 @@ void home_json(char *out, size_t n)
     snprintf(out + o, n - o, "]");
 }
 
+int home_addresses(uint32_t *ip, int max)
+{
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    int n = 0;
+    for (int i = 0; i < s_home->n && n < max; i++) {
+        if (s_home->peer[i].ip) ip[n++] = s_home->peer[i].ip;
+    }
+    xSemaphoreGive(s_mx);
+    return n;
+}
+
 // ---- task -------------------------------------------------------------------------------
 
 static uint32_t my_ip(void)

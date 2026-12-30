@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../speaker.dart';
 import '../speakers.dart';
 import '../updater.dart';
+import 'firmware_card.dart';
 import 'pick_up.dart';
 import 'saved_groups.dart';
 import 'setup_page.dart';
@@ -157,6 +158,7 @@ class _SpeakersPageState extends State<SpeakersPage> {
                       physics: const AlwaysScrollableScrollPhysics(),
                       children: [
                         if (updater.offered) _spaced(UpdateCard(updater)),
+                        if (FirmwareCard.needed(all)) _spaced(FirmwareCard(all)),
                         if (grouping) _spaced(SavedGroups(speakers)),
                         for (final s in _heads())
                           _spaced(

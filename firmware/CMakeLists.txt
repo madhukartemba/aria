@@ -1,7 +1,19 @@
 cmake_minimum_required(VERSION 3.22)
 
-# Wi-Fi credentials live in sdkconfig.secrets (git-ignored); see README.
-if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/sdkconfig.secrets")
+# "1.2.3", or "1.2.3-4-gabcdef" for the fourth commit after it: update_core.c compares it with the newest release.
+if(DEFINED ENV{ARIA_VERSION})
+    set(PROJECT_VER "$ENV{ARIA_VERSION}")
+else()
+    execute_process(COMMAND git describe --tags --match "fw-v*" --dirty WORKING_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}"
+                    OUTPUT_VARIABLE PROJECT_VER OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    string(REGEX REPLACE "^fw-v" "" PROJECT_VER "${PROJECT_VER}")
+    if(NOT PROJECT_VER)
+        set(PROJECT_VER "0.0.0-dev")
+    endif()
+endif()
+
+# Wi-Fi credentials live in sdkconfig.secrets (git-ignored); see README. Never in a release, which everybody can read.
+if(NOT DEFINED ENV{ARIA_RELEASE} AND EXISTS "${CMAKE_CURRENT_LIST_DIR}/sdkconfig.secrets")
     set(SDKCONFIG_DEFAULTS "sdkconfig.defaults;sdkconfig.secrets")
 endif()
 

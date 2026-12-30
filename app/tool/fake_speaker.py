@@ -277,8 +277,49 @@ class Speaker:
                         "next": controls, "prev": controls,
                         "seek": dlna, "pos_ms": int(self.pos * 1000) if dlna else 0,
                         "dur_ms": seconds * 1000 if dlna else 0},
-            "free_internal": 90000, "free_psram": 4000000, "version": "fake",
+            "free_internal": 90000, "free_psram": 4000000,
+            "update": {k: v for k, v in self.update().items() if k in ("state", "progress")} | {"newer": self.newer()},
+            "version": self.version,
         }
+
+    # -- new firmware (update.c): 4 s of loading, 3 s of a restart, in which it does not answer ---------
+
+    release, release_fails = "", False
+    version, updating, auto_update, failed, checked = "1.0.0", 0, True, "", 0
+
+    def newer(self):
+        return self.release if self.release and self.release != self.version else ""
+
+    def update(self):
+        t = time.time() - self.updating if self.updating else 0
+        if t > 7:
+            self.updating, self.started, self.playing = 0, time.time(), False
+            if self.release_fails:
+                self.failed = self.release
+            else:
+                self.version = self.release
+        state = "idle" if not self.updating else "loading" if t < 4 else "restarting"
+        return {"id": self.id, "version": self.version, "newest": self.release or self.version, "newer": bool(self.newer()),
+                "auto": self.auto_update, "state": state, "progress": int(t * 25) if state == "loading" else 0, "error": "",
+                "busy": bool(self.source) and self.playing, "trial": False, "failed": self.failed, "waits": "", "quiet_hour_utc": 22,
+                "checked_s": int(time.time() - self.checked) if self.checked else -1,
+                "changes": ["Speakers update themselves", "Quieter \"line-in\" & more"] if self.newer() else []}
+
+    def restarts(self):
+        return self.update()["state"] == "restarting"
+
+    def set_update(self, query):
+        if query.get("auto") in ("0", "1"):
+            self.auto_update = query["auto"] == "1"
+        elif query.get("cmd") == "check":
+            self.checked = time.time()
+        elif query.get("cmd") == "install":
+            if not self.newer():
+                raise Bad("There is nothing newer")
+            self.updating = self.updating or time.time()
+        else:
+            raise Bad("cmd=check, cmd=install or auto=0|1")
+        return self.update()
 
     def set_group(self, body, me):
         """`me`: the address this speaker was asked at. As all fakes share one, theirs has the port as well."""
@@ -419,6 +460,9 @@ class Handler(BaseHTTPRequestHandler):
         s, url = self.speaker, urlsplit(self.path)
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         query = {k: v[0] for k, v in parse_qs(url.query).items()}
+        if s.restarts():
+            self.close_connection = True
+            return
 
         def integer(key, default=-1):
             m = re.match(r"\s*[+-]?\d+", query.get(key, ""))   # like atoi()
@@ -529,6 +573,7 @@ class Handler(BaseHTTPRequestHandler):
             ("GET", "/api/wifi/scan"): lambda: [{"ssid": n, "rssi": r, "secure": x} for n, r, x in NETWORKS],
             ("GET", "/api/speakers"): lambda: s.everybody(self.headers["Host"]),
             ("GET", "/api/groups"): lambda: s.saved, ("POST", "/api/groups"): lambda: s.save_groups(body),
+            ("GET", "/api/update"): s.update, ("POST", "/api/update"): lambda: s.set_update(query),
             ("POST", "/api/control"): lambda: s.control(query.get("cmd", ""), integer("ms")),
         }
         page = {"/": "all.html" if s.ssid else "index.html", "/speaker": "index.html", "/icon.svg": "icon.svg"}.get(url.path)
@@ -562,9 +607,12 @@ def main():
     ap.add_argument("--port", type=int, default=8081, help="port of the first speaker (0 = any free)")
     ap.add_argument("--local", action="store_true", help="only reachable from this computer, no mDNS")
     ap.add_argument("--join-seconds", type=float, default=3, help="how long joining a Wi-Fi network takes")
+    ap.add_argument("--update", metavar="X.Y.Z", default="", help="there is this new firmware; the speakers have 1.0.0")
+    ap.add_argument("--update-fails", action="store_true", help="it does not work, and they go back")
     ap.add_argument("--stream", metavar="FILE", help="the first speaker takes raw sound on TCP 7777 and writes it to this file")
     args = ap.parse_args()
     Speaker.join_seconds = args.join_seconds
+    Speaker.release, Speaker.release_fails = args.update, args.update_fails
     signal.signal(signal.SIGTERM, signal.default_int_handler)   # so that the announcements end too
     running = []
     for i, text in enumerate(args.speakers):

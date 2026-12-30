@@ -15,3 +15,5 @@ esp_err_t home_start(void);          // needs name_init() and net_init()
 bool home_is_shared_host(const char *host);
 // [{"id","name","address"}], this one first
 void home_json(char *out, size_t n);
+// Of the others, as lwIP has them; returns how many
+int home_addresses(uint32_t *ip, int max);

@@ -19,6 +19,7 @@ real network or anything else personal.
 | `firmware/test/eq_test.c` | PC test of the equalizer (build command at the top): response, noise, clicks, stability. Run it after any change to `eq_dsp.c` |
 | `firmware/test/screen_preview.c`, `.py` | Runs the display's screens on a PC, checks them and makes a GIF. Run it after any change in `main/screen/` |
 | `firmware/test/home_test.c` | PC simulation of who answers to `aria.local`. Run it after any change to `home_core.c` |
+| `firmware/test/update_test.c` | PC test of versions, releases and when speakers update themselves. Run it after any change to `update_core.c` |
 | `firmware/test/touch_test.c` | PC test of the touch gestures. Run it after any change to `touch_gesture.c` |
 | `firmware/test/sync_test.c` | PC simulation of two synchronized speakers. Run it after any change to `sync_core.c` |
 | `firmware/test/linein/` | Test program for an S3 with a PCM1808 module and `run.py`, which loads it, measures the line-in's noise with Wi-Fi off and busy, and brings Aria back |
@@ -36,6 +37,7 @@ real network or anything else personal.
 | `app/tool/phone_speaker_test.py` | PC test of the phone as a speaker: a made-up phone with a wrong clock, ten seconds |
 | `app/tool/fake_speaker.py` | Fake Arias with the HTTP API, for the app and its tests. Change it together with `control.c` |
 | `tools/release_app.sh` | Publishes the phone app: tests, builds, signs, checks, GitHub release. See `docs/app-release.md` |
+| `tools/release_firmware.sh`, `tools/sign_firmware.py` | Publishes firmware, which speakers then install by themselves. Never publish `build/aria.bin`: it has the Wi-Fi password in it. See `docs/firmware-release.md` |
 | `firmware/test/live_test.c` | PC simulation of the buffer for low-delay sound with a bad Wi-Fi. Run it after any change to `live_core.c` |
 | `tools/live.py` | Sends silence or a tone with a low delay, as the app does, and shows delay and gaps |
 | `tools/send.sh` | Streams a file, URL or tone to the TCP port with ffmpeg + nc |
@@ -78,8 +80,8 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 
 ## Architecture
 
-`main.c` starts, in order: NVS, `name_init`, `leds_init`, `audio_init`, `display_start`, `touch_start`, `usb_audio_start`
-(works without Wi-Fi), `net_init`, then `tcp_stream_start`, `control_start` (web server),
+`main.c` starts, in order: NVS, `update_boot`, `name_init`, `leds_init`, `audio_init`, `display_start`, `touch_start`, `usb_audio_start`
+(works without Wi-Fi), `net_init`, then `tcp_stream_start`, `control_start` (web server), `update_start`,
 `sync_start`, `group_start`, `airplay_start` and `dlna_start`.
 
 ### Audio core (`audio.c`)
@@ -259,6 +261,9 @@ group the others get the audio already faded (`fade()` in `group.c`); if another
   - A card's info line (`soundOf()`, `sound()`) is from `/status`: `kbps` is the music as it comes in (AirPlay and DLNA coded), `heard_ms` the delay of line-in, USB
     and a phone's sound. In a group that is measured (`measure_delay()` in `group.c`): when new sound has come in, the time until its end is heard.
   - Status answers are of different ages. Two speakers that follow or lead each other are one group in which the lead has just changed (`together()`, `leaderOf()`).
+- `update.c`, `update_core.c`: new firmware from the internet, by itself or with "Update now": [docs/firmware-release.md](docs/firmware-release.md) has the rules. The download
+  runs in a task of its own with its stack in internal RAM, since it writes the flash memory; TLS takes its 40 KB from PSRAM. `update` in `/status` is what lists
+  need, `/api/update` has the rest. The card for all speakers is `drawNews()` in `all.html` and `ui/firmware_card.dart` in the app: the same words in both.
 - `saved_groups.c`: the list of saved groups, the same on every speaker. Speakers do not talk to each other about it: the page and the app read all lists, take the newest
   (highest `rev`, then the greater text) and write it to those that are behind.
 - `name.c`: the fixed ID (`name_id`, the MAC; in `/status`, mDNS TXT) and the speaker name in NVS (`device`/`name`); `name_set` pushes it live to mDNS,
@@ -266,11 +271,11 @@ group the others get the audio already faded (`fade()` in `group.c`); if another
 - `control.c`: HTTP server on port 80: the web app and assets, `GET /status` (JSON
   with everything the UI shows), `/volume?level=`, `/mute?on=`, `/tone`, `GET|POST
   /name`, `GET /api/wifi/scan`, `POST /api/wifi`, `POST /api/usb?on=`, `POST /api/chime?on=`, `POST /api/linein?on=` and `?mix=`, `POST /api/optical?on=`, `POST /api/delay?ms=`, `POST /api/limit?volume=`, `POST /api/channel?play=`, `POST /api/display?brightness=`, `GET|POST /api/touch` (S3 only),
-  `GET|POST /api/eq`, `GET|POST /api/group`, `GET /api/speakers`, `GET|POST /api/groups`, `POST /api/control?cmd=`, `POST /api/sleep?minutes=`,
+  `GET|POST /api/eq`, `GET|POST /api/group`, `GET /api/speakers`, `GET|POST /api/groups`, `GET /api/update`, `POST /api/update?cmd=check`, `?cmd=install` and `?auto=`, `POST /api/control?cmd=`, `POST /api/sleep?minutes=`,
   `POST /api/reboot`, `POST /api/reset` (erases NVS), `POST /ota`. While the setup AP is up,
   unknown URLs redirect to the setup page.
 - NVS namespaces: `audio` (volume, limit, chime, eq), `device` (name, usb_audio, brightness, delay_ms, channel), `wifi` (ssid, pass),
-  `group` (members, saved).
+  `group` (members, saved), `update` (auto, habits, trial, failed).
 
 ## Phone app (`app/`)
 

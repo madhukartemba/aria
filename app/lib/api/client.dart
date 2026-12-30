@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
+import '../firmware.dart';
 import 'eq.dart';
 import 'status.dart';
 
@@ -112,6 +113,17 @@ class AriaClient {
   Future<void> tone(int hertz, int ms) => _send('GET', '/tone', query: {'freq': '$hertz', 'ms': '$ms'});
 
   Future<void> restart() => _send('POST', '/api/reboot');
+
+  Future<Firmware> firmware() async => Firmware.fromJson(_object(await _send('GET', '/api/update')));
+  Future<Firmware> _update(String key, String value) async =>
+      Firmware.fromJson(_object(await _send('POST', '/api/update', query: {key: value})));
+
+  /// Looks for new firmware, in the background.
+  Future<Firmware> checkFirmware() => _update('cmd', 'check');
+
+  /// Installs the newest now, whatever plays, in the background.
+  Future<Firmware> installFirmware() => _update('cmd', 'install');
+  Future<Firmware> setAutoUpdate(bool on) => _update('auto', on ? '1' : '0');
 
   /// Networks the speaker sees, strongest first. It looks for some seconds.
   Future<List<WifiNetwork>> scanWifi() async {

@@ -37,6 +37,7 @@
 #include "tcp_stream.h"
 #include "touch.h"
 #include "transport.h"
+#include "update.h"
 #include "usb_audio.h"
 
 static const char *TAG = "control";
@@ -254,7 +255,8 @@ static esp_err_t status_get(httpd_req_t *req)
 #endif
     enum { META = 128, META_JS = 2 * META + 8 };
     char *m = malloc(3 * META + 4 * META_JS + 2 * (2 * NAME_MAX_LEN + 8));
-    char *json = malloc(3072);
+    enum { SIZE = 3328 };
+    char *json = malloc(SIZE);
     if (!m || !json) {
         free(m);
         free(json);
@@ -318,7 +320,9 @@ static esp_err_t status_get(httpd_req_t *req)
     int join_reason;
     net_join_t join = net_join_state(&join_reason);
 
-    snprintf(json, 3072,
+    char update[80];
+    update_short_json(update, sizeof(update));
+    snprintf(json, SIZE,
              "{\"name\":\"%s\",\"id\":\"%s\",\"state\":\"%s\",\"source\":\"%s\",\"volume\":%d,"
              "\"buffered_ms\":%lu,\"target_ms\":%lu,\"underruns\":%lu,"
              "\"drift_drops\":%lu,\"drift_repeats\":%lu,\"bytes_played\":%llu,"
@@ -337,7 +341,7 @@ static esp_err_t status_get(httpd_req_t *req)
              "\"live\":%s,%s\"sleep_s\":%d,\"chime\":%s,\"eq\":%s,\"display\":{\"present\":%s,\"brightness\":%d},"
              "\"control\":{\"source\":\"%s\",\"playing\":%s,\"next\":%s,\"prev\":%s,\"seek\":%s,"
              "\"pos_ms\":%lu,\"dur_ms\":%lu},"
-             "\"free_internal\":%u,\"free_psram\":%u,\"version\":\"%s\"}",
+             "\"free_internal\":%u,\"free_psram\":%u,\"update\":%s,\"version\":\"%s\"}",
              name_js, name_id(), audio_state_name(st.state), st.source, st.volume,
              (unsigned long)st.buffered_ms, (unsigned long)st.target_ms,
              (unsigned long)st.underruns, (unsigned long)st.drift_drops,
@@ -364,7 +368,7 @@ static esp_err_t status_get(httpd_req_t *req)
              tr.prev ? "true" : "false", tr.seek ? "true" : "false",
              (unsigned long)tr.pos_ms, (unsigned long)tr.dur_ms,
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
-             (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM), update,
              esp_app_get_description()->version);
     esp_err_t err = send_json(req, json);
     free(m);
@@ -828,6 +832,31 @@ static esp_err_t delay_post(httpd_req_t *req)
 }
 #endif
 
+// GET /api/update; POST /api/update?cmd=check, ?cmd=install (now, whatever plays) or ?auto=0|1
+static esp_err_t update_handler(httpd_req_t *req)
+{
+    if (req->method == HTTP_POST) {
+        char q[32], cmd[12] = "";
+        if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK) httpd_query_key_value(q, "cmd", cmd, sizeof(cmd));
+        const int on = query_int(req, "auto", -1);
+        if (on >= 0) {
+            update_set_auto(on != 0);
+        } else if (!strcmp(cmd, "check")) {
+            update_check();
+        } else if (!strcmp(cmd, "install")) {
+            if (update_install() == ESP_ERR_NOT_FOUND) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "There is nothing newer");
+        } else {
+            return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "cmd=check, cmd=install or auto=0|1");
+        }
+    }
+    char *json = malloc(UPDATE_JSON_SIZE);
+    if (!json) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no memory");
+    update_json(json, UPDATE_JSON_SIZE);
+    esp_err_t err = send_json(req, json);
+    free(json);
+    return err;
+}
+
 static esp_err_t reboot_post(httpd_req_t *req)
 {
     httpd_resp_sendstr(req, "restarting\n");
@@ -869,6 +898,7 @@ static esp_err_t ota_post(httpd_req_t *req)
     if (esp_ota_end(ota) != ESP_OK || esp_ota_set_boot_partition(part) != ESP_OK) {
         return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "image invalid");
     }
+    update_try(part, "", false);
     httpd_resp_sendstr(req, "OTA ok, rebooting\n");
     xTaskCreate(restart_task, "restart", 2048, NULL, 5, NULL);
     return ESP_OK;
@@ -972,6 +1002,8 @@ esp_err_t control_start(void)
         {.uri = "/api/tasks", .method = HTTP_GET, .handler = tasks_get},
 #endif
         {.uri = "/api/limit", .method = HTTP_POST, .handler = limit_post},
+        {.uri = "/api/update", .method = HTTP_GET, .handler = update_handler},
+        {.uri = "/api/update", .method = HTTP_POST, .handler = update_handler},
         {.uri = "/api/reboot", .method = HTTP_POST, .handler = reboot_post},
         {.uri = "/api/reset", .method = HTTP_POST, .handler = reset_post},
         {.uri = "/ota", .method = HTTP_POST, .handler = ota_post},

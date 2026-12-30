@@ -27,6 +27,7 @@
 #include "screen/screen.h"
 #include "sdkconfig.h"
 #include "transport.h"
+#include "update.h"
 
 #define W SCREEN_W
 #define H SCREEN_H
@@ -209,7 +210,7 @@ static void display_task(void *arg)
     static screen_out_t out;
     static float bars[SPECTRUM_BARS];
     static int16_t pcm[SPECTRUM_FRAMES];
-    screen_state_t state = {.bars = bars};
+    screen_state_t state = {.bars = bars, .quiet = update_quiet_start()};
     bool on = true, all = true;
     uint8_t contrast = 0;
     int64_t start = esp_timer_get_time(), last = start;

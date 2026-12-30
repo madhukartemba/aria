@@ -97,7 +97,7 @@ An Android app (7.0 or newer) that finds every Aria on the Wi-Fi by itself:
 when Android asks. After that the app tells you about new versions and installs them itself
 (it asks the website when you open it and every 15 minutes while it is open; ⋮ → Check for updates does it at once).
 
-Firmware updates and factory reset are in the web app. To build it yourself, take
+Factory reset and installing firmware from a file are in the web app. To build it yourself, take
 [Flutter](https://flutter.dev) 3.50 and a phone with USB debugging:
 
 ```bash
@@ -143,9 +143,12 @@ flutter install
   possible, and if it is switched off another takes over within a quarter of a minute (at once if it only restarts). A speaker's own address
   (`http://living-room.local/`) leads there; its IP address shows the same website, for devices that cannot find names with `.local`.
   No internet or account needed.
+- **Updates**: speakers look for signed releases on GitHub and install them one after the other, at a time when it is usually quiet, without the
+  startup sound; if one does not work they go back to the version before. "Update now" in the app or on the website does it at once, and it can be
+  turned off ([docs/firmware-release.md](docs/firmware-release.md)).
 - **One speaker's page**: now playing (with track
-  details, if the sender shares them; a Mac sending all its sound over AirPlay does not), volume and mute; Settings has rename, the startup sound, Wi-Fi, firmware update
-  from a `.bin` file, restart and factory reset. On a phone, "Add to Home
+  details, if the sender shares them; a Mac sending all its sound over AirPlay does not), volume and mute; Settings has rename, the startup sound, Wi-Fi, firmware updates,
+  restart and factory reset. On a phone, "Add to Home
   Screen" makes it an app icon.
 - **API**: `GET /status`, `/volume?level=40`, `/mute?on=1`, `/tone?freq=440&ms=500`,
   `GET /api/wifi/scan`, `POST /api/wifi` (`ssid=...&password=...`), `POST /name` (the
@@ -157,7 +160,7 @@ flutter install
   `POST /api/limit?volume=70` (it never gets louder, 10 to 100), `POST /api/channel?play=left` (or `right`, `mono`, `stereo`),
   `POST /api/sleep?minutes=30` (sleep timer, up to 600; 0 turns it off),
   `GET /api/speakers` (all on this network), `GET|POST /api/groups` (the saved groups, see `firmware/main/saved_groups.h`),
-  `POST /ota` (firmware), `POST /api/reboot`, `POST /api/reset`.
+  `GET /api/update`, `POST /api/update?cmd=check|install` and `?auto=0|1` (new firmware), `POST /ota` (firmware from a file), `POST /api/reboot`, `POST /api/reset`.
   With several speakers use the address of the one you mean: `aria.local` is any of them.
 - **Display** (optional, 0.91" OLED, `docs/wiring.md`): title and artist, level bars and progress while playing, the volume when it
   changes, name and IP address when idle. It turns off after a minute without sound. Its brightness is in the web app's Settings.

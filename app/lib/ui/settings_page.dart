@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../speaker.dart';
 import '../speakers.dart';
+import 'firmware_card.dart';
 import 'setup_page.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -196,14 +197,15 @@ class SettingsPage extends StatelessWidget {
                       trailing: const Icon(Icons.restart_alt_rounded),
                       onTap: () => _restart(context),
                     ),
-                    info('Firmware', status.version),
                   ],
                 ),
               ),
+              const Heading('Firmware'),
+              FirmwareSettings(s),
               Padding(
                 padding: const EdgeInsets.fromLTRB(6, 14, 6, 0),
                 child: Text(
-                  'To update the firmware or reset the speaker, '
+                  'To install firmware from a file or reset the speaker, '
                   'open http://${s.address}/ in a browser.',
                   style: context.texts.bodySmall?.merge(context.dim),
                 ),

@@ -30,6 +30,7 @@ typedef struct {
     uint32_t actions;          // counts them, so that the same one shows again
     uint32_t volume_shows;     // counts up to show the volume without a change
     uint32_t wakes;            // counts up to light the screen
+    bool quiet;                // started by itself: stay dark until something happens
     const float *bars;         // SPECTRUM_BARS heights, 0..1
 } screen_state_t;
 

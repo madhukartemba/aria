@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'api/client.dart';
 import 'api/eq.dart';
 import 'api/status.dart';
+import 'firmware.dart';
 
 /// A setting that the user drags: one request at a time, the newest value always goes last.
 /// [value] is what to show until the speaker's own answer has caught up.
@@ -65,6 +66,14 @@ class Speaker extends ChangeNotifier {
 
   /// Who plays along with it. Null unless it leads a group.
   Group? group;
+
+  /// Null until it has told.
+  Firmware? firmware;
+  String _firmwareAs = '';
+  DateTime _firmwareAt = DateTime(0);
+
+  /// While it installs new firmware, and for some seconds after that.
+  Updating? updating;
 
   /// What it plays as `tcp` or `phone` is the sound of this phone (PhoneSound).
   bool playsPhone = false;
@@ -212,6 +221,69 @@ class Speaker extends ChangeNotifier {
 
   Future<void> restart() => _try(client.restart);
 
+  late final _auto = Dragged<bool>((v) async => firmware = await client.setAutoUpdate(v), _settingChanged);
+  bool get autoUpdate => _auto.value ?? firmware?.auto ?? false;
+  void setAutoUpdate(bool v) => unawaited(_auto.set(v).then((_) => _auto.value = null));
+
+  Future<void> checkFirmware() => _try(() async => firmware = await client.checkFirmware());
+
+  Future<void> installFirmware() async {
+    final now = status!;
+    await _try(() async {
+      firmware = await client.installFirmware();
+      updating = Updating(now.version, now.newFirmware);
+    });
+  }
+
+  /// Keeps [firmware] and [updating] in step with the status that has just come, or has not.
+  Future<void> _followFirmware(Status? s) async {
+    if (s != null && s.updateState.isNotEmpty) {
+      final as = '${s.version} ${s.newFirmware} ${s.updateState}';
+      if (as != _firmwareAs || DateTime.now().difference(_firmwareAt) > const Duration(minutes: 1)) {
+        try {
+          firmware = await client.firmware();
+          _firmwareAs = as;
+          _firmwareAt = DateTime.now();
+        } on AriaException {
+          // The next status tries again.
+        }
+      }
+      if (s.updating) updating ??= Updating(s.version, s.newFirmware);
+    }
+    final u = updating;
+    if (u == null || u.result.isNotEmpty) return;
+    final since = DateTime.now().difference(u.seen);
+    if (s == null) {
+      u.restarting = true;
+      if (since > const Duration(minutes: 3)) _ended('Not reachable');
+    } else if (s.updating) {
+      u
+        ..seen = DateTime.now()
+        ..progress = s.updateProgress
+        ..restarting = s.updateState == 'restarting';
+    } else if (s.version != u.from) {
+      u.worked = true;
+      _ended('Updated');
+    } else if (since > const Duration(seconds: 8)) {
+      final f = firmware;
+      _ended(
+        f?.failed == u.to
+            ? 'Did not work, the old version is back'
+            : f != null && f.error.isNotEmpty
+            ? 'Not updated: ${f.error}'
+            : 'Not updated',
+      );
+    }
+  }
+
+  void _ended(String how) {
+    final u = updating!..result = how;
+    Timer(Duration(seconds: u.worked ? 10 : 30), () {
+      if (updating == u) updating = null;
+      _notify();
+    });
+  }
+
   /// Two notes, to hear which speaker this is.
   Future<void> playSound() async {
     if (muted || volume == 0) return _report(AriaException('$name is ${muted ? 'muted' : 'turned all the way down'}'));
@@ -274,9 +346,11 @@ class Speaker extends ChangeNotifier {
           f();
         }
         if (_wantPlaying == s.playing) _wantPlaying = null;
+        await _followFirmware(s);
       }
     } on AriaException {
       if (from == client && (++_failures >= 2 || online == null)) online = false;
+      if (from == client) await _followFirmware(null);
     }
     _notify();
   }

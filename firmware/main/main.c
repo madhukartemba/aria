@@ -22,6 +22,7 @@
 #include "sync.h"
 #include "tcp_stream.h"
 #include "touch.h"
+#include "update.h"
 #include "usb_audio.h"
 
 static const char *TAG = "main";
@@ -34,13 +35,14 @@ void app_main(void)
         err = nvs_flash_init();
     }
     ESP_ERROR_CHECK(err);
+    update_boot();
 
     name_init();
     output_delay_init();
     leds_init();
     ESP_ERROR_CHECK(audio_init());
 
-    if (audio_chime_enabled()) {
+    if (audio_chime_enabled() && !update_quiet_start()) {
         audio_play_chime();
     }
 
@@ -72,6 +74,9 @@ void app_main(void)
         ESP_ERROR_CHECK(saved_groups_init());
         ESP_ERROR_CHECK(home_start());
         ESP_ERROR_CHECK(control_start());
+        if (update_start() != ESP_OK) {
+            ESP_LOGE(TAG, "looking for new firmware failed to start");
+        }
 #if CONFIG_ARIA_SYNC
         if (sync_start() != ESP_OK) {
             ESP_LOGE(TAG, "multi-speaker sync failed to start");

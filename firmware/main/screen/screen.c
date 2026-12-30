@@ -398,7 +398,7 @@ static uint32_t hash(const char *s)
 void screen_render(const screen_state_t *s, uint32_t now, screen_out_t *out)
 {
     static struct {
-        bool started, awake;
+        bool started, awake, quiet;
         page_t page;
         uint32_t key;                       // what is on the page: a new title slides in like a new page
         uint32_t since, slide, active, volume_at, action_at, lit_at, toggled, last, actions, volume_shows, wakes;
@@ -409,8 +409,10 @@ void screen_render(const screen_state_t *s, uint32_t now, screen_out_t *out)
     } g;
 
     if (!g.started) {
-        g.started = g.awake = true;
-        g.page = BOOT;
+        g.started = true;
+        g.awake = !s->quiet;
+        g.page = s->quiet ? HOME : BOOT;
+        g.quiet = s->quiet;
         g.since = g.active = now;
         g.slide = g.toggled = now - 10000;
         g.volume_at = g.action_at = g.lit_at = now - 100000;
@@ -447,7 +449,11 @@ void screen_render(const screen_state_t *s, uint32_t now, screen_out_t *out)
         g.brightness = s->brightness;
         g.lit_at = g.active = now;
     }
-    if (s->playing || s->playing != g.playing) g.active = now;
+    if (g.active == now && now != g.since) g.quiet = false;   // somebody is there
+    if (s->playing || s->playing != g.playing) {
+        g.active = now;
+        g.quiet = false;
+    }
     g.playing = s->playing;
 
     // Which screen
@@ -482,7 +488,7 @@ void screen_render(const screen_state_t *s, uint32_t now, screen_out_t *out)
     g.shown += (s->volume - g.shown) * clamp01(dt * 14);
 
     // On or off
-    bool awake = now - g.active < (page == SETUP ? SETUP_OFF_MS : OFF_MS);
+    bool awake = !g.quiet && now - g.active < (page == SETUP ? SETUP_OFF_MS : OFF_MS);
     if (awake != g.awake) {
         g.awake = awake;
         g.toggled = now;

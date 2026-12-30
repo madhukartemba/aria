@@ -37,6 +37,7 @@ static esp_timer_handle_t s_ap_open_timer, s_ap_close_timer;
 // The network Aria uses, and while a new one is being tried, the one to fall back to.
 static wifi_config_t s_cfg, s_prev_cfg;
 static bool s_have_cfg, s_have_prev;
+static bool s_built_in;   // s_cfg is from sdkconfig.secrets and not saved yet
 static volatile net_join_t s_join;
 static int s_join_attempts;
 static volatile int s_join_reason;
@@ -192,7 +193,10 @@ static void on_ip_event(void *arg, esp_event_base_t base, int32_t id, void *data
         s_join = NET_JOIN_OK;
         s_have_prev = false;
         save(&s_cfg);
+    } else if (s_built_in) {   // a release does not have it built in
+        save(&s_cfg);
     }
+    s_built_in = false;
     if (s_ap_on) {
         esp_timer_stop(s_ap_close_timer);
         esp_timer_start_once(s_ap_close_timer, AP_CLOSE_AFTER_US);
@@ -278,7 +282,7 @@ esp_err_t net_init(void)
     if (!s_have_cfg && strlen(CONFIG_ARIA_WIFI_SSID) > 0) {
         strlcpy((char *)s_cfg.sta.ssid, CONFIG_ARIA_WIFI_SSID, sizeof(s_cfg.sta.ssid));
         strlcpy((char *)s_cfg.sta.password, CONFIG_ARIA_WIFI_PASSWORD, sizeof(s_cfg.sta.password));
-        s_have_cfg = true;
+        s_have_cfg = s_built_in = true;
     }
 
     ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));

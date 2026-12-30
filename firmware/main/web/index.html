@@ -253,6 +253,10 @@ a{color:var(--ink)}
   <h2>Firmware</h2>
   <div class="list">
     <div class="row"><span class="k">Version</span><span class="v" id="ver">–</span></div>
+    <div class="row" id="autoRow" hidden><span class="k" style="white-space:normal">Automatic updates<div class="sub" id="autoSub" style="font-size:.8rem;white-space:normal">At a time when it is usually quiet</div></span>
+      <label class="sw"><input type="checkbox" id="autoOn"><i></i></label></div>
+    <button class="row" id="upGo" hidden><span class="k" style="white-space:normal"><span id="upT">Check for updates</span><div class="sub" id="upS" style="font-size:.8rem;white-space:normal"></div></span></button>
+    <div class="expand" id="upX" hidden><div class="progress" id="upBar"><i></i></div></div>
     <button class="row" data-x="otaX"><span class="k">Update from file</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg></button>
     <div class="expand" id="otaX" hidden>
       <div class="field"><input type="file" id="otaFile" accept=".bin" style="flex:1;min-width:0"><button class="btn" id="otaGo" disabled>Install</button></div>
@@ -371,6 +375,7 @@ function render(s){
   $('#wssid').textContent=s.ssid||'–';setBars($('#wbars'),s.rssi);
   $('#waddr').textContent=s.ip||'not connected';
   $('#ver').textContent=s.version;
+  updates(s);
   $('#eqState').textContent=s.eq?'On':'Off';
   const d=s.display||{};$('#dispRow').hidden=!d.present;if(d.present&&!brightBusy)setBright(d.brightness);
   $('#dlyRow').hidden=s.delay_ms===undefined;if(s.delay_ms!==undefined&&!dlyBusy)setDly(s.delay_ms);
@@ -518,6 +523,30 @@ $('#reboot').onclick=async()=>{if(!confirm('Restart Aria?'))return;try{await wai
 $('#reset').onclick=async()=>{if(!confirm('Forget Wi-Fi, name, volume and equalizer, and restart?'))return;
   try{await wait($('#reset'),post('/api/reset'))}catch(e){}toast('Resetting… join the Aria-Setup Wi-Fi to set it up again')};
 
+/* New firmware from the internet (update.c). The same words as in all.html. */
+let U=null,uAt=0,uWas='',uFrom='',uTo='',uAsked=0,autoBusy=0;
+async function updates(s){
+  const u=s.update;if(!u)return;
+  const key=JSON.stringify(u)+s.version;
+  if(key!==uWas||Date.now()-uAt>30000){uWas=key;uAt=Date.now();try{U=await api('/api/update')}catch(e){uAt=0;return}}
+  if(!U)return;
+  $('#autoRow').hidden=$('#upGo').hidden=false;
+  if(!autoBusy)$('#autoOn').checked=U.auto;
+  if(uFrom&&s.version!==uFrom){toast('Updated to '+s.version);uFrom=''}
+  const run=U.state==='loading'||U.state==='restarting',go=$('#upGo');
+  if(uFrom&&!run&&Date.now()-uAsked>8000){toast(U.failed===uTo?'It did not work, the old version is back':U.error?'Not updated: '+U.error:'Not updated');uFrom=''}
+  go.disabled=run||U.state==='checking';go.classList.toggle('wait',U.state==='checking');
+  $('#upT').textContent=run?(U.state==='loading'?'Updating to '+U.newest+' · '+U.progress+' %':'Restarting…'):U.newer?'Update now to '+U.newest:U.state==='checking'?'Checking…':'Check for updates';
+  $('#upS').textContent=run?'':U.newer?U.changes.join(' · '):U.error?U.error[0].toUpperCase()+U.error.slice(1):U.checked_s>=0?'This is the newest version':'';
+  $('#upX').hidden=!run;$('#upBar').firstChild.style.width=(U.state==='loading'?U.progress:100)+'%';
+  const d=new Date;d.setUTCHours(U.quiet_hour_utc,0);
+  $('#autoSub').textContent=U.quiet_hour_utc<0?'When nothing has played for a while':'When nothing plays, next around '+d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+}
+$('#autoOn').onchange=async e=>{autoBusy=1;try{U=await wait(e.target.parentNode,post('/api/update?auto='+(e.target.checked?1:0)))}catch(x){toast(x.message);e.target.checked=!e.target.checked}autoBusy=0};
+$('#upGo').onclick=async()=>{
+  if(U.newer&&S.source&&!confirm('The music stops for about a minute. Update now?'))return;
+  if(U.newer){uFrom=S.version;uTo=U.newest;uAsked=Date.now()}
+  try{U=await wait($('#upGo'),post('/api/update?cmd='+(U.newer?'install':'check')));uAt=0}catch(x){uFrom='';toast(x.message)}};
 $('#otaFile').onchange=e=>{$('#otaGo').disabled=!e.target.files.length};
 $('#otaGo').onclick=()=>{const f=$('#otaFile').files[0];if(!f||otaBusy)return;otaBusy=true;$('#otaGo').disabled=true;
   const bar=$('#otaBar'),msg=$('#otaMsg'),from=S.version;bar.hidden=false;
