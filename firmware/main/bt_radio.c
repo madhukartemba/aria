@@ -83,6 +83,10 @@ static const char *TAG = "bt radio";
 
 #define HCI          UART_NUM_1
 #define SAY          UART_NUM_2        // hears "aria-radio 1"; also used for programming
+// Of the 128 bytes the UART holds: when we fetch them, and when the ESP32 has to wait. With the driver's 120 for the first it had to
+// wait in every packet, and when a single byte was left after that, it came wrong one time in five: a hole in the music.
+#define FETCH_AT     60
+#define WAIT_AT      120
 #define HELLO_MS     2500              // from the reset; the ESP32 needs about 0.6 s, the first time a second more
 #define STUCK_MS     1000              // it does not take what we send
 
@@ -312,12 +316,13 @@ static esp_err_t hci_register(const esp_bluedroid_hci_driver_callbacks_t *host)
 static esp_err_t line_up(void)
 {
     const uart_config_t cfg = {.baud_rate = RADIO_HCI_BAUD, .data_bits = UART_DATA_8_BITS, .parity = UART_PARITY_DISABLE, .stop_bits = UART_STOP_BITS_1,
-                               .flow_ctrl = UART_HW_FLOWCTRL_CTS_RTS, .rx_flow_ctrl_thresh = 100, .source_clk = UART_SCLK_DEFAULT};
+                               .flow_ctrl = UART_HW_FLOWCTRL_CTS_RTS, .rx_flow_ctrl_thresh = WAIT_AT, .source_clk = UART_SCLK_DEFAULT};
     if (!s_in) s_in = heap_caps_malloc(sizeof(*s_in), MALLOC_CAP_SPIRAM);
     if (!s_in) return ESP_ERR_NO_MEM;
     memset(s_in, 0, sizeof(*s_in));
     ESP_RETURN_ON_ERROR(uart_driver_install(HCI, 2048, 2048, 0, NULL, 0), TAG, "HCI");
     ESP_RETURN_ON_ERROR(uart_param_config(HCI, &cfg), TAG, "HCI");
+    ESP_RETURN_ON_ERROR(uart_set_rx_full_threshold(HCI, FETCH_AT), TAG, "HCI");
     return uart_set_pin(HCI, CONFIG_ARIA_RADIO_TX_GPIO, CONFIG_ARIA_RADIO_RX_GPIO, CONFIG_ARIA_RADIO_RTS_GPIO, CONFIG_ARIA_RADIO_CTS_GPIO);
 }
 
@@ -333,7 +338,7 @@ static void check_wait_line(void)
     const int early = uart_read_bytes(HCI, answer, sizeof(answer), pdMS_TO_TICKS(50));
     uart_set_rts(HCI, 1);
     if (early < (int)sizeof(answer)) uart_read_bytes(HCI, answer, sizeof(answer) - (early > 0 ? early : 0), pdMS_TO_TICKS(100));
-    uart_set_hw_flow_ctrl(HCI, UART_HW_FLOWCTRL_CTS_RTS, 100);
+    uart_set_hw_flow_ctrl(HCI, UART_HW_FLOWCTRL_CTS_RTS, WAIT_AT);
     if (early <= 0) return;
     s_note = "The Bluetooth chip does not wait when it is told to, so music will stop now and then. Check the wire from its GPIO 26.";
     ESP_LOGE(TAG, "%s", s_note);
@@ -382,7 +387,7 @@ void bt_radio_revive(void)
     s_in->len = 0;
     s_in->broken = false;
     uart_flush_input(HCI);
-    uart_set_hw_flow_ctrl(HCI, UART_HW_FLOWCTRL_CTS_RTS, 100);
+    uart_set_hw_flow_ctrl(HCI, UART_HW_FLOWCTRL_CTS_RTS, WAIT_AT);
     s_lost = false;
 }
 
