@@ -20,6 +20,7 @@
 #include "esp_heap_caps.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/idf_additions.h"
 #include "freertos/semphr.h"
@@ -439,6 +440,13 @@ static bool emit(track_t *t, const uint8_t *pcm, size_t len)
         left -= n;
     }
     s_written += frames;
+    // Until the buffer is full nothing makes this task wait. At 96 kHz that took seconds: the web server did not answer, and the
+    // watchdog's report about it, written with everything else stopped, left a gap in the music.
+    static int64_t rested;
+    if (esp_timer_get_time() - rested > 100000) {
+        vTaskDelay(pdMS_TO_TICKS(3));
+        rested = esp_timer_get_time();
+    }
     return true;
 }
 
