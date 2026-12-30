@@ -1,7 +1,5 @@
 aria-firmware 1
-version 1.1.0
-image s3-pro 2304464 e0f33fe471664598329607b7a8244e9001d88706b8c28099eacaaa27b764425f
-- Groups cope better with weak Wi-Fi: a speaker that is hard to reach gets compressed sound until its Wi-Fi is better, all others keep the original
-- The group's card shows when that happens, for example "compressed for Kitchen"
-- High-resolution music over DLNA no longer stops for a moment while a speaker loads it
-sig 21f19e1bc163ead54f46c4916df6be0b83dd7b660fcf87e2b2ae1585248fe9597da72ead9718eefb21b13d83e4fe196cd997030a5ba5bab93c7107ed8e7794f2
+version 1.1.1
+image s3-pro 2304688 92e50ea7618483090db1cc019ab9556c02472174e0ce8f54287edf90e18f895f
+- Line-in stops 20 seconds after the music again: quiet noise from what is plugged in no longer keeps it on
+sig c21ccab7cadc5155eaf324f226afed62d6a9c03c6ba316d767a640c809a0a430ce364f63a5c22d3d3b7084162ddff0a47c71433265fa94a00ca67e3da65b3538
