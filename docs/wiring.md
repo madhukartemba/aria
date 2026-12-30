@@ -85,7 +85,7 @@ USB-C supply. A speaker that only plays needs just the S3-PRO and the DAC.
 | 48 | DAC XMT | Soft mute, 47 kΩ to GND (see above) |
 | 13 | ESP32 GPIO 22 | Bluetooth link: data to the ESP32 (UART, 921600 baud) |
 | 47 | ESP32 GPIO 23 | Data from the ESP32 |
-| 21 | ESP32 GPIO 26 | "The S3 can take more" (RTS to its CTS) |
+| 21 | ESP32 GPIO 26 (not its 21) | "The S3 can take more" (RTS to its CTS). Aria checks it whenever Bluetooth starts and says so if it is missing |
 | 38 | ESP32 GPIO 25 | "The ESP32 can take more" (its RTS) |
 | 10 | ESP32 GPIO 17 (TX2) | The ESP32 says once at its start which program it has |
 | 9 | ESP32 GPIO 16 (RX2) | Wired on the board, not used |

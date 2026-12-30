@@ -219,6 +219,8 @@ Receiving was first tried on 2026-12-30, on an S3-PRO with an ESP32 devkit on lo
     loader in its ROM, once per start of Aria. It stays at 115200 baud: the ROM's other rates drift with the crystal. `note` in `/status` has a sentence for people.
   - Lost (a second hello, nonsense, or it takes nothing for a second): the stack is told that all connections ended (`h4_links_end()`), or it would wait for them and crash while it is taken down; the music for headphones is paused, the ESP32 restarted, the stack taken down and up again. Two seconds on real parts. To try it: restart the ESP32 over its USB port while music plays. What somebody chose meanwhile is kept. Bluedroid's own
     shutdown needs up to ten seconds with a connection open. If the radio dies during the stack's start, Bluedroid waits forever: Bluetooth stays "starting" until Aria restarts.
+  - `check_wait_line()` tries at every start whether the ESP32 waits when RTS says so. Without that wire (it was on GPIO 21 instead of 26) music played, but bytes got lost and the link broke every 2 to 3 minutes;
+    with it 16 minutes of AAC had no loss at all.
   - Every time the Wi-Fi's channel changes, the ESP32 is told which frequencies to leave to it (`afh_channels()`).
 
 ### Senses (`senses.c`, `ambient.h`), microphone (`mic.c`, `noise.h`) and lights (`leds.c`, `leds_rgb.c`)

@@ -321,12 +321,31 @@ static esp_err_t line_up(void)
     return uart_set_pin(HCI, CONFIG_ARIA_RADIO_TX_GPIO, CONFIG_ARIA_RADIO_RX_GPIO, CONFIG_ARIA_RADIO_RTS_GPIO, CONFIG_ARIA_RADIO_CTS_GPIO);
 }
 
+// Does it wait when we say so? If that wire is missing music still plays, but every few minutes bytes get lost and all has to start again.
+static void check_wait_line(void)
+{
+    static const uint8_t ask[] = {1, 0x09, 0x10, 0};               // for its address
+    uint8_t answer[13];
+    uart_set_hw_flow_ctrl(HCI, UART_HW_FLOWCTRL_CTS, 0);
+    uart_set_rts(HCI, 0);
+    uart_flush_input(HCI);
+    uart_write_bytes(HCI, ask, sizeof(ask));
+    const int early = uart_read_bytes(HCI, answer, sizeof(answer), pdMS_TO_TICKS(50));
+    uart_set_rts(HCI, 1);
+    if (early < (int)sizeof(answer)) uart_read_bytes(HCI, answer, sizeof(answer) - (early > 0 ? early : 0), pdMS_TO_TICKS(100));
+    uart_set_hw_flow_ctrl(HCI, UART_HW_FLOWCTRL_CTS_RTS, 100);
+    if (early <= 0) return;
+    s_note = "The Bluetooth chip does not wait when it is told to, so music will stop now and then. Check the wire from its GPIO 26.";
+    ESP_LOGE(TAG, "%s", s_note);
+}
+
 esp_err_t bt_radio_up(void)
 {
     static const esp_bluedroid_hci_driver_operations_t ops = {.send = hci_send, .check_send_available = hci_can_send, .register_host_callback = hci_register};
     if (!bt_radio_there()) return ESP_ERR_NOT_FOUND;
     ESP_RETURN_ON_ERROR(line_up(), TAG, "line");       // before the ESP32 starts, so that it sees a quiet line
     if (!ready()) return ESP_ERR_TIMEOUT;
+    check_wait_line();
     uart_flush_input(HCI);
     memset(&s_links, 0, sizeof(s_links));
     s_lost = false;
