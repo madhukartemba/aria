@@ -42,7 +42,9 @@ void app_main(void)
     leds_init();
     ESP_ERROR_CHECK(audio_init());
 
-    if (audio_chime_enabled() && !update_quiet_start()) {
+    if (update_quiet_start()) {
+        ESP_LOGI(TAG, "updated by itself: no chime, dark display");
+    } else if (audio_chime_enabled()) {
         audio_play_chime();
     }
 
