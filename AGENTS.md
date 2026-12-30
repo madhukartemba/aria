@@ -204,7 +204,7 @@ group the others get the audio already faded (`fade()` in `group.c`); if another
 
 - 0.91" OLED (SSD1306, 128x32, I2C 0x3C, GPIO 15/16, found either way round); without one nothing of this runs.
 - `screen/screen.c` is plain C without ESP-IDF: `screen_render(state, time)` picks the screen (start animation, home,
-  setup, track, source, volume), draws it and does slides, dimming (30 s) and switching off (60 s without sound).
+  setup, track, source, volume, update), draws it and does slides, dimming (30 s) and switching off (60 s without sound).
   A picture is 128 columns of 32 bits. After any change run `test/screen_preview.c`, look at `test/screen_preview.py`'s GIF.
 - `screen/spectrum.c`: FFT for the level bars, from `audio_scope_read()`, a copy of the samples before the volume.
 - `screen/fonts.h` is made by `screen/make_fonts.py` (Outfit, with Inter for Greek and Cyrillic). No other scripts: a title in

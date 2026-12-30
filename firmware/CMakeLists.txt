@@ -10,6 +10,12 @@ else()
     if(NOT PROJECT_VER)
         set(PROJECT_VER "0.0.0-dev")
     endif()
+    # Look again after a commit, or the next build would still have the old name
+    execute_process(COMMAND git rev-parse --path-format=absolute --git-path logs/HEAD WORKING_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}"
+                    OUTPUT_VARIABLE GIT_LOG OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    if(GIT_LOG AND EXISTS "${GIT_LOG}")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${GIT_LOG}")
+    endif()
 endif()
 
 # Wi-Fi credentials live in sdkconfig.secrets (git-ignored); see README. Never in a release, which everybody can read.

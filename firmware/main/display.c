@@ -171,6 +171,8 @@ static void collect(screen_state_t *s, uint32_t now)
     s->action = s_action;
     s->volume_shows = s_volume_shows;
     s->wakes = s_wakes;
+    s->update_percent = update_shown();
+    s->updating = s->update_percent >= 0;
     s->name = name;
     s->ip = net_ip();
     s->setup_ap = net_setup_ap();

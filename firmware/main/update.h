@@ -17,6 +17,11 @@ esp_err_t update_start(void);
 // This partition is about to be started for the first time. version "" = came over /ota
 void update_try(const esp_partition_t *part, const char *version, bool quiet);
 
+// For the display: percent of an update that somebody waits for, -1 = none. One that comes by itself is not shown,
+// since it may be at night.
+int update_shown(void);
+void update_show(int percent);       // of one over /ota
+
 void update_set_auto(bool on);
 void update_check(void);             // now, in the background
 esp_err_t update_install(void);      // the newest, now, in the background; ESP_ERR_NOT_FOUND = there is nothing newer

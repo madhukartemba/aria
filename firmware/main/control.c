@@ -884,6 +884,7 @@ static esp_err_t ota_post(httpd_req_t *req)
 
     static char buf[4096];
     int remaining = req->content_len;
+    update_show(0);
     while (remaining > 0) {
         int n = httpd_req_recv(req, buf, remaining < (int)sizeof(buf) ? remaining : (int)sizeof(buf));
         if (n == HTTPD_SOCK_ERR_TIMEOUT) {
@@ -891,11 +892,14 @@ static esp_err_t ota_post(httpd_req_t *req)
         }
         if (n <= 0 || esp_ota_write(ota, buf, n) != ESP_OK) {
             esp_ota_abort(ota);
+            update_show(-1);
             return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "ota write failed");
         }
         remaining -= n;
+        update_show((int)(100 - 100LL * remaining / req->content_len));
     }
     if (esp_ota_end(ota) != ESP_OK || esp_ota_set_boot_partition(part) != ESP_OK) {
+        update_show(-1);
         return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "image invalid");
     }
     update_try(part, "", false);

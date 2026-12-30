@@ -46,7 +46,8 @@ reach the speakers.
 - **Way back:** the new firmware has to be on the network with its web server for a minute. If it starts more than three times without getting that
   far, or has no network for ten minutes, the speaker goes back to the one before. After two failures it does not install that version by itself again.
   This also goes for images sent to `/ota`. What crashes before NVS is up is not caught; try the image first.
-- "Update now" in the app or on the website skips all the waiting, not the way back.
+- "Update now" in the app or on the website skips all the waiting, not the way back. The display then shows the progress, as it does for an image
+  sent to `/ota`; for an update that comes by itself it stays dark.
 
 ## Your own firmware
 

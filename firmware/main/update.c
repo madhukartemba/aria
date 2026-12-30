@@ -56,6 +56,7 @@ static int s_fails;
 static char s_seen[16];                   // the version found last, and when
 static int64_t s_seen_at;
 
+static volatile int s_shown = -1;
 static volatile bool s_auto = true, s_trial, s_busy;
 static bool s_quiet;
 static int64_t s_epoch;                   // seconds since 1970 when this speaker started; 0 = not known
@@ -153,6 +154,9 @@ void update_boot(void)
 }
 
 bool update_quiet_start(void) { return s_quiet; }
+
+int update_shown(void) { return s_shown; }
+void update_show(int percent) { s_shown = percent; }
 
 // ---- HTTP ---------------------------------------------------------------------------------
 
@@ -366,6 +370,7 @@ static const char *load(const esp_partition_t *part, const update_release_t *r, 
             if (by_itself && playing()) error = "music has started, so it waits";
             have += n;
             s_progress = (int)(have * 100ULL / r->size);
+            if (!by_itself) s_shown = s_progress;
         }
         if (c) esp_http_client_cleanup(c);
         if (have > before) tries = 0;
@@ -396,6 +401,7 @@ static void install(bool by_itself)
     xSemaphoreGive(s_mx);
     if (!r) return;
     set_state(ST_LOADING, "");
+    if (!by_itself) s_shown = 0;
     const esp_partition_t *part = esp_ota_get_next_update_partition(NULL);
     transport_t tr;
     char err[64];
@@ -413,6 +419,7 @@ static void install(bool by_itself)
     }
     free(r);
     if (error) {
+        s_shown = -1;
         set_state(ST_IDLE, error);
         return;
     }
