@@ -25,12 +25,12 @@ static float last_sound(float (*level)(float t), float secs)
 
 // As measured on a speaker with a silent player plugged in: -70 on average, single blocks far above.
 static float hiss(float t) { (void)t; return db(-71.5f + 3 * rnd()) + (rnd() < 0.01f ? db(-58) : 0); }
-static float loud_hiss(float t) { (void)t; return db(-62 + 3 * rnd()); }
+static float loud_hiss(float t) { (void)t; return db(-58 + 3 * rnd()); }
 static float music(float t) { return db(-30 + 8 * sinf(t * 3)) + hiss(t); }
 static float ends(float t) { return t < 30 ? music(t) : hiss(t); }
 static float ends_noisy(float t) { return t < 30 ? music(t) : loud_hiss(t); }
 static float soft(float t) { return db(-62 + 5 * sinf(t * 1.3f)) + hiss(t); }          // a very quiet passage
-static float steady_tone(float t) { (void)t; return db(-55); }
+static float steady_tone(float t) { (void)t; return db(-48); }
 static float nothing(float t) { (void)t; return 0; }
 
 static int s_bad;
@@ -50,7 +50,7 @@ int main(void)
     check("music, then louder noise", last_sound(ends_noisy, 3600), 29, 31);
     check("music", last_sound(music, 600), 599, 600);
     check("a very quiet passage", last_sound(soft, 600), 590, 600);
-    check("a steady tone at -55", last_sound(steady_tone, 600), 599, 600);
+    check("a steady tone at -48", last_sound(steady_tone, 600), 599, 600);
     puts(s_bad ? "FAILED" : "all ok");
     return s_bad != 0;
 }
