@@ -1,7 +1,6 @@
 aria-firmware 1
-version 1.0.0
-image s3-pro 2292880 e65f5d5cb19b03e2c4770b585ce83b3f7de5762d562729cd87be14e6da686621
-- Speakers now update themselves, at a time when nobody listens. You can turn that off, or press "Update now"
-- After a power cut a speaker waits five minutes for your router before it opens its own setup network, not 45 seconds
-- It keeps looking for your Wi-Fi, even while a phone is on the setup network
-sig 2a5495208ecd332ed698ab55b407b3b41d47d754327f0fdf643522a1b0045f5f22392a0ec8e060937608663a99c56c253de20c26baa975c5bd9ff61c2c52cfb2
+version 1.0.1
+image s3-pro 2293424 85eaacc26b761b64a89b785db57f1efdc67f87e11c194cfc8d164e1a18fc7cca
+- The display shows the progress when you update a speaker: a bar with the percentage
+- Updates that a speaker installs by itself stay silent and dark: no startup sound, nothing on the display
+sig e6100fbb7517f0ee40307f33e69e1f11a0d5b2db5a78f7642e5cd2ef6d50ba7df08c5465a63546d26d80e0d8c60085ae2ea865a21953400605d6c48748d3f31c
