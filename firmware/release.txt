@@ -1,6 +1,7 @@
 aria-firmware 1
-version 1.0.1
-image s3-pro 2293424 85eaacc26b761b64a89b785db57f1efdc67f87e11c194cfc8d164e1a18fc7cca
-- The display shows the progress when you update a speaker: a bar with the percentage
-- Updates that a speaker installs by itself stay silent and dark: no startup sound, nothing on the display
-sig e6100fbb7517f0ee40307f33e69e1f11a0d5b2db5a78f7642e5cd2ef6d50ba7df08c5465a63546d26d80e0d8c60085ae2ea865a21953400605d6c48748d3f31c
+version 1.1.0
+image s3-pro 2304464 e0f33fe471664598329607b7a8244e9001d88706b8c28099eacaaa27b764425f
+- Groups cope better with weak Wi-Fi: a speaker that is hard to reach gets compressed sound until its Wi-Fi is better, all others keep the original
+- The group's card shows when that happens, for example "compressed for Kitchen"
+- High-resolution music over DLNA no longer stops for a moment while a speaker loads it
+sig 21f19e1bc163ead54f46c4916df6be0b83dd7b660fcf87e2b2ae1585248fe9597da72ead9718eefb21b13d83e4fe196cd997030a5ba5bab93c7107ed8e7794f2
