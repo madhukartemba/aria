@@ -174,7 +174,7 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 | `group.c` | Not a source: the leader. Sends what this speaker plays to the others of its group | `docs/sync.md`, `sync_proto.h` |
 | `direct.c`, `link_codec.c` | Not a source: line-in and USB (`cfg.low`) straight to the group with a low delay, without the router, coded | `docs/link.md`. Never use `esp_now_send()`, it hangs Wi-Fi. Memory is only taken while it is on. The followers' decoder runs in the audio task |
 | `linein.c` | Line-in: PCM1808 ADC | On I2S0 as well, full duplex, so ADC and DAC share the clocks and never drift. Starts on sound (above -50 dBFS), ends after 20 s below -66; otherwise like USB. Plays without a stream buffer, see Direct below. Uses the rate the clock has, since the ADC starts over after a change. Off by default (NVS `device`/`line_in`); while on, the clocks do not stop when idle. The ADC's master clock is off above 48 kHz: at 96 kHz it breaks Wi-Fi (harmonics), so line-in cannot interrupt such music |
-| `bluetooth.c` | Bluetooth receiver (A2DP, AAC and SBC), S31 and modules board | See below. **Never run on a chip** |
+| `bluetooth.c` | Bluetooth receiver (A2DP, AAC and SBC), S31 and modules board | See below. Receiving works on an S3 with an ESP32 (2026-12-30) |
 | `usb_audio.c` | USB Audio Class 2 speaker (`components/usb_device_uac`) | 44.1/48 kHz, 24-bit; see below |
 
 USB specifics: the component's `output_cb` gets what arrived since the last call
@@ -194,7 +194,7 @@ is playing. The USB serial number is set to the MAC by patching the component's
 
 ### Bluetooth (`bluetooth.c`, `bt_send.c`, `bt_codec.c`, `bt_radio.c`; S31, or an S3 with an ESP32)
 
-**Never run on a chip.** One direction at a time, since ESP-IDF runs only one: a phone plays here, or Aria sends what it plays to headphones.
+Receiving was first tried on 2026-12-30, on an S3-PRO with an ESP32 devkit on loose wires: a phone and a PC, AAC. Sending to headphones, SBC and the S31 were never tried. One direction at a time, since ESP-IDF runs only one: a phone plays here, or Aria sends what it plays to headphones.
 
 - Espressif's Bluedroid with Classic Bluetooth only. Off by default (NVS `device`/`bluetooth`, direction `bt_send`); it starts after Wi-Fi has joined, or 45 s after the start, and is
   taken down completely when turned off or round. Before the controller starts, Wi-Fi must be allowed to pause (`net_share_antenna()`), or the Wi-Fi driver ends the program.
@@ -217,7 +217,7 @@ is playing. The USB serial number is set to the MAC by patching the component's
   - No ESP32 (no pull-up at its EN): `bluetooth_there()` is false, the task does not start, and nothing in `/status`, web app or phone app mentions Bluetooth. Off: the ESP32 is held in reset.
   - At its start the ESP32 says `aria-radio <version>` once on its TX2. No word or another version (`radio_proto.h`; raise it with every change of `radio/`): `radio_flash.c` writes the program from this image through the
     loader in its ROM, once per start of Aria. It stays at 115200 baud: the ROM's other rates drift with the crystal. `note` in `/status` has a sentence for people.
-  - Lost (a second hello, nonsense, or it takes nothing for a second): the music for headphones is paused, the ESP32 restarted, the stack taken down and up again. What somebody chose meanwhile is kept. Bluedroid's own
+  - Lost (a second hello, nonsense, or it takes nothing for a second): the stack is told that all connections ended (`h4_links_end()`), or it would wait for them and crash while it is taken down; the music for headphones is paused, the ESP32 restarted, the stack taken down and up again. Two seconds on real parts. To try it: restart the ESP32 over its USB port while music plays. What somebody chose meanwhile is kept. Bluedroid's own
     shutdown needs up to ten seconds with a connection open. If the radio dies during the stack's start, Bluedroid waits forever: Bluetooth stays "starting" until Aria restarts.
   - Every time the Wi-Fi's channel changes, the ESP32 is told which frequencies to leave to it (`afh_channels()`).
 

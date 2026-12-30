@@ -44,6 +44,37 @@ static inline size_t h4_feed(h4_t *h, const uint8_t *data, size_t len)
     return used;
 }
 
+// The connections that are open, from the packets that come in: when the radio is lost, the stack has to hear that they ended.
+#define H4_LINKS    4
+
+typedef struct {
+    uint16_t handle[H4_LINKS];
+    int count;
+} h4_links_t;
+
+static inline void h4_links_note(h4_links_t *l, const uint8_t *packet, size_t len)
+{
+    if (len < 6 || packet[0] != H4_EVENT || packet[3]) return;           // packet[3]: 0 = it worked
+    const uint16_t handle = (packet[4] | packet[5] << 8) & 0xfff;
+    if (packet[1] == 0x03 && l->count < H4_LINKS) {                      // connected
+        l->handle[l->count++] = handle;
+    } else if (packet[1] == 0x05) {                                      // disconnected
+        for (int i = 0; i < l->count; i++) {
+            if (l->handle[i] == handle) l->handle[i--] = l->handle[--l->count];
+        }
+    }
+}
+
+// What the radio would say if one of them had just timed out. false: none is left.
+static inline bool h4_links_end(h4_links_t *l, uint8_t event[7])
+{
+    if (!l->count) return false;
+    const uint16_t handle = l->handle[--l->count];
+    const uint8_t said[7] = {H4_EVENT, 0x05, 4, 0, handle & 0xff, handle >> 8, 0x08};
+    memcpy(event, said, sizeof(said));
+    return true;
+}
+
 // The 79 channels of Bluetooth, one bit each, without those of the Wi-Fi beside it: the two radios do not know of each other.
 // second: 0, or 1 / -1 if a 40 MHz Wi-Fi uses the channel above / below as well. false: nothing to avoid.
 static inline bool afh_channels(int wifi, int second, uint8_t map[10])

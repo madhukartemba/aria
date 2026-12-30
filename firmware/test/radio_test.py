@@ -213,6 +213,21 @@ out = ctypes.create_string_buffer(5000)
 for bad, what in ((b"\x04\x0e\x01\x00" + b"\x00", "a byte too many"), (b"\x02\x00\x00\xff\xff", "a length that cannot be"), (b"\xff\xff", "noise")):
     check(lib.t_h4(bad, len(bad), b"\x03", 1, out) == -1, f"{what}: noticed")
 
+print("connections, for when the radio is lost")
+up = lambda handle, bad=0: bytes([4, 3, 11, bad]) + struct.pack("<H", handle) + bytes(8)
+down = lambda handle, bad=0: bytes([4, 5, 4, bad]) + struct.pack("<H", handle) + b"\x13"
+for what, packets, left in (
+        ("none", [b"\x04\x0e\x04\x01\x03\x0c\x00"], []),
+        ("one", [up(0x80)], [0x80]),
+        ("one that failed, one that ended", [up(0x80, 4), up(0x81), down(0x81)], []),
+        ("two, the first ended", [up(0x80), up(0x81), down(0x80)], [0x81]),
+        ("an end that failed", [up(0x80), down(0x80, 2)], [0x80]),
+        ("sound does not count", [b"\x02\x03\x0b\x00" + bytes(20)], []),
+        ("more than there is room for", [up(h) for h in range(9)], [0, 1, 2, 3])):
+    n = lib.t_links(b"".join(bytes([len(p)]) + p for p in packets), sum(len(p) + 1 for p in packets), out)
+    ends = [out.raw[i:i + 7] for i in range(0, n, 7)]
+    check(sorted(ends) == sorted(b"\x04\x05\x04\x00" + struct.pack("<H", h) + b"\x08" for h in left), f"{what}: {len(left)} to end")
+
 print("frequencies beside the Wi-Fi")
 for wifi, second in [(w, 0) for w in range(1, 14)] + [(1, 1), (6, -1), (6, 1), (11, -1)]:
     m = (ctypes.c_uint8 * 10)()

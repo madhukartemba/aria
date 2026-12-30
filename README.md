@@ -11,7 +11,7 @@ Ways to play to it (the newest source takes over the speaker):
 | **Raw PCM over TCP** (port 7777) | `tools/send.sh` | s16le, 44.1 kHz, stereo |
 | **USB audio** (the port marked "PROG") | Mac, Windows, Linux, iPad, Android: no driver needed | 44.1 or 48 kHz, 24-bit, stereo |
 | **Line-in** (needs a PCM1808 module, [wiring](docs/wiring.md#pcm1808-adc)) | Turntable with preamp, TV, anything with a line or headphone output, up to about 1 V RMS. Turn it on in Settings; it then plays by itself when there is sound. **Always mix line-in** adds it to other music instead of taking turns (up to 48 kHz). In a group it is heard 280 ms later, or with **Low delay** about 60 ms ([how](docs/link.md#low-delay-for-a-groups-line-in-and-usb)) | 24-bit, 44.1 or 48 kHz |
-| **Bluetooth** (on the ESP32-S31 board, or with an ESP32 devkit as the radio on `hardware/s3-modules/`; never tried yet) | Any phone or computer. Tap **Connect a phone** in Settings: Aria can be found for three minutes. Only phones let in this way can connect | AAC or SBC, 44.1 or 48 kHz |
+| **Bluetooth** (on the ESP32-S31 board, or with an ESP32 devkit as the radio on `hardware/s3-modules/`; the latter works with a phone since 2026-12-30) | Any phone or computer. Tap **Connect a phone** in Settings: Aria can be found for three minutes. Only phones let in this way can connect | AAC or SBC, 44.1 or 48 kHz |
 | **Synchronized playback** (UDP port 7778, experimental) | Another Aria that leads a group, or `tools/sync.py` on a computer: several Arias playing in time | s16 or s24, 8 to 96 kHz |
 
 - `firmware/`: ESP-IDF v6.1 firmware. I2S out on GPIO 4/5/6 in 32-bit, with the DAC clock following each stream's sample rate. Web app on port 80 (`http://aria.local/`).

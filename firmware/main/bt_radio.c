@@ -90,6 +90,7 @@ extern const uint8_t s_image[] asm("_binary_radio_img_start");
 
 static esp_bluedroid_hci_driver_callbacks_t s_host;
 static h4_t *s_in;
+static h4_links_t s_links;
 static TaskHandle_t s_task;
 static volatile bool s_open, s_lost;
 static volatile uint32_t s_sending_since;    // ms, 0 = not
@@ -240,10 +241,15 @@ void bt_radio_prepare(void)
 
 // ---- the stack's line ---------------------------------------------------------------
 
-static void lost(const char *why)
+static void lost(const char *why)      // from hci_task
 {
     if (s_lost) return;
     ESP_LOGE(TAG, "radio lost: %s", why);
+    // Bluedroid cannot be taken down while it believes in a connection: it waits for its end, and then crashes
+    uint8_t ended[7];
+    while (h4_links_end(&s_links, ended)) {
+        if (s_host.notify_host_recv) s_host.notify_host_recv(ended, sizeof(ended));
+    }
     s_lost = true;
     uart_set_hw_flow_ctrl(HCI, UART_HW_FLOWCTRL_DISABLE, 0);   // or a sender would wait for ever
     bluetooth_wake();
@@ -258,6 +264,10 @@ static void hci_task(void *arg)
 {
     uint8_t some[256];
     while (s_open) {
+        if (s_lost) {                  // hands off: bt_radio_revive() needs the line, and being more urgent we would never let it have it
+            vTaskDelay(pdMS_TO_TICKS(20));
+            continue;
+        }
         size_t there = 0;
         uart_get_buffered_data_len(HCI, &there);
         const int n = uart_read_bytes(HCI, some, there > sizeof(some) ? sizeof(some) : there ? there : 1, pdMS_TO_TICKS(100));
@@ -266,6 +276,7 @@ static void hci_task(void *arg)
             if (s_in->broken) {
                 lost("nonsense");
             } else if (!h4_missing(s_in)) {
+                h4_links_note(&s_links, s_in->packet, s_in->len);
                 if (s_host.notify_host_recv) s_host.notify_host_recv(s_in->packet, s_in->len);
                 s_in->len = 0;
             }
@@ -317,6 +328,7 @@ esp_err_t bt_radio_up(void)
     ESP_RETURN_ON_ERROR(line_up(), TAG, "line");       // before the ESP32 starts, so that it sees a quiet line
     if (!ready()) return ESP_ERR_TIMEOUT;
     uart_flush_input(HCI);
+    memset(&s_links, 0, sizeof(s_links));
     s_lost = false;
     s_sending_since = 0;
     s_open = true;
