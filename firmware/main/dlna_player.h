@@ -28,4 +28,5 @@ void dlna_player_pause(bool pause);
 void dlna_player_stop(void);
 uint32_t dlna_player_position_ms(void);        // within the audible track
 uint32_t dlna_player_duration_ms(void);        // 0 if unknown
+uint32_t dlna_player_kbps(void);               // of the file, on average; 0 if unknown
 const char *dlna_player_format(void);          // "mp3", "flac", ... of the current track

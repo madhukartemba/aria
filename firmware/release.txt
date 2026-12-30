@@ -1,0 +1,5 @@
+aria-firmware 1
+version 1.1.1
+image s3-pro 2304688 92e50ea7618483090db1cc019ab9556c02472174e0ce8f54287edf90e18f895f
+- Line-in stops 20 seconds after the music again: quiet noise from what is plugged in no longer keeps it on
+sig c21ccab7cadc5155eaf324f226afed62d6a9c03c6ba316d767a640c809a0a430ce364f63a5c22d3d3b7084162ddff0a47c71433265fa94a00ca67e3da65b3538

@@ -70,9 +70,7 @@ class PhoneSoundService : Service() {
             val v = speaker
             if (v == null) stopSelf()       // a notification from before
             else if (v.level >= 0) {
-                val all = intent.getBooleanExtra("all", false)
-                val to = intent.getIntExtra("level", (if (all) v.group else v.level) + intent.getIntExtra("by", 0))
-                if (all) v.setGroup(to) else v.set(to)
+                v.set(intent.getIntExtra("level", v.level + intent.getIntExtra("by", 0)))
             }
             return START_NOT_STICKY
         }
@@ -379,27 +377,21 @@ class PhoneSoundService : Service() {
             .setOnlyAlertOnce(true)
             .addAction(Notification.Action.Builder(null, "Stop", stop).build())
         if (volumes != null) {
-            val group = volumes.speakers > 1        // then the small one is for all of them
+            val where = if (volumes.speakers > 1) "${volumes.speakers} speakers" else name
             builder.setStyle(Notification.DecoratedCustomViewStyle())
-                .setCustomContentView(volumeView(R.layout.notification_small,
-                    if (group) "On ${volumes.speakers} speakers" else "On $name", if (group) volumes.group else volumes.level, group))
-                .setCustomBigContentView(if (!group) bar("This phone's sound on $name", volumes.level, false)
-                    else RemoteViews(packageName, R.layout.notification_group).apply {
-                        removeAllViews(R.id.rows)
-                        addView(R.id.rows, bar("All ${volumes.speakers} speakers", volumes.group, true))
-                        addView(R.id.rows, bar(name, volumes.level, false))
-                    })
+                .setCustomContentView(volumeView(R.layout.notification_small, "On $where", volumes.level))
+                .setCustomBigContentView(bar("This phone's sound on $where", volumes.level))
         }
         return builder.build()
     }
 
     /** A bar to tap on, between the two buttons. */
-    private fun bar(title: String, level: Int, all: Boolean) = volumeView(R.layout.notification_big, title, level, all).apply {
+    private fun bar(title: String, level: Int) = volumeView(R.layout.notification_big, title, level).apply {
         setProgressBar(R.id.bar, 100, level, false)
         removeAllViews(R.id.cells)
         for (to in STEP..100 step STEP) {
             addView(R.id.cells, RemoteViews(packageName, R.layout.volume_cell).apply {
-                setOnClickPendingIntent(R.id.cell, volume(100 + to, "level", to, all))
+                setOnClickPendingIntent(R.id.cell, volume(100 + to, "level", to))
                 setContentDescription(R.id.cell, "Volume $to")
             })
         }
@@ -407,15 +399,15 @@ class PhoneSoundService : Service() {
 
     /** Android has no slider for notifications without a media session, which would take over the phone's
      *  volume keys. So there is a bar to tap on, and two buttons for small steps. */
-    private fun volumeView(layout: Int, title: String, level: Int, all: Boolean) = RemoteViews(packageName, layout).apply {
+    private fun volumeView(layout: Int, title: String, level: Int) = RemoteViews(packageName, layout).apply {
         setTextViewText(R.id.title, title)
         setTextViewText(R.id.level, "$level")
-        setOnClickPendingIntent(R.id.minus, volume(1, "by", -2, all))
-        setOnClickPendingIntent(R.id.plus, volume(2, "by", 2, all))
+        setOnClickPendingIntent(R.id.minus, volume(1, "by", -2))
+        setOnClickPendingIntent(R.id.plus, volume(2, "by", 2))
     }
 
-    private fun volume(code: Int, key: String, value: Int, all: Boolean) = PendingIntent.getService(this, if (all) 1000 + code else code,
-        Intent(this, PhoneSoundService::class.java).setAction(VOLUME).putExtra(key, value).putExtra("all", all),
+    private fun volume(code: Int, key: String, value: Int) = PendingIntent.getService(this, code,
+        Intent(this, PhoneSoundService::class.java).setAction(VOLUME).putExtra(key, value),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
     companion object {

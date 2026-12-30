@@ -26,6 +26,7 @@ typedef struct {
     uint32_t resent_received;
     uint32_t lost;
     uint32_t decode_errors;
+    float kbps;               // of the coded sound, on average over the last seconds
 } rtp_stats_t;
 
 // Opens the three UDP sockets and returns their local ports.

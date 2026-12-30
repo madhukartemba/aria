@@ -36,7 +36,7 @@ cd firmware
 printf 'CONFIG_ARIA_WIFI_SSID="..."\nCONFIG_ARIA_WIFI_PASSWORD="..."\n' > sdkconfig.secrets   # git-ignored
 idf.py build
 idf.py -p /dev/ttyUSB0 flash monitor          # over USB, the port marked "UART"
-curl --data-binary @build/aria.bin http://aria.local/ota   # or over Wi-Fi
+curl --data-binary @build/aria.bin http://aria.local/ota   # or over Wi-Fi (several speakers: use its own address)
 ```
 
 The port marked "PROG" is the USB speaker, so it is no longer a serial port: flash and
@@ -59,12 +59,13 @@ Names, ports and features are in `idf.py menuconfig` under "Aria".
 
 ## First-time setup
 
-With no Wi-Fi set up (or if it can't reach its network for 45 s), Aria opens an open
+With no Wi-Fi set up (or if it can't reach its network for five minutes), Aria opens an open
 Wi-Fi network called **Aria-Setup-XXXX**. Join it with a phone: the setup page opens on
 its own (or go to `http://192.168.4.1/`). Name the speaker, pick your Wi-Fi, enter the
 password. Aria saves the network once it has joined, and the setup network closes a
-minute later. Then open `http://aria.local/` on your own Wi-Fi. The address follows the
-name: a speaker called "Living Room" is at `http://living-room.local/`.
+minute later. Then open `http://aria.local/` on your own Wi-Fi: it is the website of all your speakers.
+Each speaker also has an address after its name, for the API: "Living Room" is `living-room.local`, one that is
+just called "Aria" is `aria-xxxx.local`.
 
 A network Aria can't join is never saved: it goes back to the one that worked.
 Settings → Reset to factory settings forgets the network, name and volume.
@@ -75,19 +76,30 @@ The Android app does the same: **+ → Set up a new speaker**.
 
 An Android app (7.0 or newer) that finds every Aria on the Wi-Fi by itself:
 
-- all speakers in one list, with volume and play/pause for each
+- all speakers in one list, with volume and play/pause for each; those that play together share a card, and there can be several such groups
 - now playing, previous/next, seek (DLNA) and mute
 - equalizer with presets and a curve you can drag
-- playing together: tick the speakers that play along with one (up to four), each with its own volume,
-  and one slider for all of them
+- saved groups at the top of the list ("Bedroom", "Upstairs", and "Everywhere" by itself): a tap makes these speakers
+  play together, another one ends it, holding one changes it. If one of them plays something already, that goes on.
+  The speakers keep them, so every phone and the page for all speakers have the same ones
+- playing together: hold a speaker and put it on another one. Out of a group again: hold its name and put it on the place at the lower edge.
+  Both can be undone. Or "Play on other speakers too" on a card, then tick them (up to five in a group). One slider and a mute button for all,
+  and the same for each. Music that one of them plays goes on, on all of them. To take a speaker from another group, just tick it; the others there stay together
+- a stereo pair: one speaker plays the left side, another the right, when they play together (alone, each plays both); or mono
+- a volume limit for each speaker
 - this phone in the group too: it plays along in time, at its own volume, also with the screen off (Android 8 or newer)
-- sleep timer: the music fades out and pauses
+- weak Wi-Fi in a group: a speaker or phone that it does not reach well gets compressed sound for as long as that lasts, all others the original.
+  The card says so ("compressed for Kitchen")
+- on a group's card also what is set for the whole group: low delay, sleep timer, stereo pair (two speakers) and Separate
+- sleep timer: the music fades out, on all speakers of a group, and pauses
 - output delay: for a speaker that is late in a group because of what is connected to it (an Echo's line-in, a TV)
 - line-in and optical output: on or off, and whether line-in is mixed into other music
-- low delay for line-in and USB in a group: about 60 and 85 ms instead of 280, for films, games and instruments
+- low delay for line-in and USB in a group: about 60 and 85 ms instead of 280, for films, games and instruments. Its button on
+  the group's card is filled while it works; "ready" waits for such sound, "waiting" for speakers that do not reach each other
+- what plays in numbers: format, sample rate, bits, bitrate and, for line-in, USB and a phone's sound, the measured delay until it is heard
 - playing this phone's sound: what YouTube Music and other apps play is heard on Aria, half a second later, or with "Low delay" about 0.15 s later (for videos; a Wi-Fi that hangs is heard then)
-  (Android 10 or newer; some apps do not allow it). Its notification has the speaker's volume, in a group also that of all speakers, and Stop, so the app can stay closed
-- rename a speaker: tap its name, or hold it in the list
+  (Android 10 or newer; some apps do not allow it). Its notification has the speaker's volume, or in a group that of all speakers, and Stop, so the app can stay closed
+- rename a speaker: tap its name, or hold it in the list (in a group: the sliders sign beside it)
 - play a sound to hear which speaker is which
 - play on Bluetooth headphones or another Bluetooth speaker instead, or as well: one tap, they are remembered (speakers that have Bluetooth)
 - Bluetooth on or off, and connecting a phone
@@ -102,7 +114,7 @@ An Android app (7.0 or newer) that finds every Aria on the Wi-Fi by itself:
 when Android asks. After that the app tells you about new versions and installs them itself
 (it asks the website when you open it and every 15 minutes while it is open; ⋮ → Check for updates does it at once).
 
-Firmware updates and factory reset are in the web app. To build it yourself, take
+Factory reset and installing firmware from a file are in the web app. To build it yourself, take
 [Flutter](https://flutter.dev) 3.50 and a phone with USB debugging:
 
 ```bash
@@ -127,6 +139,10 @@ flutter install
   of silence. It runs at 24-bit, at 44.1 or 48 kHz as the computer
   picks (on a Mac: Audio MIDI Setup), and paces the computer to its own clock, so
   nothing is dropped or repeated to keep in step.
+- **Play to any speaker of a group** (AirPlay, DLNA, USB, line-in): the whole group plays it. To play something on one speaker only, take
+  it out of the group first.
+- **Volume in a group**: AirPlay, DLNA, a computer on USB and the touch points turn all speakers that play together up or
+  down. The differences between them stay.
 - **Switching sources**: the newest source plays. When it ends and the one it interrupted
   (AirPlay or USB) is still sending, Aria goes back to that one after a second.
 - **Controls**: play/pause, previous and next in the web app act on whatever is playing.
@@ -138,9 +154,18 @@ flutter install
   `curl --data-binary @ParametricEQ.txt http://aria.local/api/eq`. "Automatic level"
   lowers the volume just enough that boosts don't distort. When off, audio passes through
   untouched.
-- **Web app**: `http://aria.local/` (its name with `.local`, or the speaker's IP). Now playing (with track
-  details, if the sender shares them; a Mac sending all its sound over AirPlay does not), volume and mute; Settings has rename, the startup sound, Wi-Fi, firmware update
-  from a `.bin` file, restart and factory reset. On a phone, "Add to Home
+- **Website**: `http://aria.local/` in any browser at home, on a computer or a phone, for all speakers at once: what plays where, volume and mute, who
+  plays together (drag a speaker onto another), low delay, sleep timer and stereo pair of a group, and saved groups ("Bedroom", "Everywhere"), which are the same in the phone app. The sliders sign opens one speaker's
+  equalizer and settings. It does not matter which speakers are on: one of them hosts the website, one that is idle and has a good reception if
+  possible, and if it is switched off another takes over within a quarter of a minute (at once if it only restarts). A speaker's own address
+  (`http://living-room.local/`) leads there; its IP address shows the same website, for devices that cannot find names with `.local`.
+  No internet or account needed.
+- **Updates**: speakers look for signed releases on GitHub and install them one after the other, at a time when it is usually quiet, without the
+  startup sound; if one does not work they go back to the version before. "Update now" in the app or on the website does it at once, and it can be
+  turned off ([docs/firmware-release.md](docs/firmware-release.md)).
+- **One speaker's page**: now playing (with track
+  details, if the sender shares them; a Mac sending all its sound over AirPlay does not), volume and mute; Settings has rename, the startup sound, Wi-Fi, firmware updates,
+  restart and factory reset. On a phone, "Add to Home
   Screen" makes it an app icon.
 - **API**: `GET /status`, `/volume?level=40`, `/mute?on=1`, `/tone?freq=440&ms=500`,
   `GET /api/wifi/scan`, `POST /api/wifi` (`ssid=...&password=...`), `POST /name` (the
@@ -149,9 +174,12 @@ flutter install
   `POST /api/bluetooth?on=1`, `?pair=1`, `?search=1`, `?connect=ID` (or `none`), `?here=1` or `?forget=1` `POST /api/mic?follow=1` or `?check=1` (ESP32-S31), `POST /api/touch?on=0` or `?turned=1` (touch pads, left and right swapped), `GET|POST /api/eq` (equalizer),
   `POST /api/control?cmd=playpause` (or `next`, `prev`, `seek&ms=90000`),
   `POST /api/delay?ms=200` (what is connected to the output is that late, up to 500: a group makes up for it),
-  `POST /api/group?low=1` (low delay for line-in and USB in this speaker's group),
+  `POST /api/group?low=1` (low delay for line-in and USB in this speaker's group), `POST /api/group?volume=40` and `?mute=1` (of the whole group),
+  `POST /api/limit?volume=70` (it never gets louder, 10 to 100), `POST /api/channel?play=left` (or `right`, `mono`, `stereo`),
   `POST /api/sleep?minutes=30` (sleep timer, up to 600; 0 turns it off),
-  `POST /ota` (firmware), `POST /api/reboot`, `POST /api/reset`.
+  `GET /api/speakers` (all on this network), `GET|POST /api/groups` (the saved groups, see `firmware/main/saved_groups.h`),
+  `GET /api/update`, `POST /api/update?cmd=check|install` and `?auto=0|1` (new firmware), `POST /ota` (firmware from a file), `POST /api/reboot`, `POST /api/reset`.
+  With several speakers use the address of the one you mean: `aria.local` is any of them.
 - **Display** (optional, 0.91" OLED, `docs/wiring.md`): title and artist, level bars and progress while playing, the volume when it
   changes, name and IP address when idle. It turns off after a minute without sound. Its brightness is in the web app's Settings, and so is "Turn the display round" for one that is mounted upside down. With a VEML7700 or BH1750 light sensor
   on the same two wires it gets darker with the room, and learns from you: set it brighter or darker, and it remembers that for this light.

@@ -452,6 +452,12 @@ static inline __attribute__((always_inline)) int measure(const float *size, floa
     return sum;
 }
 
+void link_codec_prepare(void)
+{
+    tables();
+    models();
+}
+
 // ---------------------------------------------------------------- encoder
 
 void link_enc_init(link_enc_t *e, int rate)

@@ -22,6 +22,9 @@ class PhoneSpeaker extends ChangeNotifier {
   bool supported = false;
   bool running = false;
 
+  /// Whether these two are known yet.
+  bool asked = false;
+
   Completer<void>? _started;
 
   /// Told why it has ended by itself.
@@ -74,6 +77,7 @@ class PhoneSpeaker extends ChangeNotifier {
     } on MissingPluginException {
       supported = running = false;
     }
+    asked = true;
     notifyListeners();
   }
 
@@ -103,6 +107,12 @@ class PhoneSpeaker extends ChangeNotifier {
   Future<void> stop() async {
     await _channel.invokeMethod<void>('stop');
     await _look();
+  }
+
+  /// [s] leads its group now, and sends to it.
+  Future<void> follow(Speaker s) async {
+    await _prefs.setString(_leaderKey, s.address);
+    notifyListeners();
   }
 
   /// The leader does not send to this phone any more.

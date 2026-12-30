@@ -64,6 +64,18 @@ ThemeData ariaTheme(Brightness brightness) {
       thumbColor: scheme.primary,
       overlayShape: const RoundSliderOverlayShape(overlayRadius: 20),
     ),
+    chipTheme: ChipThemeData(
+      backgroundColor: scheme.surfaceContainer,
+      selectedColor: scheme.primary,
+      showCheckmark: false,
+      side: BorderSide(color: scheme.outlineVariant),
+      shape: const StadiumBorder(),
+      labelStyle: TextStyle(
+        color: WidgetStateColor.resolveWith(
+          (states) => states.contains(WidgetState.selected) ? scheme.onPrimary : scheme.onSurface,
+        ),
+      ),
+    ),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
     // Room above and below also when the text wraps; one or two lines have it anyway.
     listTileTheme: const ListTileThemeData(

@@ -284,7 +284,7 @@ static void draw_speaker(int x, int cy, int waves, bool muted)
 
 // ---- screens -------------------------------------------------------------------
 
-typedef enum { BOOT, HOME, SETUP, TRACK, SOURCE, VOLUME, ACTION } page_t;
+typedef enum { BOOT, HOME, SETUP, TRACK, SOURCE, VOLUME, ACTION, UPDATE } page_t;
 
 static bool draw_home(const screen_state_t *s, uint32_t t)
 {
@@ -352,6 +352,20 @@ static bool draw_volume(const screen_state_t *s, float shown)
     return fabsf(shown - s->volume) > 0.3f;
 }
 
+static bool draw_update(const screen_state_t *s, float shown)
+{
+    const bool loaded = s->update_percent >= 100;
+    text(&BOLD, 0, 14, 0, W, loaded ? "Restarting" : "Updating");
+    if (!loaded) {
+        char n[8];
+        snprintf(n, sizeof(n), "%d%%", (int)(shown + 0.5f));
+        text(&BOLD, W - 1 - width(&BOLD, n), 14, 0, W, n);
+    }
+    frame(0, 24, W, 8);
+    rect(2, 26, (int)(shown * (W - 4) / 100 + 0.5f), 4);
+    return fabsf(shown - s->update_percent) > 0.3f;
+}
+
 static void triangle(int x, int cy, int h, int dir)   // dir 1: points to the right
 {
     int w = h / 2 + 1;
@@ -396,19 +410,22 @@ static uint32_t hash(const char *s)
 void screen_render(const screen_state_t *s, uint32_t now, screen_out_t *out)
 {
     static struct {
-        bool started, awake;
+        bool started, awake, quiet;
         page_t page;
         uint32_t key;                       // what is on the page: a new title slides in like a new page
         uint32_t since, slide, active, volume_at, action_at, toggled, last, actions, volume_shows, wakes;
         int volume, slide_dir;
         bool muted, playing;
         float shown;                        // volume, gliding to its value
+        float update;                       // the same for the progress of an update
         uint32_t old[W], now[W];            // picture before the change, latest picture
     } g;
 
     if (!g.started) {
-        g.started = g.awake = true;
-        g.page = BOOT;
+        g.started = true;
+        g.awake = !s->quiet;
+        g.page = s->quiet ? HOME : BOOT;
+        g.quiet = s->quiet;
         g.since = g.active = now;
         g.slide = g.toggled = now - 10000;
         g.volume_at = g.action_at = now - 100000;
@@ -440,14 +457,28 @@ void screen_render(const screen_state_t *s, uint32_t now, screen_out_t *out)
         g.muted = s->muted;
         if (!booting) g.volume_at = g.active = now;
     }
-    if (s->playing || s->playing != g.playing) g.active = now;
+    if (g.active == now && now != g.since) g.quiet = false;   // somebody is there
+    if (s->playing || s->playing != g.playing) {
+        g.active = now;
+        g.quiet = false;
+    }
     g.playing = s->playing;
+
+    if (s->updating) {
+        g.active = now;
+        g.quiet = false;
+        g.update += (s->update_percent - g.update) * clamp01(dt * 5);
+    } else {
+        g.update = 0;
+    }
 
     // Which screen
     page_t page = HOME;
     uint32_t key = 0;
     if (booting) {
         page = BOOT;
+    } else if (s->updating) {
+        page = UPDATE;
     } else if (now - g.volume_at < VOLUME_MS) {
         page = VOLUME;
     } else if (now - g.action_at < ACTION_MS) {
@@ -475,7 +506,7 @@ void screen_render(const screen_state_t *s, uint32_t now, screen_out_t *out)
     g.shown += (s->volume - g.shown) * clamp01(dt * 14);
 
     // On or off
-    bool awake = now - g.active < (page == SETUP ? SETUP_OFF_MS : OFF_MS);
+    bool awake = !g.quiet && now - g.active < (page == SETUP ? SETUP_OFF_MS : OFF_MS);
     if (awake != g.awake) {
         g.awake = awake;
         g.toggled = now;
@@ -499,6 +530,7 @@ void screen_render(const screen_state_t *s, uint32_t now, screen_out_t *out)
     case SOURCE: moving = draw_source(s, t); break;
     case VOLUME: moving = draw_volume(s, g.shown); break;
     case ACTION: draw_action(s->action, t); break;
+    case UPDATE: moving = draw_update(s, g.update); break;
     }
 
     if (now - g.slide < SLIDE_MS) {

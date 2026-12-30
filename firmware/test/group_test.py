@@ -18,7 +18,7 @@ lwip/sockets.h mdns.h name.h net.h nvs.h sdkconfig.h soc/i2s_struct.h""".split()
 def build(tmp, *extra):
     src = os.path.join(tmp, "src")     # copies, so that "name.h" and "net.h" can be stubs as well
     os.makedirs(src)
-    for f in "audio.c audio.h sync.c sync.h sync_core.c sync_core.h sync_proto.h group.c group.h eq.h leds.h output_delay.h direct.h link_codec.c link_codec.h".split():
+    for f in "audio.c audio.h sync.c sync.h sync_core.c sync_core.h sync_proto.h group.c group.h sleep.h eq.h leds.h output_delay.h direct.h link_codec.c link_codec.h stretch.c stretch.h".split():
         shutil.copy(os.path.join(MAIN, f), src)
     for s in STUBS:
         path = os.path.join(src, s)
@@ -28,7 +28,7 @@ def build(tmp, *extra):
     exe = os.path.join(tmp, "group_sim")
     subprocess.run(["cc", "-std=gnu11", "-O2", "-g", "-Wall", "-Wno-unknown-warning-option", "-Wno-format", "-D_GNU_SOURCE",
                     "-I", src, "-I", HERE, os.path.join(HERE, "group_sim.c"),
-                    *(os.path.join(src, f) for f in ("audio.c", "sync.c", "sync_core.c", "group.c", "link_codec.c")),
+                    *(os.path.join(src, f) for f in ("audio.c", "sync.c", "sync_core.c", "group.c", "link_codec.c", "stretch.c")),
                     *extra, "-lm", "-lpthread", "-o", exe], check=True)
     return exe
 
@@ -228,15 +228,8 @@ def join(t):
     a.ask("group 10.77.0.3")
     time.sleep(2)
     t.check(b.stats()["leader"] == "" and c.stats()["source"] == "sync", "speaker 2 has left, speaker 3 plays on")
-    # Speaker 3 gets music of its own; afterwards it comes back.
-    c.tell("play 44100 16 pull 0 300 3 9000000")
+    a.tell("flush")
     time.sleep(2)
-    t.check(c.stats()["source"] == "pull", f"speaker 3 plays something else: {c.stats()}")
-    a.tell("flush")   # a seek on the leader must not interrupt that
-    time.sleep(0.5)
-    t.check(c.stats()["source"] == "pull", "also after a seek on the leader")
-    time.sleep(6)
-    t.check(c.stats()["source"] == "sync", "speaker 3 is back")
     c.tell("cut 1")   # off the network for longer than the timeout
     time.sleep(5)
     away = json.loads(a.ask("json"))["members"][0]["state"]
@@ -378,6 +371,24 @@ def jam(t):
     for x in t.speakers: x.quit()
 
 
+def longjam(t):
+    """The same for so long that the pauses are longer than what a speaker can keep: it must play again after them."""
+    a, b, c = t.group([10, -15, 20], loss=0)
+    time.sleep(1)
+    a.tell("play 96000 24 pull 0 1000 60 1000")
+    time.sleep(3)
+    a.tell("slow 2 400")
+    time.sleep(17)
+    a.tell("slow 2 0")
+    time.sleep(17)
+    one = b.stats()
+    time.sleep(3)
+    two = b.stats()
+    t.check(two["received"] - one["received"] > 1000 and two["lost"] == one["lost"], f"plays again: {one}, {two}")
+    t.check(c.stats()["lost"] == 0, f"the third did not notice: {c.stats()}")
+    for x in t.speakers: x.quit()
+
+
 def delay(t):
     """Something slow is connected to a speaker's output: it plays that much before the others."""
     a, b, c = t.group([15, -20, 10])
@@ -438,7 +449,7 @@ def waves(speaker):
     return out
 
 
-def same_waves(t, a, others, first, last):
+def same_waves(t, a, others, first, last, limit_us=300):
     """Whether the others play what `a` does, at the same time. `others`: (speaker, how much earlier, us);
     from the tenth of a second `first` after its beginning to `last`"""
     wa = waves(a)
@@ -452,7 +463,7 @@ def same_waves(t, a, others, first, last):
             fine, rough = turn(0, 1000), turn(1, 330)
             errors.append(fine if abs(rough - fine) < 300 else rough)
             rest.append(max(0.0, w[k][3]))
-        t.check(seen > (last - first) * 5 // 8 and max(map(abs, errors), default=1e9) < 300,
+        t.check(seen > (last - first) * 5 // 8 and max(map(abs, errors), default=1e9) < limit_us,
                 f"speaker {x.no}: at most {max(errors, key=abs, default=0):+.0f} us off in {seen} tenths of a second")
         good = sorted(rest)[len(rest) * 8 // 10] if rest else 1
         t.check(good < 0.25 * 1e-3, f"speaker {x.no}: noise {10 * math.log10(good / 0.25 + 1e-12):.0f} dB")
@@ -473,12 +484,15 @@ def low(t):
     j, sa, sb = json.loads(a.ask("json")), a.stats(), b.stats()
     t.check(first["low"] and j["direct"] and all(m["direct"] for m in j["members"]), f"it goes directly: {j}")
     t.check(sa["buffered_ms"] < 80 and sa["underruns"] == 0, f"leader {sa}")
+    t.check(75 < sa["heard_ms"] < 115, f"heard after {sa['heard_ms']} ms")   # speaker 2 has a delay of 40 ms of its own
     # Speaker 3 cannot hear it any more: all over the router again
     before = b.stats()["lost"], c.stats()["lost"]
     a.tell("air 100")
     time.sleep(9)
     j2 = json.loads(a.ask("json"))
     t.check(not j2["direct"] and a.stats()["buffered_ms"] > 200, f"without it over the router: {j2}")
+    s2 = a.stats()   # the buffer, and 25 to 30 ms in the output
+    t.check(15 < s2["heard_ms"] - s2["buffered_ms"] < 45, f"heard after {s2['heard_ms']} ms with {s2['buffered_ms']} in the buffer")
     a.tell("air 5")
     time.sleep(1)
     a.tell("play 44100 16 pull 0 1000 5 1000")   # other music does not change
@@ -534,7 +548,212 @@ def lowoff(t):
     t.check(on["direct"] and all(m["direct"] and m["state"] == "playing" for m in on["members"]), f"directly again: {on}")
 
 
-TESTS = [airplay, hires, seek, usb, join, restart, resume, unread, vanish, freeze, jam, delay, low, usblow, lowoff]
+def narrow(t, rate=48000):
+    """The Wi-Fi to one speaker gets too narrow for the original: it gets coded sound, in time and without a gap. The other
+    one does not. Then there is room again."""
+    a, b, c = t.group([14, -21, 9], loss=0.3)
+    for x in (a, b, c):
+        x.tell("wave")
+        x.tell("coded 1")
+    time.sleep(1)
+    a.tell(f"line {rate}")
+    coded = lambda: [m["coded"] for m in json.loads(a.ask("json"))["members"]]
+    time.sleep(5)
+    t.check(coded() == [False, False], "original for both")
+    a.tell("narrow 2 1300")
+    time.sleep(4)
+    t.check(coded() == [True, rate > 48000], f"coded for the one that needs it, at 96 kHz for all: {coded()}")
+    before = b.stats()
+    time.sleep(12)               # meanwhile it finds out that there is still no room
+    after = b.stats()
+    t.check(after["lost"] <= before["lost"] and after["resyncs"] <= before["resyncs"] and coded()[0], f"no gaps with it: {before}, {after}")
+    a.tell("narrow 2 0")
+    for _ in range(80):
+        time.sleep(0.5)
+        if not any(coded()): break
+    if rate == 48000: t.check(coded() == [False, False], "the original again")   # at 96 kHz a PC's own hiccups look like no room
+    time.sleep(3)
+    end = b.stats()
+    t.check(end["lost"] <= after["lost"] and end["resyncs"] <= after["resyncs"], f"no gap there either: {end}")
+    t.check(c.stats()["lost"] == 0, f"the other one did not notice: {c.stats()}")
+    for x in t.speakers: x.quit()
+    same_waves(t, a, ((b, 0), (c, 0)), 100, 200, 1000)   # what is on its way holds up the questions about the time
+
+
+def narrow96(t):
+    """The same at 96 kHz, which needs three times as much."""
+    narrow(t, 96000)
+
+
+def volume(t):
+    """The group's volume: the differences stay, lost packets do not matter, who plays something else is left alone."""
+    a, b, c = t.group([10, -12, 25], loss=30)
+    for x, v in ((a, 60), (b, 50), (c, 40)): x.tell(f"volume {v}")
+    time.sleep(6)                # until it has heard that from both
+
+    def levels(wait=1.5):
+        time.sleep(wait)
+        return [x.stats()["volume"] for x in (a, b, c)]
+
+    def to(v, want, what):
+        a.tell(f"all {v}")
+        got = levels()
+        t.check(got == want, f"{what}: {got}")
+    to(70, [70, 60, 50], "louder, while nothing plays")
+    a.tell("play 44100 16 push 5 2000 60 1000")
+    time.sleep(3)
+    to(5, [5, 1, 1], "nearly off")
+    to(0, [0, 0, 0], "off")
+    to(60, [60, 50, 40], "the differences are back")
+    for v in range(60, 81): a.tell(f"all {v}")
+    t.check((got := levels()) == [80, 70, 60], f"a slider that moves: {got}")
+    j = json.loads(a.ask("json"))
+    t.check(j["volume"] == 80 and [m["volume"] for m in j["members"]] == [70, 60], f"it knows them: {j}")
+    b.tell("volume 90")          # on that speaker itself
+    time.sleep(5)                # it tells once a second, and a third of that gets lost
+    t.check(json.loads(a.ask("json"))["volume"] == 90, "the loudest counts")
+    to(80, [70, 80, 50], "changed on another speaker before")
+    c.tell("limit 45")
+    time.sleep(5)
+    to(100, [90, 100, 45], "with a limit")
+    a.tell("allmute 1")
+    time.sleep(1.5)
+    t.check(all(x.stats()["muted"] for x in (a, b, c)), "all muted")
+    a.tell("allmute 0")
+    time.sleep(1.5)
+    t.check(not any(x.stats()["muted"] for x in (a, b, c)), "and not any more")
+    t.check(a.ask("group 10.77.0.2") == "ok", "speaker 3 leaves")
+    to(50, [40, 50, 45], "and keeps its volume")
+
+
+def take(t):
+    """Whoever is played to leads the group from then on, with the volume it was given; but not what only goes on in a pause."""
+    a, b, c = t.group([10, -12, 25], loss=10, lead=False)
+    for x in (b, c): x.tell("lead")
+    for x in (a, b, c): x.tell("volume 70")
+
+    def leads(x, what):
+        rest = [y for y in (a, b, c) if y is not x]
+        j = json.loads(x.ask("json"))
+        t.check([m["state"] for m in j["members"]] == ["playing"] * 2 and all(y.stats()["source"] == "sync" for y in rest)
+                and all(not json.loads(y.ask("json"))["members"] for y in rest), f"{what}: {j}, {[y.stats() for y in (a, b, c)]}")
+    c.tell("play 44100 16 pull 0 300 90 9000000")
+    a.tell("play 44100 16 push 0 1000 60 1000")
+    time.sleep(3)
+    t.check(a.ask("group 10.77.0.2 10.77.0.3") == "ok", "grouped, while two of them play")
+    time.sleep(4)
+    leads(a, "it keeps the group that it was given")
+    c.tell("all 30")             # its source sets the volume, then plays
+    c.tell("play 48000 16 pull 0 300 6 20000000")
+    time.sleep(4)
+    leads(c, "speaker 3 is played to")
+    t.check([x.stats()["volume"] for x in (a, b, c)] == [30] * 3, f"with its volume: {[x.stats()['volume'] for x in (a, b, c)]}")
+    time.sleep(4)
+    b.tell("play 44100 16 push 0 1000 5 30000000")   # nothing else plays
+    time.sleep(3.5)
+    leads(b, "then speaker 2")
+    c.tell("play 44100 16 pull 0 300 60 40000000")
+    time.sleep(3)
+    leads(c, "then speaker 3 again")
+    a.tell("play 44100 16 pull 0 300 4 50000000")
+    time.sleep(1)
+    c.tell("back")
+    time.sleep(5.5)              # that is over, speaker 3 goes on by itself
+    t.check(c.stats()["source"] == "back", f"what was cut off goes on: {c.stats()}")
+    t.check(len(json.loads(a.ask("json"))["members"]) == 2, "but only there for now")
+    a.tell("play 44100 16 pull 0 300 4 60000000")
+    time.sleep(2)
+    leads(a, "the next song, a moment later")
+    c.tell("back")
+    time.sleep(16)
+    leads(c, "after a long pause it leads")
+
+
+def handover(t):
+    """The sender goes from one speaker of a group to another and sets the volume: that is the group's, whenever it comes."""
+    a, b, c = t.group([10, -12, 25], loss=5)
+    for x in (b, c): x.tell("lead")
+    here, there = a, c
+    here.tell("play 44100 16 pull 0 300 90 9000000")
+    time.sleep(3)
+    # when the volume comes, and when the old speaker is let go, both after the new one starts to play
+    for n, (sets, stops) in enumerate([([-.3], 0), ([.02], .3), ([.15], 1), ([-.2, .1, .4], .8), ([.3], 4), ([1.5], .2)]):
+        for x, v in ((here, 60), (b, 50), (there, 40)): x.tell(f"volume {v}")
+        time.sleep(1.5)
+        plays = [(0, there, f"play 44100 16 pull 0 300 90 {20000000 + n * 5000000}"), (stops, here, "stop")]
+        zero = 0
+        for at, x, what in sorted(plays + [(at, there, "all 33") for at in sets], key=lambda e: e[0]):
+            time.sleep(max(0, at - zero) if at >= 0 else 0)
+            x.tell(what)
+            zero = at
+        time.sleep(3)
+        now = [x.stats()["volume"] for x in (here, b, there)]
+        t.check(len(json.loads(there.ask("json"))["members"]) == 2, f"round {n}: it leads")
+        t.check(now == [33, 23, 13], f"round {n}, volume after {sets} s, old one stops after {stops}: {now}")
+        here, there = there, here
+
+
+def options(t):
+    """Low delay and the sleep timer are the group's: another leader has them as well."""
+    a, b, c = t.group([10, -12, 25])
+    for x in (b, c): x.tell("lead")
+    low = lambda: [json.loads(x.ask("json"))["low"] for x in (a, b, c)]
+    a.tell("low 1")
+    a.tell("sleep 100")
+    time.sleep(2)
+    t.check(low() == [True] * 3, f"all know about the low delay: {low()}")
+    c.tell("play 44100 16 pull 0 300 30 20000000")
+    time.sleep(3)
+    left = [x.stats()["sleep"] for x in (a, b, c)]
+    t.check(len(json.loads(c.ask("json"))["members"]) == 2 and left[:2] == [0, 0] and 90 <= left[2] <= 97, f"the timer goes on with the new leader: {left}")
+    c.tell("low 0")
+    time.sleep(2)
+    t.check(low() == [False] * 3, f"off everywhere: {low()}")
+
+
+def pair(t):
+    """A stereo pair, and the sleep timer's fade for all."""
+    a, b, c = t.group([14, -21, 9])
+    for x in (a, b, c): x.tell("wave")
+    a.tell("channel 1")
+    b.tell("channel 2")
+    c.tell("channel 3")
+    a.tell("usb 48000 20")
+    time.sleep(6)
+    a.tell("fade 0.25")
+    time.sleep(4)
+    a.tell("fade 1")
+    a.tell("group")              # alone it plays both sides again
+    time.sleep(3)
+    for x in t.speakers: x.quit()
+
+    def heard(x, hz, i, first, last):
+        """Middle amplitude of a frequency on one side, from one tenth of a second to another"""
+        with open(x.out + ".wave", "rb") as f:
+            data = f.read()
+        size, got, begin = 16 + 480 * 4, {}, None
+        for o in range(0, len(data) - size + 1, size):
+            at, rate = struct.unpack_from("<dd", data, o)
+            pcm = array.array("f", data[o + 16:o + size])
+            if begin is None and max(map(abs, pcm)) < 0.01: continue
+            begin = begin or at
+            k = int((at - begin) // 100000)
+            if first <= k < last:
+                got.setdefault(k, []).extend((2 * pcm[2 * n + i] * cmath.exp(-2j * math.pi * hz * (at + n * 1e6 / rate) / 1e6)) for n in range(240))
+        all_ = sorted(abs(sum(v)) / len(v) for v in got.values())
+        return all_[len(all_) // 2] if all_ else -1
+
+    def four(x, first, last):
+        return [round(heard(x, hz, i, first, last), 2) for i in (0, 1) for hz in (1000, 330)]
+    near = lambda got, want: all(abs(g - w) < 0.03 for g, w in zip(got, want))
+    for x, what, want in ((a, "left", (.5, 0, .5, 0)), (b, "right", (0, .5, 0, .5)), (c, "both together", (.25, .25, .25, .25))):
+        t.check(near(got := four(x, 20, 50), want), f"speaker {x.no} plays {what}: {got}")
+        if x is not a:
+            t.check(near(got := four(x, 70, 90), [w / 4 for w in want]), f"speaker {x.no} fades as well: {got}")
+    t.check(near(got := four(a, 112, 125), (.5, 0, 0, .5)), f"speaker 1 alone plays both: {got}")
+
+
+TESTS = [airplay, hires, seek, usb, join, restart, resume, unread, vanish, freeze, jam, longjam, delay, low, usblow, lowoff, narrow, narrow96, volume, take, handover, options, pair]
 
 
 def main():
@@ -557,7 +776,7 @@ def main():
     awake = shutil.which("caffeinate")   # a Mac that goes to sleep stops all speakers
     awake = awake and subprocess.Popen([awake, "-i", "-w", str(os.getpid())])
     for alone in False, True:   # coding needs the computer, the others mostly wait
-        threads = [threading.Thread(target=one, args=ft) for ft in run if (ft[0] in (low, usblow, lowoff)) == alone]
+        threads = [threading.Thread(target=one, args=ft) for ft in run if (ft[0] in (low, usblow, lowoff, narrow, narrow96)) == alone]
         for th in threads:
             th.start()
             if alone: th.join()

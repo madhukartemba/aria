@@ -23,7 +23,7 @@ body{min-height:100vh}
 main{max-width:30rem;margin:0 auto;padding:calc(env(safe-area-inset-top) + 1rem) 1rem calc(env(safe-area-inset-bottom) + 2rem)}
 header{display:flex;align-items:center;gap:.75rem;margin:.25rem 0 1.25rem}
 .logo{width:2.25rem;height:2.25rem;border-radius:.7rem;background:#000;box-shadow:inset 0 0 0 1px #333;display:grid;place-items:center;flex:none}
-.logo svg{width:82%}
+.logo svg{width:66%}
 h1{font-size:1.45rem;margin:0;font-weight:700;letter-spacing:-.02em;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin:1.6rem .4rem .6rem;font-weight:600}
 .pill{font-size:.75rem;padding:.25rem .6rem;border-radius:99px;background:var(--card2);color:var(--dim);display:flex;align-items:center;gap:.35rem;white-space:nowrap}
@@ -84,6 +84,11 @@ input:focus{border-color:var(--ink)}
 .spin{width:1.1rem;height:1.1rem;border-radius:50%;border:2px solid #8888;border-top-color:currentColor;animation:sp .8s linear infinite}
 .spin.dark{border-color:var(--line);border-top-color:var(--ink)}
 @keyframes sp{to{transform:rotate(1turn)}}
+/* .wait: the speaker is still at it. A ring around a round button, at the end of anything else; not for what is quick */
+.wait{position:relative}.wait::after{content:"";width:1.1rem;height:1.1rem;border-radius:50%;border:2px solid #8888;border-top-color:currentColor;flex:none;opacity:0;animation:sp .8s linear infinite,ap .15s .2s forwards}
+.icon.wait::after,.play.wait::after{position:absolute;inset:-4px;width:auto;height:auto}.play.wait::after{border-top-color:var(--ink)}
+@keyframes ap{to{opacity:1}}
+.sw.wait::after{position:absolute;right:calc(100% + .6rem);top:.38rem}
 #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 1.2rem);transform:translate(-50%,1rem);opacity:0;visibility:hidden;pointer-events:none;background:var(--text);color:var(--bg);padding:.7rem 1.1rem;border-radius:99px;font-size:.9rem;font-weight:600;transition:transform .25s,opacity .25s,visibility .25s;max-width:90vw;z-index:9}
 #toast.show{transform:translate(-50%,0);opacity:1;visibility:visible}
 .sw{position:relative;width:3.1rem;height:1.85rem;flex:none}.sw input{opacity:0;width:0;height:0;position:absolute}
@@ -104,7 +109,9 @@ input:focus{border-color:var(--ink)}
 .graph .node text{fill:var(--text);text-anchor:middle;font-weight:700;pointer-events:none}.graph .node.sel text{fill:var(--on)}.graph .node.off{opacity:.4}
 .graph.bypass .sum{opacity:.35}
 .bandhead{display:flex;align-items:center;gap:.6rem;margin-bottom:.4rem}.bandhead b{flex:1}
-select{font:inherit;color:var(--text);background:var(--card2);border:1px solid var(--line);border-radius:.7rem;padding:.45rem .6rem;outline:none}
+/* The browser's own arrow sticks to the edge, whatever the padding */
+select{font:inherit;color:var(--text);-webkit-appearance:none;appearance:none;border:1px solid var(--line);border-radius:.7rem;padding:.45rem 2.1rem .45rem .8rem;outline:none;
+  background:var(--card2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right .7rem center/1rem}
 .param{display:flex;align-items:center;gap:.6rem}.param label{width:2.6rem;color:var(--dim);font-size:.85rem}
 .param input[type=number]{width:5.4rem;font:inherit;font-size:.9rem;text-align:right;color:var(--text);background:var(--card2);border:1px solid var(--line);border-radius:.6rem;padding:.35rem .5rem;outline:none;-moz-appearance:textfield}
 .param input::-webkit-inner-spin-button{display:none}.param .u{width:1.4rem;color:var(--dim);font-size:.8rem}
@@ -119,7 +126,7 @@ a{color:var(--ink)}
 <!-- ============ home ============ -->
 <div id="home">
   <header>
-    <div class="logo"><svg viewBox="-2.26 -.58 4.52 1.16" fill="none" stroke="#fff" stroke-width=".16" stroke-linecap="round" stroke-linejoin="round"><path d="M-2.18 .5L-1.72-.5L-1.26 .5M-.64 .5V-.5H-.27a.29 .29 0 0 1 0 .58H-.64M-.28 .08L.04 .5M.64 .5V-.5M1.26 .5L1.72-.5L2.18 .5"/></svg></div>
+    <a class="icon" href="/" aria-label="All speakers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></a>
     <h1 class="nm">Aria</h1>
     <span class="pill" id="conn"><i></i><span>…</span></span>
     <button class="icon" id="toSettings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
@@ -148,6 +155,11 @@ a{color:var(--ink)}
       <button class="icon" id="mute" aria-label="Mute"></button>
       <input type="range" id="vol" min="0" max="100" value="50" aria-label="Volume">
       <output id="volv">50</output>
+    </div>
+    <div class="vol" id="allRow" hidden>
+      <span class="sub" style="font-size:.8rem;width:2.6rem;text-align:center">All</span>
+      <input type="range" id="all" min="0" max="100" value="50" aria-label="Volume of all speakers">
+      <output id="allv">50</output>
     </div>
   </div>
   <button class="card link" id="toOut" hidden>
@@ -235,8 +247,6 @@ a{color:var(--ink)}
       <label class="sw"><input type="checkbox" id="lineOn"><i></i></label></div>
     <div class="row" id="mixRow" hidden><span class="k">Always mix line-in<div class="sub" style="font-size:.8rem">Together with other music</div></span>
       <label class="sw"><input type="checkbox" id="mixOn"><i></i></label></div>
-    <div class="row" id="lowRow" hidden><span class="k" style="white-space:normal">Low delay in the group<div class="sub" style="font-size:.8rem;white-space:normal">Line-in and USB on all speakers after less than 0.1 s instead of 0.3, for films, games and instruments. Not while the phone plays along</div></span>
-      <label class="sw"><input type="checkbox" id="lowOn"><i></i></label></div>
     <div class="row" id="optRow" hidden><span class="k">Optical output<div class="sub" style="font-size:.8rem">The same sound, for a receiver</div></span>
       <label class="sw"><input type="checkbox" id="optOn"><i></i></label></div>
     <div class="row" id="touchRow" hidden><span class="k">Touch<div class="sub" style="font-size:.8rem;white-space:normal">Tap to play or pause, swipe for the next song, hold right or left for the volume</div></span>
@@ -245,12 +255,16 @@ a{color:var(--ink)}
       <label class="sw"><input type="checkbox" id="turnOn"><i></i></label></div>
     <div class="row" id="dlyRow" style="flex-wrap:wrap" hidden><span class="k" style="flex:1 0 100%;white-space:normal">Output delay<div class="sub" style="font-size:.8rem;white-space:normal">Raise it if this speaker is behind the others in a group, for example through an Echo's line-in</div></span>
       <input type="range" id="dly" min="0" max="500" step="5" value="0" aria-label="Output delay in milliseconds"><span class="v" id="dlyV" style="min-width:3.6rem;text-align:right">0 ms</span></div>
+    <div class="row" id="chRow" hidden><span class="k" style="white-space:normal">Plays<div class="sub" style="font-size:.8rem;white-space:normal">Left on one speaker and right on another make a stereo pair when they play together. Alone, each plays both</div></span>
+      <select id="ch" aria-label="Side of the music"><option value="stereo">Both sides</option><option value="left">Left</option><option value="right">Right</option><option value="mono">Mono</option></select></div>
+    <div class="row" id="limRow" style="flex-wrap:wrap" hidden><span class="k" style="flex:1 0 100%;white-space:normal">Volume limit<div class="sub" style="font-size:.8rem;white-space:normal">It never gets louder than this, whoever turns it up</div></span>
+      <input type="range" id="lim" min="10" max="100" value="100" aria-label="Volume limit"><span class="v" id="limV" style="min-width:3.6rem;text-align:right">100</span></div>
     <div class="row" id="dispRow" hidden><span class="k">Display brightness</span>
       <input type="range" id="bright" min="1" max="100" value="90" aria-label="Display brightness" style="max-width:11rem"></div>
     <div class="row" id="flipRow" hidden><span class="k">Turn the display round<div class="sub" style="font-size:.8rem;white-space:normal">If the picture is upside down</div></span>
       <label class="sw"><input type="checkbox" id="flipOn" aria-label="Turn the display round"><i></i></label></div>
-    <div class="row" id="autoRow" hidden><span class="k">Automatic brightness<div class="sub" style="font-size:.8rem;white-space:normal">Follows the light in the room, and remembers how you like it</div></span>
-      <label class="sw"><input type="checkbox" id="autoOn"><i></i></label></div>
+    <div class="row" id="lightRow" hidden><span class="k">Automatic brightness<div class="sub" style="font-size:.8rem;white-space:normal">Follows the light in the room, and remembers how you like it</div></span>
+      <label class="sw"><input type="checkbox" id="lightOn"><i></i></label></div>
     <button class="row" id="unlearn" hidden><span class="k">Forget the brightness it learned</span></button>
     <div class="row" id="noiseRow" hidden><span class="k">Adjust to room noise<div class="sub" style="font-size:.8rem;white-space:normal">Louder in a noisy room, softer in a quiet one. The microphone only measures; nothing is recorded or sent</div></span>
       <label class="sw"><input type="checkbox" id="noiseOn"><i></i></label></div>
@@ -280,6 +294,10 @@ a{color:var(--ink)}
   <h2>Firmware</h2>
   <div class="list">
     <div class="row"><span class="k">Version</span><span class="v" id="ver">–</span></div>
+    <div class="row" id="autoRow" hidden><span class="k" style="white-space:normal">Automatic updates<div class="sub" id="autoSub" style="font-size:.8rem;white-space:normal">At a time when it is usually quiet</div></span>
+      <label class="sw"><input type="checkbox" id="autoOn"><i></i></label></div>
+    <button class="row" id="upGo" hidden><span class="k" style="white-space:normal"><span id="upT">Check for updates</span><div class="sub" id="upS" style="font-size:.8rem;white-space:normal"></div></span></button>
+    <div class="expand" id="upX" hidden><div class="progress" id="upBar"><i></i></div></div>
     <button class="row" data-x="otaX"><span class="k">Update from file</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg></button>
     <div class="expand" id="otaX" hidden>
       <div class="field"><input type="file" id="otaFile" accept=".bin" style="flex:1;min-width:0"><button class="btn" id="otaGo" disabled>Install</button></div>
@@ -330,11 +348,17 @@ a{color:var(--ink)}
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const el=(t,c,txt)=>{const e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e};
 let want=false,wantUntil=0,seekBusy=0;
-let S={},volBusy=0,chimeBusy=0,lineBusy=0,optBusy=0,touchBusy=0,brightBusy=0,flipBusy=0,autoBusy=0,btBusy=0,noiseBusy=0,hereBusy=0,dlyBusy=0,view='home',setupStep=1,joinTarget='',otaBusy=false;
+let S={},volBusy=0,chimeBusy=0,lineBusy=0,optBusy=0,brightBusy=0,dlyBusy=0,limBusy=0,chBusy=0,allBusy=0,touchBusy=0,flipBusy=0,lightBusy=0,btBusy=0,noiseBusy=0,hereBusy=0,view='home',setupStep=1,joinTarget='',otaBusy=false;
 
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2600)}
-async function api(path,opt){const r=await fetch(path,opt);if(!r.ok)throw new Error((await r.text())||r.statusText);const ct=r.headers.get('content-type')||'';return ct.includes('json')?r.json():r.text()}
+/* The website comes from one speaker and is for all of them (all.html): #ID says which one this page is about.
+   Without it, in the setup, it is the one the page comes from. */
+const ID=location.hash.slice(1);let base='';
+async function find(){const s=(await(await fetch('/api/speakers')).json()).find(x=>x.id===ID);if(s)base='http://'+s.address;return !!s}
+addEventListener('hashchange',()=>location.reload());
+async function api(path,opt){if(ID&&!base&&!await find())throw new Error('This speaker is not there');const r=await fetch(base+path,opt);if(!r.ok)throw new Error((await r.text())||r.statusText);const ct=r.headers.get('content-type')||'';return ct.includes('json')?r.json():r.text()}
 const post=(p,body)=>api(p,{method:'POST',body});
+const wait=async(b,p)=>{b.classList.add('wait');try{return await p}finally{b.classList.remove('wait')}};
 const form=o=>new URLSearchParams(o).toString();
 
 const ICON={
@@ -351,7 +375,7 @@ function show(v){view=v;$('#home').hidden=v!=='home';$('#settings').hidden=v!=='
 
 /* ---------- rendering ---------- */
 function render(s){
-  S=s;
+  S=s;if(doing&&(doing.ok(s)||Date.now()>doing.until))done();
   $$('.nm').forEach(e=>e.textContent=s.name);document.title=s.name;
   if(document.activeElement!==$('#nameIn'))$('#nameIn').value=s.name;
   const setup=!!s.setup_ap&&!s.ip;
@@ -378,25 +402,26 @@ function render(s){
     else if(s.source==='phone'){title="A phone's sound";sub=s.live?'About '+Math.round(s.live.delay_ms)+' ms behind':''}
     else if(s.source==='usb'){title='Your computer';sub='Playing over USB'}
     else if(s.source==='linein'){title='Line-in';sub='What is plugged in'}
-    else if(s.source==='sync'){title='Playing together';sub='In time with '+s.sync.leader}
+    else if(s.source==='sync'){title='Playing together';sub='In time with the others'}
     else {title='Playing';sub=''}
     if(has&&!playing)src+=' · paused';else if(s.state==='buffering')src+=' · buffering';else if(s.paused)src+=' · paused';}
   $('#src').textContent=src;$('#title').textContent=title;$('#sub').textContent=sub;
   const chips=$('#chips');chips.replaceChildren();
   const add=t=>chips.append(el('span','chip',t));
-  if(s.source){if(s.source==='dlna'&&s.dlna.format)add(s.dlna.format.toUpperCase());if(s.source==='airplay')add('ALAC');if(s.source==='bluetooth'&&s.bluetooth.codec)add(s.bluetooth.codec);add((s.sample_rate/1000).toFixed(1).replace(/\.0$/,'')+' kHz');if(s.bits)add(s.bits+'-bit');add(Math.round(s.buffered_ms)+' ms buffer')}
+  if(s.source){if(s.source==='dlna'&&s.dlna.format)add(s.dlna.format.toUpperCase());if(s.source==='airplay')add('ALAC');if(s.source==='bluetooth'&&s.bluetooth.codec)add(s.bluetooth.codec);add((s.sample_rate/1000).toFixed(1).replace(/\.0$/,'')+' kHz');if(s.bits)add(s.bits+'-bit');if(s.kbps)add(s.kbps+' kbps');if(s.heard_ms)add(s.heard_ms+' ms delay')}
   chips.hidden=!s.source;
 
   if(!volBusy&&document.activeElement!==$('#vol'))setVol(s.volume);
   $('#volcard').classList.toggle('muted',s.muted);$('#mute').innerHTML=s.muted?ICON.mute:ICON.spk;
 
   $('#wssid').textContent=s.ssid||'–';setBars($('#wbars'),s.rssi);
-  $('#waddr').textContent=s.ip?`${s.ip} · ${s.hostname}.local`:'not connected';
+  $('#waddr').textContent=s.ip||'not connected';
   $('#ver').textContent=s.version;
+  updates(s);
   $('#eqState').textContent=s.eq?'On':'Off';
   const d=s.display||{};$('#dispRow').hidden=!d.present;if(d.present&&!brightBusy)setBright(d.brightness);
   $('#flipRow').hidden=!d.present||d.turned===undefined;if(!flipBusy)$('#flipOn').checked=!!d.turned;
-  $('#autoRow').hidden=!s.light;if(s.light&&!autoBusy)$('#autoOn').checked=s.light.auto;$('#unlearn').hidden=!s.light||!s.light.auto||!s.light.learned;
+  $('#lightRow').hidden=!s.light;if(s.light&&!lightBusy)$('#lightOn').checked=s.light.auto;$('#unlearn').hidden=!s.light||!s.light.auto||!s.light.learned;
   const p=s.supply;$('#powRow').hidden=!p||!p.volts;if(p)$('#pow').textContent=p.volts.toFixed(1)+' V'+(p.offers_ma?' · USB-C, '+p.offers_ma/1000+' A':'')+(p.volts<4.3?' · too weak':'');
   const m=s.mic;$('#noiseRow').hidden=$('#check').hidden=!m;$('#tone').hidden=!!m;
   if(m){if(!noiseBusy)$('#noiseOn').checked=m.follow;$('#checkSub').textContent=CHECK[m.check]||CHECK['']}
@@ -410,9 +435,12 @@ function render(s){
     if(view==='out')renderOut()}
   $('#dlyRow').hidden=s.delay_ms===undefined;if(s.delay_ms!==undefined&&!dlyBusy)setDly(s.delay_ms);
   if(!chimeBusy&&s.chime!==undefined)$('#chimeOn').checked=s.chime;
+  $('#chRow').hidden=!s.channel;if(s.channel&&!chBusy)$('#ch').value=s.channel;
+  $('#limRow').hidden=!s.volume_limit;if(s.volume_limit&&!limBusy)setLim(s.volume_limit);
+  $('#allRow').hidden=!s.group;if(s.group&&!allBusy)setAll(s.group_volume);
   const t=s.touch;$('#touchRow').hidden=!t;$('#turnRow').hidden=!t||!t.enabled;if(t&&!touchBusy){$('#touchOn').checked=t.enabled;$('#turnOn').checked=t.turned}
   $('#optRow').hidden=s.optical===undefined;if(!optBusy)$('#optOn').checked=!!s.optical;
-  $('#lineRow').hidden=!s.linein;$('#mixRow').hidden=!s.linein||!s.linein.enabled;if(s.linein&&!lineBusy){$('#lineOn').checked=s.linein.enabled;$('#mixOn').checked=s.linein.mix;$('#lowOn').checked=!!s.linein.low}$('#lowRow').hidden=!s.linein||s.linein.low===undefined||!s.group;
+  $('#lineRow').hidden=!s.linein;$('#mixRow').hidden=!s.linein||!s.linein.enabled;if(s.linein&&!lineBusy){$('#lineOn').checked=s.linein.enabled;$('#mixOn').checked=s.linein.mix;}
 }
 const clock=ms=>{const t=Math.round(ms/1000),h=Math.floor(t/3600),m=Math.floor(t/60)%60,x=String(t%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+x:m+':'+x};
 function setSeek(v){const r=$('#seek');r.value=v;r.style.setProperty('--p',v/10+'%');$('#posT').textContent=clock(v/1000*S.control.dur_ms)}
@@ -420,6 +448,8 @@ function setVol(v){const r=$('#vol');r.value=v;r.style.setProperty('--p',v+'%');
 
 function setBright(v){const r=$('#bright');r.value=v;r.style.setProperty('--p',(v-1)/.99+'%')}
 
+function setLim(v){const r=$('#lim');r.value=v;r.style.setProperty('--p',(v-10)/.9+'%');$('#limV').textContent=v}
+function setAll(v){const r=$('#all');r.value=v;r.style.setProperty('--p',v+'%');$('#allv').textContent=v}
 function setDly(v){const r=$('#dly');r.value=v;r.style.setProperty('--p',v/5+'%');$('#dlyV').textContent=v+' ms'}
 
 /* ---------- where to play ---------- */
@@ -459,20 +489,26 @@ $('#toOut').onclick=$('#btOut').onclick=openOut;$('#outBack').onclick=closeOut;
 $('#hereOn').onchange=async e=>{hereBusy=1;await bt('here='+(e.target.checked?1:0));hereBusy=0};
 
 let pollT;
-async function poll(){clearTimeout(pollT);try{render(await api('/status'))}catch(e){if(view==='setup'&&setupStep===3)lost()}
+async function poll(){clearTimeout(pollT);try{const s=await api('/status');if(ID&&s.id!==ID){base='';throw 0}render(s)}catch(e){if(view==='setup'&&setupStep===3)lost();else{const c=$('#conn');c.className='pill warn';c.lastChild.textContent='Not reachable';if(ID)find().catch(()=>{})}}
   if(view==='out'){await loadSinks();if(S.bluetooth)renderOut()}
   if(view==='eq'&&E&&!eqBusy&&!eqDirty)try{eqMeta(await api('/api/eq'))}catch(e){}
-  if(!document.hidden)pollT=setTimeout(poll,1000)}
+  if(!document.hidden)pollT=setTimeout(poll,doing?300:1000)}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
 
 /* ---------- home ---------- */
 let volT;
 $('#vol').addEventListener('input',e=>{const v=+e.target.value;setVol(v);volBusy=1;clearTimeout(volT);
   volT=setTimeout(async()=>{try{await api('/volume?level='+v)}catch(e){}volBusy=0},120)});
-$('#mute').onclick=async()=>{try{const r=await api('/mute?on='+(S.muted?0:1));S.muted=r.muted;render(S)}catch(e){toast('Could not reach Aria')}};
-async function control(q){try{await post('/api/control?'+q)}catch(e){wantUntil=0;toast(e.message||'Could not reach Aria')}setTimeout(poll,300)}
-$('#cPlay').onclick=()=>{want=$('#cPlay').dataset.m==='play';wantUntil=Date.now()+4000;render(S);control('cmd=playpause')};
-$('#cPrev').onclick=()=>control('cmd=prev');$('#cNext').onclick=()=>control('cmd=next');
+$('#mute').onclick=async()=>{try{const r=await wait($('#mute'),api('/mute?on='+(S.muted?0:1)));S.muted=r.muted;render(S)}catch(e){toast('Could not reach Aria')}};
+/* b: its button turns until the speaker's status shows that it has happened, ok(status), or for four seconds */
+let doing=null;
+function done(){if(doing){doing.b.classList.remove('wait');doing=null}}
+async function control(q,b,ok){done();
+  if(b){doing={b,ok,until:Date.now()+4000};b.classList.add('wait')}
+  try{await post('/api/control?'+q)}catch(e){wantUntil=0;done();toast(e.message||'Could not reach Aria')}setTimeout(poll,300)}
+function skip(q,b){const t=JSON.stringify(S.track||0),p=(S.control||{}).pos_ms||0;control(q,b,s=>JSON.stringify(s.track||0)!==t||((s.control||{}).pos_ms||0)<p-500)}
+$('#cPlay').onclick=()=>{want=$('#cPlay').dataset.m==='play';wantUntil=Date.now()+4000;render(S);const w=want;control('cmd=playpause',$('#cPlay'),s=>!!(s.control||{}).playing===w)};
+$('#cPrev').onclick=()=>skip('cmd=prev',$('#cPrev'));$('#cNext').onclick=()=>skip('cmd=next',$('#cNext'));
 $('#seek').addEventListener('input',e=>{seekBusy=1;setSeek(+e.target.value)});
 $('#seek').addEventListener('change',async e=>{await control('cmd=seek&ms='+Math.round(e.target.value/1000*S.control.dur_ms));setTimeout(()=>seekBusy=0,700)});
 $('#toSettings').onclick=()=>{show('settings');if(S.bluetooth)loadSinks()};$('#back').onclick=()=>show('home');
@@ -528,7 +564,7 @@ async function eqSend(){if(eqBusy){eqDirty=true;return}eqBusy=true;eqDirty=false
 function eqLater(){eqDirty=true;clearTimeout(eqT);eqT=setTimeout(eqSend,60)}
 const snap=()=>{const t=JSON.stringify({on:E.on,auto:E.auto,preamp:E.preamp,bands:E.bands});if(undo[undo.length-1]!==t)undo.push(t);if(undo.length>50)undo.shift()};
 function change(fn){fn();sel=clamp(sel,0,Math.max(0,E.bands.length-1));renderEq();eqLater()}
-$('#toEq').onclick=async()=>{try{E=await api('/api/eq');undo=[];sel=0;show('eq');renderEq()}catch(e){toast('Could not reach Aria')}};
+$('#toEq').onclick=async()=>{try{E=await wait($('#toEq'),api('/api/eq'));undo=[];sel=0;show('eq');renderEq()}catch(e){toast('Could not reach Aria')}};
 $('#eqBack').onclick=()=>show('home');
 $('#eqOn').onchange=e=>{snap();change(()=>E.on=e.target.checked)};
 $('#eqUndo').onclick=()=>{const u=undo.pop();if(u)change(()=>Object.assign(E,JSON.parse(u)))};
@@ -556,27 +592,29 @@ let wheelT;$('#graph').addEventListener('wheel',e=>{const n=e.target.closest('.n
   sel=+n.dataset.i;change(()=>{const b=E.bands[sel];b.q=num(clamp(b.q*Math.exp(-clamp(e.deltaY,-60,60)/300),.1,maxQ(b.type)),2)})},{passive:false});
 for(const name in PRESETS){const b=el('button','btn ghost',name);b.onclick=()=>{snap();change(()=>{E.bands=PRESETS[name].map(([type,f,g,q])=>({type,on:true,f,g,q}));E.auto=true;E.on=true;sel=0})};$('#presets').append(b)}
 $('#eqExport').onclick=()=>{$('#eqText').value=eqText(E);$('#eqText').select()};
-$('#eqImport').onclick=async()=>{const m=$('#eqMsg');try{const r=await post('/api/eq',$('#eqText').value);snap();E=r;sel=0;renderEq();m.className='note okc';m.textContent=`Applied ${r.bands.length} band${r.bands.length===1?'':'s'}.`}catch(e){m.className='note err';m.textContent=e.message}};
+$('#eqImport').onclick=async()=>{const m=$('#eqMsg');try{const r=await wait($('#eqImport'),post('/api/eq',$('#eqText').value));snap();E=r;sel=0;renderEq();m.className='note okc';m.textContent=`Applied ${r.bands.length} band${r.bands.length===1?'':'s'}.`}catch(e){m.className='note err';m.textContent=e.message}};
 
 /* ---------- settings ---------- */
 $$('[data-x]').forEach(b=>b.onclick=()=>{const x=document.getElementById(b.dataset.x);x.hidden=!x.hidden;
   if(!x.hidden&&b.dataset.x==='wifiX')wifiPicker(x.querySelector('.wifipick'),false)});
-$('#nameSave').onclick=async()=>{try{await post('/name',$('#nameIn').value.trim());toast('Renamed');$('#nameX').hidden=true;const s=await api('/status');render(s);moved(s)}catch(e){toast(e.message)}};
-/* its address follows its name: go there if this page was opened by the old one */
-function moved(s){const h=s.hostname+'.local';if(/\.local$/.test(location.hostname)&&location.hostname!==h){toast('Now at '+h);setTimeout(()=>location.host=h,2500)}}
+$('#nameSave').onclick=async()=>{try{await wait($('#nameSave'),post('/name',$('#nameIn').value.trim()));toast('Renamed');$('#nameX').hidden=true;render(await api('/status'))}catch(e){toast(e.message)}};
 $('#nameIn').onkeydown=e=>{if(e.key==='Enter')$('#nameSave').click()};
-$('#flipOn').onchange=async e=>{flipBusy=1;try{await post('/api/display?turned='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}flipBusy=0};
-$('#autoOn').onchange=async e=>{autoBusy=1;try{await post('/api/display?auto='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}autoBusy=0};
-$('#btOn').onchange=async e=>{btBusy=1;try{await post('/api/bluetooth?on='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}btBusy=0};
+$('#flipOn').onchange=async e=>{flipBusy=1;try{await wait(e.target.parentNode,post('/api/display?turned='+(e.target.checked?1:0)))}catch(x){toast(x.message);e.target.checked=!e.target.checked}flipBusy=0};
+$('#lightOn').onchange=async e=>{lightBusy=1;try{await wait(e.target.parentNode,post('/api/display?auto='+(e.target.checked?1:0)))}catch(x){toast(x.message);e.target.checked=!e.target.checked}lightBusy=0};
+$('#btOn').onchange=async e=>{btBusy=1;try{await wait(e.target.parentNode,post('/api/bluetooth?on='+(e.target.checked?1:0)))}catch(x){toast(x.message);e.target.checked=!e.target.checked}btBusy=0};
 $('#btPair').onclick=()=>bt('pair='+(S.bluetooth.pairing_s?0:1));
 $('#btForget').onclick=()=>{if(confirm('Forget all phones, headphones and speakers? They have to be connected anew.')){sinks=[];bt('forget=1')}};
-$('#noiseOn').onchange=async e=>{noiseBusy=1;try{await post('/api/mic?follow='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}noiseBusy=0};
+$('#noiseOn').onchange=async e=>{noiseBusy=1;try{await wait(e.target.parentNode,post('/api/mic?follow='+(e.target.checked?1:0)))}catch(x){toast(x.message);e.target.checked=!e.target.checked}noiseBusy=0};
 $('#check').onclick=async()=>{try{await post('/api/mic?check=1');$('#checkSub').textContent=CHECK.listening}catch(x){toast(x.message)}};
 $('#unlearn').onclick=async()=>{try{await post('/api/display?forget=1');toast('Forgotten')}catch(x){toast(x.message)}poll()};
 for(const [id,q] of [['#touchOn','on'],['#turnOn','turned']])$(id).onchange=async e=>{touchBusy=1;try{await post('/api/touch?'+q+'='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}touchBusy=0};
-$('#optOn').onchange=async e=>{optBusy=1;try{await post('/api/optical?on='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}optBusy=0};
-for(const [id,q] of [['lineOn','linein?on'],['mixOn','linein?mix'],['lowOn','group?low']])$('#'+id).onchange=async e=>{lineBusy=1;try{await post('/api/'+q+'='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}lineBusy=0};
-$('#chimeOn').onchange=async e=>{chimeBusy=1;try{await post('/api/chime?on='+(e.target.checked?1:0))}catch(x){toast(x.message);e.target.checked=!e.target.checked}chimeBusy=0};
+$('#ch').onchange=async e=>{chBusy=1;try{await wait(e.target.closest('.row'),post('/api/channel?play='+e.target.value))}catch(x){toast(x.message)}chBusy=0};
+let limT,allT;
+$('#lim').addEventListener('input',e=>{const v=+e.target.value;setLim(v);limBusy=1;clearTimeout(limT);limT=setTimeout(async()=>{try{await post('/api/limit?volume='+v)}catch(x){toast(x.message)}limBusy=0},120)});
+$('#all').addEventListener('input',e=>{const v=+e.target.value;setAll(v);allBusy=1;clearTimeout(allT);allT=setTimeout(async()=>{try{await post('/api/group?volume='+v)}catch(x){toast(x.message)}allBusy=0},120)});
+$('#optOn').onchange=async e=>{optBusy=1;try{await wait(e.target.parentNode,post('/api/optical?on='+(e.target.checked?1:0)))}catch(x){toast(x.message);e.target.checked=!e.target.checked}optBusy=0};
+for(const [id,q] of [['lineOn','linein?on'],['mixOn','linein?mix']])$('#'+id).onchange=async e=>{lineBusy=1;try{await wait(e.target.parentNode,post('/api/'+q+'='+(e.target.checked?1:0)))}catch(x){toast(x.message);e.target.checked=!e.target.checked}lineBusy=0};
+$('#chimeOn').onchange=async e=>{chimeBusy=1;try{await wait(e.target.parentNode,post('/api/chime?on='+(e.target.checked?1:0)))}catch(x){toast(x.message);e.target.checked=!e.target.checked}chimeBusy=0};
 let brightNew;   /* one request at a time, always with the latest value: the display follows the finger */
 $('#bright').addEventListener('input',async e=>{brightNew=+e.target.value;setBright(brightNew);if(brightBusy)return;brightBusy=1;
   try{while(brightNew){const v=brightNew;brightNew=0;await post('/api/display?brightness='+v)}}catch(x){brightNew=0;toast(x.message||'Could not reach Aria')}brightBusy=0});
@@ -584,14 +622,38 @@ let dlyNew=-1;
 $('#dly').addEventListener('input',async e=>{dlyNew=+e.target.value;setDly(dlyNew);if(dlyBusy)return;dlyBusy=1;
   try{while(dlyNew>=0){const v=dlyNew;dlyNew=-1;await post('/api/delay?ms='+v)}}catch(x){dlyNew=-1;toast(x.message||'Could not reach Aria')}dlyBusy=0});
 $('#tone').onclick=()=>{api('/tone?freq=440&ms=800').catch(()=>{});toast('Playing a 440 Hz tone')};
-$('#reboot').onclick=async()=>{if(!confirm('Restart Aria?'))return;try{await post('/api/reboot')}catch(e){}toast('Restarting…')};
+$('#reboot').onclick=async()=>{if(!confirm('Restart Aria?'))return;try{await wait($('#reboot'),post('/api/reboot'))}catch(e){}toast('Restarting…')};
 $('#reset').onclick=async()=>{if(!confirm('Forget Wi-Fi, name, volume and equalizer, and restart?'))return;
-  try{await post('/api/reset')}catch(e){}toast('Resetting… join the Aria-Setup Wi-Fi to set it up again')};
+  try{await wait($('#reset'),post('/api/reset'))}catch(e){}toast('Resetting… join the Aria-Setup Wi-Fi to set it up again')};
 
+/* New firmware from the internet (update.c). The same words as in all.html. */
+let U=null,uAt=0,uWas='',uFrom='',uTo='',uAsked=0,autoBusy=0;
+async function updates(s){
+  const u=s.update;if(!u)return;
+  const key=JSON.stringify(u)+s.version;
+  if(key!==uWas||Date.now()-uAt>30000){uWas=key;uAt=Date.now();try{U=await api('/api/update')}catch(e){uAt=0;return}}
+  if(!U)return;
+  $('#autoRow').hidden=$('#upGo').hidden=false;
+  if(!autoBusy)$('#autoOn').checked=U.auto;
+  if(uFrom&&s.version!==uFrom){toast('Updated to '+s.version);uFrom=''}
+  const run=U.state==='loading'||U.state==='restarting',go=$('#upGo');
+  if(uFrom&&!run&&Date.now()-uAsked>8000){toast(U.failed===uTo?'It did not work, the old version is back':U.error?'Not updated: '+U.error:'Not updated');uFrom=''}
+  go.disabled=run||U.state==='checking';go.classList.toggle('wait',U.state==='checking');
+  $('#upT').textContent=run?(U.state==='loading'?'Updating to '+U.newest+' · '+U.progress+' %':'Restarting…'):U.newer?'Update now to '+U.newest:U.state==='checking'?'Checking…':'Check for updates';
+  $('#upS').textContent=run?'':U.newer?U.changes.join(' · '):U.error?U.error[0].toUpperCase()+U.error.slice(1):U.checked_s>=0?'This is the newest version':'';
+  $('#upX').hidden=!run;$('#upBar').firstChild.style.width=(U.state==='loading'?U.progress:100)+'%';
+  const d=new Date;d.setUTCHours(U.quiet_hour_utc,0);
+  $('#autoSub').textContent=U.quiet_hour_utc<0?'When nothing has played for a while':'When nothing plays, next around '+d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+}
+$('#autoOn').onchange=async e=>{autoBusy=1;try{U=await wait(e.target.parentNode,post('/api/update?auto='+(e.target.checked?1:0)))}catch(x){toast(x.message);e.target.checked=!e.target.checked}autoBusy=0};
+$('#upGo').onclick=async()=>{
+  if(U.newer&&S.source&&!confirm('The music stops for about a minute. Update now?'))return;
+  if(U.newer){uFrom=S.version;uTo=U.newest;uAsked=Date.now()}
+  try{U=await wait($('#upGo'),post('/api/update?cmd='+(U.newer?'install':'check')));uAt=0}catch(x){uFrom='';toast(x.message)}};
 $('#otaFile').onchange=e=>{$('#otaGo').disabled=!e.target.files.length};
 $('#otaGo').onclick=()=>{const f=$('#otaFile').files[0];if(!f||otaBusy)return;otaBusy=true;$('#otaGo').disabled=true;
   const bar=$('#otaBar'),msg=$('#otaMsg'),from=S.version;bar.hidden=false;
-  const x=new XMLHttpRequest();x.open('POST','/ota');
+  const x=new XMLHttpRequest();x.open('POST',base+'/ota');
   x.upload.onprogress=e=>{if(e.lengthComputable){bar.firstChild.style.width=(e.loaded/e.total*100)+'%';msg.textContent='Uploading… '+Math.round(e.loaded/e.total*100)+'%'}};
   x.onload=()=>{if(x.status!==200){msg.textContent='Failed: '+x.responseText;otaBusy=false;$('#otaGo').disabled=false;return}
     msg.textContent='Installed. Restarting…';const t0=Date.now();
@@ -619,7 +681,7 @@ async function wifiPicker(box,inSetup){
       if(p&&p.length<8){status.className='note err';status.textContent='Wi-Fi passwords are at least 8 characters';return}
       go.disabled=true;status.className='note';status.textContent='';
       try{await post('/api/wifi',form({ssid:s,password:p}));joinTarget=s;
-        if(inSetup)setStep(3);else{status.textContent=`Switching to ${s}… if it's a different network, connect this device to it and open http://${S.hostname}.local`;}
+        if(inSetup)setStep(3);else{status.textContent=`Switching to ${s}… if it's a different network, connect this device to it and open http://aria.local`;}
       }catch(e){status.className='note err';status.textContent=e.message;go.disabled=false}};
     go.onclick=submit;pw.onkeydown=e=>{if(e.key==='Enter')submit()}}
   async function scan(){re.disabled=true;lbl.textContent='Looking for networks…';const sp=el('div','spin dark');lbl.prepend(sp);
@@ -643,13 +705,13 @@ const REASON={201:'Network not found.',202:'Wrong password?',204:'Wrong password
 function joinProgress(s){
   if(s.join==='ok'||s.ip){$('#s3h').textContent='Aria is on '+(s.ssid||joinTarget);$('#s3spin').hidden=true;
     const p=$('#s3p');p.replaceChildren('Reconnect this phone to ',el('b',null,s.ssid||joinTarget),', then open ');
-    const a=el('a',null,`http://${s.hostname}.local`);a.href=`http://${s.hostname}.local`;p.append(a);
+    const a=el('a',null,'http://aria.local');a.href='http://aria.local';p.append(a);
     if(s.ip){p.append(' or ');const b=el('a',null,'http://'+s.ip);b.href='http://'+s.ip;p.append(b)}p.append('. This setup network closes in a minute.')}
   else if(s.join==='failed'){$('#s3h').textContent="Couldn't join "+joinTarget;$('#s3spin').hidden=true;
     $('#s3p').textContent=REASON[s.join_reason]||('Error '+s.join_reason+'.');$('#s3back').hidden=false}}
 function lost(){$('#s3h').textContent='Almost done';$('#s3spin').hidden=true;
   const p=$('#s3p');p.replaceChildren('Aria has probably joined ',el('b',null,joinTarget),' and closed its setup network. Reconnect this phone to it and open ');
-  const a=el('a',null,`http://${S.hostname||'aria'}.local`);a.href=a.textContent;p.append(a,'.')}
+  const a=el('a',null,'http://aria.local');a.href='http://aria.local';p.append(a,'.')}
 
 poll();
 </script>

@@ -4,6 +4,7 @@
 #include "bluetooth.h"
 #include "display.h"
 #include "esp_log.h"
+#include "group.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
@@ -74,9 +75,8 @@ void controls_pair(void)
 
 void controls_volume(int by)
 {
-    const int v = audio_get_volume() + by;
-    if (by > 0 && audio_get_mute()) audio_set_mute(false);
-    audio_set_volume(v < 0 ? 0 : v > 100 ? 100 : v, true);
+    if (by > 0 && audio_get_mute()) group_set_mute(false);
+    group_set_volume(group_get_volume() + by);
     display_show_volume();     // also when it is at its end already
 }
 

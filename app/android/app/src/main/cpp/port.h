@@ -19,10 +19,13 @@
 
 typedef int esp_err_t;
 enum { ESP_OK = 0, ESP_FAIL = -1, ESP_ERR_NO_MEM = 0x101 };
+#define ESP_LOGE ESP_LOGW
 #define ESP_LOGW(tag, ...) __android_log_print(ANDROID_LOG_WARN, "PhoneSpeaker", __VA_ARGS__)
 #define ESP_LOGI(tag, ...) ((void)(tag), __android_log_print(ANDROID_LOG_INFO, "PhoneSpeaker", __VA_ARGS__))
 
 #define MALLOC_CAP_SPIRAM 0
+#define MALLOC_CAP_INTERNAL 0
+#define MALLOC_CAP_8BIT 0
 #define heap_caps_malloc(n, caps) malloc(n)
 #define heap_caps_calloc(n, size, caps) calloc(n, size)
 #define heap_caps_free free

@@ -3,13 +3,13 @@ import 'package:material_ui/material_ui.dart';
 import '../speaker.dart';
 import '../speakers.dart';
 import 'eq_page.dart';
-import 'group_page.dart';
 import 'play_on_page.dart';
 import 'settings_page.dart';
 import 'theme.dart';
+import 'together.dart';
 import 'widgets.dart';
 
-/// One speaker: what plays, and its controls.
+/// A speaker, or all that play together with it: what plays, and its controls.
 class SpeakerPage extends StatefulWidget {
   const SpeakerPage(this.speakers, this.speaker, {super.key});
 
@@ -21,7 +21,12 @@ class SpeakerPage extends StatefulWidget {
 }
 
 class _SpeakerPageState extends State<SpeakerPage> {
-  Speaker get _s => widget.speaker;
+  /// The one the page was opened for, or another of its group once that has left.
+  late Speaker _speaker = widget.speaker;
+
+  /// The one that has the music. Another one may have it a moment later.
+  Speaker get _s => widget.speakers.leaderOf(_speaker) ?? _speaker;
+  List<Speaker> get _all => widget.speakers.together(_speaker);
 
   @override
   void initState() {
@@ -31,78 +36,47 @@ class _SpeakerPageState extends State<SpeakerPage> {
 
   @override
   void dispose() {
-    if (widget.speakers.focus == _s) widget.speakers.focus = null;
+    if (_all.contains(widget.speakers.focus)) widget.speakers.focus = null;
     super.dispose();
   }
 
   void _open(Widget page) => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
 
-  /// Of a group there is one more slider, for all of its speakers.
-  Widget _volume() {
-    final leader = widget.speakers.leaderOf(_s) ?? _s;
+  /// Opens a page about one speaker; of several, the user says which.
+  void _openFor(String title, Widget Function(Speaker) page, {List<Speaker>? among}) {
     final all = [
-      for (final s in [leader, ...widget.speakers.followersOf(leader)])
+      for (final s in among ?? _all)
         if (s.reachable) s,
     ];
-    final group = all.length > 1;
-    Widget name(String text) => Padding(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
-      child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.dim),
-    );
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(6, 8, 6, 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (group) name(_s.name),
-            VolumeRow(_s),
-            Room(
-              child: !group
-                  ? const SizedBox(width: double.infinity)
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [name('All ${all.length} speakers'), GroupVolume(all)],
-                    ),
-            ),
-          ],
-        ),
-      ),
+    if (all.length < 2) {
+      _open(page(all.firstOrNull ?? _s));
+      return;
+    }
+    choose(
+      context,
+      title: title,
+      choices: [for (final s in all) Choice(s.name, () => _open(page(s)), icon: Icons.speaker_rounded)],
     );
   }
 
-  Widget _together() {
-    final leader = widget.speakers.leaderOf(_s), others = widget.speakers.companionsOf(_s);
-    final count = _s.status!.group!;
-    final with_ = leader != null
-        ? 'With ${leader.name}'
-        : count == 0
-        ? 'Off'
-        : others.length == count
-        ? 'With ${inWords(others)}'
-        : count == 1
-        ? 'With 1 speaker'
-        : 'With $count speakers';
-    return Card(
-      child: MergeSemantics(
-        child: ListTile(
-          enabled: _s.reachable,
-          leading: const Icon(Icons.speaker_group_rounded),
-          title: NameAndBadge('Play together', leads: widget.speakers.leads(_s)),
-          subtitle: Text(with_, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.dim),
-          trailing: const Icon(Icons.chevron_right_rounded),
-          onTap: () => _open(GroupPage(widget.speakers, leader ?? _s)),
-        ),
+  Widget _volume() => Card(
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(6, 8, 6, 4),
+      child: Column(
+        children: [
+          Volumes(widget.speakers, _s),
+          GroupControls(widget.speakers, _s),
+          Together(widget.speakers, _speaker, onLeft: (stays) => setState(() => _speaker = stays)),
+        ],
       ),
-    );
-  }
+    ),
+  );
 
-  /// A speaker that plays along stops with its leader, so the timer is the leader's.
+  /// Of a group it is in GroupControls.
   List<Widget> _sleep() {
-    final leader = widget.speakers.leaderOf(_s);
-    final by = _s.status?.source == 'sync' && leader != null ? leader : _s;
+    final by = _s;
     final left = by.status?.sleep;
-    if (left == null) return const [];
+    if (left == null || (by.status?.group ?? 0) > 0) return const [];
     final on = left > Duration.zero;
     return [
       const SizedBox(height: 12),
@@ -114,46 +88,58 @@ class _SpeakerPageState extends State<SpeakerPage> {
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(on ? clock(left) : 'Off', style: context.dim),
+              if (by.doing == Doing.sleep) const Turning() else Text(on ? clock(left) : 'Off', style: context.dim),
               const SizedBox(width: 6),
               const Icon(Icons.chevron_right_rounded),
             ],
           ),
-          onTap: () => choose(
-            context,
-            title: 'Sleep timer',
-            text: 'The music fades out and pauses after this time.',
-            choices: [
-              if (on) Choice('Turn off', () => by.setSleep(0), icon: Icons.close_rounded),
-              for (final (minutes, text) in const [
-                (15, '15 minutes'),
-                (30, '30 minutes'),
-                (45, '45 minutes'),
-                (60, '1 hour'),
-                (90, '1½ hours'),
-                (120, '2 hours'),
-              ])
-                Choice(text, () => by.setSleep(minutes)),
-            ],
-          ),
+          onTap: () => chooseSleep(context, by),
         ),
       ),
     ];
   }
 
-  /// Of a group the leader gets it, and passes it on.
+  /// Headphones and Bluetooth speakers; of a group only some can have them.
+  List<Widget> _playOn() {
+    final able = [
+      for (final s in _all)
+        if (s.status?.bluetooth != null) s,
+    ];
+    if (able.isEmpty) return const [];
+    return [
+      Card(
+        child: MergeSemantics(
+          child: ListTile(
+            enabled: able.any((s) => s.reachable),
+            leading: const Icon(Icons.headphones_rounded),
+            title: const Text('Play on'),
+            subtitle: Text(
+              _all.length < 2 ? PlayOnPage.where(_s) : 'Headphones and Bluetooth speakers',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.dim,
+            ),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => _openFor('Play on', PlayOnPage.new, among: able),
+          ),
+        ),
+      ),
+      const SizedBox(height: 12),
+    ];
+  }
+
+  /// Of a group one speaker gets it, and passes it on.
   List<Widget> _phoneSound() {
     final sound = widget.speakers.phoneSound;
     if (!sound.supported) return const [];
-    final leader = widget.speakers.leaderOf(_s);
-    final by = _s.status?.source == 'sync' && leader != null ? leader : _s;
+    final by = _all.where(sound.playsOn).firstOrNull ?? _s;
     final on = sound.playsOn(by);
     return [
       Card(
         child: Column(
           children: [
             SwitchListTile(
-              secondary: const Icon(Icons.smartphone_rounded),
+              secondary: sound.asking ? const Turning(size: 24) : const Icon(Icons.smartphone_rounded),
               title: const Text("Play this phone's sound"),
               subtitle: Text(on ? 'The phone itself is turned down' : 'Music from your other apps', style: context.dim),
               value: on,
@@ -186,9 +172,9 @@ class _SpeakerPageState extends State<SpeakerPage> {
         builder: (context) => AlertDialog(
           title: const Text("Play this phone's sound"),
           content: Text(
-            'What other apps play is heard on ${by.name}, ${sound.low && by.status?.liveDelay != null ? 'a moment' : 'about half a second'} later, and the phone itself is '
+            'What other apps play is heard on ${inWords([for (final s in _all) s.name])}, ${sound.low && by.status?.liveDelay != null ? 'a moment' : 'about half a second'} later, and the phone itself is '
             'turned down.\n\nAndroid now asks whether Aria may record audio and share the screen. Aria takes only '
-            'the sound, and sends it only to your speaker.\n\nSome apps do not allow this and stay silent.',
+            'the sound, and sends it only to your speakers.\n\nSome apps do not allow this and stay silent.',
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
@@ -203,123 +189,98 @@ class _SpeakerPageState extends State<SpeakerPage> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.speakers, // the leader's song is shown here too
-    builder: (context, _) => Scaffold(
-      appBar: AppBar(
-        titleSpacing: 0,
-        title: Semantics(
-          button: true,
-          hint: 'Rename',
-          child: InkWell(
-            borderRadius: BorderRadius.circular(10),
-            onTap: _s.reachable ? () => rename(context, _s) : null,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(child: Text(_s.name, overflow: TextOverflow.ellipsis)),
-                  if (_s.reachable) ...[
-                    const SizedBox(width: 8),
-                    Icon(Icons.edit_outlined, size: 18, color: context.colours.onSurfaceVariant),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Settings',
-            onPressed: _s.reachable ? () => _open(SettingsPage(widget.speakers, _s)) : null,
-            icon: const Icon(Icons.settings_outlined),
-          ),
-          const SizedBox(width: 4),
-        ],
-      ),
-      body: Problems(
-        speakers: [_s, ?widget.speakers.leaderOf(_s)],
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-          children: [
-            if (_s.online == false)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Text(
-                  'Not reachable. Is it switched on, and your phone on the same Wi-Fi?',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: context.colours.error),
-                ),
-              ),
-            _NowPlaying(_s, widget.speakers.leaderOf(_s)),
-            const SizedBox(height: 12),
-            _volume(),
-            const SizedBox(height: 12),
-            ..._phoneSound(),
-            if (_s.status?.bluetooth != null) ...[
-              Card(
-                child: MergeSemantics(
-                  child: ListTile(
-                    enabled: _s.reachable,
-                    leading: const Icon(Icons.headphones_rounded),
-                    title: const Text('Play on'),
-                    subtitle: Text(
-                      PlayOnPage.where(_s),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.dim,
-                    ),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => _open(PlayOnPage(_s)),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
-            if (_s.status?.group != null) ...[_together(), const SizedBox(height: 12)],
-            Card(
-              child: ListTile(
-                enabled: _s.reachable,
-                leading: const Icon(Icons.tune_rounded),
-                title: const Text('Equalizer'),
-                trailing: Row(
+    listenable: widget.speakers,
+    builder: (context, _) {
+      final one = _all.length < 2;
+      widget.speakers.focus = _s;
+      return Scaffold(
+        appBar: AppBar(
+          titleSpacing: 0,
+          title: Semantics(
+            button: one,
+            hint: one ? 'Rename' : null,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: one && _s.reachable ? () => rename(context, _s) : null,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(_s.status?.eqOn ?? false ? 'On' : 'Off', style: context.dim),
-                    const SizedBox(width: 6),
-                    const Icon(Icons.chevron_right_rounded),
+                    Flexible(child: Text(nameOf(_all), overflow: TextOverflow.ellipsis)),
+                    if (one && _s.reachable) ...[
+                      const SizedBox(width: 8),
+                      Icon(Icons.edit_outlined, size: 18, color: context.colours.onSurfaceVariant),
+                    ],
                   ],
                 ),
-                onTap: () => _open(EqPage(_s)),
               ),
             ),
-            ..._sleep(),
+          ),
+          actions: [
+            IconButton(
+              tooltip: 'Settings',
+              onPressed: _s.reachable ? () => _openFor('Settings', (s) => SettingsPage(widget.speakers, s)) : null,
+              icon: const Icon(Icons.settings_outlined),
+            ),
+            const SizedBox(width: 4),
           ],
         ),
-      ),
-    ),
+        body: Problems(
+          speakers: _all,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+            children: [
+              if (_s.online == false)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(
+                    'Not reachable. Is it switched on, and your phone on the same Wi-Fi?',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: context.colours.error),
+                  ),
+                ),
+              _NowPlaying(_s, widget.speakers.weak(_s)),
+              const SizedBox(height: 12),
+              _volume(),
+              const SizedBox(height: 12),
+              ..._phoneSound(),
+              ..._playOn(),
+              Card(
+                child: ListTile(
+                  enabled: _s.reachable,
+                  leading: const Icon(Icons.tune_rounded),
+                  title: const Text('Equalizer'),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (one) Text(_s.status?.eqOn ?? false ? 'On' : 'Off', style: context.dim),
+                      const SizedBox(width: 6),
+                      const Icon(Icons.chevron_right_rounded),
+                    ],
+                  ),
+                  onTap: () => _openFor('Equalizer', EqPage.new),
+                ),
+              ),
+              ..._sleep(),
+            ],
+          ),
+        ),
+      );
+    },
   );
 }
 
 class _NowPlaying extends StatelessWidget {
-  const _NowPlaying(this.speaker, this.leader);
+  const _NowPlaying(this.speaker, this.weak);
 
   final Speaker speaker;
-  final Speaker? leader;
+  final List<String> weak;
 
   @override
   Widget build(BuildContext context) {
-    final s = speaker, status = s.status, d = describe(s, leader);
-    // The buttons of a speaker that plays along are its leader's.
-    final by = status?.source == 'sync' && leader != null ? leader! : s;
-    final c = by.status?.controls;
-    final rate = (status?.sampleRate ?? 0) / 1000;
-    final details = [
-      if (status?.source == 'dlna' && status!.format.isNotEmpty) status.format.toUpperCase(),
-      if (status?.source == 'airplay') 'ALAC',
-      if (rate > 0) '${rate.toStringAsFixed(rate == rate.roundToDouble() ? 0 : 1)} kHz',
-      if ((status?.bits ?? 0) > 0) '${status!.bits}-bit',
-    ];
+    final s = speaker, status = s.status, d = describe(s), c = status?.controls;
+    final sound = soundOf(status, weak);
     return Card(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 32, 20, 24),
@@ -369,23 +330,29 @@ class _NowPlaying extends StatelessWidget {
                   : Column(
                       children: [
                         const SizedBox(height: 16),
-                        if (c.duration > Duration.zero) _SeekBar(by),
+                        if (c.duration > Duration.zero) _SeekBar(s),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            _SkipButton('Previous', Icons.skip_previous_rounded, c.prev ? by.previous : null),
+                            Waiting(
+                              s.doing == Doing.previous,
+                              child: _SkipButton('Previous', Icons.skip_previous_rounded, c.prev ? s.previous : null),
+                            ),
                             const SizedBox(width: 20),
-                            PlayButton(by, size: 72),
+                            PlayButton(s, size: 72),
                             const SizedBox(width: 20),
-                            _SkipButton('Next', Icons.skip_next_rounded, c.next ? by.next : null),
+                            Waiting(
+                              s.doing == Doing.next,
+                              child: _SkipButton('Next', Icons.skip_next_rounded, c.next ? s.next : null),
+                            ),
                           ],
                         ),
                       ],
                     ),
             ),
-            if ((status?.source ?? '').isNotEmpty && details.isNotEmpty) ...[
+            if (sound.isNotEmpty) ...[
               const SizedBox(height: 20),
-              Text(details.join('  ·  '), style: context.texts.bodySmall?.merge(context.dim)),
+              Text(sound, textAlign: TextAlign.center, style: context.texts.bodySmall?.merge(context.dim)),
             ],
           ],
         ),

@@ -15,9 +15,11 @@ real network or anything else personal.
 | `firmware/` | ESP-IDF v6.1 project (`project(aria)`, image `build/aria.bin`) |
 | `firmware/main/` | All application code (one component) |
 | `firmware/main/sounds/` | `chime.raw`, the welcome chime (embedded); regenerate it with `make_chime.py` (plain Python, `make_chime.py preview.wav` also writes a WAV to listen to) |
-| `firmware/main/web/` | Web app embedded into the image (`EMBED_FILES`): `index.html` (HTML, CSS and JS in one file), manifest and icons; `make_icons.py` regenerates the PNGs, the app's too |
+| `firmware/main/web/` | Web app embedded into the image (`EMBED_FILES`): `all.html` (all speakers) and `index.html` (one speaker, and the setup), each with HTML, CSS and JS in one file, manifest and icons; `make_icons.py` regenerates the PNGs, the app's too |
 | `firmware/test/eq_test.c` | PC test of the equalizer (build command at the top): response, noise, clicks, stability. Run it after any change to `eq_dsp.c` |
 | `firmware/test/screen_preview.c`, `.py` | Runs the display's screens on a PC, checks them and makes a GIF. Run it after any change in `main/screen/` |
+| `firmware/test/home_test.c` | PC simulation of who answers to `aria.local`. Run it after any change to `home_core.c` |
+| `firmware/test/update_test.c` | PC test of versions, releases and when speakers update themselves. Run it after any change to `update_core.c` |
 | `firmware/test/touch_test.c` | PC test of the touch gestures. Run it after any change to `touch_gesture.c`, for both chips (`-DCONFIG_IDF_TARGET_ESP32S31=1`). "Ten minutes without a finger" fails with some random numbers (on a Mac with the default ones), since before the S31 |
 | `firmware/test/run_all.py` | Runs all the tests on a PC, several at a time: a minute and a half. Names as arguments choose some |
 | `firmware/test/bluetooth_test.py`, `.c`, `bluetooth_sim.h` | Runs the real `bluetooth.c`, `bt_send.c` and `bt_codec.c` with made-up phones, headphones and a made-up Bluetooth stack, in made-up time, also with everything pressed in any order. `--radio`: with the ESP32 of `hardware/s3-modules` as the radio, which also crashes, is missing or gets a new program. Run both after any change to these files. Cannot say anything about radio, codecs or how it sounds |
@@ -30,9 +32,11 @@ real network or anything else personal.
 | `firmware/test/sync_test.c` | PC simulation of two synchronized speakers. Run it after any change to `sync_core.c` |
 | `firmware/test/linein/` | Test program for an S3 with a PCM1808 module and `run.py`, which loads it, measures the line-in's noise with Wi-Fi off and busy, and brings Aria back |
 | `firmware/test/optical/` | Test program for an S3 with a red LED on GPIO 17: S/PDIF for an optical cable, to try the board's optical output; checks its own signal. `main/spdif.h` is the encoder, `spdif_check.c` its test on a PC |
-| `firmware/test/group_test.py`, `group_sim.*` | Runs the real `audio.c`, `sync.c` and `group.c` as several speakers on a PC and compares what they play when (a minute; not on a busy computer). Run it after any change to these files |
+| `firmware/test/group_test.py`, `group_sim.*` | Runs the real `audio.c`, `sync.c` and `group.c` as several speakers on a PC and compares what they play when (a minute; not on a busy computer: if even the leader has gaps, run the tests one at a time by name). Run it after any change to these files |
 | `firmware/test/mac_speaker.py`, `mac_out.*` | Makes a Mac a speaker of a real Aria's group, heard on its built-in speakers and found by the app: `group_sim` with a sound output and the fake speaker's HTTP API |
 | `firmware/test/codec_test.c` | PC test of the direct link's codec, also codes and compares files. Run it after any change to `link_codec.c`; see `docs/link.md` |
+| `firmware/test/stretch_test.c` | PC test of the coded sound for speakers that are hard to reach. Run it after any change to `stretch.c` or `link_codec.c` |
+| `firmware/test/line_quiet_test.c` | PC test of what counts as silence on the line-in. Run it after any change to `line_quiet.h` |
 | `firmware/test/spdif_test.c` | PC test of the optical output's encoder. Run it after any change to `spdif.h` |
 | `firmware/components/alac/` | Apple's ALAC decoder (Apache 2.0), vendored; bounds checks and a fast `lead()` added (marked `Aria`) |
 | `firmware/components/usb_device_uac/` | Espressif's UAC2 device driver 1.3.2 (Apache 2.0), vendored with Aria changes (marked `Aria:`; list in its README) |
@@ -43,6 +47,7 @@ real network or anything else personal.
 | `app/tool/phone_speaker_test.py` | PC test of the phone as a speaker: a made-up phone with a wrong clock, ten seconds |
 | `app/tool/fake_speaker.py` | Fake Arias with the HTTP API, for the app and its tests, and the web app at `/`: try a change of `index.html` there, with `--local`. Change it together with `control.c` |
 | `tools/release_app.sh` | Publishes the phone app: tests, builds, signs, checks, GitHub release. See `docs/app-release.md` |
+| `tools/release_firmware.sh`, `tools/sign_firmware.py` | Publishes firmware, which speakers then install by themselves. Never publish `build/aria.bin`: it has the Wi-Fi password in it. See `docs/firmware-release.md` |
 | `firmware/test/live_test.c` | PC simulation of the buffer for low-delay sound with a bad Wi-Fi. Run it after any change to `live_core.c` |
 | `tools/live.py` | Sends silence or a tone with a low delay, as the app does, and shows delay and gaps |
 | `tools/send.sh` | Streams a file, URL or tone to the TCP port with ffmpeg + nc |
@@ -65,7 +70,7 @@ real network or anything else personal.
 . ~/esp/esp-idf/export.sh        # ESP-IDF v6.1
 cd firmware
 idf.py build
-curl --data-binary @build/aria.bin http://aria.local/ota     # OTA, the usual way
+curl --data-binary @build/aria.bin http://aria-1.local/ota   # OTA, the usual way; the speaker's own address
 idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" port
 ```
 
@@ -74,6 +79,7 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
   Its settings are in `sdkconfig.defaults.esp32s31` and in the `IDF_TARGET_ESP32S31` defaults of `Kconfig.projbuild`.
 - **For the board with modules** (`hardware/s3-modules/`): `idf.py -B build-modules -D ARIA_BOARD=modules build`. Its settings are in `sdkconfig.defaults.modules` and in the
   `ARIA_BOARD_MODULES` defaults of `Kconfig.projbuild`, generated into `sdkconfig.modules`. It has 6 MB slots, so its first flash is a wired one.
+  In a release its image is called `s3-modules` (`CONFIG_ARIA_BOARD`), so it never gets the one for the S3-PRO.
   Build for all three after a change. State: [docs/s31.md](docs/s31.md#firmware).
 - After editing `sdkconfig.defaults` or `sdkconfig.secrets`, delete `sdkconfig` (and
   `build/` if options were renamed) so the new values are picked up.
@@ -89,8 +95,8 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 
 ## Architecture
 
-`main.c` starts, in order: NVS, `name_init`, `leds_init`, `audio_init`, `display_start`, `senses_start`, `knob_start` (S31), `touch_start`, `usb_audio_start`
-(works without Wi-Fi), `linein_start`, `mic_start` (S31), `net_init`, then `tcp_stream_start`, `bluetooth_start` (S31), `control_start` (web server),
+`main.c` starts, in order: NVS, `update_boot`, `name_init`, `leds_init`, `audio_init`, `display_start`, `senses_start`, `knob_start` (S31), `touch_start`, `usb_audio_start`
+(works without Wi-Fi), `linein_start`, `mic_start` (S31), `net_init`, then `tcp_stream_start`, `bluetooth_start` (S31), `control_start` (web server), `update_start`,
 `sync_start`, `group_start`, `airplay_start`, `dlna_start` and `leds_start`.
 
 ### Audio core (`audio.c`)
@@ -137,6 +143,8 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 - The welcome chime plays at startup unless turned off (NVS `audio`/`chime`, default
   `CONFIG_ARIA_BOOT_CHIME`; `POST /api/chime?on=`). It is queued like `audio_play_tone`,
   resampled from 44.1 kHz when the I2S clock is elsewhere, and cached per rate in PSRAM.
+- A source sets the volume with `group_set_volume()` and `group_set_mute()` (`group.h`), not `audio_set_volume()`: they are for the whole group.
+- `apply_sides()`: left, right or mono, before the equalizer. Left and right only while others play along (`audio_set_company()`, or a follower).
 - Volume 0..100 is 0.5 dB per step (100 = 0 dB, 1 = -49.5 dB, 0 = off) and persists in NVS 2 s after the last change.
 
 ### Optical output (`optical.c`, `spdif.h`)
@@ -171,9 +179,10 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 | `airplay.c`, `airplay_rtp.c` | AirPlay 1 (RAOP), RTSP 5000 | ALAC 44.1 kHz, RSA key exchange with `airport_express.der`, resend requests, fixed latency. An AirPlay 2 receiver (GPL-3.0) is on the experimental branch `airplay2`: it adds track info from Macs and multi-room. |
 | `dlna.c`, `dlna_player.c`, `dlna_xml.h` | UPnP MediaRenderer on 49152 | SSDP, SOAP for AVTransport / RenderingControl / ConnectionManager, GENA events; the player streams HTTP(S) and decodes with `esp_audio_codec`; seek via HTTP Range |
 | `sync.c`, `sync_core.c` | Follower of a leader that plays in time on several speakers, UDP 7778 | `docs/sync.md`; `/status` has `sync.error_us` |
-| `group.c` | Not a source: the leader. Sends what this speaker plays to the others of its group | `docs/sync.md`, `sync_proto.h` |
+| `group.c` | Not a source: the leader. Sends what this speaker plays to the others of its group, and gives the group to a follower that is played to | `docs/sync.md`, `sync_proto.h` |
+| `stretch.c` | Not a source: 15 ms of a group's sound coded in one packet, for a speaker or phone whose Wi-Fi does not carry the original; `group.c` decides, `sync.c` turns it into normal packets again | `docs/sync.md`, point 12. Coding is on core 1 (`code_task()`), since core 0 has none to spare at 96 kHz. The codec's 8 KB in internal RAM are shared with low delay |
 | `direct.c`, `link_codec.c` | Not a source: line-in and USB (`cfg.low`) straight to the group with a low delay, without the router, coded | `docs/link.md`. Never use `esp_now_send()`, it hangs Wi-Fi. Memory is only taken while it is on. The followers' decoder runs in the audio task |
-| `linein.c` | Line-in: PCM1808 ADC | On I2S0 as well, full duplex, so ADC and DAC share the clocks and never drift. Starts on sound (above -50 dBFS), ends after 20 s below -66; otherwise like USB. Plays without a stream buffer, see Direct below. Uses the rate the clock has, since the ADC starts over after a change. Off by default (NVS `device`/`line_in`); while on, the clocks do not stop when idle. The ADC's master clock is off above 48 kHz: at 96 kHz it breaks Wi-Fi (harmonics), so line-in cannot interrupt such music |
+| `linein.c` | Line-in: PCM1808 ADC | On I2S0 as well, full duplex, so ADC and DAC share the clocks and never drift. Starts on sound (above -50 dBFS), ends after 20 s of silence: below -66, or below -50 and as steady as noise (`line_quiet.h`); otherwise like USB. Plays without a stream buffer, see Direct below. Uses the rate the clock has, since the ADC starts over after a change. Off by default (NVS `device`/`line_in`); while on, the clocks do not stop when idle. The ADC's master clock is off above 48 kHz: at 96 kHz it breaks Wi-Fi (harmonics), so line-in cannot interrupt such music |
 | `bluetooth.c` | Bluetooth receiver (A2DP, AAC and SBC), S31 and modules board | See below. Receiving works on an S3 with an ESP32 (2026-12-30) |
 | `usb_audio.c` | USB Audio Class 2 speaker (`components/usb_device_uac`) | 44.1/48 kHz, 24-bit; see below |
 
@@ -249,13 +258,13 @@ since senders may keep streaming silence while paused.
 
 `sleep_set(minutes)`; `sleep_s` in `/status` is the time left. The last 30 s fade with `audio_set_fade` (not the volume
 setting, which stays), then it pauses through `transport.c`; a source that cannot be paused is muted until it ends. In a
-group only the leader fades: the others play on until the pause.
+group the others get the audio already faded (`fade()` in `group.c`); if another one leads, the time left goes there (`sleep_set_s()`).
 
 ### Display (`display.c`, `screen/`)
 
 - 0.91" OLED (SSD1306, 128x32, I2C 0x3C, GPIO 15/16, found either way round); without one nothing of this runs.
 - `screen/screen.c` is plain C without ESP-IDF: `screen_render(state, time)` picks the screen (start animation, home,
-  setup, track, source, volume), draws it and does slides and switching off (60 s without sound; it does not dim before, brightness is `senses.c`'s).
+  setup, track, source, volume, update), draws it and does slides and switching off (60 s without sound; it does not dim before, brightness is `senses.c`'s).
   A picture is 128 columns of 32 bits. After any change run `test/screen_preview.c`, look at `test/screen_preview.py`'s GIF.
 - `screen/spectrum.c`: FFT for the level bars, from `audio_scope_read()`, a copy of the samples before the volume.
 - `screen/fonts.h` is made by `screen/make_fonts.py` (Outfit, with Inter for Greek and Cyrillic). No other scripts: a title in
@@ -288,22 +297,57 @@ group only the leader fades: the others play on until the pause.
 ### Networking and control
 
 - `net.c`: Wi-Fi station with credentials from NVS (`wifi`/`ssid`,`pass`) or Kconfig.
-  After 45 s offline it opens an open AP `Aria-Setup-XXXX` (APSTA) with a captive DNS
+  It never stops trying to connect. After five minutes offline (at once without credentials) it opens an open AP `Aria-Setup-XXXX` (APSTA) with a captive DNS
   (`captive.c`) and the web app's setup wizard; it closes 60 s after connecting.
   `net_set_wifi` tries a new network and reverts to the previous one on failure, saving
   only on success. mDNS: `<hostname>.local`, where the hostname follows the speaker's name
   (`hostname_from()`: "Living Room" is `living-room.local`), `_aria._tcp` (TCP port) and `_http._tcp`.
+- `home.c`, `home_core.c`: `aria.local` (`CONFIG_ARIA_HOSTNAME`), the address all speakers share, and the list for `GET /api/speakers`. Speakers find each other with mDNS
+  after joining the network and then hardly ever, since its packets go to everything on the Wi-Fi. From then on
+  each tells the others every 4 s that it is there (UDP 7779, `hello_t`), and one that went quiet is asked. To and from speakers that play in a group it is once a minute
+  (`HELLO_PLAYS`): with a speaker behind a repeater, 40 pairs of 24 s had a median of 9 lost packets with a hello every 4 s and 2 without. So a holder that loses its power while
+  a group plays is replaced after up to a minute and a half. `home_step()` picks who answers to the name: good reception first, then
+  one that does not lead a group, then the lower ID; it changes only when the holder is gone (8 s measured) or says goodbye before a restart (1 s).
+  After any change run `test/home_test.c`. The answer comes from the mDNS library (a delegated host name), which does not announce it: `announce_cb()` does, or
+  computers would keep a dead speaker's address for two minutes. The library also hides others' answers for a name it has ever had, and the name is never removed, only
+  left without an address. No speaker may have `aria` as its own host name (`hostname_from()` adds the end of the ID).
+- **One website for all speakers**: every speaker has all of it, since any may host it. `/` is `web/all.html` (`root_get()`; a speaker's own `.local` name is forwarded to
+  `aria.local`), `/speaker#ID` is `web/index.html` for that speaker, and without a Wi-Fi network `/` is `index.html` as the setup. The pages talk to every speaker directly, by IP:
+  `any_request()` allows that for pages from `*.local` and private addresses only, so an open page does not mind when its host goes away. The grouping in `all.html` is the
+  app's (`regroup()`, `startGroup()`): change them together. Try it with `app/tool/fake_speaker.py --local` at `http://localhost:8081/`.
+- **Groups**: there can be several at once (two of two, or one of three and one alone), a speaker is in one at most. In each one speaker leads: it gets
+  the music and sends it to the others. Only the firmware and the code that groups know which: it changes by itself to the one that is played to
+  (`docs/sync.md`), so neither the website nor the app may name it or behave differently because of it. Hence, in `all.html` and `speakers.dart` alike:
+  - A group is one card, named after its speakers in alphabetical order; it stays the same card, unfolded or not, when another one leads.
+  - If a speaker that leads goes to another group or is taken out, the others stay together under a new one (`stayTogether()`).
+  - If only the speaker that joins has music, that goes on on all of them, so it leads (`lead()`, `Speakers.join()`). While music comes in at a speaker it cannot be
+    taken out, since the music would go with it: the tick says so.
+  - Speakers are picked up and put on another card, or on the place at the lower edge to leave (`ui/pick_up.dart`, `grab()` in `all.html`): the same rules and words in
+    both, with Undo. With a finger it takes a hold, since moving at once scrolls; held without moving, the app shows the speaker's menu. Everything it does the ticks can do too.
+  - What is set for a group belongs to the group, not to a speaker, and its controls are on the group's card (`GroupControls`, `makeOpts()`): low delay, sleep timer,
+    stereo pair (two speakers), separate. It must survive another one leading: every follower learns and keeps low delay from HELLO (`group_note_low_delay()`), the
+    sleep timer moves along in LEAD. Low delay is filled only while it works (line-in or USB plays and `direct`); otherwise it is
+    outlined, with "ready" or "waiting" (not all speakers reach each other directly).
+  - A card's info line (`soundOf()`, `sound()`) is from `/status`: `kbps` is the music as it comes in (AirPlay and DLNA coded), `heard_ms` the delay of line-in, USB
+    and a phone's sound. In a group that is measured (`measure_delay()` in `group.c`): when new sound has come in, the time until its end is heard.
+    "compressed for Kitchen" is a member with `coded`: its Wi-Fi is weak right now.
+  - Status answers are of different ages. Two speakers that follow or lead each other are one group in which the lead has just changed (`together()`, `leaderOf()`).
+- `update.c`, `update_core.c`: new firmware from the internet, by itself or with "Update now": [docs/firmware-release.md](docs/firmware-release.md) has the rules. The download
+  runs in a task of its own with its stack in internal RAM, since it writes the flash memory; TLS takes its 40 KB from PSRAM. `update` in `/status` is what lists
+  need, `/api/update` has the rest. The card for all speakers is `drawNews()` in `all.html` and `ui/firmware_card.dart` in the app: the same words in both.
+- `saved_groups.c`: the list of saved groups, the same on every speaker. Speakers do not talk to each other about it: the page and the app read all lists, take the newest
+  (highest `rev`, then the greater text) and write it to those that are behind.
 - `name.c`: the fixed ID (`name_id`, the MAC; in `/status`, mDNS TXT) and the speaker name in NVS (`device`/`name`); `name_set` pushes it live to mDNS,
   AirPlay and DLNA (SSDP byebye + alive).
 - `control.c`: HTTP server on port 80: the web app and assets, `GET /status` (JSON
   with everything the UI shows), `/volume?level=`, `/mute?on=`, `/tone`, `GET|POST
-  /name`, `GET /api/wifi/scan`, `POST /api/wifi`, `POST /api/usb?on=`, `POST /api/chime?on=`, `POST /api/linein?on=` and `?mix=`, `POST /api/optical?on=`, `POST /api/delay?ms=`, `POST /api/display?brightness=`, `?auto=`, `?turned=` and `?forget=1`,
+  /name`, `GET /api/wifi/scan`, `POST /api/wifi`, `POST /api/usb?on=`, `POST /api/chime?on=`, `POST /api/linein?on=` and `?mix=`, `POST /api/optical?on=`, `POST /api/delay?ms=`, `POST /api/limit?volume=`, `POST /api/channel?play=`, `POST /api/display?brightness=`, `?auto=`, `?turned=` and `?forget=1`,
   `GET /api/bluetooth` (headphones it remembers or found), `POST /api/bluetooth?on=`, `?pair=`, `?search=1`, `?connect=<id>` or `none`, `?sends=`, `?here=` and `?forget=1`, `POST /api/mic?follow=` and `?check=1` (S31 only), `GET|POST /api/touch`,
-  `GET|POST /api/eq`, `GET|POST /api/group`, `POST /api/control?cmd=`, `POST /api/sleep?minutes=`,
+  `GET|POST /api/eq`, `GET|POST /api/group`, `GET /api/speakers`, `GET|POST /api/groups`, `GET /api/update`, `POST /api/update?cmd=check`, `?cmd=install` and `?auto=`, `POST /api/control?cmd=`, `POST /api/sleep?minutes=`,
   `POST /api/reboot`, `POST /api/reset` (erases NVS), `POST /ota`. While the setup AP is up,
   unknown URLs redirect to the setup page.
-- NVS namespaces: `audio` (volume, chime, eq), `device` (name, usb_audio, brightness, delay_ms, auto_bright, bright_curve, disp_turned, bluetooth, bt_send, bt_sinks, bt_here, bt_volume, bt_room, room_noise, line_in, line_mix, optical, touch, touch_turned), `bt_config.conf` (Bluedroid's paired phones), `wifi` (ssid, pass),
-  `group` (members).
+- NVS namespaces: `audio` (volume, limit, chime, eq), `device` (name, usb_audio, brightness, delay_ms, channel, auto_bright, bright_curve, disp_turned, bluetooth, bt_send, bt_sinks, bt_here, bt_volume, bt_room, room_noise, line_in, line_mix, optical, touch, touch_turned), `bt_config.conf` (Bluedroid's paired phones), `wifi` (ssid, pass),
+  `group` (members, saved), `update` (auto, habits, trial, failed).
 
 ## Phone app (`app/`)
 
@@ -313,13 +357,15 @@ group only the leader fades: the others play on until the pause.
   list and polling (1 s for the speaker on screen, 3 s for the others, nothing in the
   background). A speaker is recognized by its `id` from `/status`; with older firmware by address, then by name.
 - Groups: `Speakers.regroup()` first makes other leaders give up the speakers it wants, since one speaker cannot follow two.
-  `leaderOf()` matches `sync.leader` with the addresses in the list. A follower shows its leader's song and buttons.
+  `leaderOf()` matches `sync.leader` with the addresses in the list, `together()` are all of a group. `ui/together.dart` has what the list and the page of a group share:
+  `Volumes` (of all, then of each, with a mute button), `GroupControls` (what is set for the group) and `Together` (who plays along, this phone). The rules are under Groups above; this phone's `leader` moves along (`_followPhone()`).
+  Saved groups (`saved_group.dart`, `ui/saved_groups.dart`, `Speakers.startGroup()`) hold speaker IDs. The speakers keep them (`Speakers.syncGroups()`); the preferences have the last list and what no speaker has yet.
   The fakes really group; as they share one address, theirs has the port as well (`10.0.2.2:8081`).
 - `speaker.dart`: one speaker; `Dragged` sends the newest value of a slider and hides older answers.
 - `ui/play_on_page.dart`: this speaker or headphones, like "Play on" in the web app. It looks around by itself, but not when that would cut off a phone, and leaves everything as it was when nothing is
   chosen. Keep both in step.
 - `phone_speaker.dart` + `PhoneSpeaker.kt`, `PhoneSpeakerService.kt`, `cpp/`: this phone as a member of a group. It is the firmware's
-  own `sync.c` and `sync_core.c` with `cpp/phone_speaker.c` (AAudio, resampling instead of a trimmed DAC clock) in the place of
+  own `sync.c` and `sync_core.c` (and `stretch.c`, `link_codec.c`) with `cpp/phone_speaker.c` (AAudio, resampling instead of a trimmed DAC clock) in the place of
   `audio.c`; run `app/tool/phone_speaker_test.py` after any change to these. With an Aria on the phone's USB port it plays on the phone's own
   speaker, else the Aria would get back what it sends. It takes no audio focus, which would pause the app whose music is played.
   The leader forgets the phone only when the app tells it (`Speakers.phoneLeaves`, at the latest when the app is opened again).
@@ -328,13 +374,15 @@ group only the leader fades: the others play on until the pause.
 - No media session or notification for the speaker, on purpose: it took over the phone's volume keys and showed a second player.
 - `phone_sound.dart` + `PhoneSound.kt`, `PhoneSoundService.kt`: what other apps play, captured (`AudioPlaybackCapture`) and sent to
   the TCP port, or with "Low delay" as UDP packets to `live.c`; without an answer in 1.5 s, or with a group, it goes on over TCP by itself. Of its delay about 80 ms are Android's (`phone_ms` in `/status`): the capture keeps a queue 59 ms full on purpose (`MonoPipe`'s setpoint in the remote submix), at every rate, and a new recording only empties it for some seconds. Never add a virtual display: Android 15 and newer stop the capture at the lock screen if there is one. The captured
-  level does not depend on the phone's volume, which is 0 meanwhile. Its notification has the speaker's volume, and in a group that of all of them, as `GroupVolume` in `ui/widgets.dart` does it (`SpeakerVolume.kt`): a bar to tap on
+  level does not depend on the phone's volume, which is 0 meanwhile. Its notification has the speaker's volume, or in a group that of all of them, as `GroupVolume` in `ui/widgets.dart` does it (`SpeakerVolume.kt`): a bar to tap on
   and two buttons, since Android gives a slider only to media sessions, see above. `fake_speaker.py --stream FILE` keeps what arrives.
 - `setup_wifi.dart` + `SetupWifi.kt`: joins `Aria-Setup-XXXX` for the app only and binds its sockets to it.
 - Black and white like the display, light and dark (`ui/theme.dart`); keep it in step with the web app's variables. Only errors have a colour.
 - Aria's sign is the lettering of the display's start screen (`draw_boot()`): `ui/lettering.dart`, the same path in `index.html`,
   `icon.svg` and the app's drawables, and `make_icons.py`. Change them together. Inside the apps the picture is the level bars
   (`_Bars` in `ui/widgets.dart`, `.art` in `index.html`).
+- What takes longer than a moment shows a ring where it was pressed, until the status says that it has happened: `Speaker.doing`, `Waiting` and `Turning` in the app,
+  the class `wait` in both web pages. Sliders and switches move at once and do without in the app.
 - Animations: `ui/intro.dart` (the start; Android's own start screen is left empty for it) and
   `Swap`, `Room`, `Appear`, `SpeakerBadge` in `ui/widgets.dart`. Respect `MediaQuery.disableAnimationsOf`.
 - Checks: `cd app && flutter analyze && flutter test` (needs `python3`, runs the fake speaker).
@@ -353,7 +401,7 @@ group only the leader fades: the others play on until the pause.
   `ARIA_` prefix.
 - User-facing names: the product is "Aria"; DLNA/HTTP identify as `Aria/1.0`.
 - The web app is plain HTML/CSS/JS with no build step and no external requests (it must
-  work on the setup AP without internet). Keep it one file and small; it ships inside
+  work on the setup AP without internet). Keep it two files and small; it ships inside
   the firmware image.
 - Update `README.md` (user-facing) and `docs/wiring.md` (hardware) with any change
   they describe.

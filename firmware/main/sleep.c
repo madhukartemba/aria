@@ -9,6 +9,7 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "group.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/idf_additions.h"
 #include "freertos/semphr.h"
@@ -59,7 +60,8 @@ static void pause_music(void)
     for (int ms = 0; ms < PAUSE_MS && sounding() && !end_time(); ms += 100) vTaskDelay(pdMS_TO_TICKS(100));
     if (!sounding() || end_time() || audio_get_mute()) return;
     ESP_LOGI(TAG, "muted until this ends");
-    audio_set_mute(true);
+    group_set_mute(true);
+    vTaskDelay(pdMS_TO_TICKS(300));   // until the others know: they would hear the end of the fade
     audio_set_fade(1);
     // Until it ends, or somebody unmutes or sets the timer again.
     audio_stats_t st;
@@ -67,7 +69,7 @@ static void pause_music(void)
         vTaskDelay(pdMS_TO_TICKS(500));
         audio_get_stats(&st);
     } while (st.source[0] && audio_get_mute() && !end_time());
-    audio_set_mute(false);
+    group_set_mute(false);
 }
 
 static void sleep_task(void *arg)
@@ -99,17 +101,23 @@ static void sleep_task(void *arg)
 
 void sleep_set(int minutes)
 {
-    if (minutes < 0) minutes = 0;
-    if (minutes > SLEEP_MAX_MIN) minutes = SLEEP_MAX_MIN;
+    sleep_set_s(minutes < 0 ? 0 : minutes > SLEEP_MAX_MIN ? SLEEP_MAX_MIN * 60 : minutes * 60);
+}
+
+void sleep_set_s(int seconds)
+{
+    static bool made;            // the web server's task and those of a group call this
     portENTER_CRITICAL(&s_mux);
-    s_end = minutes ? esp_timer_get_time() + minutes * 60000000LL : 0;
+    s_end = seconds ? esp_timer_get_time() + seconds * 1000000LL : 0;
+    const bool make = seconds && !made;
+    if (make) made = true;
     portEXIT_CRITICAL(&s_mux);
-    // Only the web server's task calls this. The task never writes flash.
-    if (!s_task && minutes &&
-        xTaskCreatePinnedToCoreWithCaps(sleep_task, "sleep", 6144, NULL, 4, &s_task, 0, MALLOC_CAP_SPIRAM) != pdPASS) {
+    // The task never writes flash.
+    if (make && xTaskCreatePinnedToCoreWithCaps(sleep_task, "sleep", 6144, NULL, 4, &s_task, 0, MALLOC_CAP_SPIRAM) != pdPASS) {
         s_task = NULL;
         portENTER_CRITICAL(&s_mux);
         s_end = 0;
+        made = false;
         portEXIT_CRITICAL(&s_mux);
         return;
     }

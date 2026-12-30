@@ -19,6 +19,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "group.h"
 #include "name.h"
 #include "net.h"
 #include "nvs.h"
@@ -378,7 +379,7 @@ static void on_control(esp_avrc_ct_cb_event_t event, esp_avrc_ct_cb_param_t *p)
 
 static void answer_volume(esp_avrc_rn_rsp_t kind)
 {
-    const int volume = audio_get_volume();
+    const int volume = group_get_volume();
     esp_avrc_rn_param_t rn = {.volume = (volume * 127 + 50) / 100};
     s_told = volume;
     esp_avrc_tg_send_rn_rsp(ESP_AVRC_RN_VOLUME_CHANGE, kind, &rn);
@@ -400,7 +401,7 @@ static void on_target(esp_avrc_tg_cb_event_t event, esp_avrc_tg_cb_param_t *p)
         const bool ours = s_sess && audio_stream_active(s_sess);
         unlock();
         const int volume = (p->set_abs_vol.volume * 100 + 63) / 127;
-        if (ours) audio_set_volume(volume, true);
+        if (ours) group_set_volume(volume);
         s_told = ours ? volume : -1;         // if not taken over, the next tick tells the phone the real one
         break;
     }
@@ -561,7 +562,7 @@ static void tick(void)
         asked = now;
         esp_avrc_ct_send_get_play_status_cmd(label());
     }
-    if (s_tell && s_told != audio_get_volume()) {
+    if (s_tell && s_told != group_get_volume()) {
         s_tell = false;                      // the phone asks again after each answer
         answer_volume(ESP_AVRC_RN_RSP_CHANGED);
     }

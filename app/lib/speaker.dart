@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'api/client.dart';
 import 'api/eq.dart';
 import 'api/status.dart';
+import 'firmware.dart';
 
 /// A setting that the user drags: one request at a time, the newest value always goes last.
 /// [value] is what to show until the speaker's own answer has caught up.
@@ -49,6 +50,8 @@ class Dragged<T extends Object> {
   }
 }
 
+enum Doing { playPause, next, previous, sleep }
+
 /// One speaker: where it is, what it last said, and what the user just asked of it.
 class Speaker extends ChangeNotifier {
   Speaker(this._name, this.client, {this._id = ''});
@@ -61,6 +64,17 @@ class Speaker extends ChangeNotifier {
   String service = '';
   Status? status;
 
+  /// Who plays along with it. Null unless it leads a group.
+  Group? group;
+
+  /// Null until it has told.
+  Firmware? firmware;
+  String _firmwareAs = '';
+  DateTime _firmwareAt = DateTime(0);
+
+  /// While it installs new firmware, and for some seconds after that.
+  Updating? updating;
+
   /// What it plays as `tcp` or `phone` is the sound of this phone (PhoneSound).
   bool playsPhone = false;
 
@@ -69,9 +83,15 @@ class Speaker extends ChangeNotifier {
   int _failures = 0;
   Future<void>? _refreshing;
   bool _commanding = false, _disposed = false;
+  int _turn = 0; // of the commands
 
   bool? _wantPlaying;
   DateTime _wantUntil = DateTime(0);
+
+  /// What it was told and has not done yet: its status does not show it. For a sign that something is happening.
+  Doing? get doing => _doing;
+  Doing? _doing;
+  static const _patience = Duration(seconds: 4), _askAgain = Duration(milliseconds: 300);
 
   /// The last thing that went wrong, for a message; whoever shows it clears it.
   final problem = ValueNotifier<String?>(null);
@@ -102,6 +122,9 @@ class Speaker extends ChangeNotifier {
   late final _followsNoise = Dragged<bool>((v) => client.setFollowsNoise(v), _settingChanged);
   late final _pairing = Dragged<bool>((v) => client.setPairing(v), _settingChanged);
 
+  late final _volumeLimit = Dragged<int>((v) => client.setVolumeLimit(v), _settingChanged);
+  late final _channel = Dragged<String>((v) => client.setChannel(v), _settingChanged);
+
   int get volume => _volume.value ?? status?.volume ?? 0;
   bool get muted => _muted.value ?? status?.muted ?? false;
   int? get brightness => status?.brightness == null ? null : _brightness.value ?? status!.brightness;
@@ -121,13 +144,19 @@ class Speaker extends ChangeNotifier {
   bool get playsHere => _playsHere.value ?? status?.playsHere ?? false;
   bool? get followsNoise => status?.followsNoise == null ? null : _followsNoise.value ?? status!.followsNoise;
 
+  int? get volumeLimit => status?.volumeLimit == null ? null : _volumeLimit.value ?? status!.volumeLimit;
+  String? get channel => status?.channel == null ? null : _channel.value ?? status!.channel;
+
   /// Right after a press, what was asked for: the sender takes a moment.
   bool get playing =>
       _wantPlaying != null && DateTime.now().isBefore(_wantUntil) ? _wantPlaying! : status?.playing ?? false;
 
   bool get reachable => online ?? false;
 
-  void setVolume(int v) => unawaited(_volume.set(v.clamp(0, 100)));
+  /// Something comes in here, playing or paused, and not from the leader of its group.
+  bool get hasSource => status?.source.isNotEmpty == true && status!.source != 'sync';
+
+  void setVolume(int v) => unawaited(_volume.set(v.clamp(0, volumeLimit ?? 100)));
   void setMuted(bool v) => unawaited(_muted.set(v));
   void setBrightness(int v) => unawaited(_brightness.set(v.clamp(1, 100)));
   void setChime(bool v) => unawaited(_chime.set(v));
@@ -144,29 +173,64 @@ class Speaker extends ChangeNotifier {
   void setPairing(bool v) => unawaited(_pairing.set(v));
   void setOutputDelay(int v) => unawaited(_outputDelay.set(v.clamp(0, 500)));
 
+  void setVolumeLimit(int v) {
+    unawaited(_volumeLimit.set(v.clamp(10, 100)));
+    if (volume > v) _volume.value = v; // as the speaker does
+  }
+
+  void setChannel(String v) => unawaited(_channel.set(v));
+
   Future<void> playPause() {
     if (_commanding) return Future.value();
     _wantPlaying = !playing;
     _wantUntil = DateTime.now().add(const Duration(seconds: 4));
     _notify();
-    return _command(client.playPause);
+    final want = _wantPlaying;
+    return _command(client.playPause, Doing.playPause, () => status?.playing == want);
   }
 
-  Future<void> next() => _command(client.next);
-  Future<void> previous() => _command(client.previous);
+  Future<void> next() => _skip(client.next, Doing.next);
+  Future<void> previous() => _skip(client.previous, Doing.previous);
+
+  /// Done once another song plays, or this one from its start.
+  Future<void> _skip(Future<void> Function() send, Doing doing) {
+    (String, String, String) song() => (status?.title ?? '', status?.artist ?? '', status?.album ?? '');
+    Duration position() => status?.controls.position ?? Duration.zero;
+    final before = song(), at = position();
+    return _command(send, doing, () => song() != before || position() < at - const Duration(milliseconds: 500));
+  }
+
   Future<void> seek(Duration to) => _command(() => client.seek(to));
 
-  Future<void> _command(Future<void> Function() send) async {
+  Future<void> _command(Future<void> Function() send, [Doing? doing, bool Function()? done]) async {
     if (_commanding) return;
     _commanding = true;
+    final until = DateTime.now().add(_patience), turn = ++_turn;
+    _doing = doing;
+    _notify();
+    var sent = false;
     try {
       await send();
+      sent = true;
     } on AriaException catch (e) {
       _wantPlaying = null;
       _report(e);
     }
     _commanding = false;
     await refreshAfterChange();
+    while (sent &&
+        done != null &&
+        turn == _turn &&
+        !_disposed &&
+        reachable &&
+        !done() &&
+        DateTime.now().isBefore(until)) {
+      await Future<void>.delayed(_askAgain);
+      if (turn == _turn) await refreshAfterChange();
+    }
+    if (turn != _turn) return;
+    _doing = null;
+    _notify();
   }
 
   Future<void> rename(String name) async {
@@ -174,13 +238,83 @@ class Speaker extends ChangeNotifier {
     await refreshAfterChange();
   }
 
-  Future<void> setSleep(int minutes) => _try(() => client.setSleep(minutes));
+  Future<void> setSleep(int minutes) async {
+    _doing = Doing.sleep;
+    _notify();
+    await _try(() => client.setSleep(minutes));
+    if (_doing == Doing.sleep) _doing = null;
+    _notify();
+  }
+
   Future<void> restart() => _try(client.restart);
   Future<void> searchSinks() => _try(client.searchSinks);
   Future<void> playOn(String? id, {bool on = true}) => _try(() => client.playOn(id, on: on));
   Future<void> forgetBluetooth() => _try(client.forgetBluetooth);
   Future<void> checkSound() => _try(client.checkSound);
   Future<void> forgetBrightness() => _try(client.forgetBrightness);
+
+  late final _auto = Dragged<bool>((v) async => firmware = await client.setAutoUpdate(v), _settingChanged);
+  bool get autoUpdate => _auto.value ?? firmware?.auto ?? false;
+  void setAutoUpdate(bool v) => unawaited(_auto.set(v).then((_) => _auto.value = null));
+
+  Future<void> checkFirmware() => _try(() async => firmware = await client.checkFirmware());
+
+  Future<void> installFirmware() async {
+    final now = status!;
+    await _try(() async {
+      firmware = await client.installFirmware();
+      updating = Updating(now.version, now.newFirmware);
+    });
+  }
+
+  /// Keeps [firmware] and [updating] in step with the status that has just come, or has not.
+  Future<void> _followFirmware(Status? s) async {
+    if (s != null && s.updateState.isNotEmpty) {
+      final as = '${s.version} ${s.newFirmware} ${s.updateState}';
+      if (as != _firmwareAs || DateTime.now().difference(_firmwareAt) > const Duration(minutes: 1)) {
+        try {
+          firmware = await client.firmware();
+          _firmwareAs = as;
+          _firmwareAt = DateTime.now();
+        } on AriaException {
+          // The next status tries again.
+        }
+      }
+      if (s.updating) updating ??= Updating(s.version, s.newFirmware);
+    }
+    final u = updating;
+    if (u == null || u.result.isNotEmpty) return;
+    final since = DateTime.now().difference(u.seen);
+    if (s == null) {
+      u.restarting = true;
+      if (since > const Duration(minutes: 3)) _ended('Not reachable');
+    } else if (s.updating) {
+      u
+        ..seen = DateTime.now()
+        ..progress = s.updateProgress
+        ..restarting = s.updateState == 'restarting';
+    } else if (s.version != u.from) {
+      u.worked = true;
+      _ended('Updated');
+    } else if (since > const Duration(seconds: 8)) {
+      final f = firmware;
+      _ended(
+        f?.failed == u.to
+            ? 'Did not work, the old version is back'
+            : f != null && f.error.isNotEmpty
+            ? 'Not updated: ${f.error}'
+            : 'Not updated',
+      );
+    }
+  }
+
+  void _ended(String how) {
+    final u = updating!..result = how;
+    Timer(Duration(seconds: u.worked ? 10 : 30), () {
+      if (updating == u) updating = null;
+      _notify();
+    });
+  }
 
   /// Two notes, to hear which speaker this is.
   Future<void> playSound() async {
@@ -226,6 +360,8 @@ class Speaker extends ChangeNotifier {
         _mixLineIn,
         _optical,
         _outputDelay,
+        _volumeLimit,
+        _channel,
         _touch,
         _touchTurned,
         _displayTurned,
@@ -239,8 +375,10 @@ class Speaker extends ChangeNotifier {
     ];
     try {
       final s = await from.status();
+      final g = (s.group ?? 0) > 0 ? await from.group().then<Group?>((g) => g, onError: (_) => group) : null;
       if (from == client) {
         status = s;
+        group = g;
         if (s.id.isNotEmpty) _id = s.id;
         online = true;
         _failures = 0;
@@ -248,9 +386,11 @@ class Speaker extends ChangeNotifier {
           f();
         }
         if (_wantPlaying == s.playing) _wantPlaying = null;
+        await _followFirmware(s);
       }
     } on AriaException {
       if (from == client && (++_failures >= 2 || online == null)) online = false;
+      if (from == client) await _followFirmware(null);
     }
     _notify();
   }
@@ -296,14 +436,25 @@ class Speaker extends ChangeNotifier {
   }
 }
 
-/// What to show as "now playing", in the words of the web app. [leader] is the speaker that
-/// this one plays along with (Speakers.leaderOf).
-({String source, String title, String subtitle}) describe(Speaker speaker, [Speaker? leader]) {
+/// What is known about the sound that plays, in the words of the web app. [weak]: Speakers.weak()
+String soundOf(Status? s, [List<String> weak = const []]) {
+  if (s == null || s.source.isEmpty) return '';
+  final khz = s.sampleRate / 1000;
+  return [
+    if (s.source == 'dlna' && s.format.isNotEmpty) s.format.toUpperCase(),
+    if (s.source == 'airplay') 'ALAC',
+    if (s.source == 'bluetooth' && s.bluetoothCodec.isNotEmpty) s.bluetoothCodec,
+    if (khz > 0) '${khz.toStringAsFixed(khz == khz.roundToDouble() ? 0 : 1)} kHz',
+    if (s.bits > 0) '${s.bits}-bit',
+    if (s.kbps > 0) '${s.kbps} kbps',
+    if (s.heardAfter > 0) '${s.heardAfter} ms delay',
+    if (weak.isNotEmpty) 'compressed for ${weak.length > 1 ? '${weak.length} speakers' : weak.first}',
+  ].join('  ·  ');
+}
+
+/// What to show as "now playing", in the words of the web app.
+({String source, String title, String subtitle}) describe(Speaker speaker) {
   final s = speaker.status;
-  if (s?.source == 'sync' && leader?.status != null) {
-    final d = describe(leader!);
-    return (source: 'With ${leader.name}', title: d.title, subtitle: d.subtitle);
-  }
   if (s == null || !s.active) {
     return (source: 'Ready', title: 'Nothing playing', subtitle: 'Waiting for AirPlay, DLNA or USB');
   }
@@ -326,7 +477,7 @@ class Speaker extends ChangeNotifier {
     'tcp' || 'phone' when speaker.playsPhone => ('This phone', 'Your apps', 'Pick the music in any of them'),
     'phone' => ('Phone', "A phone's sound", ''),
     'tcp' => ('Stream', 'Sound from the network', ''),
-    'sync' => ('Group', 'Playing together', 'In time with ${s.syncLeader}'),
+    'sync' => ('Group', 'Playing together', 'In time with the others'),
     final other => (other, 'Playing', ''),
   };
   final state = !speaker.playing && s.state != 'buffering'

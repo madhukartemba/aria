@@ -6,7 +6,7 @@ sync.c) on a PC: a made-up phone, whose clock is off, plays what a made-up leade
 
 The leader sends clicks. Checked is when each would be heard, and that nothing else is.
 """
-import array, os, random, socket, struct, subprocess, sys, tempfile, threading, time
+import array, ctypes, os, random, socket, struct, subprocess, sys, tempfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -103,9 +103,31 @@ def now_us():
     return time.clock_gettime_ns(time.CLOCK_MONOTONIC) // 1000
 
 
-def lead(sock, port, rate, seconds, drop):
-    """Sends a click every half second; returns when each is due."""
-    session, frames, sent = random.getrandbits(32) | 1, 352, {}
+class Coder:
+    """The leader's side of firmware/main/stretch.c"""
+    READ = ctypes.CFUNCTYPE(None, ctypes.c_int64, ctypes.POINTER(ctypes.c_float), ctypes.c_int)
+
+    def __init__(self, tmp, rate):
+        lib = ctypes.CDLL(f"{tmp}/stretch.so")
+        self.e, self.out, self.sound = ctypes.create_string_buffer(65536), ctypes.create_string_buffer(1200), {}
+        lib.stretch_encode.argtypes = [ctypes.c_void_p, ctypes.c_int64, self.READ, ctypes.c_void_p]
+        self.enc = ctypes.create_string_buffer(65536)
+        lib.stretch_enc_init(self.e, self.enc, rate)
+        self.encode, self.read = lib.stretch_encode, self.READ(self._read)
+
+    def _read(self, first, out, n):
+        for i in range(n):
+            out[2 * i] = out[2 * i + 1] = self.sound.get(first + i, 0) / 32768
+
+    def __call__(self, index):
+        size = self.encode(self.e, index, self.read, self.out)
+        return self.out.raw[:size]
+
+
+def lead(sock, port, rate, seconds, drop, coder):
+    """Sends a click every half second; returns when each is due. coder: coded from the third second to the fifth"""
+    session, frames, sent = random.getrandbits(32) | 1, 360, {}
+    n_of = (1440 if rate > 48000 else 720) // frames       # packets that a coded one takes the place of
     head = lambda kind: struct.pack("<2sBBI", b"AS", 1, kind, session)
     to, start, stop = ("127.0.0.1", port), now_us() + 600000, threading.Event()
 
@@ -128,6 +150,8 @@ def lead(sock, port, rate, seconds, drop):
     t = threading.Thread(target=answer)
     t.start()
     clicks = []
+    if coder:
+        coder.sound = {k * rate // 2: 28000 for k in range(1, int(2 * seconds) + 1)}
     for seq in range(int(seconds * rate / frames)):
         first = seq * frames
         at = start + first * 1000000 // rate
@@ -140,6 +164,16 @@ def lead(sock, port, rate, seconds, drop):
         sent[seq] = head(2) + body[:11] + b"\1" + body[12:]
         while now_us() < at - 200000:
             time.sleep(0.001)
+        if coder and 2 * rate < first - first % (n_of * frames) < 5 * rate:
+            if seq % n_of:
+                continue
+            data = struct.pack("<Iq", seq, at), coder(seq // n_of)
+            for i in range(n_of):
+                sent[seq + i] = head(15) + data[0] + b"\1" + data[1]
+            body = data[0] + b"\0" + data[1]
+            if random.random() >= drop:
+                sock.sendto(head(15) + body, to)
+            continue
         if random.random() >= drop:
             sock.sendto(head(2) + body, to)
     sock.sendto(head(3) + struct.pack("<I", len(sent)), to)
@@ -149,17 +183,17 @@ def lead(sock, port, rate, seconds, drop):
     return clicks
 
 
-def play(tmp, n, rate, ppm, latency, drop, late):
+def play(tmp, n, rate, ppm, latency, drop, late, coded=False):
     """Returns whether it went well and a line about it."""
     exe, port = f"{tmp}/phone{n}", PORT + n
     subprocess.run(["cc", "-O2", "-Wall", "-D_GNU_SOURCE", f"-DCONFIG_ARIA_SYNC_PORT={port}", "-I", tmp, "-I", CPP, "-I", MAIN,
-                    f"{tmp}/phone.c", f"{MAIN}/sync.c", f"{MAIN}/sync_core.c", "-o", exe, "-lpthread", "-lm"], check=True)
+                    f"{tmp}/phone.c", f"{MAIN}/sync.c", f"{MAIN}/sync_core.c", f"{MAIN}/stretch.c", f"{MAIN}/link_codec.c", "-o", exe, "-lpthread", "-lm"], check=True)
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.bind(("127.0.0.1", 0))
     p = subprocess.Popen([exe, str(ppm), str(latency), f"{exe}.heard"], stdin=subprocess.PIPE,
                          stdout=subprocess.PIPE, stderr=open(f"{exe}.log", "w"), text=True)
     p.stdout.readline()
-    clicks = lead(sock, port, rate, 7, drop)
+    clicks = lead(sock, port, rate, 7, drop, Coder(tmp, rate) if coded else None)
     stats, _ = p.communicate("\n")
     error, received, recovered, lost, resyncs, behind = map(int, stats.split())
     sock.close()
@@ -176,7 +210,7 @@ def play(tmp, n, rate, ppm, latency, drop, late):
     settled = off[4:]
     good = (len(clicks) - 2 <= len(heard) <= len(clicks) and lost == 0 and resyncs <= 1 and settled
             and max(map(abs, settled)) < 300 and abs(behind / 1000 - late) < 15)
-    text = (f"{'ok  ' if good else 'FAIL'} {rate} Hz, clock {ppm:+d} ppm, {latency} ms to the ear: "
+    text = (f"{'ok  ' if good else 'FAIL'} {rate} Hz, clock {ppm:+d} ppm, {latency} ms to the ear{', partly coded' if coded else ''}: "
             f"{len(heard)} of {len(clicks)} clicks, off by {min(settled or [0]):+.0f} to {max(settled or [0]):+.0f} us "
             f"(first ones {', '.join(f'{o:+.0f}' for o in off[:4])}), {behind / 1000:.0f} ms later on purpose, "
             f"{recovered} recovered, {lost} lost, {resyncs} resyncs")
@@ -198,7 +232,9 @@ def main():
             '#define __android_log_print(l, t, ...) (fprintf(stderr, __VA_ARGS__), fputc(10, stderr))\n')
         open(f"{tmp}/phone.c", "w").write(PHONE % CPP)
         #        rate, phone's clock, its latency, lost packets, how much later it is on purpose
-        cases = ((44100, 60, 25, 0.02, 0), (48000, -45, 60, 0, 0), (96000, 0, 25, 0, 0), (44100, 20, 240, 0, 80))
+        cases = ((44100, 60, 25, 0.02, 0), (48000, -45, 60, 0, 0), (96000, 0, 25, 0, 0), (44100, 20, 240, 0, 80),
+                 (44100, 30, 25, 0.02, 0, True), (96000, -20, 25, 0.02, 0, True))
+        subprocess.run(["cc", "-O2", "-shared", "-fPIC", f"{MAIN}/stretch.c", f"{MAIN}/link_codec.c", "-o", f"{tmp}/stretch.so", "-lm"], check=True)
         with ThreadPoolExecutor(len(cases)) as pool:
             results = list(pool.map(lambda c: play(tmp, c[0], *c[1]), enumerate(cases)))
     print("\n".join(text for _, text in results))

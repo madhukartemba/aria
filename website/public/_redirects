@@ -1,2 +1,4 @@
 /app https://github.com/madhukartemba/aria/releases/latest/download/Aria.apk 302
 /app.json https://github.com/madhukartemba/aria/releases/latest/download/app-manifest.json 302
+/firmware.txt https://raw.githubusercontent.com/madhukartemba/aria/main/firmware/release.txt 302
+/firmware/* https://github.com/madhukartemba/aria/releases/download/:splat 302

@@ -26,8 +26,8 @@ void main() {
     speakers = Speakers(await SharedPreferences.getInstance());
   });
 
-  Future<void> start(WidgetTester t, List<String> which) => t.runAsync(() async {
-    fake = await FakeSpeakers.start(which);
+  Future<void> start(WidgetTester t, List<String> which, [List<String> options = const []]) => t.runAsync(() async {
+    fake = await FakeSpeakers.start(which, options);
     addTearDown(fake.stop);
   });
 
@@ -62,8 +62,7 @@ void main() {
     await t.tap(find.text('Play on'));
     await until(t, () => shown(find.text('Fake Buds')));
     await t.tap(find.text('Fake Buds'));
-    await until(t, () => shown(find.text('Connected')));
-    expect(s.status!.headphones, 'Fake Buds');
+    await until(t, () => shown(find.text('Connected')) && s.status!.headphones == 'Fake Buds');
     await t.pageBack();
     await until(t, () => shown(find.text('Fake Buds')) && !shown(find.text('Nearby')));
     expect(s.status!.headphones, 'Fake Buds', reason: 'leaving the page keeps what was chosen');
@@ -136,8 +135,53 @@ void main() {
     await until(t, () => shown(find.text('+5.0 dB')));
     await t.pumpWidget(const SizedBox());
     speakers.hide();
-    await t.pump(const Duration(seconds: 12)); // until the unused connection is closed
+    // Requests still under way finish, then the unused connections close.
+    for (var i = 0; i < 10; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    await t.pump(const Duration(seconds: 12));
   });
+
+  for (final fails in [false, true]) {
+    testWidgets(fails ? 'new firmware that does not work' : 'new firmware for all speakers', (t) async {
+      t.view
+        ..physicalSize = const Size(1080, 2400)
+        ..devicePixelRatio = 2.625;
+      addTearDown(t.view.reset);
+      await start(t, ['Kitchen=idle', 'Bath=idle'], ['--update', '1.0.1', if (fails) '--update-fails']);
+      await t.runAsync(() async {
+        for (final p in fake.ports) {
+          await speakers.add('127.0.0.1:$p');
+        }
+      });
+      await t.pumpWidget(await ariaApp(speakers));
+      await until(t, () => shown(find.text('New firmware 1.0.1')) && shown(find.textContaining('Speakers update')));
+      expect(find.textContaining('Installs by itself'), findsOneWidget);
+      final s = speakers.all.first..setAutoUpdate(false);
+      await until(t, () => s.firmware!.auto == false);
+
+      await t.tap(find.text('Update now'));
+      await until(t, () => find.textContaining('Loading, ').evaluate().length == 2);
+      Future<void> later(bool Function() ok) async {
+        for (var i = 0; i < 6 && !ok(); i++) {
+          await t.runAsync(() => Future<void>.delayed(const Duration(seconds: 3)));
+          await t.pump(const Duration(seconds: 3));
+        }
+        await until(t, ok);
+      }
+
+      await later(() => find.text(fails ? 'Did not work, the old version is back' : 'Updated').evaluate().length == 2);
+      expect(s.status!.version, fails ? '1.0.0' : '1.0.1');
+      expect(find.text('Everything is up to date'), fails ? findsNothing : findsOneWidget);
+      await t.pump(const Duration(seconds: 40)); // the card goes, or offers it again
+      await until(t, () => shown(find.text('Update now')) == fails && !shown(find.text('Updated')));
+      await t.pumpWidget(const SizedBox());
+      speakers.hide();
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await t.pump(const Duration(seconds: 12));
+    });
+  }
 
   testWidgets('light, dark or as the phone, and remembered', (t) async {
     addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);

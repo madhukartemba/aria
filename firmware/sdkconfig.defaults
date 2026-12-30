@@ -56,3 +56,11 @@ CONFIG_MBEDTLS_CIPHER_MODE_CBC=y
 CONFIG_LWIP_MAX_SOCKETS=32
 # AirPlay audio arrives as UDP bursts; the default 6-packet socket queue drops them
 CONFIG_LWIP_UDP_RECVMBOX_SIZE=64
+
+# TLS needs 40 KB while it looks for new firmware (update.c): not of the scarce internal RAM
+CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
+# Cloudflare and others send a chain that ends at an old root which is not in the bundle, though a newer one in the middle is
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_CROSS_SIGNED_VERIFY=y
+
+# Releases are public: without the paths of the computer that built them, and the same from the same source
+CONFIG_APP_REPRODUCIBLE_BUILD=y

@@ -46,7 +46,7 @@ Not tested yet: greater distances, walls, more than two speakers.
 
 ## The codec
 
-`firmware/main/link_codec.c`: 5 ms of stereo at 48 kHz in 230 bytes (about 370 kbit/s), so that four copies of every
+`firmware/main/link_codec.c` (over the router it is for speakers that are [hard to reach](sync.md#how-a-leader-does-it-groupc)): 5 ms of stereo at 48 kHz in 230 bytes (about 370 kbit/s), so that four copies of every
 piece fit into packets of 950 bytes. Plain C, float, tested on a PC with `firmware/test/codec_test.c`.
 
 - MDCT of 240 samples with 120 samples of overlap: 5 ms plus 2.5 ms of delay. At 44.1 kHz a packet is 5.4 ms.
@@ -68,8 +68,8 @@ every time; with Opus 11 of 13 times, and right twice.
 
 ## Low delay for a group's line-in and USB
 
-Works on two S3-PRO since 2026-12-28. Off by default: **Low delay** in the app's "Play together" and in the web app's settings (both
-once there is a group), or `POST /api/group?low=1` on the leader.
+Works on two S3-PRO since 2026-12-28. Off by default: **Low delay** on the group's card in the app and on the website, or
+`POST /api/group?low=1` on the leader. It belongs to the group: the others learn it from HELLO and keep it if one of them leads later.
 
 - Only line-in and USB, the sources for which it matters (`cfg.direct` and `cfg.low` in `audio.h`). Reports and the rest stay on the
   router. DLNA and AirPlay have seconds of buffer of their own; the phone's sound has 80 ms of Android's and would go through the air twice.
@@ -86,6 +86,7 @@ once there is a group), or `POST /api/group?low=1` on the leader.
 - Raw packets next to the group's full stream over the router, two S3-PRO, 8 minutes: 110,000 from the leader and 33,000 from the other
   speaker, the network stayed up. 31 times on and off during line-in as well.
 - The largest output delay in the group comes on top.
+- `heard_ms` in `/status` is the delay as measured while it plays, without the converters (about 1 ms) and what a computer keeps itself.
 - Memory: 10 KB of internal RAM while off, 25 to 30 while on.
 - Open: after the output has skipped something, line-in may stay up to 30 ms later (`EXTRA_MS` in `linein.c`).
 

@@ -61,6 +61,7 @@ typedef struct {
     const char *last_source; // like source, but kept after it ends; "" before the first
     uint32_t quiet_ms;       // how long the output has been silent
     bool mixing;             // line-in is added to it (audio_mix())
+    bool resumed;            // the source had been cut off and went on by itself
 } audio_stats_t;
 
 esp_err_t audio_init(void);
@@ -127,11 +128,21 @@ uint32_t audio_direct_delay_us(void);    // from the ADC's buffer to the DAC, wi
 void audio_mix(bool possible, bool on);
 void audio_capture_listen(void);         // nothing plays: back to a rate at which it can hear
 
-void audio_set_volume(int volume, bool persist);   // 0..100; persist: saved 2 s after the last change
+void audio_set_volume(int volume, bool persist);   // 0..100, but not above the limit; persist: saved 2 s after the last change
+int audio_get_volume_limit(void);
+void audio_set_volume_limit(int limit);            // AUDIO_LIMIT_MIN..100, saved like the volume
+#define AUDIO_LIMIT_MIN 10
 int audio_get_volume(void);
 void audio_set_mute(bool mute);
 bool audio_get_mute(void);
 void audio_set_fade(float factor);                 // 0..1 on top of the volume, not shown or saved (sleep.c)
+int32_t audio_get_fade(void);                      // the same, Q30
+// Which side of the music this speaker plays. Left and right only while others play along (a stereo pair):
+// alone it plays both. NVS `device`/`channel`.
+typedef enum { AUDIO_STEREO, AUDIO_LEFT, AUDIO_RIGHT, AUDIO_MONO, AUDIO_CHANNELS } audio_channel_t;
+audio_channel_t audio_get_channel(void);
+void audio_set_channel(audio_channel_t c);         // saved 2 s later
+void audio_set_company(bool others);               // group.c: others play what this speaker does
 bool audio_clocks_running(void);                   // I2S clocks on (they stop 2 s after the last sound)
 uint32_t audio_get_rate(void);
 void audio_play_tone(int freq_hz, int ms);

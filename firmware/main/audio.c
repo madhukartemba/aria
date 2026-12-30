@@ -231,6 +231,8 @@ static int32_t *s_track;         // stereo, in PSRAM
 static uint32_t s_track_line;    // whose
 static int64_t s_track_from, s_track_to;   // frames of the line that are in it
 static bool s_yields;
+static uint32_t s_allowed_ms;       // when audio_stream_may_resume() last said yes, 0 = never
+static bool s_resumed;
 
 static volatile bool s_paused, s_muted;
 static volatile uint64_t s_session_frames;   // frames of the current session played
@@ -281,32 +283,72 @@ static int32_t volume_to_gain(int v)
 // Volume is saved 2 s after the last change, so dragging a slider (dozens of
 // changes a second over AirPlay) costs one flash write, not dozens.
 static esp_timer_handle_t s_save_timer;
-static int s_saved_volume = -1;
+static int s_saved_volume = -1, s_saved_limit = 100, s_saved_channel;
+static volatile int s_limit = 100, s_channel;
+static volatile bool s_company;
 
 static void save_volume(void *arg)
 {
-    int v = s_volume;
-    if (v == s_saved_volume) return;
+    int v = s_volume, limit = s_limit, channel = s_channel;
     nvs_handle_t h;
+    if (channel != s_saved_channel && nvs_open("device", NVS_READWRITE, &h) == ESP_OK) {
+        if (nvs_set_u8(h, "channel", (uint8_t)channel) == ESP_OK && nvs_commit(h) == ESP_OK) s_saved_channel = channel;
+        nvs_close(h);
+    }
+    if (v == s_saved_volume && limit == s_saved_limit) return;
     if (nvs_open("audio", NVS_READWRITE, &h) == ESP_OK) {
-        if (nvs_set_i32(h, "volume", v) == ESP_OK && nvs_commit(h) == ESP_OK) {
+        if (nvs_set_i32(h, "volume", v) == ESP_OK && nvs_set_u8(h, "limit", (uint8_t)limit) == ESP_OK && nvs_commit(h) == ESP_OK) {
             s_saved_volume = v;
+            s_saved_limit = limit;
             ESP_LOGI(TAG, "volume %d saved", v);
         }
         nvs_close(h);
     }
 }
 
+static void save_soon(void)
+{
+    if (!s_save_timer) return;
+    esp_timer_stop(s_save_timer);
+    esp_timer_start_once(s_save_timer, 2000 * 1000);
+}
+
 void audio_set_volume(int v, bool persist)
 {
     if (v < 0) v = 0;
-    if (v > 100) v = 100;
+    if (v > s_limit) v = s_limit;
     s_volume = v;
     s_gain = volume_to_gain(v);
-    if (persist && s_save_timer) {
-        esp_timer_stop(s_save_timer);
-        esp_timer_start_once(s_save_timer, 2000 * 1000);
-    }
+    if (persist) save_soon();
+}
+
+int audio_get_volume_limit(void)
+{
+    return s_limit;
+}
+
+void audio_set_volume_limit(int limit)
+{
+    s_limit = limit < AUDIO_LIMIT_MIN ? AUDIO_LIMIT_MIN : limit > 100 ? 100 : limit;
+    if (s_volume > s_limit) audio_set_volume(s_limit, false);
+    save_soon();
+}
+
+audio_channel_t audio_get_channel(void)
+{
+    return (audio_channel_t)s_channel;
+}
+
+void audio_set_channel(audio_channel_t c)
+{
+    if (c >= AUDIO_CHANNELS) return;
+    s_channel = c;
+    save_soon();
+}
+
+void audio_set_company(bool others)
+{
+    s_company = others;
 }
 
 int audio_get_volume(void)
@@ -840,6 +882,8 @@ uint32_t audio_stream_begin(const audio_stream_cfg_t *cfg)
     s_drift_correct = cfg->drift_correct;
     s_direct = cfg->direct && !s_tap_lead_ms;
     s_yields = cfg->yields;
+    s_resumed = s_allowed_ms && esp_log_timestamp() + 1 - s_allowed_ms < 500;   // + 1: see the | 1
+    s_allowed_ms = 0;
     s_render = cfg->render;
     s_near = cfg->near && cfg->render && !s_tap_lead_ms;
     s_format = cfg->format;
@@ -864,8 +908,10 @@ bool audio_stream_active(uint32_t id)
 bool audio_stream_may_resume(uint32_t id)
 {
     if (!id || id == s_session) return false;
-    if (s_yields && s_session && id == s_cut_off) return true;
-    return s_state == AUDIO_IDLE && esp_log_timestamp() - s_idle_since >= (id == s_cut_off ? 1000 : 3000);
+    const bool may = (s_yields && s_session && id == s_cut_off) ||
+                     (s_state == AUDIO_IDLE && esp_log_timestamp() - s_idle_since >= (id == s_cut_off ? 1000 : 3000));
+    if (may) s_allowed_ms = esp_log_timestamp() | 1;
+    return may;
 }
 
 void audio_stream_end(uint32_t id)
@@ -937,6 +983,11 @@ void audio_set_fade(float factor)
 void audio_set_lift(float db)
 {
     s_lift = db <= 0 ? 1 << 16 : (int32_t)(65536 * powf(10, fminf(db, 20) / 20));
+}
+
+int32_t audio_get_fade(void)
+{
+    return s_fade;
 }
 
 bool audio_clocks_running(void)
@@ -1070,6 +1121,7 @@ void audio_get_stats(audio_stats_t *out)
     out->last_source = s_source;
     out->quiet_ms = esp_log_timestamp() - s_last_loud;
     out->mixing = false;
+    out->resumed = s_resumed;
 #if CONFIG_ARIA_LINE_IN
     out->mixing = s_mix && s_rate <= AUDIO_CAPTURE_MAX_RATE;
 #endif
@@ -1265,6 +1317,30 @@ static size_t read_stream(int32_t *buf, int64_t heard_us, uint32_t run)
     return got;
 }
 
+// Which side of the music goes where (audio_set_channel()). It glides like the volume.
+#define ONE (1 << 30)
+typedef struct { int32_t ll, rl, lr, rr; } sides_t;   // Q30; rl: how much of right goes to the left
+static const sides_t BOTH = {ONE, 0, 0, ONE};
+
+static void apply_sides(int32_t *buf, size_t frames, sides_t *now)
+{
+    static const sides_t LEFT = {ONE, 0, ONE, 0}, RIGHT = {0, ONE, 0, ONE}, MONO = {ONE / 2, ONE / 2, ONE / 2, ONE / 2};
+    const int c = s_channel;
+    const bool together = c != AUDIO_STEREO && (s_company || !strcmp(s_source, "sync"));
+    const sides_t to = c == AUDIO_MONO ? MONO : !together ? BOTH : c == AUDIO_LEFT ? LEFT : RIGHT;
+    if (!memcmp(&to, now, sizeof(to)) && !memcmp(&to, &BOTH, sizeof(to))) return;   // the samples stay as they are
+    sides_t g = *now;
+    const int n = (int)frames;
+    const sides_t step = {(to.ll - g.ll) / n, (to.rl - g.rl) / n, (to.lr - g.lr) / n, (to.rr - g.rr) / n};
+    for (int i = 0; i < n; i++) {
+        const int64_t l = buf[2 * i], r = buf[2 * i + 1];
+        buf[2 * i] = (int32_t)((l * g.ll + r * g.rl) >> 30);      // the two add up to ONE at most
+        buf[2 * i + 1] = (int32_t)((l * g.lr + r * g.rr) >> 30);
+        g.ll += step.ll, g.rl += step.rl, g.lr += step.lr, g.rr += step.rr;
+    }
+    *now = to;
+}
+
 // Apply the volume to EQ output that is shifted down by `shift` bits. The gain glides
 // to its new value over the chunk, so volume steps and mute do not click.
 static int32_t volume_now(void)
@@ -1430,6 +1506,8 @@ static void mix_line(void)
     int64_t begins;
     int32_t *out = place_direct(&in, &begins);
     if (!out) return;
+    static sides_t sides = {ONE, 0, 0, ONE};
+    apply_sides(line, CHUNK_FRAMES, &sides);
     apply_volume(line, CHUNK_FRAMES, eq_process(1, line, CHUNK_FRAMES), &s_mix_gain, s_mix ? volume_now() : 0);
     uint32_t clipped = 0;
     xSemaphoreTake(s_i2s_lock, portMAX_DELAY);
@@ -1501,6 +1579,7 @@ static void playback_task(void *arg)
     int64_t idle_since = 0;
     int eq_tail = 0;   // frames of silence still to run through the EQ
     int32_t glide = 0; // Q30, the volume
+    sides_t sides = BOTH;
 
     for (;;) {
         size_t got;
@@ -1599,6 +1678,7 @@ static void playback_task(void *arg)
             eq_tail = s_rate;   // when the audio ends, let the filters ring out for 1 s
         }
         if (eq_tail > 0) {
+            apply_sides(buf, frames, &sides);
             apply_volume(buf, frames, eq_process(0, buf, frames), &glide, volume_now());
             if (!got && (eq_tail -= frames) <= 0) {
                 eq_idle(0);
@@ -1796,7 +1876,16 @@ esp_err_t audio_init(void)
     esp_timer_create(&ta, &s_save_timer);
     nvs_handle_t h;
     if (nvs_open("audio", NVS_READONLY, &h) == ESP_OK) {
+        uint8_t limit = 100;
         nvs_get_i32(h, "volume", &v);
+        nvs_get_u8(h, "limit", &limit);
+        if (limit >= AUDIO_LIMIT_MIN && limit <= 100) s_limit = s_saved_limit = limit;
+        nvs_close(h);
+    }
+    if (nvs_open("device", NVS_READONLY, &h) == ESP_OK) {
+        uint8_t channel = 0;
+        nvs_get_u8(h, "channel", &channel);
+        if (channel < AUDIO_CHANNELS) s_channel = s_saved_channel = channel;
         nvs_close(h);
     }
     audio_set_volume(v, false);

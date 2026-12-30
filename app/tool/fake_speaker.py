@@ -28,6 +28,7 @@ import unicodedata
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
+WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../firmware/main/web")
 TRACKS = [
     ("First Light", "The Paper Boats", "Harbour Songs", 214),
     ("Überall Regen", "Jonas & Mér", "Städte", 187),
@@ -141,6 +142,7 @@ def hostname(name):
 
 class Speaker:
     join_seconds = 3.0
+    weak = []
     kind = "fake"                           # added to the announced name
     running = {}                            # by port
     address = ""                            # "" = whatever the computer has
@@ -163,15 +165,16 @@ class Speaker:
         self.touch, self.touch_turned, self.display_turned = True, False, False
         self.noise, self.check_until = False, 0
         self.sends, self.here = False, False
-        self.search_until, self.found, self.saved = 0, [], []   # headphones: ids, the last used one first
+        self.search_until, self.found, self.known_sinks = 0, [], []   # headphones: ids, the last used one first
         self.sink, self.calling, self.call_until, self.no_answer = "", "", 0, False
         self.room_volume = None             # headphones have a volume of their own
-        self.delay = 0
+        self.delay, self.limit, self.channel = 0, 100, "stereo"
         self.eq = {"on": False, "auto": True, "preamp": 0.0, "bands": []}
         self.playing, self.track, self.pos, self.since = self.source != "idle", 0, 30.0, time.time()
         self.started = time.time()
         self.sleep_at = 0                   # 0 = no sleep timer
         self.announced, self.announcing = [], False
+        self.saved = "rev 0\n"              # the saved groups (saved_groups.h)
 
     # -- playback ---------------------------------------------------------------------
 
@@ -199,7 +202,7 @@ class Speaker:
                 self.no_answer = True
             else:
                 self.sink = self.calling
-                self.saved = [self.sink] + [i for i in self.saved if i != self.sink]
+                self.known_sinks = [self.sink] + [i for i in self.known_sinks if i != self.sink]
                 self.room_volume, self.volume = self.volume, min(self.volume, 40)
             self.calling = ""
 
@@ -219,8 +222,8 @@ class Speaker:
 
     def sinks(self):
         self.bluetooth_tick()
-        return {"sinks": [{"id": i, "name": SINKS[i], "saved": i in self.saved, "connected": i == self.sink}
-                          for i in self.saved + [i for i in self.found if i not in self.saved]]}
+        return {"sinks": [{"id": i, "name": SINKS[i], "saved": i in self.known_sinks, "connected": i == self.sink}
+                          for i in self.known_sinks + [i for i in self.found if i not in self.known_sinks]]}
 
     def control(self, cmd, ms):
         if cmd not in ("playpause", "next", "prev", "seek") or (cmd == "seek" and ms < 0):
@@ -302,9 +305,11 @@ class Speaker:
                      "format": "flac" if dlna else ""},
             "sync": {"leader": self.leader[1] if self.leader else "", "error_us": 0, "ppm": 0.0, "clock_error_us": 0, "received": 0,
                      "recovered": 0, "lost": 0, "resyncs": 0},
-            "group": len(self.group), "delay_ms": self.delay,
+            "group": len(self.group), "group_volume": self.group_volume(), "delay_ms": self.delay,
+            "volume_limit": self.limit, "channel": self.channel,
             "track": {"title": title, "artist": artist, "album": album},
             "sample_rate": 48000 if src == "usb" else 44100, "bits": 24 if src == "usb" else 16,
+            "kbps": {"usb": 2304, "dlna": 893, "airplay": 911, "bluetooth": 256}.get(src, 0), "heard_ms": 0 if src != "usb" else 34 + 49 if not self.group or self.low else 281,
             "paused": bool(src) and not self.playing, "muted": self.muted,
             "ip": "192.0.2.1" if self.ssid else "", "ssid": self.ssid, "hostname": hostname(self.name),
             "setup_ap": "Aria-Setup-FA4E" if self.new else "", "join": self.join,
@@ -312,7 +317,7 @@ class Speaker:
             "usb": {"enabled": True, "state": "streaming" if src == "usb" else "idle", "host": "macos" if src == "usb" else ""},
             "sleep_s": math.ceil(max(self.sleep_at - time.time(), 0)) if self.sleep_at else 0,
             "live": {"active": False, "delay_ms": 0.0},
-            "linein": {"enabled": self.line_in, "mix": self.mix, "state": "waiting" if self.line_in else "off", "level_db": -80.0, "low": self.low, "delay_ms": 0.0},
+            "linein": {"enabled": self.line_in, "mix": self.mix, "state": "waiting" if self.line_in else "off", "level_db": -80.0, "delay_ms": 0.0},
             "optical": self.optical, "optical_gaps": 0,
             "touch": {"enabled": self.touch, "turned": self.touch_turned},
             "light": {"lux": 42.0, "auto": self.auto_bright, "learned": self.learned},
@@ -321,7 +326,7 @@ class Speaker:
             "bluetooth": {"enabled": self.bluetooth, "sends": self.sends, "state": self.bluetooth_state(src),
                           "pairing_s": math.ceil(max(self.pair_until - time.time(), 0)) if self.bluetooth and not self.sends else 0,
                           "paired": int(self.source == "bluetooth"), "here": self.here, "delay_ms": 150 if self.sink else 0, "gaps": 0,
-                          "codec": "AAC" if self.sink or src == "bluetooth" else "", "kbps": 256 if self.sink else 0, "lost": 0, "note": ""},
+                          "codec": "AAC" if self.sink or src == "bluetooth" else "", "kbps": 256 if self.sink or src == "bluetooth" else 0, "lost": 0, "note": ""},
             "bluetooth_name": SINKS[self.sink] if self.sink else "Fake phone" if src == "bluetooth" else "",
             "chime": self.chime, "eq": self.eq["on"],
             "display": {"present": True, "brightness": self.brightness, "turned": self.display_turned},
@@ -329,8 +334,49 @@ class Speaker:
                         "next": controls, "prev": controls,
                         "seek": dlna, "pos_ms": int(self.pos * 1000) if dlna else 0,
                         "dur_ms": seconds * 1000 if dlna else 0},
-            "free_internal": 90000, "free_psram": 4000000, "version": "fake",
+            "free_internal": 90000, "free_psram": 4000000,
+            "update": {k: v for k, v in self.update().items() if k in ("state", "progress")} | {"newer": self.newer()},
+            "version": self.version,
         }
+
+    # -- new firmware (update.c): 4 s of loading, 3 s of a restart, in which it does not answer ---------
+
+    release, release_fails = "", False
+    version, updating, auto_update, failed, checked = "1.0.0", 0, True, "", 0
+
+    def newer(self):
+        return self.release if self.release and self.release != self.version else ""
+
+    def update(self):
+        t = time.time() - self.updating if self.updating else 0
+        if t > 7:
+            self.updating, self.started, self.playing = 0, time.time(), False
+            if self.release_fails:
+                self.failed = self.release
+            else:
+                self.version = self.release
+        state = "idle" if not self.updating else "loading" if t < 4 else "restarting"
+        return {"id": self.id, "version": self.version, "newest": self.release or self.version, "newer": bool(self.newer()),
+                "auto": self.auto_update, "state": state, "progress": int(t * 25) if state == "loading" else 0, "error": "",
+                "busy": bool(self.source) and self.playing, "trial": False, "failed": self.failed, "waits": "", "quiet_hour_utc": 22,
+                "checked_s": int(time.time() - self.checked) if self.checked else -1,
+                "changes": ["Speakers update themselves", "Quieter \"line-in\" & more"] if self.newer() else []}
+
+    def restarts(self):
+        return self.update()["state"] == "restarting"
+
+    def set_update(self, query):
+        if query.get("auto") in ("0", "1"):
+            self.auto_update = query["auto"] == "1"
+        elif query.get("cmd") == "check":
+            self.checked = time.time()
+        elif query.get("cmd") == "install":
+            if not self.newer():
+                raise Bad("There is nothing newer")
+            self.updating = self.updating or time.time()
+        else:
+            raise Bad("cmd=check, cmd=install or auto=0|1")
+        return self.update()
 
     def set_group(self, body, me):
         """`me`: the address this speaker was asked at. As all fakes share one, theirs has the port as well."""
@@ -354,6 +400,7 @@ class Speaker:
         for address in members:
             if Speaker.at(address):
                 Speaker.at(address).leader = (self, me)     # the newest leader wins
+                Speaker.at(address).low = self.low
         return self.group_json()
 
     @classmethod
@@ -367,6 +414,15 @@ class Speaker:
             return self.leader[0]
         return None
 
+    def group_volume(self, to=None):
+        """Of the loudest; the others keep their distance. Unlike the firmware it forgets that at the ends."""
+        all_ = [self] + [o for o in map(Speaker.at, self.group) if o and o.source == "idle"]
+        top = max(s.volume for s in all_)
+        for s in all_ if to is not None else []:
+            v = 0 if not to else to if not top else 0 if not s.volume else max(s.volume + to - top, 1)
+            s.volume = min(v, s.limit)
+        return max(s.volume for s in all_)
+
     def group_json(self):
         members = []
         for address in self.group:
@@ -374,9 +430,29 @@ class Speaker:
             state = "away" if not other else "playing" if other.follows() is self else "ready"
             on = state == "playing"
             members.append({"address": address, "id": other.id if other else "", "state": state,
-                            "error_us": 12 if on else 0, "buffered_ms": 200 if on else 0, "recovered": 0, "lost": 0})
-        return {"id": self.id, "max": 4, "low": self.low,
+                            "error_us": 12 if on else 0, "buffered_ms": 200 if on else 0, "recovered": 0, "lost": 0,
+                            "coded": on and self.source != "idle" and other.name in self.weak, "volume": other.volume if other else -1})
+        return {"id": self.id, "max": 4, "low": self.low, "volume": self.group_volume(), "muted": self.muted,
                 "direct": self.low and bool(members) and all(m["state"] != "away" for m in members), "members": members}
+
+    def save_groups(self, body):
+        """saved_groups_set(): a list with a higher number wins, with the same number the greater text."""
+        text = body.decode("utf-8", "replace")
+        line = r"[^\t\n\x00-\x1f\x7f]+\t[0-9A-F]{12}(?: [0-9A-F]{12})*\n"
+        if len(body) >= 2048 or not re.fullmatch(rf"rev \d{{1,10}}\n(?:{line})*", text) or \
+                any(len(x.split("\t")[0].encode()) > 48 for x in text.split("\n")):
+            raise Bad("This is not a list of groups, or it is too long")
+        order = lambda t: (int(t[4:t.index("\n")]), t.encode())
+        if order(text) < order(self.saved):
+            raise Bad(self.saved, 409)
+        self.saved = text
+        return text
+
+    @classmethod
+    def everybody(cls, me):
+        """/api/speakers. `me` as in set_group()."""
+        host = me.partition(":")[0]
+        return [{"id": s.id, "name": s.name, "address": f"{host}:{s.port}"} for s in cls.running.values() if s.ssid]
 
     def eq_json(self):
         e = self.eq
@@ -432,6 +508,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
+        if re.match(r"http://([^:/]+\.local|localhost|127\.|10\.|192\.168\.)", self.headers.get("Origin") or ""):
+            self.send_header("Access-Control-Allow-Origin", self.headers["Origin"])
         self.end_headers()
         self.wfile.write(body)
 
@@ -439,6 +517,9 @@ class Handler(BaseHTTPRequestHandler):
         s, url = self.speaker, urlsplit(self.path)
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         query = {k: v[0] for k, v in parse_qs(url.query).items()}
+        if s.restarts():
+            self.close_connection = True
+            return
 
         def integer(key, default=-1):
             m = re.match(r"\s*[+-]?\d+", query.get(key, ""))   # like atoi()
@@ -446,7 +527,7 @@ class Handler(BaseHTTPRequestHandler):
 
         def volume():
             if integer("level") >= 0:
-                s.volume = min(integer("level"), 100)
+                s.volume = min(integer("level"), s.limit)
             return {"volume": s.volume}
 
         def mute():
@@ -460,10 +541,32 @@ class Handler(BaseHTTPRequestHandler):
             s.chime = integer("on") != 0
             return {"chime": s.chime}
 
+        def limit():
+            if not 10 <= integer("volume") <= 100:
+                raise Bad("volume=10 to 100")
+            s.limit = integer("volume")
+            s.volume = min(s.volume, s.limit)
+            return {"volume_limit": s.limit}
+
+        def channel():
+            if query.get("play") not in ("stereo", "left", "right", "mono"):
+                raise Bad("play=stereo, left, right or mono")
+            s.channel = query["play"]
+            return {"channel": s.channel}
+
         def group():
+            if integer("volume") >= 0 or integer("mute") >= 0:
+                if integer("volume") >= 0:
+                    s.group_volume(min(integer("volume"), 100))
+                for o in [s, *map(Speaker.at, s.group)] if integer("mute") >= 0 else []:
+                    if o:
+                        o.muted = integer("mute") > 0
+                return s.group_json()
             if integer("low", -1) < 0:
                 return s.set_group(body, self.headers["Host"])
-            s.low = integer("low") > 0
+            for o in [s, *map(Speaker.at, s.group)]:         # it is the group's, whoever leads
+                if o:
+                    o.low = integer("low") > 0
             return s.group_json()
 
         def linein():
@@ -522,7 +625,7 @@ class Handler(BaseHTTPRequestHandler):
                     s.leave_sink()
             if integer("forget") == 1:
                 s.leave_sink()
-                s.saved, s.found = [], []
+                s.known_sinks, s.found = [], []
             if integer("search") == 1:
                 direction(True)
                 s.bluetooth, s.found, s.search_until = True, [], time.time() + s.join_seconds
@@ -601,25 +704,31 @@ class Handler(BaseHTTPRequestHandler):
             ("GET", "/api/group"): s.group_json, ("POST", "/api/group"): group,
             ("POST", "/api/sleep"): sleep, ("GET", "/tone"): tone, ("POST", "/api/reboot"): reboot,
             ("POST", "/api/linein"): linein, ("POST", "/api/optical"): optical, ("POST", "/api/delay"): delay,
+            ("POST", "/api/limit"): limit, ("POST", "/api/channel"): channel,
             ("GET", "/api/touch"): touch_state, ("POST", "/api/touch"): touch,
             ("GET", "/api/bluetooth"): s.sinks, ("POST", "/api/bluetooth"): bluetooth, ("POST", "/api/mic"): mic,
             ("POST", "/api/chime"): chime, ("POST", "/api/display"): display,
             ("POST", "/api/wifi"): lambda: s.wifi(body),
             ("GET", "/api/wifi/scan"): lambda: [{"ssid": n, "rssi": r, "secure": x} for n, r, x in NETWORKS],
+            ("GET", "/api/speakers"): lambda: s.everybody(self.headers["Host"]),
+            ("GET", "/api/groups"): lambda: s.saved, ("POST", "/api/groups"): lambda: s.save_groups(body),
+            ("GET", "/api/update"): s.update, ("POST", "/api/update"): lambda: s.set_update(query),
             ("POST", "/api/control"): lambda: s.control(query.get("cmd", ""), integer("ms")),
         }
-        page = {"/": ("index.html", "text/html; charset=utf-8"), "/touch": ("touch.html", "text/html; charset=utf-8"),
-                "/icon.svg": ("icon.svg", "image/svg+xml")}.get(url.path)
-        if page and self.command == "GET":      # the web app, straight from the firmware's folder
-            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../firmware/main/web", page[0]), "rb") as f:
-                return self.answer(200, f.read(), page[1])
+        page = {"/": "all.html" if s.ssid else "index.html", "/speaker": "index.html", "/touch": "touch.html", "/icon.svg": "icon.svg"}.get(url.path)
+        if page and self.command == "GET":
+            with open(os.path.join(WEB, page), "rb") as f:
+                return self.answer(200, f.read(), "image/svg+xml" if page.endswith("svg") else "text/html; charset=utf-8")
         try:
             route = routes.get((self.command, url.path))
             if not route:
                 raise Bad("not found", 404)
             with s.lock:
-                out = json.dumps(route(), ensure_ascii=False).encode()
-            self.answer(200, out, "application/json")
+                out = route()
+            if url.path == "/api/groups":
+                self.answer(200, out.encode(), "text/plain; charset=utf-8")
+            else:
+                self.answer(200, json.dumps(out, ensure_ascii=False).encode(), "application/json")
         except Bad as e:
             self.answer(e.code, str(e).encode(), "text/html")   # the type the firmware sends
 
@@ -637,9 +746,14 @@ def main():
     ap.add_argument("--port", type=int, default=8081, help="port of the first speaker (0 = any free)")
     ap.add_argument("--local", action="store_true", help="only reachable from this computer, no mDNS")
     ap.add_argument("--join-seconds", type=float, default=3, help="how long joining a Wi-Fi network takes")
+    ap.add_argument("--update", metavar="X.Y.Z", default="", help="there is this new firmware; the speakers have 1.0.0")
+    ap.add_argument("--update-fails", action="store_true", help="it does not work, and they go back")
+    ap.add_argument("--weak", metavar="NAME", action="append", default=[], help="the Wi-Fi to this one is weak: in a group it gets compressed sound")
     ap.add_argument("--stream", metavar="FILE", help="the first speaker takes raw sound on TCP 7777 and writes it to this file")
     args = ap.parse_args()
     Speaker.join_seconds = args.join_seconds
+    Speaker.weak = args.weak
+    Speaker.release, Speaker.release_fails = args.update, args.update_fails
     signal.signal(signal.SIGTERM, signal.default_int_handler)   # so that the announcements end too
     running = []
     for i, text in enumerate(args.speakers):

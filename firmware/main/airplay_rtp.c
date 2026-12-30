@@ -238,6 +238,8 @@ static void handle_audio(const uint8_t *rtp, size_t len, bool resent)
         s_stats.decode_errors++;
         goto out;
     }
+    const float kbps = (len - 12) * 8 * 44.1f / s_frames_per_packet;
+    s_stats.kbps += s_stats.kbps > 0 ? (kbps - s_stats.kbps) / 512 : kbps;
     slot->seq = seq;
     slot->ready = true;
 

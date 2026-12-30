@@ -27,6 +27,7 @@
 #include "sdkconfig.h"
 #include "senses.h"
 #include "transport.h"
+#include "update.h"
 
 #define W SCREEN_W
 #define H SCREEN_H
@@ -203,6 +204,8 @@ static void collect(screen_state_t *s, uint32_t now)
     s->action = s_action;
     s->volume_shows = s_volume_shows;
     s->wakes = s_wakes;
+    s->update_percent = update_shown();
+    s->updating = s->update_percent >= 0;
     s->name = name;
     s->ip = net_ip();
     s->setup_ap = net_setup_ap();
@@ -243,7 +246,7 @@ static void display_task(void *arg)
     static float bars[SPECTRUM_BARS];
     static int16_t pcm[SPECTRUM_FRAMES];
     static uint32_t turned[W];
-    screen_state_t state = {.bars = bars};
+    screen_state_t state = {.bars = bars, .quiet = update_quiet_start()};
     bool on = true, all = true;
     uint8_t contrast = 0;
     int64_t start = esp_timer_get_time(), last = start;

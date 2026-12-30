@@ -1,0 +1,767 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Aria">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<title>Aria</title>
+<!-- All speakers of a home on one page. It comes from one of them (home.c) and talks to each of them directly.
+     Its look is that of index.html: keep the variables in step. -->
+<style>
+:root{--bg:#000;--card:#101010;--card2:#1c1c1c;--line:#262626;--text:#f5f5f5;--dim:#9b9b9b;--ink:#fff;--on:#000;--bad:#ff5c6c;--r:22px;color-scheme:dark}
+@media (prefers-color-scheme:light){:root{--bg:#f4f4f4;--card:#fff;--card2:#ededed;--line:#e0e0e0;--text:#111;--dim:#666;--ink:#000;--on:#fff;color-scheme:light}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:74rem;margin:0 auto;padding:calc(env(safe-area-inset-top) + 1rem) 1rem calc(env(safe-area-inset-bottom) + 5rem)}
+header{display:flex;align-items:center;gap:.75rem;margin:.25rem 0 1.25rem}
+.logo{width:2.25rem;height:2.25rem;border-radius:.7rem;background:#000;box-shadow:inset 0 0 0 1px #333;display:grid;place-items:center;flex:none}
+.logo svg{width:66%}
+h1{font-size:1.45rem;margin:0;font-weight:700;letter-spacing:-.02em;flex:1}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.icon{background:none;border:0;padding:0;width:2.5rem;height:2.5rem;border-radius:50%;display:grid;place-items:center;cursor:pointer;flex:none}
+.icon:hover{background:var(--card2)}.icon svg{width:1.35rem;height:1.35rem}
+#groups{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:1.25rem}
+.gr{display:flex;border-radius:99px;background:var(--card);border:1px solid var(--line);overflow:hidden}
+.gr button{background:none;border:0;cursor:pointer;padding:.5rem 1rem;font-size:.92rem;font-weight:600;display:flex;align-items:center;gap:.5rem}
+.gr button:hover{background:var(--card2)}.gr .more{padding:.5rem .8rem .5rem .3rem;color:var(--dim)}.gr .go{padding-right:.5rem}.gr .go:only-child{padding-right:1rem}
+.gr.on{background:var(--ink);border-color:var(--ink);color:var(--on)}.gr.on button:hover{background:none}.gr.on .more{color:inherit}
+.gr svg{width:1.05rem;height:1.05rem}.gr.new{border-style:dashed;background:none}.gr button:disabled{cursor:default}
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(21rem,100%),1fr));gap:.9rem;align-items:start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:1.1rem;min-width:0}
+.card.away{opacity:.55}
+.head{min-height:2.5rem;display:flex;align-items:center;gap:.5rem;margin:-.3rem -.4rem .7rem 0}
+.head b{flex:1;min-width:0;font-size:1.05rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.head .icon{color:var(--dim)}
+.np{display:flex;gap:1rem;align-items:center}.info{margin-top:.7rem;font-size:.8rem;color:var(--dim);font-variant-numeric:tabular-nums}
+.art{width:4rem;height:4rem;border-radius:1.1rem;background:#000;box-shadow:inset 0 0 0 1px #333;flex:none;display:grid;place-items:center;overflow:hidden}
+.art svg{width:100%}
+.art rect{transform-box:fill-box;transform-origin:center;transform:scaleY(.42);transition:transform .45s}
+.playing .art rect{animation:lv .9s ease-in-out infinite alternate}
+.playing .art rect:nth-child(2n){animation-duration:.74s;animation-delay:-.9s}.playing .art rect:nth-child(3n){animation-duration:1.04s;animation-delay:-.4s}
+@keyframes lv{0%{transform:scaleY(.3)}35%{transform:scaleY(.8)}60%{transform:scaleY(.5)}100%{transform:scaleY(1)}}
+.meta{min-width:0;flex:1}.meta div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.src{font-size:.8rem;font-weight:600;color:var(--dim)}.title{font-size:1.08rem;font-weight:650}.sub{color:var(--dim);font-size:.88rem}
+.ctl{display:flex;align-items:center;justify-content:center;gap:1.2rem;margin-top:.8rem}
+.ctl .icon{width:2.8rem;height:2.8rem}.ctl .icon svg{width:1.5rem;height:1.5rem}.ctl button:disabled{opacity:.3;cursor:default}
+.ctl .play{width:3.3rem;height:3.3rem;border-radius:50%;border:0;padding:0;color:var(--on);background:var(--ink);display:grid;place-items:center;cursor:pointer}.ctl .play svg{width:1.6rem;height:1.6rem}
+.seek{display:flex;align-items:center;gap:.6rem;margin-top:.5rem;color:var(--dim);font-size:.8rem;font-variant-numeric:tabular-nums}
+.vol{display:flex;align-items:center;gap:.5rem;margin:.6rem 0 0 -.4rem}
+.vol output{min-width:1.9rem;text-align:right;font-variant-numeric:tabular-nums;color:var(--dim)}
+input[type=range]{-webkit-appearance:none;appearance:none;flex:1;min-width:0;height:2.5rem;margin:0;background:none;cursor:pointer;--p:50%}
+input[type=range]::-webkit-slider-runnable-track{height:.45rem;border-radius:99px;background:linear-gradient(var(--ink),var(--ink)) 0/var(--p) 100% no-repeat,var(--card2)}
+input[type=range]::-moz-range-track{height:.45rem;border-radius:99px;background:var(--card2)}
+input[type=range]::-moz-range-progress{height:.45rem;border-radius:99px;background:var(--ink)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:1.4rem;height:1.4rem;border-radius:50%;background:#fff;margin-top:-.48rem;box-shadow:0 2px 8px #0006}
+input[type=range]::-moz-range-thumb{width:1.4rem;height:1.4rem;border:0;border-radius:50%;background:#fff;box-shadow:0 2px 8px #0006}
+input[type=range]:disabled{cursor:default}.muted input[type=range]{opacity:.45}
+.members{border-top:1px solid var(--line);margin-top:.8rem;padding-top:.5rem}
+.mem{display:grid;grid-template-columns:minmax(0,5.9rem) 1fr auto;align-items:center;gap:.4rem;margin-right:-.4rem}.mem .icon{color:var(--dim)}
+.mem .vol{margin:0;gap:.3rem}.mem .vol .icon{width:2rem;height:2rem}.mem .vol svg{width:1.15rem;height:1.15rem}.mem input{height:2.1rem}
+.mem a,.mem .n{color:inherit;text-decoration:none;font-size:.92rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mem a:hover{text-decoration:underline}
+.mem .note{font-size:.85rem;color:var(--dim)}
+.opts{display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.6rem}
+/* .on: outlined; .now: solid, it does something at this moment */
+.opt{display:flex;align-items:center;gap:.4rem;padding:.38rem .8rem .38rem .6rem;border-radius:99px;border:1px solid var(--line);background:none;cursor:pointer;font-size:.86rem;font-weight:600}
+.opt:hover{background:var(--card2)}.opt svg{width:1rem;height:1rem}.opt.on{border-color:var(--ink);box-shadow:inset 0 0 0 .5px var(--ink)}
+.opt.now,.opt.now:hover{background:var(--ink);color:var(--on)}.opt small:empty{display:none}.opt small{font-size:inherit;font-weight:400;font-variant-numeric:tabular-nums}
+#pick .row{display:block;width:100%;text-align:left;border:0;border-radius:.8rem;background:none;padding:.7rem;cursor:pointer}#pick .row:hover{background:var(--card2)}#pick .row.is{font-weight:700;background:var(--card2)}
+.with{display:flex;align-items:center;gap:.6rem;width:calc(100% + 1rem);margin:.7rem -.5rem -.5rem;padding:.55rem .5rem;border:0;border-radius:.8rem;background:none;cursor:pointer;color:var(--dim);font-size:.92rem;text-align:left}
+.with:hover{background:var(--card2)}.with span{flex:1}.with svg{width:1.1rem;height:1.1rem;transition:transform .2s}.with[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
+.ticks{margin:.5rem -.5rem -.4rem}
+.tick{display:flex;align-items:center;gap:.8rem;padding:.55rem .5rem;border-radius:.8rem;cursor:pointer}.tick:hover{background:var(--card2)}
+.tick input{width:1.2rem;height:1.2rem;margin:0;accent-color:var(--ink);flex:none}.tick span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tick small{color:var(--dim)}
+.tick.no{opacity:.5;cursor:default}
+.spin{width:1rem;height:1rem;border-radius:50%;border:2px solid #8888;border-top-color:currentColor;animation:sp .8s linear infinite;flex:none}
+@keyframes sp{to{transform:rotate(1turn)}}
+/* .wait: the speaker is still at it. A ring around a round button, at the end of anything else; not for what is quick */
+.wait{position:relative}.wait::after{content:"";width:1.1rem;height:1.1rem;border-radius:50%;border:2px solid #8888;border-top-color:currentColor;flex:none;opacity:0;animation:sp .8s linear infinite,ap .15s .2s forwards}
+.icon.wait::after,.play.wait::after{position:absolute;inset:-4px;width:auto;height:auto}.play.wait::after{border-top-color:var(--ink)}
+@keyframes ap{to{opacity:1}}
+/* Picking up a speaker (grab() below) */
+.grab{cursor:grab;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.card{transition:border-color .2s,box-shadow .2s,opacity .2s,scale .25s cubic-bezier(.3,1.6,.5,1)}
+.lifted,.lifted *{cursor:grabbing!important}.lifted{-webkit-user-select:none;user-select:none}
+.lifted .card{opacity:.4}.lifted .card.free{opacity:1;border-color:var(--dim)}
+.lifted .card.over{border-color:var(--ink);box-shadow:0 0 0 2px var(--ink);scale:1.02}
+.mem.held{opacity:.35}
+.card.busy{animation:br 1s ease-in-out infinite alternate}@keyframes br{to{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}}
+#held{position:fixed;left:0;top:0;z-index:8;pointer-events:none;display:flex;align-items:center;gap:.6rem;padding:.45rem 1.1rem .45rem .45rem;border-radius:99px;background:var(--ink);color:var(--on);font-weight:650;box-shadow:0 12px 34px #0007;white-space:nowrap}
+#held i{width:2.1rem;height:2.1rem;border-radius:50%;background:#000;display:grid;place-items:center;box-shadow:inset 0 0 0 1px #333}#held svg{width:100%}#held small{font-weight:400;opacity:.75;font-size:.85rem}#held small:empty{display:none}
+#alone{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 1.2rem);translate:-50% 0;z-index:7;padding:1.1rem 1.8rem;border-radius:99px;border:2px dashed var(--dim);background:var(--card);font-weight:600;text-align:center;max-width:calc(100vw - 2rem);transition:.2s;animation:up .25s ease-out}
+#alone.over{border:2px solid var(--ink);box-shadow:0 0 0 1px var(--ink);scale:1.08}#alone.no{color:var(--dim);font-weight:400}
+@keyframes up{from{opacity:0;translate:-50% 1.5rem}}
+#news{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:1rem 1.1rem;margin-bottom:1.25rem}
+#news .top{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap}#news .top>div{flex:1;min-width:12rem}#news .top span{display:block;color:var(--dim);font-size:.88rem}
+#news ul{margin:.8rem 0 0;padding-left:1.2rem;font-size:.92rem}#news li{margin:.25rem 0}
+.up{display:grid;grid-template-columns:minmax(0,8rem) 1fr auto;align-items:center;gap:.8rem;margin-top:.7rem;font-size:.92rem}.up span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.up small{color:var(--dim);font-variant-numeric:tabular-nums}
+.up i{height:.45rem;border-radius:99px;background:var(--card2);overflow:hidden}.up i::before{content:"";display:block;height:100%;width:var(--p,0%);background:var(--ink);border-radius:99px;transition:width .6s}
+#hint{color:var(--dim);font-size:.88rem;text-align:center;margin:1.4rem 0 0}
+#empty{color:var(--dim);display:flex;gap:.8rem;align-items:center;padding:2rem .4rem}
+dialog{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:var(--r);padding:1.3rem;width:min(27rem,calc(100vw - 2rem))}
+dialog::backdrop{background:#000a}
+dialog h2{margin:0 0 1rem;font-size:1.2rem}
+input[type=text]{width:100%;font:inherit;color:var(--text);background:var(--card2);border:1px solid var(--line);border-radius:.85rem;padding:.75rem .9rem;outline:none}
+input[type=text]:focus{border-color:var(--ink)}
+.ideas{display:flex;flex-wrap:wrap;gap:.4rem;margin:.7rem 0 1rem}.ideas button{font-size:.82rem;padding:.25rem .7rem;border-radius:99px;border:0;background:var(--card2);cursor:pointer}
+.note{color:var(--dim);font-size:.86rem;margin:.8rem .2rem}.err{color:var(--bad)}
+.btns{display:flex;gap:.5rem;margin-top:1rem}.btns i{flex:1}
+.btn{font-weight:600;border:0;border-radius:.85rem;padding:.65rem 1.1rem;cursor:pointer;color:var(--on);background:var(--ink)}
+.btn.ghost{background:var(--card2);color:var(--text)}.btn.danger{background:none;color:var(--bad);padding-left:.2rem}.btn:disabled{opacity:.5;cursor:default}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 1.2rem);transform:translate(-50%,1rem);opacity:0;visibility:hidden;pointer-events:none;background:var(--text);color:var(--bg);padding:.7rem 1.1rem;border-radius:1.2rem;font-size:.92rem;max-width:calc(100vw - 2rem);transition:.25s;z-index:9}
+#toast.show{transform:translate(-50%,0);opacity:1;visibility:visible}#toast.show:has(button){pointer-events:auto;display:flex;gap:1rem;align-items:center}
+#toast button{border:0;background:none;padding:.3rem .2rem;font-weight:700;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){.playing .art rect,.card.busy,#alone{animation:none}.card{transition:none}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="logo"><svg viewBox="-2.26 -.58 4.52 1.16" fill="none" stroke="#fff" stroke-width=".16" stroke-linecap="round" stroke-linejoin="round"><path d="M-2.18 .5L-1.72-.5L-1.26 .5M-.64 .5V-.5H-.27a.29 .29 0 0 1 0 .58H-.64M-.28 .08L.04 .5M.64 .5V-.5M1.26 .5L1.72-.5L2.18 .5"/></svg></div>
+    <h1>Speakers</h1>
+  </header>
+  <div id="news" hidden></div>
+  <div id="groups"></div>
+  <div id="empty"><i class="spin"></i>Looking for your speakers…</div>
+  <div id="cards"></div>
+  <p id="hint" hidden></p>
+</main>
+<dialog id="edit"><form method="dialog">
+  <h2 id="eT"></h2>
+  <input type="text" id="eN" maxlength="30" placeholder="Name" aria-label="Name" autocomplete="off">
+  <div class="ideas" id="eI"></div>
+  <div class="ticks" id="eS"></div>
+  <p class="note" id="eM"></p>
+  <div class="btns"><button class="btn danger" type="button" id="eD">Delete</button><i></i><button class="btn ghost" type="button" id="eC">Cancel</button><button class="btn" id="eOk">Save</button></div>
+</form></dialog>
+<dialog id="pick"><h2 id="pT"></h2><p class="note" id="pM"></p><div id="pL"></div><div class="btns"><i></i><button class="btn ghost" type="button" id="pC">Cancel</button></div></dialog>
+<div id="toast" role="status"></div>
+
+<script>
+const $=s=>document.querySelector(s);
+const el=(t,c,txt)=>{const e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e};
+const set=(e,t)=>{if(e.textContent!==t)e.textContent=t};
+const line='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">';
+const ICON={
+ spk:line+'<path d="M11 5L6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>',
+ mute:line+'<path d="M11 5L6 9H2v6h4l5 4z"/><path d="M22 9l-6 6M16 9l6 6"/></svg>',
+ home:line+'<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>',
+ group:line+'<rect x="3" y="3" width="10" height="18" rx="2"/><circle cx="8" cy="14" r="2.5"/><path d="M8 7h.01M17 5h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-2"/></svg>',
+ plus:line+'<path d="M12 5v14M5 12h14"/></svg>',
+ dots:line+'<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg>',
+ bolt:line+'<path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>',
+ moon:line+'<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg>',
+ pair:line+'<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M3 12h18"/></svg>',
+ split:line+'<path d="M12 21v-8L5 6M12 13l7-7M5 11V6h5M19 11V6h-5"/></svg>',
+ down:line+'<path d="M6 9l6 6 6-6"/></svg>',
+ gear:line+'<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg>',
+ play:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.9l12-7.2a1 1 0 0 0 0-1.8l-12-7.2A1 1 0 0 0 7 4.8z"/></svg>',
+ pause:'<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4.4" height="15" rx="1.3"/><rect x="13.6" y="4.5" width="4.4" height="15" rx="1.3"/></svg>',
+ prev:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 6v12a1 1 0 0 1-1.6.8L9 12.8V18a1 1 0 0 1-2 0V6a1 1 0 0 1 2 0v5.2l8.4-6A1 1 0 0 1 19 6z"/></svg>',
+ next:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 6v12a1 1 0 0 0 1.6.8l8.4-6V18a1 1 0 0 0 2 0V6a1 1 0 0 0-2 0v5.2l-8.4-6A1 1 0 0 0 5 6z"/></svg>',
+ bars:'<svg viewBox="0 0 100 100" fill="#fff"><rect x="21.3" y="40" width="4.6" height="20" rx="2.3"/><rect x="30.1" y="32" width="4.6" height="36" rx="2.3"/><rect x="38.9" y="25" width="4.6" height="50" rx="2.3"/><rect x="47.7" y="20" width="4.6" height="60" rx="2.3"/><rect x="56.5" y="27" width="4.6" height="46" rx="2.3"/><rect x="65.3" y="34" width="4.6" height="32" rx="2.3"/><rect x="74.1" y="41" width="4.6" height="18" rx="2.3"/></svg>'};
+const icon=(name,label,cls)=>{const b=el('button',cls||'icon');b.type='button';b.innerHTML=ICON[name];if(label)b.setAttribute('aria-label',label);return b};
+function toast(m,name,fn){
+  const t=$('#toast'),off=()=>t.classList.remove('show');t.textContent=m;
+  if(fn){const b=el('button',null,name);b.type='button';b.onclick=()=>{off();fn()};t.append(b)}
+  t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(off,fn?8000:3200);
+}
+const words=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
+const clock=ms=>{const t=Math.round(ms/1000),h=Math.floor(t/3600),m=Math.floor(t/60)%60,x=String(t%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+x:m+':'+x};
+
+/* ---------- the speakers ---------- */
+const MOST=5;                 /* that can play together (ARIA_GROUP_MAX + 1) */
+const all=new Map();          /* by ID: {id,name,address,st: /status,grp: /api/group of a leader,ok,fails} */
+let looked=false;
+
+async function call(address,path,opt={},ms=5000){
+  let r;
+  try{r=await fetch((address?'http://'+address:'')+path,{cache:'no-store',signal:AbortSignal.timeout(ms),...opt})}
+  catch(e){const x=new Error('Could not reach the speaker');x.away=true;throw x}
+  const t=await r.text();
+  if(!r.ok){const x=new Error(t||r.statusText);x.code=r.status;x.text=t;throw x}
+  return (r.headers.get('content-type')||'').includes('json')?JSON.parse(t):t;
+}
+const post=(s,path,body,ms)=>call(s.address,path,{method:'POST',body},ms);
+const inOrder=a=>a.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})||(a.id<b.id?-1:1));
+const sorted=()=>inOrder([...all.values()]);
+const here=()=>sorted().filter(s=>s.ok);
+const at=a=>[...all.values()].find(s=>s.address===a);
+const member=m=>(m.id&&all.get(m.id))||at(m.address);
+
+/* Any of them knows who else is there. */
+async function look(){
+  for(const a of ['',...here().map(s=>s.address)]){
+    try{
+      const list=await call(a,'/api/speakers');
+      for(const x of list){
+        if(!x.address)continue;
+        const s=all.get(x.id);
+        if(!s){const n={...x,ok:false,fails:0};all.set(x.id,n);poll(n)}
+        else if(s.address!==x.address){s.address=x.address;s.fails=0;refresh(s)}
+      }
+      /* gone for a quarter of an hour, or another speaker's address */
+      for(const s of [...all.values()])if(!s.ok&&s.fails>2&&!list.some(x=>x.id===s.id))all.delete(s.id);
+      looked=true;render();return;
+    }catch(e){}
+  }
+}
+
+async function refresh(s){
+  const turn=s.turn=(s.turn||0)+1;
+  try{
+    const st=await call(s.address,'/status');
+    if(st.id&&st.id!==s.id){const x=new Error();x.away=true;throw x}
+    const grp=st.group>0?await call(s.address,'/api/group'):null;
+    if(turn!==s.turn)return;
+    const first=!s.ok;
+    s.st=st;s.grp=grp;s.name=st.name;s.ok=true;s.fails=0;
+    if(first)loadGroups();
+  }catch(e){if(turn!==s.turn)return;if(++s.fails>2||!s.st)s.ok=false}
+  render();
+}
+async function poll(s){
+  if(all.get(s.id)!==s)return;
+  if(!document.hidden)await refresh(s);
+  setTimeout(poll,s.ok?1500:4000,s);
+}
+const refreshAll=()=>Promise.all([...all.values()].filter(s=>s.ok).map(refresh));
+
+/* ---------- who plays with whom ---------- */
+const ownSource=s=>s.st.source&&s.st.source!=='sync';
+/* There can be several groups. In each one speaker leads: it gets the music and sends it to the others. That changes by
+   itself, to the one that is played to, so nothing on the page names it.
+   leader -> its members: [{m: the leader's word on it, s: the speaker, if we know it}] */
+function together(){
+  const by=new Map(),taken=new Map(),L=here().filter(s=>s.st.group>0&&s.grp);
+  const has=(l,s)=>l.grp.members.some(m=>member(m)===s),follows=s=>s.st.sync&&s.st.sync.leader&&!ownSource(s);
+  for(const l of L){
+    if(follows(l)&&L.some(x=>x!==l&&x.address===l.st.sync.leader))continue;   /* plays along itself */
+    if([...by.keys()].some(x=>has(x,l)&&has(l,x)))continue;                   /* one has just taken over from the other */
+    by.set(l,[]);
+  }
+  for(const l of by.keys())for(const m of l.grp.members){
+    const s=member(m);
+    if(s===l||(s&&by.has(s)))continue;
+    if(s&&taken.has(s)&&!(s.ok&&s.st.sync.leader===l.address))continue;
+    if(s&&taken.has(s)){const o=by.get(taken.get(s));o.splice(o.findIndex(x=>x.s===s),1)}
+    by.get(l).push({m,s});if(s)taken.set(s,l);
+  }
+  /* the same, seen the other way round: two that follow each other, since one answer is older than the change */
+  const to=s=>follows(s)&&at(s.st.sync.leader),join=(l,s)=>{by.get(l).push({m:{address:s.address,state:''},s});taken.set(s,l)};
+  for(const s of here()){const x=to(s);if(x&&x.ok&&x!==s&&to(x)===s&&![s,x].some(y=>by.has(y)||taken.has(y))){by.set(x,[]);join(x,s);
+    for(const y of here())if(y!==x&&!by.has(y)&&!taken.has(y)&&[s,x].includes(to(y)))join(x,y)}}
+  return{by,taken};
+}
+
+const membersOf=async s=>(await call(s.address,'/api/group')).members.map(m=>(member(m)||m).address).filter(Boolean);
+/* They had a group with a leader that is gone from it. */
+async function stayTogether(addresses){
+  const l=here().find(s=>addresses.includes(s.address));
+  if(l&&addresses.length>1)await post(l,'/api/group',addresses.filter(a=>a!==l.address).join(' '));
+}
+/* Makes `leader` and the speakers at these addresses play together, and only them. A speaker can be in one group
+   only, so the others give them up first. Those that lose their leader by that go on as a group. */
+async function regroup(leader,addresses){
+  const want=new Set([leader.address,...addresses]),left=[];
+  await Promise.all(here().filter(s=>s!==leader&&s.st.group>0).map(async s=>{
+    const now=await membersOf(s),rest=now.filter(a=>!want.has(a));
+    if(want.has(s.address)){if(now.length)await post(s,'/api/group','');left.push(rest)}
+    else if(rest.length<now.length)await post(s,'/api/group',rest.join(' '));
+  }));
+  await post(leader,'/api/group',[...addresses].join(' '));
+  await Promise.all(left.map(stayTogether));
+}
+/* The same with a leader that may have another group now, which goes on without it. */
+async function lead(leader,addresses){
+  const left=(await membersOf(leader)).filter(a=>!addresses.includes(a));
+  await regroup(leader,addresses);await stayTogether(left);
+}
+/* Takes s out of the group of l, also if it is l itself. */
+async function leave(l,s){
+  const now=await membersOf(l);
+  if(s!==l)return regroup(l,now.filter(a=>a!==s.address));
+  await post(l,'/api/group','');await stayTogether(now);
+}
+let working='';               /* the group or speaker that is being changed */
+let joins='';                 /* the one that comes to it or leaves it */
+async function change(what,fn){
+  if(working)return false;
+  let ok=true;
+  working=what;render();
+  try{await fn()}catch(e){ok=false;toast(e.message)}
+  await refreshAll();
+  working=joins='';render();
+  return ok;
+}
+/* phones that play along: we know their address only */
+const strangers=l=>l.grp?l.grp.members.filter(m=>!member(m)&&m.state!=='away').map(m=>m.address):[];
+
+/* s comes to the group of l, or leaves it */
+function tick(l,s,on){
+  if(working)return false;
+  joins=s.id;return change(l.id,async()=>{
+    if(!on)return leave(l,s);
+    const now=await membersOf(l);
+    /* if only the new one has music, that goes on, on all of them */
+    return ownSource(s)&&!ownSource(l)?lead(s,[l.address,...now].filter(a=>a!==s.address)):regroup(l,[...now,s.address]);
+  });
+}
+
+/* ---------- picking up a speaker ----------
+   Put on another card it plays along there; put on #alone it leaves its group. With a finger: hold it first, since
+   moving at once scrolls. The ticks in the card do the same, for the keyboard and for screen readers. */
+let held=null,letGo=0;
+const teamNow=s=>{const{by,taken}=together(),l=taken.get(s)||s,ms=by.get(l)||[];return{l,ms,rest:[l,...ms.map(x=>x.s)].filter(x=>x&&x!==s)}};
+function grab(e,who){
+  e.addEventListener('dragstart',x=>x.preventDefault());
+  e.addEventListener('contextmenu',x=>{if(held&&held.finger)x.preventDefault()});
+  e.addEventListener('pointerdown',x=>{
+    const s=who();
+    if(x.button||!x.isPrimary||held||working||!s||!s.ok||here().length<2||x.target.closest('.icon,input,button'))return;
+    held={s,from:e,id:x.pointerId,x:x.clientX,y:x.clientY,x0:x.clientX,y0:x.clientY,finger:x.pointerType!=='mouse'};
+    if(held.finger)held.timer=setTimeout(lift,320);
+  });
+}
+function lift(){
+  const h=held,{l,ms}=teamNow(h.s);h.up=true;$('#toast').classList.remove('show');
+  const p=h.el=el('div');p.id='held';const art=el('i');art.innerHTML=ICON.bars;p.append(art,el('span',null,h.s.name),h.says=el('small'));
+  if(ms.length){
+    h.stays=l===h.s&&ownSource(l);const a=h.alone=el('div',h.stays?'no':'',h.stays?'The music comes in at '+h.s.name+', so it stays':'Put it here to play on its own');a.id='alone';document.body.append(a);
+    h.row=h.from.closest('.mem');if(h.row)h.row.classList.add('held');
+  }
+  h.own=cards.get(l);
+  document.body.append(p);document.documentElement.classList.add('lifted');
+  if(navigator.vibrate)try{navigator.vibrate(12)}catch(e){}
+  follow();requestAnimationFrame(scrollAlong);
+}
+const room=c=>1+(c.s.grp?c.s.grp.members.length:0)<MOST;
+function follow(){
+  const h=held;
+  h.el.style.transform=`translate(${Math.max(8,Math.min(h.x-(h.finger?h.el.offsetWidth/2:20),innerWidth-h.el.offsetWidth-8))}px,${h.y-(h.finger?70:22)}px)`;
+  const on=document.elementFromPoint(h.x,h.y),card=on&&on.closest('.card');
+  h.to=null;h.out=!!(on&&on.closest('#alone'))&&!h.stays;let says='';
+  for(const c of cards.values()){
+    const other=c!==h.own&&c.s.ok,free=other&&room(c),over=other&&c.el===card;
+    c.el.classList.toggle('free',free);c.el.classList.toggle('over',free&&over);
+    if(over){if(free)h.to=c;says=free?'with '+words(teamNow(c.s).rest.concat(c.s).map(x=>x.name)):'no more than '+MOST}
+  }
+  if(h.alone)h.alone.classList.toggle('over',h.out);
+  set(h.says,h.out?'on its own':says);
+}
+function scrollAlong(){
+  if(!held||!held.up)return;
+  const edge=80,by=held.y<edge?held.y-edge:held.y>innerHeight-edge&&!held.out?held.y-innerHeight+edge:0;
+  if(by){scrollBy(0,by/5);follow()}
+  requestAnimationFrame(scrollAlong);
+}
+function drop(put){
+  const h=held;held=null;if(!h)return;
+  clearTimeout(h.timer);if(!h.up)return;
+  letGo=performance.now();h.el.remove();if(h.alone)h.alone.remove();if(h.row)h.row.classList.remove('held');
+  document.documentElement.classList.remove('lifted');
+  for(const c of cards.values())c.el.classList.remove('free','over');
+  if(!put||!h.to&&!h.out)return;
+  move(h.s,h.to?h.to.s:null);
+}
+/* to: a speaker of the group to which s goes; null = on its own */
+async function move(s,to){
+  const{l,rest}=teamNow(s),name=s.name;
+  if(!await(to?tick(teamNow(to).l,s,true):tick(l,s,false)))return;
+  try{localStorage.held=1}catch(e){}hint();
+  toast(to?words([s,...teamNow(s).rest].map(x=>x.name))+' play together':name+' is on its own','Undo',()=>{
+    const back=rest.find(x=>x.ok);back?tick(teamNow(back).l,s,true):tick(teamNow(s).l,s,false)});
+}
+function hint(){
+  let known=false;try{known=!!localStorage.held}catch(e){}
+  const p=$('#hint');p.hidden=known||here().length<2;
+  if(!p.hidden)set(p,(matchMedia('(pointer:coarse)').matches?'Hold a speaker and put it on':'Drag a speaker onto')+' another, and they play together');
+}
+addEventListener('pointermove',e=>{
+  const h=held;if(!h||e.pointerId!==h.id)return;
+  h.x=e.clientX;h.y=e.clientY;const far=Math.hypot(h.x-h.x0,h.y-h.y0);
+  if(h.up)follow();else if(h.finger){if(far>10)drop()}else if(far>6)lift();
+});
+addEventListener('pointerup',e=>{if(held&&e.pointerId===held.id)drop(true)});
+addEventListener('pointercancel',e=>{if(held&&e.pointerId===held.id)drop()});
+addEventListener('touchmove',e=>{if(held&&held.up)e.preventDefault()},{passive:false});
+addEventListener('keydown',e=>{if(e.key==='Escape')drop()});
+addEventListener('blur',()=>drop());
+addEventListener('click',e=>{if(performance.now()-letGo<80){e.preventDefault();e.stopPropagation()}},true);
+
+/* ---------- saved groups: every speaker has the same list (saved_groups.h) ---------- */
+let saved={rev:0,list:[],text:''};
+const bytes=t=>new TextEncoder().encode(t);
+function parse(text){
+  const L=text.split('\n'),m=/^rev (\d{1,10})$/.exec(L[0]);
+  if(!m)return null;
+  return{rev:+m[1],text,list:L.slice(1).filter(Boolean).map(l=>{const[name,ids]=l.split('\t');return{name,ids:(ids||'').split(' ')}})};
+}
+const write=(rev,list)=>'rev '+rev+'\n'+list.map(g=>g.name+'\t'+g.ids.join(' ')+'\n').join('');
+function newer(a,b){           /* does list a count, not b? */
+  if(a.rev!==b.rev)return a.rev>b.rev;
+  const x=bytes(a.text),y=bytes(b.text);
+  for(let i=0;i<Math.max(x.length,y.length);i++)if(x[i]!==y[i])return (x[i]||0)>(y[i]||0);
+  return false;
+}
+let loading=null;
+function loadGroups(){return loading||(loading=(async()=>{
+  const got=await Promise.all(here().map(async s=>{try{const g=parse(await call(s.address,'/api/groups'));return g&&{s,g}}catch(e){return null}}));
+  for(const x of got)if(x&&newer(x.g,saved))saved=x.g;
+  await Promise.all(got.map(async x=>{if(x&&newer(saved,x.g))try{await post(x.s,'/api/groups',saved.text)}catch(e){}}));
+  render();
+})().finally(()=>loading=null))}
+async function saveGroups(edit){
+  await loading;await loadGroups();     /* somebody else may have changed them */
+  const list=saved.list.map(g=>({...g}));edit(list);
+  const text=write(saved.rev+1,list);
+  const done=await Promise.allSettled(here().map(s=>post(s,'/api/groups',text)));
+  if(!done.some(d=>d.status==='fulfilled'))throw done.length?done[0].reason:new Error('No speaker can be reached');
+  saved=parse(text);render();
+}
+
+const EVERY='Everywhere';
+function groups(){
+  const ids=sorted().map(s=>s.id);
+  return[...(ids.length>1&&ids.length<=MOST?[{name:EVERY,ids,every:true}]:[]),...saved.list];
+}
+/* the one that leads the group, if exactly its speakers play together now, as far as they can be reached */
+function leaderIn(g,by){
+  const set=new Set(g.ids.map(i=>all.get(i)).filter(s=>s&&s.ok));
+  if(set.size<2)return null;
+  for(const[l,ms]of by){
+    const now=[l,...ms.map(x=>x.s).filter(s=>s&&s.ok)];
+    if(set.has(l)&&now.length===set.size&&now.every(s=>set.has(s)))return l;
+  }
+  return null;
+}
+function start(g){
+  const{by}=together(),on=leaderIn(g,by);
+  change('g:'+g.name,async()=>{
+    if(on)return regroup(on,strangers(on));
+    const them=g.ids.map(i=>all.get(i)),ok=them.filter(s=>s&&s.ok);
+    if(ok.length<2)throw new Error(ok.length?'Only '+ok[0].name+' can be reached':'None of these speakers can be reached');
+    const l=ok.find(s=>ownSource(s)&&playing(s))||ok.find(ownSource)||ok.find(s=>by.has(s))||ok[0];
+    await lead(l,[...ok.filter(s=>s!==l).map(s=>s.address),...strangers(l)]);
+    const without=them.filter(s=>!s||!s.ok).map(s=>s?s.name:'a speaker that is gone');
+    if(without.length)toast('Without '+words(without)+': not reachable');
+  });
+}
+
+/* ---------- sliders ---------- */
+/* One request at a time, always with the newest value; what the speaker says counts again a moment later. */
+function slider(label,send){
+  const r=el('input');r.type='range';r.min=0;r.max=100;r.setAttribute('aria-label',label);
+  let next=null,busy=false,until=0;
+  const show=v=>{r.value=v;r.style.setProperty('--p',(v-r.min)/(r.max-r.min)*100+'%');if(r.shown)r.shown(+v)};
+  r.put=v=>{if(!busy&&Date.now()>until&&+r.value!==v||!r.style.length)show(v)};
+  r.oninput=async()=>{
+    next=+r.value;show(next);
+    if(busy)return;
+    busy=true;
+    try{while(next!==null){const v=next;next=null;await send(v)}}catch(e){next=null;toast(e.message)}
+    busy=false;until=Date.now()+1200;
+  };
+  return r;
+}
+function volume(label,send,muteFn){
+  const box=el('div','vol'),out=el('output');box.r=slider(label,send);box.r.shown=v=>out.textContent=v;
+  if(muteFn){box.b=icon('spk','Mute');box.b.onclick=async()=>{try{await muteFn(!box.muted)}catch(e){toast(e.message)}};box.append(box.b)}
+  box.append(box.r,out);
+  box.put=(v,muted)=>{box.r.put(v);box.classList.toggle('muted',muted);if(box.b&&box.muted!==muted){box.muted=muted;box.b.innerHTML=ICON[muted?'mute':'spk'];box.b.setAttribute('aria-label',muted?'Sound on':'Mute')}};
+  return box;
+}
+
+/* ---------- cards ---------- */
+const SRC={airplay:'AirPlay',dlna:'DLNA',tcp:'Stream',phone:'Phone',usb:'USB',bluetooth:'Bluetooth',linein:'Line-in',sync:'Group'};
+function playing(s){const c=s.st.control||{};return s.want&&Date.now()<s.wantUntil?s.want==='play':c.source?!!c.playing:s.st.state==='playing'&&!s.st.paused&&!!s.st.source}
+const sound=s=>!s.source?'':[s.source==='dlna'&&s.dlna.format.toUpperCase(),s.source==='airplay'&&'ALAC',s.source==='bluetooth'&&s.bluetooth.codec,s.sample_rate&&+(s.sample_rate/1000).toFixed(1)+' kHz',
+  s.bits&&s.bits+'-bit',s.kbps&&s.kbps+' kbps',s.heard_ms&&s.heard_ms+' ms delay'].filter(Boolean).join(' · ');
+function nowPlaying(s){
+  const st=s.st,t=st.track||{};
+  if(!st.source)return['Ready','Nothing playing','Play to it from AirPlay, DLNA or USB'];
+  let title=t.title||'',sub=[t.artist,t.album].filter(Boolean).join(' — '),src=SRC[st.source]||st.source;
+  if(!title)title={airplay:'Streaming',bluetooth:'Streaming',phone:"A phone's sound",usb:'A computer',linein:'Line-in',sync:'Plays along'}[st.source]||'Playing';
+  if(!sub&&st.source==='airplay')sub=st.airplay_name?'from '+st.airplay_name:'';
+  if(!sub&&st.source==='bluetooth')sub=st.bluetooth_name?'from '+st.bluetooth_name:'';
+  if(!playing(s))src+=' · paused';else if(st.state==='buffering')src+=' · buffering';
+  return[src,title,sub];
+}
+const cards=new Map(),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function gear(){const a=el('a','icon');a.innerHTML=ICON.gear;a.title='Settings and equalizer';a.onclick=e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey)a.classList.add('wait')};return a}
+addEventListener('pageshow',()=>document.querySelectorAll('a.wait').forEach(a=>a.classList.remove('wait')));   /* came back */
+function gearTo(a,s){a.href='/speaker#'+s.id;a.setAttribute('aria-label','Settings of '+s.name)}
+function makeCard(){
+  const c={el:el('article','card'),open:false,s:null,mem:new Map(),ticks:new Map()},S=()=>c.s;
+  const head=el('div','head');c.name=el('b');c.link=gear();
+  head.append(c.name,c.link);
+  c.body=el('div');const np=el('div','np'),art=el('div','art'),meta=el('div','meta');art.innerHTML=ICON.bars;
+  c.src=el('div','src');c.title=el('div','title');c.sub=el('div','sub');meta.append(c.src,c.title,c.sub);np.append(art,meta);
+  c.seek=el('div','seek');c.pos=el('span');c.dur=el('span');
+  c.seekR=slider('Position',v=>post(S(),'/api/control?cmd=seek&ms='+Math.round(v/1000*c.durMs),undefined,10000));
+  c.seekR.max=1000;c.seekR.shown=v=>c.pos.textContent=clock(v/1000*(c.durMs||0));c.seek.append(c.pos,c.seekR,c.dur);
+  c.ctl=el('div','ctl');c.prev=icon('prev','Previous');c.play=icon('play','Play','play');c.next=icon('next','Next');c.ctl.append(c.prev,c.play,c.next);
+  const cmd=async x=>{
+    const s=S(),t=JSON.stringify(s.st.track||0),p=(s.st.control||{}).pos_ms||0,want=s.want==='play',until=Date.now()+4000;
+    const h=s.doing={x,done:()=>{const k=s.st.control||{};return x==='playpause'?!!k.playing===want:JSON.stringify(s.st.track||0)!==t||(k.pos_ms||0)<p-500}};
+    render();
+    try{await post(s,'/api/control?cmd='+x,undefined,10000);
+      do{await sleep(300);await refresh(s)}while(s.doing===h&&s.ok&&!h.done()&&Date.now()<until)
+    }catch(e){s.want='';toast(e.message)}
+    if(s.doing===h)s.doing=null;
+    render()};
+  c.play.onclick=()=>{const s=S();s.want=playing(s)?'pause':'play';s.wantUntil=Date.now()+3000;render();cmd('playpause')};
+  c.prev.onclick=()=>cmd('prev');c.next.onclick=()=>cmd('next');
+  const many=()=>S().st.group>0;
+  c.vol=volume('Volume',v=>many()?post(S(),'/api/group?volume='+v):call(S().address,'/volume?level='+v),
+    async on=>{const s=S();await(many()?post(s,'/api/group?mute='+(on?1:0)):call(s.address,'/mute?on='+(on?1:0)));await refreshAll()});
+  c.members=el('div','members');
+  c.with=el('button','with');c.with.type='button';c.with.innerHTML=ICON.group+'<span></span>'+ICON.down;
+  c.with.onclick=()=>{c.open=!c.open;render()};
+  c.list=el('div','ticks');
+  makeOpts(c,S);
+  c.info=el('div','info');
+  const lone=()=>c.s.st&&!c.s.st.group&&c.s;c.holds=[head,np];c.holds.forEach(h=>grab(h,lone));
+  c.body.append(np,c.info,c.seek,c.ctl,c.vol,c.members,c.opts,c.with,c.list);
+  c.away=el('div','sub','Not reachable. It may be off.');
+  c.el.append(head,c.body,c.away);
+  return c;
+}
+/* one of a few: list = [[text, what it does, it is so now]] */
+function pick(title,text,list){
+  const d=$('#pick');$('#pT').textContent=title;$('#pM').textContent=text;
+  $('#pL').replaceChildren(...list.filter(Boolean).map(([t,fn,is])=>{const b=el('button','row'+(is?' is':''),t);b.type='button';b.onclick=()=>{d.close();fn()};return b}));
+  $('#pC').onclick=()=>d.close();d.showModal();
+}
+/* What is for the whole group. */
+function makeOpts(c,S){
+  c.opts=el('div','opts');c.opt={};
+  const add=(k,ic,name,fn)=>{const b=el('button','opt');b.type='button';b.innerHTML=ICON[ic];b.append(el('span',null,name),el('small'));b.onclick=fn;c.opt[k]=b;c.opts.append(b)};
+  const run=async(k,fn)=>{const b=c.opt[k];if(b.busy)return;b.busy=true;b.classList.add('wait');try{await fn()}catch(e){toast(e.message)}await refreshAll();b.busy=false;b.classList.remove('wait')};
+  add('low','bolt','Low delay',()=>{const s=S(),on=!s.grp.low;run('low',async()=>{await post(s,'/api/group?low='+(on?1:0));if(on)toast('Line-in and USB are less than 0.1 s behind now instead of 0.3. Other music stays as it is')})});
+  add('sleep','moon','Sleep timer',()=>{const s=S(),set=m=>run('sleep',()=>post(S(),'/api/sleep?minutes='+m));
+    pick('Sleep timer','The music fades out and pauses after this time.',[s.st.sleep_s>0&&['Turn off',()=>set(0)],...[[15,'15 minutes'],[30,'30 minutes'],[45,'45 minutes'],[60,'1 hour'],[90,'1½ hours'],[120,'2 hours']].map(([m,t])=>[t,()=>set(m)])])});
+  add('pair','pair','Stereo pair',()=>{const[a,b]=c.team,on=paired(a,b),set=(x,y)=>run('pair',()=>Promise.all([post(a,'/api/channel?play='+x),post(b,'/api/channel?play='+y)]));
+    pick('Stereo pair','One speaker plays the left side of the music, the other the right.',[
+      [a.name+' left, '+b.name+' right',()=>set('left','right'),on&&a.st.channel==='left'],[b.name+' left, '+a.name+' right',()=>set('right','left'),on&&b.st.channel==='left'],
+      ['Off: both play both sides',()=>set('stereo','stereo'),a.st.channel==='stereo'&&b.st.channel==='stereo']])});
+  add('split','split','Separate',()=>run('split',()=>post(S(),'/api/group','')));
+}
+const paired=(a,b)=>[a,b].some(x=>x.st.channel==='left')&&[a,b].some(x=>x.st.channel==='right');
+function drawOpts(c,s,ms,team){
+  const g=s.grp;c.team=team;c.opts.hidden=!ms.length||!g;
+  if(c.opts.hidden)return;
+  const show=(k,on,now,note)=>{const b=c.opt[k];b.classList.toggle('on',on);b.classList.toggle('now',now);b.setAttribute('aria-pressed',on);set(b.children[2],note)};
+  const now=!!g.low&&g.direct&&['linein','usb'].includes(s.st.source);
+  c.opt.low.hidden=g.low===undefined;show('low',!!g.low,now,!g.low||now?'':g.direct?'ready':'waiting');
+  c.opt.low.title=!g.low?'For films, games and instruments: line-in and USB less than 0.1 s behind instead of 0.3':now?'Works: goes straight to the other speakers':g.direct?'On, for line-in and USB':'On, but not all speakers reach each other directly now';
+  const left=s.st.sleep_s;show('sleep',left>0,left>0,left>0?clock(left*1000):'');
+  const two=ms.length===1&&team.length===2&&team.every(x=>x.ok),on=two&&paired(...team);c.opt.pair.hidden=!two;show('pair',on,on,'');
+}
+function memberRow(c,key){
+  const r={el:el('div','mem'),n:el('a')},S=()=>all.get(key);
+  r.vol=volume('Volume',v=>call(S().address,'/volume?level='+v),async on=>{const s=S();s.st.muted=on;render();await call(s.address,'/mute?on='+(on?1:0));await refresh(s)});r.note=el('span','note');
+  r.n.className='grab';grab(r.n,S);
+  r.set=gear();r.el.append(r.n,r.vol,r.note,r.set);c.mem.set(key,r);return r;
+}
+function drawCard(c,s,ms,by,taken){
+  const S=()=>c.s,teamOf=x=>{const l=taken.get(x)||x;return[l,...(by.get(l)||[]).map(y=>y.s).filter(Boolean)]};
+  c.el.classList.toggle('away',!s.ok);c.body.hidden=!s.ok;c.away.hidden=s.ok;
+  set(c.name,s.name);gearTo(c.link,s);c.link.hidden=s.ok&&ms.length>0;   /* in a group everybody has one below */
+  c.el.classList.toggle('busy',!!joins&&working===s.id);c.holds.forEach(h=>h.classList.toggle('grab',s.ok&&!ms.length&&here().length>1));
+  if(!s.ok)return;
+  const team=inOrder([s,...ms.map(x=>x.s).filter(Boolean)]),names=[...team.map(x=>x.name),...ms.filter(x=>!x.s).map(()=>'a phone')];
+  set(c.name,names.length>2?names[0]+' + '+(names.length-1):names.join(' + '));c.name.title=names.join(' + ');
+  const on=playing(s),k=s.st.control||{},[a,b,d]=nowPlaying(s);
+  c.el.classList.toggle('playing',on);set(c.src,a);set(c.title,b);c.title.title=b;set(c.sub,d);
+  const weak=ms.filter(x=>x.m&&x.m.coded).map(x=>x.s?x.s.name:'a phone');
+  set(c.info,[sound(s.st),weak.length&&'compressed for '+(weak.length>1?weak.length+' speakers':weak[0])].filter(Boolean).join(' · '));
+  c.info.title=weak.length?'The Wi-Fi to '+words(weak)+' is weak right now. With compressed sound it plays on without gaps; the original comes back by itself':'';
+ c.info.hidden=!c.info.textContent;
+  c.ctl.hidden=!k.source;c.prev.disabled=!k.prev;c.next.disabled=!k.next;
+  const m=on?'pause':'play';if(c.play.dataset.m!==m){c.play.dataset.m=m;c.play.innerHTML=ICON[m];c.play.setAttribute('aria-label',on?'Pause':'Play')}
+  for(const[b,x]of[[c.prev,'prev'],[c.play,'playpause'],[c.next,'next']])b.classList.toggle('wait',!!s.doing&&s.doing.x===x);
+  c.seek.hidden=!k.source||!k.dur_ms;
+  if(k.dur_ms){c.durMs=k.dur_ms;set(c.dur,clock(k.dur_ms));c.seekR.disabled=!k.seek;c.seekR.put(Math.round(k.pos_ms/k.dur_ms*1000))}
+  if(s.grp)c.vol.put(s.grp.volume,!!s.grp.muted);else c.vol.put(s.st.volume,s.st.muted);
+
+  /* everybody's own volume */
+  c.members.hidden=!ms.length;
+  const rows=ms.length?team.map(x=>x===s?{s,own:true}:ms.find(y=>y.s===x)).concat(ms.filter(x=>!x.s)):[],keep=new Set;
+  rows.forEach((x,i)=>{
+    const key=x.s?x.s.id:x.m.address,r=c.mem.get(key)||memberRow(c,key);keep.add(key);
+    set(r.n,x.s?x.s.name:'A phone');r.n.title=r.n.textContent;r.set.style.visibility=x.s?'':'hidden';if(x.s){r.n.href='/speaker#'+x.s.id;gearTo(r.set,x.s)}
+    const note=!x.s?'plays along':!x.s.ok||(x.m&&x.m.state==='away')?'not reachable':!x.own&&ownSource(x.s)?'plays something else':'';
+    r.vol.hidden=!!note;r.note.hidden=!note;set(r.note,note);
+    if(!note)r.vol.put(x.s.st.volume,x.s.st.muted);
+    if(c.members.children[i]!==r.el)c.members.insertBefore(r.el,c.members.children[i]||null);
+  });
+  for(const[key,r]of c.mem)if(!keep.has(key)){r.el.remove();c.mem.delete(key)}
+
+  drawOpts(c,s,ms,team);
+
+  /* who else could */
+  const mine=new Set(ms.length?team:[]),others=sorted().filter(x=>x!==s?x.ok||mine.has(x):ms.length>0);
+  c.with.hidden=!others.length;c.with.setAttribute('aria-expanded',c.open);set(c.with.children[1],ms.length?'Add or remove speakers':'Play on other speakers too');
+  c.list.hidden=!c.open||!others.length;
+  if(c.list.hidden)return;
+  const full=ms.length>=MOST-1,has=new Set;
+  others.forEach((x,i)=>{
+    has.add(x.id);
+    let r=c.ticks.get(x.id);
+    if(!r){r={el:el('label','tick'),i:el('input'),n:el('span'),w:el('small')};r.i.type='checkbox';r.el.append(r.i,r.n,r.w);r.i.onchange=()=>{r.until=Date.now()+300;tick(S(),all.get(x.id),r.i.checked)};c.ticks.set(x.id,r)}
+    const yes=mine.has(x),stays=x===s&&ownSource(s),no=stays||(!yes&&full),group=yes?[]:inOrder(teamOf(x)).filter(y=>y!==x);
+    set(r.n,x.name);if(!working)r.i.checked=yes;r.i.disabled=!!working||no;r.el.classList.toggle('wait',joins===x.id&&working===s.id);r.el.classList.toggle('no',no);
+    set(r.w,stays?'the music comes in here':yes||full?'':group.length?'with '+words(group.map(y=>y.name)):ownSource(x)&&playing(x)?'plays something else':'');
+    if(c.list.children[i]!==r.el)c.list.insertBefore(r.el,c.list.children[i]||null);
+  });
+  for(const[id,r]of c.ticks)if(!has.has(id)){r.el.remove();c.ticks.delete(id)}
+}
+
+let chipsAre='';
+function drawGroups(by){
+  const G=groups().map(g=>({g,on:!!leaderIn(g,by),busy:working==='g:'+g.name}));
+  const now=JSON.stringify([G,!!working,all.size>1]);
+  if(now===chipsAre)return;
+  chipsAre=now;
+  const box=$('#groups');box.hidden=all.size<2;box.replaceChildren();
+  for(const{g,on,busy}of G){
+    const c=el('div','gr'+(on?' on':'')),b=el('button','go');b.type='button';b.setAttribute('aria-pressed',on);b.disabled=!!working;
+    b.title=words(g.ids.map(i=>all.get(i)?.name).filter(Boolean));
+    b.innerHTML=busy?'<i class="spin"></i>':ICON[g.every?'home':'group'];b.append(g.name);b.onclick=()=>start(g);c.append(b);
+    if(!g.every){const m=icon('dots','Change '+g.name,'more');m.onclick=()=>edit(g);c.append(m)}
+    box.append(c);
+  }
+  const c=el('div','gr new'),b=el('button','go');b.type='button';b.innerHTML=ICON.plus;b.append('New group');b.onclick=()=>edit();c.append(b);if(saved.list.length<16)box.append(c);
+}
+
+let cardsAre='';
+function render(){
+  const{by,taken}=together(),teamOf=s=>[s,...(by.get(s)||[]).map(x=>x.s).filter(Boolean)];
+  const heads=new Set;for(const s of sorted()){const l=taken.get(s)||s;if(l.st||l.fails>1)heads.add(l)}
+  const list=[...heads];
+  $('#empty').hidden=list.length>0;
+  /* A group keeps its card when another of its speakers leads, and where two become one, the one in which the user is choosing speakers stays. */
+  const box=$('#cards'),now=new Map,was=new Map;
+  const who=list.map(s=>teamOf(s).map(x=>x.id).join()).join(' ');
+  if(who!==cardsAre&&!matchMedia('(prefers-reduced-motion:reduce)').matches)for(const c of cards.values())was.set(c.el,c.el.getBoundingClientRect());
+  cardsAre=who;
+  for(const s of list){const before=[s,...teamOf(s).filter(x=>!heads.has(x))].map(x=>cards.get(x)).filter(Boolean);now.set(s,before.find(c=>c.open)||before[0]||makeCard())}
+  for(const[s,c]of cards)if(![...now.values()].includes(c))c.el.remove();
+  cards.clear();
+  list.forEach((s,i)=>{
+    const c=now.get(s);cards.set(s,c);c.s=s;
+    drawCard(c,s,by.get(s)||[],by,taken);
+    if(box.children[i]!==c.el)box.insertBefore(c.el,box.children[i]||null);
+  });
+  if(was.size)for(const c of cards.values()){
+    const a=was.get(c.el),b=c.el.getBoundingClientRect();
+    if(!a)c.el.animate([{opacity:0,transform:'scale(.92)'},{opacity:1,transform:'none'}],{duration:320,easing:'cubic-bezier(.2,.8,.2,1)'});
+    else if(a.left!==b.left||a.top!==b.top)c.el.animate([{transform:`translate(${a.left-b.left}px,${a.top-b.top}px)`},{transform:'none'}],{duration:380,easing:'cubic-bezier(.2,.8,.2,1)'});
+  }
+  hint();
+  drawGroups(by);
+  drawNews();
+}
+
+/* ---------- new firmware (update.c): speakers install it by themselves; the button is for who does not want to wait ---------- */
+const going=new Map;          /* by ID: {from: version, to, note, seen: when it was last at work} */
+let news=null,newsAt=0,newsAre='';
+const atWork=s=>['loading','restarting'].includes(s.st?.update?.state);
+async function readNews(s){
+  if(Date.now()-newsAt<20000&&news?.newest===s.st.update.newer)return;
+  newsAt=Date.now();
+  try{news=await call(s.address,'/api/update');drawNews()}catch(e){newsAt=0}
+}
+function when(){
+  if(!news.auto)return 'Automatic updates are off';
+  if(news.failed===news.newest)return 'It did not work on a speaker, which has gone back to the version before';
+  if(news.quiet_hour_utc<0)return 'Installs by itself when nothing has played for a while';
+  const d=new Date;d.setUTCHours(news.quiet_hour_utc,0);
+  return news.quiet_hour_utc===new Date().getUTCHours()?'Installs by itself soon, when nothing plays':'Installs by itself around '+d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+', when nothing plays';
+}
+async function updateAll(b,list){
+  if(list.some(playing)&&!confirm('The music stops for about a minute. Update now?'))return;
+  b.disabled=true;b.classList.add('wait');
+  await Promise.all(list.map(async s=>{
+    try{await post(s,'/api/update?cmd=install');going.set(s.id,{from:s.st.version,to:s.st.update.newer,seen:Date.now()})}catch(e){toast(s.name+': '+e.message)}
+  }));
+  refreshAll();
+}
+function drawNews(){
+  const box=$('#news'),old=here().filter(s=>s.st.update?.newer);
+  for(const s of sorted()){
+    if(atWork(s)&&s.ok&&!going.has(s.id))going.set(s.id,{from:s.st.version,to:s.st.update.newer});
+    const g=going.get(s.id);if(!g||g.note)continue;
+    if(atWork(s)&&s.ok)g.seen=Date.now();
+    else if(s.ok&&s.st.version!==g.from)g.note='Updated',g.p=100,setTimeout(()=>{going.delete(s.id);render()},15000);
+    else if(s.ok&&Date.now()-g.seen>8000){
+      g.note='Not updated';setTimeout(()=>{going.delete(s.id);render()},30000);
+      call(s.address,'/api/update').then(u=>{g.note=u.failed===g.to?'Did not work, the old version is back':u.error?'Not updated: '+u.error:g.note;render()}).catch(()=>{});
+    }else if(!s.ok&&Date.now()-g.seen>180000)g.note='Not reachable';
+  }
+  if(old.length)readNews(old[0]);
+  const rows=sorted().filter(s=>going.has(s.id)).map(s=>{const g=going.get(s.id),u=s.st.update||{};
+    return[s.name,g.note?g.p||0:u.state==='loading'&&!s.fails?u.progress*.9:u.state==='restarting'||s.fails?95:0,g.note||(u.state==='loading'&&!s.fails?u.progress+' %':'Restarting…')]});
+  const waiting=old.filter(s=>!going.has(s.id)),show=rows.length>0||(waiting.length>0&&news?.newer);
+  const now=JSON.stringify([rows,show&&waiting.map(s=>s.id),news&&[news.newest,when()]]);
+  if(now===newsAre)return;newsAre=now;
+  box.hidden=!show;if(!show)return;
+  const top=el('div','top'),t=el('div');top.append(t);
+  t.append(el('b',null,rows.length&&!waiting.length?(rows.every(r=>r[2]==='Updated')?'Everything is up to date':'Updating'):'New firmware '+news.newest));
+  if(waiting.length&&!rows.length){
+    t.append(el('span',null,(waiting.length<all.size?'For '+words(waiting.map(s=>s.name))+'. ':'')+when()));
+    const b=el('button','btn','Update now');b.type='button';b.onclick=()=>updateAll(b,waiting);top.append(b);
+  }
+  const parts=[top];
+  if(rows.length){
+    const have=[...box.querySelectorAll('.up')];   /* kept, so that the bars glide */
+    rows.forEach(([n,p,x],i)=>{const r=have[i]||el('div','up');if(!have[i])r.append(el('span'),el('i'),el('small'));set(r.children[0],n);r.children[1].style.setProperty('--p',p+'%');set(r.children[2],x);parts.push(r)});
+  }else{const l=el('ul');for(const c of news.changes)l.append(el('li',null,c));parts.push(l)}
+  box.replaceChildren(...parts);
+}
+
+/* ---------- making and changing a group ---------- */
+const IDEAS=['Bedroom','Living room','Kitchen','Dining room','Office','Upstairs','Downstairs','Outside','Home theatre','Party'];
+function edit(g){
+  const d=$('#edit'),name=$('#eN'),chosen=new Set(g?g.ids:[]);
+  const taken=n=>n.toLowerCase()===EVERY.toLowerCase()||saved.list.some(x=>x.name!==g?.name&&x.name.toLowerCase()===n.toLowerCase());
+  const clean=()=>name.value.replace(/[\x00-\x1f\x7f]/g,' ').trim();
+  $('#eT').textContent=g?'Change group':'New group';$('#eD').hidden=!g;name.value=g?g.name:'';
+  const show=()=>{
+    const n=clean(),full=chosen.size>=MOST;
+    $('#eI').replaceChildren(...IDEAS.filter(t=>t!==n&&!taken(t)).map(t=>{const b=el('button',null,t);b.type='button';b.onclick=()=>{name.value=t;show()};return b}));
+    $('#eS').querySelectorAll('input').forEach(i=>{i.disabled=full&&!i.checked;i.parentNode.classList.toggle('no',i.disabled)});
+    const bad=n&&taken(n)?'There is a group with this name.':bytes(n).length>48?'This name is too long.':'';
+    $('#eM').className='note'+(bad?' err':'');
+    $('#eM').textContent=bad||(full?'That is as many as can play together.':'At least two. If one of them plays something when you start the group, all go on with that.');
+    $('#eOk').disabled=!n||!!bad||chosen.size<2;
+  };
+  const gone=[...chosen].filter(i=>!all.has(i)).map(id=>({id,name:'A speaker that is gone'}));
+  $('#eS').replaceChildren(...[...sorted(),...gone].map(s=>{
+    const l=el('label','tick'),i=el('input');i.type='checkbox';i.checked=chosen.has(s.id);
+    i.onchange=()=>{i.checked?chosen.add(s.id):chosen.delete(s.id);show()};l.append(i,el('span',null,s.name));return l}));
+  name.oninput=show;show();
+  const at=(list)=>list.findIndex(x=>x.name===g?.name);
+  const done=async fn=>{d.close();try{await saveGroups(fn)}catch(e){toast(e.message)}};
+  $('#eC').onclick=()=>d.close();
+  $('#eD').onclick=()=>done(list=>{const i=at(list);if(i>=0)list.splice(i,1)});
+  $('#eOk').onclick=e=>{e.preventDefault();const x={name:clean(),ids:[...chosen]};done(list=>{const i=g?at(list):-1;i<0?list.push(x):list[i]=x})};
+  d.showModal();if(!g)name.focus();
+}
+
+look();
+setInterval(()=>document.hidden||look(),6000);
+setInterval(()=>document.hidden||loadGroups(),10000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){look();refreshAll()}});
+</script>
+</body>
+</html>

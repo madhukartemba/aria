@@ -20,6 +20,8 @@ class Status {
     this.format = '',
     this.sampleRate = 0,
     this.bits = 0,
+    this.kbps = 0,
+    this.heardAfter = 0,
     this.controls = const Controls(),
     this.eqOn = false,
     this.chime,
@@ -32,6 +34,7 @@ class Status {
     this.bluetooth,
     this.bluetoothSends = false,
     this.bluetoothState = '',
+    this.bluetoothCodec = '',
     this.playsHere = false,
     this.learned = false,
     this.followsNoise,
@@ -40,6 +43,8 @@ class Status {
     this.bluetoothNote = '',
     this.pairing = Duration.zero,
     this.outputDelay,
+    this.volumeLimit,
+    this.channel,
     this.liveDelay,
     this.sleep,
     this.brightness,
@@ -51,6 +56,9 @@ class Status {
     this.joinReason = 0,
     this.rssi = 0,
     this.version = '',
+    this.newFirmware = '',
+    this.updateState = '',
+    this.updateProgress = 0,
   });
 
   factory Status.fromJson(Map<String, dynamic> j) {
@@ -74,6 +82,8 @@ class Status {
       format: _text(_map(j['dlna'])['format']),
       sampleRate: _int(j['sample_rate']),
       bits: _int(j['bits']),
+      kbps: _int(j['kbps']),
+      heardAfter: _int(j['heard_ms']),
       controls: Controls.fromJson(_map(j['control'])),
       eqOn: j['eq'] == true,
       chime: _flag(j['chime']),
@@ -86,6 +96,7 @@ class Status {
       bluetooth: _flag(_map(j['bluetooth'])['enabled']),
       bluetoothSends: _map(j['bluetooth'])['sends'] == true,
       bluetoothState: _text(_map(j['bluetooth'])['state']),
+      bluetoothCodec: _text(_map(j['bluetooth'])['codec']),
       playsHere: _map(j['bluetooth'])['here'] == true,
       learned: _map(j['light'])['learned'] == true,
       followsNoise: _flag(_map(j['mic'])['follow']),
@@ -94,6 +105,8 @@ class Status {
       bluetoothNote: _text(_map(j['bluetooth'])['note']),
       pairing: Duration(seconds: _int(_map(j['bluetooth'])['pairing_s'])),
       outputDelay: j['delay_ms'] is int ? j['delay_ms'] as int : null,
+      volumeLimit: j['volume_limit'] is int ? (j['volume_limit'] as int).clamp(10, 100) : null,
+      channel: j['channel'] is String ? j['channel'] as String : null,
       liveDelay: _map(j['live'])['active'] is bool ? _int(_map(j['live'])['delay_ms']) : null,
       sleep: j['sleep_s'] is int ? Duration(seconds: j['sleep_s'] as int) : null,
       brightness: display['present'] == true ? _int(display['brightness']).clamp(1, 100) : null,
@@ -105,6 +118,9 @@ class Status {
       joinReason: _int(j['join_reason']),
       rssi: _int(j['rssi']),
       version: _text(j['version']),
+      newFirmware: _text(_map(j['update'])['newer']),
+      updateState: _text(_map(j['update'])['state']),
+      updateProgress: _int(_map(j['update'])['progress']),
     );
   }
 
@@ -129,6 +145,12 @@ class Status {
   /// How many other speakers play along with this one; null when the firmware cannot do that.
   final int? group;
   final int sampleRate, bits;
+
+  /// The bitrate of the music as it comes to the speaker; 0 when it is not known.
+  final int kbps;
+
+  /// How many milliseconds after it comes in line-in, USB or a phone's sound is heard, as measured; 0 for others.
+  final int heardAfter;
   final Controls controls;
   final bool eqOn;
 
@@ -152,6 +174,9 @@ class Status {
   /// `off`, `starting`, `failed`, `waiting`, `connected`, `playing`; sending also `searching`, `connecting`, `no answer`.
   final String bluetoothState;
 
+  /// `AAC` or `SBC`, how the sound comes in from the phone or goes to the headphones; empty without one.
+  final String bluetoothCodec;
+
   /// What the speaker has to say about its Bluetooth chip, mostly nothing.
   final String bluetoothNote;
 
@@ -174,6 +199,13 @@ class Status {
   /// group makes up for it. Null when the firmware cannot do that.
   final int? outputDelay;
 
+  /// It never gets louder than this. Null when the firmware cannot do that.
+  final int? volumeLimit;
+
+  /// `stereo`, `left`, `right` or `mono`. Left and right only count while others play along. Null when the
+  /// firmware cannot do that.
+  final String? channel;
+
   /// Whether it listens to its line-in, and adds that to other music instead of taking turns; null
   /// without one.
   final bool? lineIn, mixLineIn;
@@ -194,6 +226,12 @@ class Status {
   /// Whether the picture is turned for a display mounted upside down; null without one, or with older firmware.
   final bool? displayTurned;
   final String ip, ssid, setupAp, version;
+
+  /// The version it could be updated to, or empty; the rest is in `Firmware`.
+  final String newFirmware, updateState;
+  final int updateProgress;
+
+  bool get updating => updateState == 'loading' || updateState == 'restarting';
 
   /// `idle`, `trying`, `ok` or `failed`: the network change asked for last.
   final String join;
@@ -266,10 +304,14 @@ class Group {
 }
 
 class GroupMember {
-  const GroupMember({this.address = '', this.id = '', this.state = ''});
+  const GroupMember({this.address = '', this.id = '', this.state = '', this.coded = false});
 
-  factory GroupMember.fromJson(Map<String, dynamic> j) =>
-      GroupMember(address: _text(j['address']), id: _text(j['id']), state: _text(j['state']));
+  factory GroupMember.fromJson(Map<String, dynamic> j) => GroupMember(
+    address: _text(j['address']),
+    id: _text(j['id']),
+    state: _text(j['state']),
+    coded: j['coded'] == true,
+  );
 
   /// Empty while the leader is looking for its new one.
   final String address;
@@ -277,6 +319,9 @@ class GroupMember {
 
   /// `playing`, `ready` (nothing plays, or it plays something of its own) or `away`.
   final String state;
+
+  /// It gets the sound compressed, since the Wi-Fi to it is weak.
+  final bool coded;
 }
 
 /// Headphones or a Bluetooth speaker that an Aria can play on.

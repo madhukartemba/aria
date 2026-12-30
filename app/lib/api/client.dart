@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
+import '../firmware.dart';
 import 'eq.dart';
 import 'status.dart';
 
@@ -69,6 +70,12 @@ class AriaClient {
   Future<Group> setGroup(Iterable<String> addresses) async =>
       Group.fromJson(_object(await _send('POST', '/api/group', body: addresses.join(' '))));
 
+  /// The saved groups as the speaker keeps them (`SavedList`).
+  Future<String> savedGroups() => _send('GET', '/api/groups');
+
+  /// It refuses a list that is older than its own.
+  Future<void> setSavedGroups(String text) => _send('POST', '/api/groups', body: text);
+
   /// Line-in reaches the group with a low delay ([Group.low]).
   Future<Group> setLowDelay(bool on) async =>
       Group.fromJson(_object(await _send('POST', '/api/group', query: {'low': on ? '1' : '0'})));
@@ -128,6 +135,12 @@ class AriaClient {
   /// Lets new phones find and use the speaker for three minutes.
   Future<void> setPairing(bool open) => _send('POST', '/api/bluetooth', query: {'pair': open ? '1' : '0'});
 
+  /// It never gets louder than this, 10 to 100.
+  Future<void> setVolumeLimit(int level) => _send('POST', '/api/limit', query: {'volume': '${level.clamp(10, 100)}'});
+
+  /// Which side of the music it plays ([Status.channel]).
+  Future<void> setChannel(String channel) => _send('POST', '/api/channel', query: {'play': channel});
+
   Future<void> setBrightness(int percent) =>
       _send('POST', '/api/display', query: {'brightness': '${percent.clamp(1, 100)}'});
 
@@ -137,6 +150,17 @@ class AriaClient {
   Future<void> tone(int hertz, int ms) => _send('GET', '/tone', query: {'freq': '$hertz', 'ms': '$ms'});
 
   Future<void> restart() => _send('POST', '/api/reboot');
+
+  Future<Firmware> firmware() async => Firmware.fromJson(_object(await _send('GET', '/api/update')));
+  Future<Firmware> _update(String key, String value) async =>
+      Firmware.fromJson(_object(await _send('POST', '/api/update', query: {key: value})));
+
+  /// Looks for new firmware, in the background.
+  Future<Firmware> checkFirmware() => _update('cmd', 'check');
+
+  /// Installs the newest now, whatever plays, in the background.
+  Future<Firmware> installFirmware() => _update('cmd', 'install');
+  Future<Firmware> setAutoUpdate(bool on) => _update('auto', on ? '1' : '0');
 
   /// Networks the speaker sees, strongest first. It looks for some seconds.
   Future<List<WifiNetwork>> scanWifi() async {

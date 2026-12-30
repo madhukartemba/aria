@@ -20,7 +20,7 @@ class FakeSpeakers {
   final Process _process;
   final List<int> ports;
 
-  static Future<FakeSpeakers> start(List<String> speakers) async {
+  static Future<FakeSpeakers> start(List<String> speakers, [List<String> options = const []]) async {
     final p = await Process.start('python3', [
       'tool/fake_speaker.py',
       '--local',
@@ -28,6 +28,7 @@ class FakeSpeakers {
       '0',
       '--join-seconds',
       '0.4',
+      ...options,
       ...speakers,
     ]);
     p.stderr.transform(utf8.decoder).listen(stderr.write);

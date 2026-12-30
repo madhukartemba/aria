@@ -122,42 +122,6 @@ class SpeakerBadge extends StatelessWidget {
   }
 }
 
-/// Marks the speaker of a group whose music the others play.
-class LeaderBadge extends StatelessWidget {
-  const LeaderBadge({super.key});
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(color: context.colours.primary, borderRadius: BorderRadius.circular(8)),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      child: Text(
-        'Leader',
-        style: context.texts.labelSmall?.copyWith(color: context.colours.onPrimary, fontWeight: FontWeight.w700),
-      ),
-    ),
-  );
-}
-
-/// A name, with the badge behind it if [leads].
-class NameAndBadge extends StatelessWidget {
-  const NameAndBadge(this.name, {required this.leads, this.style, super.key});
-
-  final String name;
-  final bool leads;
-  final TextStyle? style;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Flexible(
-        child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
-      ),
-      if (leads) ...[const SizedBox(width: 8), const LeaderBadge()],
-    ],
-  );
-}
-
 /// Fades from one child to the next when its key changes.
 class Swap extends StatelessWidget {
   const Swap({required this.child, this.alignment = Alignment.center, super.key});
@@ -216,6 +180,44 @@ class Appear extends StatelessWidget {
   );
 }
 
+/// A sign that something is happening. Not for what is quick: it comes after a moment.
+class Turning extends StatelessWidget {
+  const Turning({this.size = 20, this.colour, super.key});
+
+  final double? size;
+  final Color? colour;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: TweenAnimationBuilder(
+      tween: Tween(begin: 0.0, end: 1.0),
+      duration: const Duration(milliseconds: 350),
+      curve: const Interval(.6, 1),
+      builder: (_, v, child) => Opacity(opacity: v, child: child),
+      child: CircularProgressIndicator(strokeWidth: 2.5, color: colour, semanticsLabel: 'Please wait'),
+    ),
+  );
+}
+
+/// The same around a round button.
+class Waiting extends StatelessWidget {
+  const Waiting(this.on, {required this.child, super.key});
+
+  final bool on;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    clipBehavior: Clip.none,
+    children: [
+      child,
+      if (on)
+        const Positioned(left: -5, top: -5, right: -5, bottom: -5, child: IgnorePointer(child: Turning(size: null))),
+    ],
+  );
+}
+
 class PlayButton extends StatelessWidget {
   const PlayButton(this.speaker, {this.size = 64, super.key});
 
@@ -223,7 +225,9 @@ class PlayButton extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => Semantics(
+  Widget build(BuildContext context) => Waiting(speaker.doing == Doing.playPause, child: _button(context));
+
+  Widget _button(BuildContext context) => Semantics(
     container: true,
     button: true,
     label: speaker.playing ? 'Pause' : 'Play',
@@ -351,9 +355,18 @@ class _ProblemsState extends State<Problems> {
   Widget build(BuildContext context) => widget.child;
 }
 
-void say(BuildContext context, String text) => ScaffoldMessenger.of(context)
+void say(BuildContext context, String text, {String? action, VoidCallback? onAction}) => ScaffoldMessenger.of(context)
   ..hideCurrentSnackBar()
-  ..showSnackBar(SnackBar(content: Text(text)));
+  ..showSnackBar(
+    action == null
+        ? SnackBar(content: Text(text))
+        : SnackBar(
+            content: Text(text),
+            duration: const Duration(seconds: 8),
+            persist: false,
+            action: SnackBarAction(label: action, onPressed: onAction!),
+          ),
+  );
 
 Future<void> rename(BuildContext context, Speaker speaker) => askText<void>(
   context,
@@ -443,10 +456,10 @@ class _GroupVolumeState extends State<GroupVolume> {
         s: to == 0
             ? 0
             : top == 0
-            ? to
+            ? math.min(to, s.volumeLimit ?? 100)
             : v == 0
             ? 0
-            : (v + to - top).clamp(1, 100),
+            : math.min((v + to - top).clamp(1, 100), s.volumeLimit ?? 100),
     };
     _sent.forEach((s, v) {
       if (s.volume != v) s.setVolume(v);
@@ -458,16 +471,28 @@ class _GroupVolumeState extends State<GroupVolume> {
     listenable: Listenable.merge(widget.speakers),
     builder: (context, _) {
       final volume = _loudest(widget.speakers.map((s) => s.volume));
+      final muted = widget.speakers.every((s) => s.muted);
       return Row(
         children: [
-          const SizedBox(width: 48, child: Icon(Icons.speaker_group_rounded)),
+          IconButton(
+            tooltip: muted ? 'Unmute all' : 'Mute all',
+            onPressed: () {
+              for (final s in widget.speakers) {
+                if (s.muted == muted) s.setMuted(!muted);
+              }
+            },
+            icon: Icon(muted ? Icons.volume_off_rounded : Icons.speaker_group_rounded),
+          ),
           Expanded(
-            child: Slider(
-              value: volume.toDouble(),
-              max: 100,
-              semanticFormatterCallback: (v) => 'Volume of all ${v.round()}',
-              onChangeStart: (_) => _start(),
-              onChanged: (v) => _move(v.round()),
+            child: Opacity(
+              opacity: muted ? .4 : 1,
+              child: Slider(
+                value: volume.toDouble(),
+                max: 100,
+                semanticFormatterCallback: (v) => 'Volume of all ${v.round()}',
+                onChangeStart: (_) => _start(),
+                onChanged: (v) => _move(v.round()),
+              ),
             ),
           ),
           SizedBox(

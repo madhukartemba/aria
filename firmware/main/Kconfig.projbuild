@@ -20,11 +20,28 @@ menu "Aria"
         default "Aria"
 
     config ARIA_HOSTNAME
-        string "Hostname if the speaker's name has no usable letters"
+        string "Hostname that all speakers share"
         default "aria"
         help
             The hostname (DHCP and mDNS, <hostname>.local) follows the speaker's name: "Living Room" is
-            living-room.local.
+            living-room.local. One of the speakers answers to this one as well, with a page for all of them.
+
+    config ARIA_BOARD
+        string "Which images of a release are for this board"
+        default "s31" if IDF_TARGET_ESP32S31
+        default "s3-modules" if ARIA_BOARD_MODULES
+        default "s3-pro"
+        help
+            Give a board with other pins than docs/wiring.md another name: otherwise the next release replaces your
+            firmware with one that has the usual pins. Without an image under its name it keeps what it has.
+
+    config ARIA_UPDATE_URL
+        string "Where the newest release is described (docs/firmware-release.md)"
+        default "https://aria.madhukartemba.in/firmware.txt"
+
+    config ARIA_UPDATE_IMAGE
+        string "Where its images are; the first %s is the version, the second the board"
+        default "https://aria.madhukartemba.in/firmware/fw-v%s/aria-%s.bin"
 
     config ARIA_LINK_TEST
         bool "Development: test direct packets between speakers (/api/link, tools/link_test.py)"
@@ -106,6 +123,11 @@ menu "Aria"
 
     config ARIA_SYNC_PROBE
         bool "Development: time test clicks on the I2S data pin and report them to the leader"
+        depends on ARIA_SYNC
+        default n
+
+    config ARIA_CODED_ALWAYS
+        bool "Development: send coded sound to all speakers of a group, as if they were hard to reach"
         depends on ARIA_SYNC
         default n
 

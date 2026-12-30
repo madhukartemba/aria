@@ -22,8 +22,9 @@
 
 static const char *TAG = "net";
 
-#define AP_OPEN_AFTER_US    (45 * 1000000LL)   // not connected this long: open the setup AP
+#define AP_OPEN_AFTER_US    (300 * 1000000LL)  // not connected this long: open the setup AP. A router needs minutes to start
 #define AP_CLOSE_AFTER_US   (60 * 1000000LL)   // connected this long: close it again
+#define AP_RETRY_US         (120 * 1000000LL)  // between attempts while a phone is on the setup AP
 #define JOIN_ATTEMPTS       3
 
 static esp_netif_t *s_sta;
@@ -32,11 +33,12 @@ static char s_ip[16];
 static char s_ap_ssid[33];
 static volatile bool s_ap_on;
 static volatile int s_ap_clients;
-static esp_timer_handle_t s_ap_open_timer, s_ap_close_timer;
+static esp_timer_handle_t s_ap_open_timer, s_ap_close_timer, s_retry_timer;
 
 // The network Aria uses, and while a new one is being tried, the one to fall back to.
 static wifi_config_t s_cfg, s_prev_cfg;
 static bool s_have_cfg, s_have_prev;
+static bool s_built_in;   // s_cfg is from sdkconfig.secrets and not saved yet
 static volatile net_join_t s_join;
 static int s_join_attempts;
 static volatile int s_join_reason;
@@ -126,6 +128,13 @@ static void connect(void)
     }
 }
 
+static void retry_cb(void *arg)
+{
+    if (!s_connected && s_join != NET_JOIN_TRYING) {
+        connect();
+    }
+}
+
 static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
     switch (id) {
@@ -159,9 +168,12 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
             s_have_prev = false;
         }
         // While a phone is on the setup AP, don't let station scans drag the AP's
-        // channel around, unless the phone asked us to try a network.
+        // channel around all the time, unless the phone asked us to try a network. But do
+        // try: phones join open networks by themselves and stay.
         if (s_ap_clients == 0 || s_join == NET_JOIN_TRYING) {
             connect();
+        } else if (!esp_timer_is_active(s_retry_timer)) {
+            esp_timer_start_once(s_retry_timer, AP_RETRY_US);
         }
         break;
     }
@@ -192,7 +204,10 @@ static void on_ip_event(void *arg, esp_event_base_t base, int32_t id, void *data
         s_join = NET_JOIN_OK;
         s_have_prev = false;
         save(&s_cfg);
+    } else if (s_built_in) {   // a release does not have it built in
+        save(&s_cfg);
     }
+    s_built_in = false;
     if (s_ap_on) {
         esp_timer_stop(s_ap_close_timer);
         esp_timer_start_once(s_ap_close_timer, AP_CLOSE_AFTER_US);
@@ -202,7 +217,7 @@ static void on_ip_event(void *arg, esp_event_base_t base, int32_t id, void *data
 }
 
 // The speaker's name as an address: "Küche 1" is kuche-1.local. A name without a usable letter
-// gives CONFIG_ARIA_HOSTNAME.
+// gives CONFIG_ARIA_HOSTNAME and the end of the ID.
 static void hostname_from(const char *name, char *out, size_t size)
 {
     // U+00C0 to U+00FF without their accents
@@ -217,7 +232,13 @@ static void hostname_from(const char *name, char *out, size_t size)
     }
     while (n && out[n - 1] == '-') n--;
     out[n] = '\0';
-    if (!n) strlcpy(out, CONFIG_ARIA_HOSTNAME, size);
+    // All speakers share aria.local (home.c): one that is called just "Aria" is aria-34b0.
+    if (!n || !strcmp(out, CONFIG_ARIA_HOSTNAME)) {
+        n = snprintf(out, size, "%s-%s", CONFIG_ARIA_HOSTNAME, name_id() + 8);
+        for (char *c = out; *c; c++) {
+            if (*c >= 'A' && *c <= 'Z') *c += 'a' - 'A';
+        }
+    }
 }
 
 void net_name_changed(void)
@@ -273,12 +294,14 @@ esp_err_t net_init(void)
     const esp_timer_create_args_t close_args = {.callback = ap_close_cb, .name = "ap_close"};
     ESP_ERROR_CHECK(esp_timer_create(&open_args, &s_ap_open_timer));
     ESP_ERROR_CHECK(esp_timer_create(&close_args, &s_ap_close_timer));
+    const esp_timer_create_args_t retry_args = {.callback = retry_cb, .name = "wifi_retry"};
+    ESP_ERROR_CHECK(esp_timer_create(&retry_args, &s_retry_timer));
 
     s_have_cfg = load_saved(&s_cfg);
     if (!s_have_cfg && strlen(CONFIG_ARIA_WIFI_SSID) > 0) {
         strlcpy((char *)s_cfg.sta.ssid, CONFIG_ARIA_WIFI_SSID, sizeof(s_cfg.sta.ssid));
         strlcpy((char *)s_cfg.sta.password, CONFIG_ARIA_WIFI_PASSWORD, sizeof(s_cfg.sta.password));
-        s_have_cfg = true;
+        s_have_cfg = s_built_in = true;
     }
 
     ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));

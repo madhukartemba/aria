@@ -358,6 +358,7 @@ static flying_t *s_air;
 static pthread_mutex_t s_air_m = PTHREAD_MUTEX_INITIALIZER;
 static volatile bool s_cut;   // off the network
 static volatile double s_frozen[256];   // until then nothing gets there, by the last byte of the address
+static volatile double s_narrow[256];   // kbit/s that get there, 0 = all; what waits longer than 0.4 s is thrown away
 static volatile double s_slow[256];     // us that everything takes longer to there
 static volatile int s_audio_to[256];   // packets with audio, by the last byte of the address
 
@@ -376,6 +377,8 @@ int sim_bind(int fd, const struct sockaddr *a, socklen_t len)
     return bind(fd, (struct sockaddr *)&r, sizeof(r));
 }
 
+static volatile bool s_takes_coded;     // most tests put numbers into the samples, which only the original keeps
+
 ssize_t sim_sendto(int fd, const void *buf, size_t len, int flags, const struct sockaddr *to, socklen_t tolen)
 {
     const struct sockaddr_in *a = (const struct sockaddr_in *)to;
@@ -389,10 +392,21 @@ ssize_t sim_sendto(int fd, const void *buf, size_t len, int flags, const struct 
     if (thaw[host] != s_frozen[host]) queued[host] = thaw[host] = s_frozen[host];
     f->at += s_slow[host];
     if (f->at < queued[host]) f->at = queued[host] += 30;
+    static double busy[256];                // for the bytes of all before it
+    if (s_narrow[host]) {
+        const double from = busy[host] > pc_us() ? busy[host] : pc_us();
+        if (from > pc_us() + 400000) {
+            free(f);
+            return len;
+        }
+        busy[host] = from + (len + 60) * 8000.0 / s_narrow[host];
+        if (f->at < busy[host]) f->at = busy[host];
+    }
     f->fd = fd;
     f->port = s_base + 4 * (ntohl(a->sin_addr.s_addr) & 0xff) + (ntohs(a->sin_port) == CONFIG_ARIA_SYNC_PORT ? 0 : 1);
     f->len = len;
     memcpy(f->data, buf, len);
+    if (f->data[3] == P_REPORT && !s_takes_coded) ((report_t *)f->data)->coded = 0;
     pthread_mutex_lock(&s_air_m);
     flying_t **p = &s_air;
     while (*p && (*p)->at < f->at) p = &(*p)->next;
@@ -529,6 +543,9 @@ bool direct_send(const uint8_t *data, int len)
 
 static volatile int s_delay_ms;
 int output_delay_ms(void) { return s_delay_ms; }
+static double s_sleep_end;
+void sleep_set_s(int seconds) { s_sleep_end = seconds ? pc_us() + seconds * 1e6 : 0; }
+int sleep_left_s(void) { return s_sleep_end > pc_us() ? (int)((s_sleep_end - pc_us()) / 1e6 + 1) : 0; }
 
 // ---- the rest of the firmware -------------------------------------------------------------------------
 
@@ -615,6 +632,17 @@ static void *usb_thread(void *arg)
     return NULL;
 }
 
+// What AirPlay and USB do after something else has cut them off.
+static void *back_thread(void *arg)
+{
+    while (!audio_stream_may_resume(s_src.id)) usleep(20000);
+    const audio_stream_cfg_t cfg = {.source = "back", .prebuffer_ms = 300, .max_fill_ms = 600,
+        .sample_rate = s_src.rate, .format = AUDIO_FMT_S32, .bits = s_src.bits};
+    s_src_gen++;
+    s_src.id = audio_stream_begin(&cfg);
+    return source_thread(NULL);
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 7) return 1;
@@ -668,9 +696,10 @@ int main(int argc, char **argv)
             audio_get_stats(&a);
             sync_get_stats(&s);
             printf("{\"state\":\"%s\",\"source\":\"%s\",\"buffered_ms\":%u,\"target_ms\":%u,\"underruns\":%u,\"drops\":%u,"
-                   "\"rate\":%u,\"bits\":%d,\"leader\":\"%s\",\"error_us\":%d,\"received\":%u,\"recovered\":%u,\"lost\":%u,\"late\":%u,\"resyncs\":%u}\n",
+                   "\"rate\":%u,\"bits\":%d,\"leader\":\"%s\",\"error_us\":%d,\"received\":%u,\"recovered\":%u,\"lost\":%u,\"late\":%u,\"resyncs\":%u,"
+                   "\"volume\":%d,\"muted\":%d,\"sleep\":%d,\"heard_ms\":%.1f}\n",
                    audio_state_name(a.state), a.source, a.buffered_ms, a.target_ms, a.underruns,
-                   a.drift_drops + a.drift_repeats, (unsigned)a.sample_rate, a.bits, s.leader, s.error_us, s.received, s.recovered, s.lost, s.late, s.resyncs);
+                   a.drift_drops + a.drift_repeats, (unsigned)a.sample_rate, a.bits, s.leader, s.error_us, s.received, s.recovered, s.lost, s.late, s.resyncs, a.volume, a.muted, sleep_left_s(), group_delay_ms());
         } else if (!strcmp(what, "sent")) {   // speaker: how many packets with audio it was sent
             printf("%d\n", s_audio_to[atoi(rest) & 0xff]);
         } else if (!strcmp(what, "freeze")) {   // speaker, ms: the Wi-Fi to it stands still
@@ -681,6 +710,12 @@ int main(int argc, char **argv)
             int to = 0, ms = 0;
             sscanf(rest, "%d %d", &to, &ms);
             s_slow[to & 0xff] = ms * 1e3;
+        } else if (!strcmp(what, "coded")) {
+            s_takes_coded = atoi(rest);
+        } else if (!strcmp(what, "narrow")) {   // speaker, kbit/s: no more gets there
+            int to = 0, kbps = 0;
+            sscanf(rest, "%d %d", &to, &kbps);
+            s_narrow[to & 0xff] = kbps;
         } else if (!strcmp(what, "saved")) {
             for (char *c = s_nvs; *c; c++) putchar(*c == '\n' ? '|' : *c);
             putchar('\n');
@@ -698,6 +733,8 @@ int main(int argc, char **argv)
             };
             s_src.id = audio_stream_begin(&cfg);
             pthread_create(&th, NULL, source_thread, NULL);
+        } else if (!strcmp(what, "back")) {
+            pthread_create(&th, NULL, back_thread, NULL);
         } else if (!strcmp(what, "line")) {   // rate
             s_src_gen++;
             s_src.rate = atoi(rest);
@@ -737,6 +774,18 @@ int main(int argc, char **argv)
             s_cut = atoi(rest);
         } else if (!strcmp(what, "delay")) {
             s_delay_ms = atoi(rest);
+        } else if (!strcmp(what, "all")) {     // the group's volume
+            group_set_volume(atoi(rest));
+        } else if (!strcmp(what, "allmute")) {
+            group_set_mute(atoi(rest));
+        } else if (!strcmp(what, "limit")) {
+            audio_set_volume_limit(atoi(rest));
+        } else if (!strcmp(what, "channel")) {
+            audio_set_channel(atoi(rest));
+        } else if (!strcmp(what, "sleep")) {
+            sleep_set_s(atoi(rest));
+        } else if (!strcmp(what, "fade")) {
+            audio_set_fade(atof(rest));
         } else if (!strcmp(what, "volume")) {
             audio_set_volume(atoi(rest), false);
         } else if (!strcmp(what, "mute")) {

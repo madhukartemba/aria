@@ -147,6 +147,16 @@ int main(int argc, char **argv)
     screen_turn(back, turned);
     CHECK(pixels() > 100 && !wrong && memcmp(turned, s_out.col, sizeof(turned)), "turned round for a display mounted upside down (%d of %d pixels wrong)", wrong, pixels());
     CHECK(!memcmp(back, s_out.col, sizeof(back)), "turned twice it is the same again");
+    // New firmware, over whatever plays
+    s_state.updating = true;
+    for (int p = 0; p <= 100; p += 4) {
+        s_state.update_percent = p;
+        run(0.25);
+        if (p == 48) CHECK(s_out.on && s_out.contrast > 0x80 && pixels() > 300, "the progress of an update is shown brightly (%d pixels)", pixels());
+    }
+    run(1.5);
+    s_state.updating = false;
+    run(0.5);
     puts(s_failed ? "FAILED" : "all passed");
     if (s_file) fclose(s_file);
     return s_failed != 0;

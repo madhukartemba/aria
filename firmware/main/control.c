@@ -8,12 +8,16 @@
 #include "airplay.h"
 #include "airplay_rtp.h"
 #include "bluetooth.h"
+#if CONFIG_ARIA_BLUETOOTH
+#include "bt_codec.h"
+#endif
 #include "mic.h"
 #include "display.h"
 #include "dlna.h"
 #include "dlna_player.h"
 #include "eq.h"
 #include "group.h"
+#include "home.h"
 #include "linein.h"
 #include "link_test.h"
 #include "live.h"
@@ -31,6 +35,7 @@
 #include "freertos/task.h"
 #include "name.h"
 #include "net.h"
+#include "saved_groups.h"
 #include "senses.h"
 #include "sleep.h"
 #include "nvs_flash.h"
@@ -38,12 +43,14 @@
 #include "tcp_stream.h"
 #include "touch.h"
 #include "transport.h"
+#include "update.h"
 #include "usb_audio.h"
 
 static const char *TAG = "control";
 
 #define ASSET(sym) extern const uint8_t _binary_##sym##_start[], _binary_##sym##_end[]
 ASSET(index_html_gz);
+ASSET(all_html_gz);
 ASSET(manifest_json);
 #if CONFIG_ARIA_TOUCH
 ASSET(touch_html);
@@ -59,6 +66,7 @@ typedef struct {
 } asset_t;
 
 static const asset_t A_INDEX = {_binary_index_html_gz_start, _binary_index_html_gz_end, "text/html; charset=utf-8", false, true};
+static const asset_t A_ALL = {_binary_all_html_gz_start, _binary_all_html_gz_end, "text/html; charset=utf-8", false, true};
 static const asset_t A_MANIFEST = {_binary_manifest_json_start, _binary_manifest_json_end, "application/manifest+json", true, false};
 #if CONFIG_ARIA_TOUCH
 static const asset_t A_TOUCH = {_binary_touch_html_start, _binary_touch_html_end, "text/html; charset=utf-8", false, false};
@@ -67,12 +75,12 @@ static const asset_t A_SVG = {_binary_icon_svg_start, _binary_icon_svg_end, "ima
 static const asset_t A_180 = {_binary_icon_180_png_start, _binary_icon_180_png_end, "image/png", true, false};
 static const asset_t A_512 = {_binary_icon_512_png_start, _binary_icon_512_png_end, "image/png", true, false};
 
-static esp_err_t asset_get(httpd_req_t *req)
+static esp_err_t asset_send(httpd_req_t *req, const asset_t *a)
 {
-    const asset_t *a = req->user_ctx;
     // The assets change only with the firmware: a browser that has them gets "304".
-    char tag[20], have[24] = "";
-    snprintf(tag, sizeof(tag), "\"%.16s\"", esp_app_get_elf_sha256_str());
+    // At / there is one of two pages, hence the address of the asset.
+    char tag[32], have[32] = "";
+    snprintf(tag, sizeof(tag), "\"%.16s%x\"", esp_app_get_elf_sha256_str(), (unsigned)(uintptr_t)a->start);
     httpd_resp_set_hdr(req, "ETag", tag);
     httpd_req_get_hdr_value_str(req, "If-None-Match", have, sizeof(have));
     if (!strcmp(have, tag)) {
@@ -83,6 +91,36 @@ static esp_err_t asset_get(httpd_req_t *req)
     httpd_resp_set_type(req, a->type);
     httpd_resp_set_hdr(req, "Cache-Control", a->cache ? "max-age=86400" : "no-cache");
     return httpd_resp_send(req, (const char *)a->start, a->end - a->start);
+}
+
+static esp_err_t asset_get(httpd_req_t *req)
+{
+    return asset_send(req, req->user_ctx);
+}
+
+// There is one website for all speakers. A speaker's own name leads to it; its IP address shows it as well, for
+// devices that cannot find aria.local. Without a Wi-Fi network there is the setup instead.
+static esp_err_t root_get(httpd_req_t *req)
+{
+    char host[72] = "";
+    httpd_req_get_hdr_value_str(req, "Host", host, sizeof(host));
+    if (!net_is_connected() || !strncmp(host, "192.168.4.1", 11)) return asset_send(req, &A_INDEX);
+    if (strcasestr(host, ".local") && !home_is_shared_host(host)) {
+        httpd_resp_set_status(req, "302 Found");
+        httpd_resp_set_hdr(req, "Location", "http://" CONFIG_ARIA_HOSTNAME ".local/");
+        httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+        return httpd_resp_send(req, NULL, 0);
+    }
+    return asset_send(req, &A_ALL);
+}
+
+// The website sends new firmware to a speaker other than the one it came from: the browser asks first.
+static esp_err_t ota_options(httpd_req_t *req)
+{
+    httpd_resp_set_status(req, "204 No Content");
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Methods", "POST");
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Headers", "Content-Type");
+    return httpd_resp_send(req, NULL, 0);
 }
 
 // ---- helpers --------------------------------------------------------------------------
@@ -167,7 +205,48 @@ static void restart_task(void *arg)
 
 // ---- status ---------------------------------------------------------------------------
 
+static const char *CHANNELS[AUDIO_CHANNELS] = {"stereo", "left", "right", "mono"};
 static const char *JOIN_NAMES[] = {"idle", "trying", "ok", "failed"};
+
+// Of the music as it comes to the speaker; 0 = not known
+static unsigned source_kbps(const audio_stats_t *st)
+{
+#if CONFIG_ARIA_AIRPLAY
+    if (!strcmp(st->source, "airplay")) {
+        rtp_stats_t r;
+        rtp_get_stats(&r);
+        return (unsigned)(r.kbps + .5f);
+    }
+#endif
+#if CONFIG_ARIA_DLNA
+    if (!strcmp(st->source, "dlna")) return dlna_player_kbps();
+#endif
+#if CONFIG_ARIA_BLUETOOTH
+    if (!strcmp(st->source, "bluetooth")) return bt_codec_kbps();
+#endif
+    return !st->source[0] || !strcmp(st->source, "sync") ? 0 : st->sample_rate * st->bits * 2 / 1000;
+}
+
+// How long after it comes in it is heard, for sources for which that matters; 0 = not known. Others
+// are sent seconds ahead.
+static float source_delay_ms(const audio_stats_t *st)
+{
+#if CONFIG_ARIA_LINE_IN
+    const bool line = !strcmp(st->source, "linein");
+#else
+    const bool line = false;
+#endif
+    if (!strcmp(st->source, "phone")) return live_delay_ms();
+    if (!line && strcmp(st->source, "usb")) return 0;
+#if CONFIG_ARIA_SYNC
+    const float group = group_delay_ms();
+    if (group > 0) return group;
+#endif
+#if CONFIG_ARIA_LINE_IN
+    if (line) return linein_delay_ms();
+#endif
+    return st->sample_rate ? st->buffered_ms + 6 * 240 * 1000.0f / st->sample_rate : 0;   // and what the output has
+}
 
 static esp_err_t status_get(httpd_req_t *req)
 {
@@ -183,7 +262,7 @@ static esp_err_t status_get(httpd_req_t *req)
 #else
     const char *ap_client = "";
 #endif
-    enum { META = 128, META_JS = 2 * META + 8, STATUS_SIZE = 4096 };
+    enum { META = 128, META_JS = 2 * META + 8, STATUS_SIZE = 4352 };
     char *m = malloc(3 * META + 4 * META_JS + 2 * (2 * NAME_MAX_LEN + 8));
     char *json = malloc(STATUS_SIZE);
     if (!m || !json) {
@@ -229,19 +308,18 @@ static esp_err_t status_get(httpd_req_t *req)
 #if CONFIG_ARIA_SYNC
     group = group_count();
 #endif
+#if CONFIG_ARIA_SYNC
+    const int group_volume = group_get_volume();
+#else
+    const int group_volume = st.volume;
+#endif
     char live[320];
     live_json(live, sizeof(live));
     char linein[192] = "";
 #if CONFIG_ARIA_LINE_IN
     snprintf(linein, sizeof(linein), "\"linein\":{\"enabled\":%s,\"mix\":%s,\"state\":\"%s\",\"level_db\":%.1f,"
-#if CONFIG_ARIA_LOW_DELAY
-             "\"low\":%s,"
-#endif
              "\"delay_ms\":%.1f},",
              linein_enabled() ? "true" : "false", linein_mix() ? "true" : "false", linein_state(), linein_level(),
-#if CONFIG_ARIA_LOW_DELAY
-             group_low_delay() ? "true" : "false",
-#endif
              linein_delay_ms());
 #endif
 #if CONFIG_ARIA_OPTICAL
@@ -274,6 +352,8 @@ static esp_err_t status_get(httpd_req_t *req)
     int join_reason;
     net_join_t join = net_join_state(&join_reason);
 
+    char update[80];
+    update_short_json(update, sizeof(update));
     snprintf(json, STATUS_SIZE,
              "{\"name\":\"%s\",\"id\":\"%s\",\"state\":\"%s\",\"source\":\"%s\",\"volume\":%d,"
              "\"buffered_ms\":%lu,\"target_ms\":%lu,\"underruns\":%lu,"
@@ -284,16 +364,16 @@ static esp_err_t status_get(httpd_req_t *req)
              "\"dlna\":{\"state\":\"%s\",\"format\":\"%s\"},"
              "\"sync\":{\"leader\":\"%s\",\"error_us\":%ld,\"ppm\":%.2f,\"clock_error_us\":%lu,"
              "\"received\":%lu,\"recovered\":%lu,\"lost\":%lu,\"resyncs\":%lu},"
-             "\"group\":%d,\"delay_ms\":%d,"
+             "\"group\":%d,\"group_volume\":%d,\"delay_ms\":%d,\"volume_limit\":%d,\"channel\":\"%s\","
              "\"track\":{\"title\":\"%s\",\"artist\":\"%s\",\"album\":\"%s\"},"
-             "\"sample_rate\":%lu,\"bits\":%u,\"paused\":%s,\"muted\":%s,"
+             "\"sample_rate\":%lu,\"bits\":%u,\"kbps\":%u,\"heard_ms\":%.0f,\"paused\":%s,\"muted\":%s,"
              "\"ip\":\"%s\",\"ssid\":\"%s\",\"hostname\":\"%s\",\"setup_ap\":\"%s\","
              "\"join\":\"%s\",\"join_reason\":%d,\"rssi\":%d,\"uptime_s\":%lld,"
              "\"usb\":{\"enabled\":%s,\"state\":\"%s\",\"host\":\"%s\",\"lost\":%lu},"
              "\"live\":%s,%s%s%s\"sleep_s\":%d,\"chime\":%s,\"eq\":%s,\"display\":{\"present\":%s,\"brightness\":%d,\"turned\":%s},"
              "\"control\":{\"source\":\"%s\",\"playing\":%s,\"next\":%s,\"prev\":%s,\"seek\":%s,"
              "\"pos_ms\":%lu,\"dur_ms\":%lu},"
-             "\"free_internal\":%u,\"free_psram\":%u,\"version\":\"%s\"}",
+             "\"free_internal\":%u,\"free_psram\":%u,\"update\":%s,\"version\":\"%s\"}",
              name_js, name_id(), audio_state_name(st.state), st.source, st.volume,
              (unsigned long)st.buffered_ms, (unsigned long)st.target_ms,
              (unsigned long)st.underruns, (unsigned long)st.drift_drops,
@@ -305,9 +385,10 @@ static esp_err_t status_get(httpd_req_t *req)
              dlna, dlna_fmt,
              sy.leader, (long)sy.error_us, sy.ppm, (unsigned long)sy.clock_error_us,
              (unsigned long)sy.received, (unsigned long)sy.recovered, (unsigned long)sy.lost,
-             (unsigned long)sy.resyncs, group, output_delay_ms(),
+             (unsigned long)sy.resyncs, group, group_volume, output_delay_ms(),
+             audio_get_volume_limit(), CHANNELS[audio_get_channel()],
              title_js, artist_js, album_js,
-             (unsigned long)st.sample_rate, (unsigned)st.bits,
+             (unsigned long)st.sample_rate, (unsigned)st.bits, source_kbps(&st), source_delay_ms(&st),
              st.paused ? "true" : "false", st.muted ? "true" : "false",
              net_ip(), ssid_js, net_hostname(), net_setup_ap(),
              JOIN_NAMES[join], join_reason, net_rssi(), esp_timer_get_time() / 1000000,
@@ -319,7 +400,7 @@ static esp_err_t status_get(httpd_req_t *req)
              tr.prev ? "true" : "false", tr.seek ? "true" : "false",
              (unsigned long)tr.pos_ms, (unsigned long)tr.dur_ms,
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
-             (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM), update,
              esp_app_get_description()->version);
     esp_err_t err = send_json(req, json);
     free(m);
@@ -338,6 +419,33 @@ static esp_err_t volume_get(httpd_req_t *req)
     char out[32];
     snprintf(out, sizeof(out), "{\"volume\":%d}", audio_get_volume());
     return send_json(req, out);
+}
+
+// POST /api/limit?volume=10 to 100: it never gets louder than this.
+static esp_err_t limit_post(httpd_req_t *req)
+{
+    int limit = query_int(req, "volume", -1);
+    if (limit < AUDIO_LIMIT_MIN || limit > 100) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "volume=10 to 100");
+    audio_set_volume_limit(limit);
+    char out[40];
+    snprintf(out, sizeof(out), "{\"volume_limit\":%d}", audio_get_volume_limit());
+    return send_json(req, out);
+}
+
+// POST /api/channel?play=stereo, left, right or mono (audio_set_channel())
+static esp_err_t channel_post(httpd_req_t *req)
+{
+    char q[64], v[16];
+    if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK && httpd_query_key_value(q, "play", v, sizeof(v)) == ESP_OK) {
+        for (int i = 0; i < AUDIO_CHANNELS; i++) {
+            if (strcmp(v, CHANNELS[i])) continue;
+            audio_set_channel((audio_channel_t)i);
+            char out[32];
+            snprintf(out, sizeof(out), "{\"channel\":\"%s\"}", CHANNELS[i]);
+            return send_json(req, out);
+        }
+    }
+    return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "play=stereo, left, right or mono");
 }
 
 static esp_err_t mute_get(httpd_req_t *req)
@@ -455,10 +563,15 @@ static esp_err_t group_get(httpd_req_t *req)
     return err;
 }
 
-// POST /api/group?low=1: line-in with a low delay (group_set_low_delay()); the members stay as they are.
+// POST /api/group?low=1: line-in with a low delay (group_set_low_delay()); ?volume=0 to 100 and ?mute=1: of all
+// (group_set_volume()). The members stay as they are.
 static esp_err_t group_post(httpd_req_t *req)
 {
     int low = query_int(req, "low", -1);
+    const int volume = query_int(req, "volume", -1), mute = query_int(req, "mute", -1);
+    if (volume >= 0) group_set_volume(volume);
+    if (mute >= 0) group_set_mute(mute != 0);
+    if (volume >= 0 || mute >= 0) return group_get(req);
     if (low >= 0) {
         if (group_set_low_delay(low) != ESP_OK) {
             return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "This speaker cannot do that");
@@ -484,6 +597,48 @@ static esp_err_t i2s_get(httpd_req_t *req)
     char out[96];
     snprintf(out, sizeof(out), "bck=%d ws=%d dout=%d: %s\n", bck, ws, dout, esp_err_to_name(err));
     return httpd_resp_sendstr(req, out);
+}
+
+// ---- all speakers ---------------------------------------------------------------------
+
+// GET /api/speakers -> [{"id","name","address"}]: this one and the others on the network (home.h)
+static esp_err_t speakers_get(httpd_req_t *req)
+{
+    char *json = heap_caps_malloc(HOME_JSON_SIZE, MALLOC_CAP_SPIRAM);
+    if (!json) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no memory");
+    home_json(json, HOME_JSON_SIZE);
+    esp_err_t err = send_json(req, json);
+    free(json);
+    return err;
+}
+
+// GET /api/groups: the saved groups as text (saved_groups.h). POST a newer list; 409 and ours if ours counts.
+static esp_err_t groups_send(httpd_req_t *req, char *buf)
+{
+    saved_groups_get(buf, SAVED_GROUPS_SIZE);
+    httpd_resp_set_type(req, "text/plain; charset=utf-8");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    return httpd_resp_send(req, buf, HTTPD_RESP_USE_STRLEN);
+}
+
+static esp_err_t groups_handler(httpd_req_t *req)
+{
+    char *buf = heap_caps_malloc(SAVED_GROUPS_SIZE, MALLOC_CAP_SPIRAM);
+    if (!buf) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no memory");
+    esp_err_t set = ESP_OK, err;
+    if (req->method == HTTP_POST) {
+        set = read_body(req, buf, SAVED_GROUPS_SIZE) < 0 ? ESP_ERR_INVALID_ARG : saved_groups_set(buf);
+    }
+    if (set == ESP_ERR_INVALID_ARG) {
+        err = httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "This is not a list of groups, or it is too long");
+    } else if (set != ESP_OK && set != ESP_ERR_INVALID_VERSION) {
+        err = httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "The groups could not be saved");
+    } else {
+        if (set != ESP_OK) httpd_resp_set_status(req, "409 Conflict");
+        err = groups_send(req, buf);
+    }
+    free(buf);
+    return err;
 }
 
 // ---- name -----------------------------------------------------------------------------
@@ -812,6 +967,31 @@ static esp_err_t delay_post(httpd_req_t *req)
 }
 #endif
 
+// GET /api/update; POST /api/update?cmd=check, ?cmd=install (now, whatever plays) or ?auto=0|1
+static esp_err_t update_handler(httpd_req_t *req)
+{
+    if (req->method == HTTP_POST) {
+        char q[32], cmd[12] = "";
+        if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK) httpd_query_key_value(q, "cmd", cmd, sizeof(cmd));
+        const int on = query_int(req, "auto", -1);
+        if (on >= 0) {
+            update_set_auto(on != 0);
+        } else if (!strcmp(cmd, "check")) {
+            update_check();
+        } else if (!strcmp(cmd, "install")) {
+            if (update_install() == ESP_ERR_NOT_FOUND) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "There is nothing newer");
+        } else {
+            return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "cmd=check, cmd=install or auto=0|1");
+        }
+    }
+    char *json = malloc(UPDATE_JSON_SIZE);
+    if (!json) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no memory");
+    update_json(json, UPDATE_JSON_SIZE);
+    esp_err_t err = send_json(req, json);
+    free(json);
+    return err;
+}
+
 static esp_err_t reboot_post(httpd_req_t *req)
 {
     httpd_resp_sendstr(req, "restarting\n");
@@ -839,6 +1019,7 @@ static esp_err_t ota_post(httpd_req_t *req)
 
     static char buf[4096];
     int remaining = req->content_len;
+    update_show(0);
     while (remaining > 0) {
         int n = httpd_req_recv(req, buf, remaining < (int)sizeof(buf) ? remaining : (int)sizeof(buf));
         if (n == HTTPD_SOCK_ERR_TIMEOUT) {
@@ -846,13 +1027,17 @@ static esp_err_t ota_post(httpd_req_t *req)
         }
         if (n <= 0 || esp_ota_write(ota, buf, n) != ESP_OK) {
             esp_ota_abort(ota);
+            update_show(-1);
             return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "ota write failed");
         }
         remaining -= n;
+        update_show((int)(100 - 100LL * remaining / req->content_len));
     }
     if (esp_ota_end(ota) != ESP_OK || esp_ota_set_boot_partition(part) != ESP_OK) {
+        update_show(-1);
         return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "image invalid");
     }
+    update_try(part, "", false);
     httpd_resp_sendstr(req, "OTA ok, rebooting\n");
     xTaskCreate(restart_task, "restart", 2048, NULL, 5, NULL);
     return ESP_OK;
@@ -871,20 +1056,50 @@ static esp_err_t not_found(httpd_req_t *req, httpd_err_code_t code)
     return ESP_FAIL;
 }
 
+// The page for all speakers comes from one of them and talks to each. Browsers allow that only if the others say so:
+// for pages from this network, not from the internet.
+static bool is_home_origin(const char *origin)
+{
+    if (strncmp(origin, "http://", 7)) return false;
+    const char *host = origin + 7;
+    const size_t n = strcspn(host, ":/");
+    if (n > 6 && !strncmp(host + n - 6, ".local", 6)) return true;
+    unsigned a, b, c, d;
+    int len = 0;
+    if (sscanf(host, "%3u.%3u.%3u.%3u%n", &a, &b, &c, &d, &len) != 4 || (size_t)len != n) return false;
+    return a == 10 || (a == 172 && b >= 16 && b < 32) || (a == 192 && b == 168) || (a == 169 && b == 254);
+}
+
+static esp_err_t any_request(httpd_req_t *req)
+{
+    static char origin[80];   // sent with the answer; the server handles one request at a time
+    const httpd_uri_t *u = req->user_ctx;
+    if (httpd_req_get_hdr_value_str(req, "Origin", origin, sizeof(origin)) == ESP_OK && is_home_origin(origin)) {
+        httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", origin);
+        httpd_resp_set_hdr(req, "Vary", "Origin");
+    }
+    req->user_ctx = u->user_ctx;
+    return u->handler(req);
+}
+
 esp_err_t control_start(void)
 {
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.stack_size = 8192;
     cfg.recv_wait_timeout = 15;
-    cfg.max_uri_handlers = 40;
+    cfg.max_uri_handlers = 48;
     cfg.lru_purge_enable = true;   // phones open many sockets while probing a portal
     httpd_handle_t server;
     esp_err_t err = httpd_start(&server, &cfg);
     if (err != ESP_OK) {
         return err;
     }
-    const httpd_uri_t uris[] = {
-        {.uri = "/", .method = HTTP_GET, .handler = asset_get, .user_ctx = (void *)&A_INDEX},
+    static const httpd_uri_t uris[] = {
+        {.uri = "/", .method = HTTP_GET, .handler = root_get},
+        {.uri = "/speaker", .method = HTTP_GET, .handler = asset_get, .user_ctx = (void *)&A_INDEX},
+        {.uri = "/api/speakers", .method = HTTP_GET, .handler = speakers_get},
+        {.uri = "/api/groups", .method = HTTP_GET, .handler = groups_handler},
+        {.uri = "/api/groups", .method = HTTP_POST, .handler = groups_handler},
         {.uri = "/manifest.json", .method = HTTP_GET, .handler = asset_get, .user_ctx = (void *)&A_MANIFEST},
         {.uri = "/icon.svg", .method = HTTP_GET, .handler = asset_get, .user_ctx = (void *)&A_SVG},
         {.uri = "/icon-180.png", .method = HTTP_GET, .handler = asset_get, .user_ctx = (void *)&A_180},
@@ -924,6 +1139,7 @@ esp_err_t control_start(void)
         {.uri = "/api/eq", .method = HTTP_GET, .handler = eq_get},
         {.uri = "/api/eq", .method = HTTP_POST, .handler = eq_post},
 #if CONFIG_ARIA_SYNC
+        {.uri = "/api/channel", .method = HTTP_POST, .handler = channel_post},
         {.uri = "/api/group", .method = HTTP_GET, .handler = group_get},
         {.uri = "/api/group", .method = HTTP_POST, .handler = group_post},
         {.uri = "/api/delay", .method = HTTP_POST, .handler = delay_post},
@@ -931,12 +1147,19 @@ esp_err_t control_start(void)
 #if CONFIG_FREERTOS_USE_TRACE_FACILITY && CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS
         {.uri = "/api/tasks", .method = HTTP_GET, .handler = tasks_get},
 #endif
+        {.uri = "/api/limit", .method = HTTP_POST, .handler = limit_post},
+        {.uri = "/api/update", .method = HTTP_GET, .handler = update_handler},
+        {.uri = "/api/update", .method = HTTP_POST, .handler = update_handler},
         {.uri = "/api/reboot", .method = HTTP_POST, .handler = reboot_post},
         {.uri = "/api/reset", .method = HTTP_POST, .handler = reset_post},
         {.uri = "/ota", .method = HTTP_POST, .handler = ota_post},
+        {.uri = "/ota", .method = HTTP_OPTIONS, .handler = ota_options},
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) {
-        httpd_register_uri_handler(server, &uris[i]);
+        httpd_uri_t u = uris[i];
+        u.handler = any_request;
+        u.user_ctx = (void *)&uris[i];
+        ESP_ERROR_CHECK(httpd_register_uri_handler(server, &u));
     }
     link_test_register(server);
     httpd_register_err_handler(server, HTTPD_404_NOT_FOUND, not_found);
