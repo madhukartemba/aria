@@ -48,7 +48,7 @@ part "Base plate" {
   foot_pockets = hole(plate.bottom, at: feet, d: 8.4 mm, depth: sunk)
 
   // The owner's logo, traced from the board
-  let u = 2 mm
+  let u = 2.5 mm
   sketch logo_plan on plate.bottom at [0, 43.6 mm, 0] {
     letter_m = polygon([[-7.5 * u, 3 * u], [-5.5 * u, 3 * u], [-5.5 * u, 2 * u], [-4.5 * u, 2 * u], [-4.5 * u, 1 * u], [-2.5 * u, 1 * u], [-2.5 * u, 2 * u], [-1.5 * u, 2 * u], [-1.5 * u, 3 * u], [0.5 * u, 3 * u], [0.5 * u, -3 * u], [-1.5 * u, -3 * u], [-1.5 * u, 0], [-2.5 * u, 0], [-2.5 * u, -1 * u], [-4.5 * u, -1 * u], [-4.5 * u, 0], [-5.5 * u, 0], [-5.5 * u, -3 * u], [-7.5 * u, -3 * u]])
     letter_t = polygon([[1.5 * u, 3 * u], [7.5 * u, 3 * u], [7.5 * u, 2 * u], [5.5 * u, 2 * u], [5.5 * u, -3 * u], [3.5 * u, -3 * u], [3.5 * u, 2 * u], [1.5 * u, 2 * u]])

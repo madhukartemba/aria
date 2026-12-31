@@ -80,6 +80,9 @@ part "Top" {
   // The front ones end in a small crosspiece below the lid, which spreads the pull there
   sketch cross_plan on xy(15.4 mm) { crosses = repeat(rect(8 mm, 4.4 mm, center: [0, 23.6 mm]), at: [[-16.2 mm, 0], [13.75 mm, 0]]) }
   crosses = extrude(cross_plan, ceiling - 15.1 mm)
+  // The rear ones as well, behind the touch board
+  sketch rear_cross_plan on xy(15.4 mm) { rear_crosses = rect(8 mm, 4 mm, center: [-16.2 mm, 64 mm]) + rect(6 mm, 4 mm, center: [13.75 mm, 64 mm]) }
+  rear_crosses = extrude(rear_cross_plan, ceiling - 15.1 mm)
   // Two ribs from side wall to side wall keep the lid stiff in front of the touch board and behind it
   // why: the front one is lower at the right, over the DAC's own audio socket
   sketch rib_plan on xy(14.4 mm) { ribs = rect(85.5 mm, 1.4 mm, center: [-6.75 mm, 28 mm]) + rect(99 mm, 1.4 mm, center: [0, 66.5 mm]) }
@@ -242,17 +245,23 @@ part "Top" {
   sketch tab_slot_plan on xy(3.3 mm) { tab_slots = rect(8.4 mm + 2 * air, 1.4 mm, center: [-40.5 mm, -0.8 mm]) + rect(12.4 mm + 2 * air, 1.4 mm, center: [8 mm, -0.8 mm]) + rect(7 mm + 2 * air, 1.4 mm, center: [41.2 mm, -0.8 mm]) }
   tab_slots = cut(tab_slot_plan, depth: 2.2 mm)
 
-  // The wordmark, in the same thin lines as on the board
-  let k = 7 mm
-  let word_y = 14 mm
+  // The wordmark, in the board's lines but bolder
+  // why: the lid prints on its face, and the squashed first layer narrows the grooves by about 0.35. The user found them thin on a real print
+  // why: the user wants it to sit on the lid as on the S31 case's: the same share of the width, and the same shares free at the left, the right and the front
+  let k = 10.9 mm
+  let word_y = 20.9 mm
   sketch wordmark_plan on box.top {
-    first_a = stroke([[-2.18 * k, word_y - k / 2], [-1.72 * k, word_y + k / 2], [-1.26 * k, word_y - k / 2]], width: 0.14 * k)
-    r_bowl = stroke([-0.64 * k, word_y - k / 2], line([-0.64 * k, word_y + k / 2]), line([-0.27 * k, word_y + k / 2]), arc([-0.27 * k, word_y - 0.08 * k], through: [0.02 * k, word_y + 0.21 * k]), line([-0.64 * k, word_y - 0.08 * k]), width: 0.14 * k)
-    r_leg = stroke([[-0.28 * k, word_y - 0.08 * k], [0.04 * k, word_y - k / 2]], width: 0.14 * k)
-    letter_i = stroke([[0.64 * k, word_y - k / 2], [0.64 * k, word_y + k / 2]], width: 0.14 * k)
-    last_a = stroke([[1.26 * k, word_y - k / 2], [1.72 * k, word_y + k / 2], [2.18 * k, word_y - k / 2]], width: 0.14 * k)
+    first_a = stroke([[-2.18 * k, word_y - k / 2], [-1.72 * k, word_y + k / 2], [-1.26 * k, word_y - k / 2]], width: 0.18 * k)
+    r_bowl = stroke([-0.64 * k, word_y - k / 2], line([-0.64 * k, word_y + k / 2]), line([-0.27 * k, word_y + k / 2]), arc([-0.27 * k, word_y - 0.08 * k], through: [0.02 * k, word_y + 0.21 * k]), line([-0.64 * k, word_y - 0.08 * k]), width: 0.18 * k)
+    r_leg = stroke([[-0.28 * k, word_y - 0.08 * k], [0.04 * k, word_y - k / 2]], width: 0.18 * k)
+    letter_i = stroke([[0.64 * k, word_y - k / 2], [0.64 * k, word_y + k / 2]], width: 0.18 * k)
+    last_a = stroke([[1.26 * k, word_y - k / 2], [1.72 * k, word_y + k / 2], [2.18 * k, word_y - k / 2]], width: 0.18 * k)
   }
   wordmark = cut(wordmark_plan, depth: 0.4 mm)
+
+  // The lid is thicker below the wordmark, inside, which makes up for its grooves
+  sketch word_pad_plan on xy(ceiling - 0.6 mm) { word_pad_shape = rect(54 mm, 16 mm, center: [0, 20.4 mm], corner: 2 mm) }
+  word_pad = extrude(word_pad_plan, 0.6 mm + 0.3 mm)
 
   frame origin_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
   frame print_bed = place(box.top, at: [0, 0])

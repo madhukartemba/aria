@@ -63,7 +63,7 @@ The display's place and the lights are in the [test print for both cases](../../
 | Load | Result |
 | --- | --- |
 | Thumb (50 N) on the lid | bends 0.26 mm; would take 2.7 times the load |
-| Thumb (50 N) above the display | bends 0.18 mm; 2.2 times. Just within the limits of 0.2 mm and 2 times |
+| Thumb (50 N) above the display | bends 0.18 mm; 2.3 times. Just within the limits of 0.2 mm and 2 times |
 | 75 N above the display | bends 0.27 mm; 1.46 times. **Misses the limits** of 0.2 mm and 2 times; the display has 0.3 mm of play in height, so the glass should just not be squeezed |
 
 Calculated for the worst case: the front right screw, halfway between two feet, and most of the board and base carry nothing.
