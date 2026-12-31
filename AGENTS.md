@@ -153,6 +153,9 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 - What the DAC gets, after equalizer and volume, as S/PDIF on I2S1 (GPIO 17, and GPIO 40, the S3-PRO's orange LED): 128 bits per frame, so 32-bit slots at
   twice the rate. Same divider as I2S0, trims are copied, so both stay in step and `optical_write()` never waits. Off by default (NVS `device`/`optical`).
 - Eight buffers of 240 frames are ten S/PDIF blocks: when nothing plays they go round and round with silence, without the CPU, and receivers stay locked.
+- The buffers are in PSRAM (`big_buffers()`): 30 KB of internal RAM are never free with Bluetooth on, and it did not start. ESP-IDF's driver only knows internal RAM, so they are put into its own structures (`i2s_private.h`): look at
+  that again with a new ESP-IDF. Read back from the pin (2026-12-31, 44.1 and 96 kHz, with a group, headphones and writes to the flash memory): no wrong bit. It takes 8 % of core 1; with ten bands, a group whose sound is coded
+  *and* headphones as well, 5 % are left and the headphones get a gap now and then.
 - `optical_gaps` in `/status` must not grow while music plays. `test/spdif_test.c` checks the encoder on a PC.
 
 ### Equalizer (`eq.c`, `eq_dsp.c`)

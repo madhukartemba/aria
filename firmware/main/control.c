@@ -947,8 +947,10 @@ static esp_err_t optical_post(httpd_req_t *req)
 {
     int on = query_int(req, "on", -1);
     if (on < 0) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "on=0 or on=1");
-    if (optical_set_enabled(on != 0) != ESP_OK) {
-        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "The optical output does not start");
+    const esp_err_t err = optical_set_enabled(on != 0);
+    if (err != ESP_OK) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, err == ESP_ERR_NO_MEM ?
+                                   "The optical output does not start: too little memory is free" : "The optical output does not start");
     }
     return send_json(req, on ? "{\"enabled\":true}" : "{\"enabled\":false}");
 }

@@ -1,13 +1,15 @@
 #include "optical.h"
 
-#include <string.h>
+#include <stdlib.h>
 #include "driver/gpio.h"
 #include "driver/i2s_std.h"
+#include "esp_cache.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_rom_gpio.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "i2s_private.h"   // the driver's: see big_buffers()
 #include "nvs.h"
 #include "sdkconfig.h"
 #include "soc/gpio_sig_map.h"
@@ -34,8 +36,7 @@ static SemaphoreHandle_t s_mx;  // everything but the counter
 static i2s_chan_handle_t s_tx;  // NULL = off
 static uint32_t s_rate;
 static spdif_t *s_enc;
-static uint32_t *s_block;
-static void *volatile s_bufs[BUFFERS];
+static uint32_t *s_bufs[BUFFERS];   // the driver's, in PSRAM
 static volatile uint32_t s_played;   // buffers since the start
 static uint32_t s_next;              // to be written
 static volatile bool s_on;
@@ -44,18 +45,41 @@ static bool s_flowing;
 
 static bool IRAM_ATTR on_sent(i2s_chan_handle_t h, i2s_event_data_t *ev, void *ctx)
 {
-    uint32_t n = s_played;
-    if (n < BUFFERS) s_bufs[n] = ev->dma_buf;
-    s_played = n + 1;
+    s_played = s_played + 1;
     return false;
 }
 
 static void encode(uint32_t index, const int32_t *pcm)   // pcm NULL: silence
 {
+    uint32_t *out = s_bufs[index % BUFFERS];
     s_enc->frame = index * OPTICAL_FRAMES % 192;
     for (int i = 0; i < OPTICAL_FRAMES; i++) {
-        spdif_frame(s_enc, pcm ? pcm[2 * i] : 0, pcm ? pcm[2 * i + 1] : 0, s_block + 4 * i);
+        spdif_frame(s_enc, pcm ? pcm[2 * i] : 0, pcm ? pcm[2 * i + 1] : 0, out + 4 * i);
     }
+    esp_cache_msync(out, BUFFER_SIZE, ESP_CACHE_MSYNC_FLAG_DIR_C2M);   // the DMA reads the PSRAM, not the cache
+}
+
+// The driver takes its buffers from internal RAM only, and 30 KB are never free there with Bluetooth on. So it gets tiny ones, and these
+// are exchanged for ones in PSRAM, which the DMA can read as well. From then on they are the driver's: it frees them with the channel.
+static esp_err_t big_buffers(void)
+{
+    i2s_dma_t *dma = &s_tx->dma;
+    const gdma_transfer_config_t from_psram = {.max_data_burst_size = 32, .access_ext_mem = true};
+    esp_err_t err = gdma_config_transfer(dma->dma_chan, &from_psram);
+    for (int i = 0; i < BUFFERS && err == ESP_OK; i++) {
+        uint8_t *big = heap_caps_aligned_alloc(64, BUFFER_SIZE, MALLOC_CAP_SPIRAM);
+        if (!big) return ESP_ERR_NO_MEM;
+        free(dma->bufs[i]);
+        dma->bufs[i] = big;
+        dma->desc[i]->buf = big;
+        dma->desc[i]->size = dma->desc[i]->length = BUFFER_SIZE;
+#if SOC_CACHE_INTERNAL_MEM_VIA_L1CACHE
+        esp_cache_msync(dma->desc[i], sizeof(*dma->desc[i]), ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
+#endif
+        s_bufs[i] = (uint32_t *)big;
+    }
+    dma->buf_size = BUFFER_SIZE;
+    return err;
 }
 
 // Callers hold s_mx.
@@ -75,7 +99,7 @@ static esp_err_t start(void)
 {
     i2s_chan_config_t chan = I2S_CHANNEL_DEFAULT_CONFIG(OPTICAL_PORT, I2S_ROLE_MASTER);
     chan.dma_desc_num = BUFFERS;
-    chan.dma_frame_num = 2 * OPTICAL_FRAMES;
+    chan.dma_frame_num = 8;     // until big_buffers()
     esp_err_t err = i2s_new_channel(&chan, &s_tx, NULL);
     if (err != ESP_OK) {
         s_tx = NULL;
@@ -93,12 +117,9 @@ static esp_err_t start(void)
 #endif
     const i2s_event_callbacks_t cbs = {.on_sent = on_sent};
     if ((err = i2s_channel_init_std_mode(s_tx, &cfg)) == ESP_OK) err = i2s_channel_register_event_callback(s_tx, &cbs, NULL);
+    if (err == ESP_OK) err = big_buffers();
     spdif_init(s_enc, s_rate);
-    for (uint32_t i = 0; i < BUFFERS && err == ESP_OK; i++) {
-        size_t n;
-        encode(i, NULL);
-        err = i2s_channel_preload_data(s_tx, s_block, BUFFER_SIZE, &n);
-    }
+    for (uint32_t i = 0; i < BUFFERS && err == ESP_OK; i++) encode(i, NULL);
     gpio_set_drive_capability(CONFIG_ARIA_OPTICAL_GPIO, GPIO_DRIVE_CAP_3);
 #if CONFIG_ARIA_OPTICAL_GPIO2 >= 0
     gpio_set_direction(CONFIG_ARIA_OPTICAL_GPIO2, GPIO_MODE_OUTPUT);
@@ -125,8 +146,7 @@ static esp_err_t apply(void)
     esp_err_t err = ESP_OK;
     if (s_on) {
         if (!s_enc) s_enc = heap_caps_malloc(sizeof(*s_enc), MALLOC_CAP_INTERNAL);
-        if (!s_block) s_block = heap_caps_malloc(BUFFER_SIZE, MALLOC_CAP_INTERNAL);
-        err = s_enc && s_block ? start() : ESP_ERR_NO_MEM;
+        err = s_enc ? start() : ESP_ERR_NO_MEM;
         ESP_LOGI(TAG, "on, %lu Hz: %s", (unsigned long)s_rate, esp_err_to_name(err));
     }
     xSemaphoreGive(s_mx);
@@ -159,7 +179,7 @@ void optical_write(const int32_t *pcm)
 {
     if (!s_on || xSemaphoreTake(s_mx, 0) != pdTRUE) return;
     uint32_t played = s_played;
-    if (s_tx && played >= BUFFERS) {
+    if (s_tx) {
         int32_t ahead = (int32_t)(s_next - played);   // 0 = being played now
         if (ahead < 1) {                              // the first one after silence, or held up
             if (s_flowing) s_gaps++;
@@ -169,7 +189,6 @@ void optical_write(const int32_t *pcm)
         s_flowing = pcm != NULL;
         if (ahead < BUFFERS) {
             encode(s_next, pcm);
-            memcpy(s_bufs[s_next % BUFFERS], s_block, BUFFER_SIZE);
             s_next++;
         } else if (pcm) {
             s_gaps++;

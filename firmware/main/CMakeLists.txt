@@ -18,7 +18,7 @@ idf_component_register(
          "eq.c" "eq_dsp.c" "eq_biquad.S" "transport.c" "sleep.c" "sync.c" "sync_core.c" "group.c" "output_delay.c" "link_test.c" "link_codec.c" "stretch.c" "direct.c" "home.c" "home_core.c" "saved_groups.c" "update.c" "update_core.c"
          "airplay.c" "airplay_rtp.c" "dlna.c" "dlna_player.c"
     INCLUDE_DIRS "."
-    PRIV_REQUIRES esp_driver_i2s esp_driver_gpio esp_driver_i2c esp_lcd esp_driver_touch_sens esp_driver_pcnt esp_wifi esp_netif esp_event esp_hw_support esp_hal_clock
+    PRIV_REQUIRES esp_driver_i2s esp_mm esp_driver_gpio esp_driver_i2c esp_lcd esp_driver_touch_sens esp_driver_pcnt esp_wifi esp_netif esp_event esp_hw_support esp_hal_clock
                   nvs_flash esp_http_server app_update esp_app_format esp_timer lwip
                   mbedtls alac esp_http_client ${BOARD_REQUIRES}
     # AirPort Express RSA key (public knowledge, from shairport-sync); AirPlay 1
@@ -38,6 +38,10 @@ foreach(page index all)
 endforeach()
 
 set_source_files_properties("link_codec.c" "stretch.c" PROPERTIES COMPILE_OPTIONS "-O3;-ffast-math")
+
+# The optical output changes where the I2S driver has its buffers, see big_buffers() there.
+idf_component_get_property(I2S_DIR esp_driver_i2s COMPONENT_DIR)
+set_source_files_properties("optical.c" PROPERTIES INCLUDE_DIRECTORIES "${I2S_DIR}")
 
 # The ESP32's program (../radio), built by the way and packed into ours: bt_radio.c gives it to the ESP32.
 if(RADIO_IMG)
