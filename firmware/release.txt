@@ -1,6 +1,7 @@
 aria-firmware 1
-version 1.2.3
-image s3-pro 2314544 80e5c1ed5fb712f77c2131e6da8ce9c2093c7f383e271003f8a3c06422d885c1
-image s3-modules 2937008 56de1ceba3cd0e004a555f5de65887c94d23dc44298e02249e6a36d1cffa5185
-- Speakers find and install updates by themselves while Bluetooth is on
-sig ca4a6f004901e1470640c7edf6c4faaefa8923445032c3fde3022a69e5fb0cd3e959569eabe97da70e36ff613056bdfb5d4ba3d9d15e62a0d66c2e65a61c0421
+version 1.2.4
+image s3-pro 2316128 3a4e6213586441b399471c9d7e269dc55bac7d4c33f6a2bf040d4524d80b5569
+image s3-modules 2938608 59d9c1e5d6369e98db137065e7c68b01b045b072bdb81094f1c3bd4eaaa91530
+- No more gaps in Bluetooth headphones with the equalizer, the optical output and other speakers all playing along
+- Much more free memory, so features no longer get in each other's way while Bluetooth is on
+sig a61d045aa022c31a550be8cdb535c803c20afc04fc602bd9ec3ea74fb6189acc2b469acf13473004e23959161b2f74ff426227b82498ff657c11e659ae748ac7
