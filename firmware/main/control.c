@@ -1084,6 +1084,30 @@ static esp_err_t any_request(httpd_req_t *req)
     return u->handler(req);
 }
 
+static httpd_handle_t s_server;
+
+typedef struct {
+    void (*what)(void *);
+    void *arg;
+    TaskHandle_t from;
+} run_t;
+
+static void run_it(void *arg)
+{
+    run_t *r = arg;
+    const TaskHandle_t from = r->from;
+    r->what(r->arg);
+    xTaskNotifyGive(from);   // r is gone now
+}
+
+esp_err_t control_run(void (*what)(void *), void *arg)
+{
+    run_t r = {what, arg, xTaskGetCurrentTaskHandle()};
+    const esp_err_t err = httpd_queue_work(s_server, run_it, &r);
+    if (err == ESP_OK) ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    return err;
+}
+
 esp_err_t control_start(void)
 {
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
@@ -1096,6 +1120,7 @@ esp_err_t control_start(void)
     if (err != ESP_OK) {
         return err;
     }
+    s_server = server;
     static const httpd_uri_t uris[] = {
         {.uri = "/", .method = HTTP_GET, .handler = root_get},
         {.uri = "/speaker", .method = HTTP_GET, .handler = asset_get, .user_ctx = (void *)&A_INDEX},

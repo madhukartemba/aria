@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "audio.h"
+#include "control.h"
 #include "esp_app_desc.h"
 #include "esp_crt_bundle.h"
 #include "esp_heap_caps.h"
@@ -16,6 +17,7 @@
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "home.h"
@@ -45,6 +47,7 @@ static const char *const STATES[] = {"idle", "checking", "loading", "restarting"
 typedef enum { JOB_CHECK, JOB_AUTO, JOB_INSTALL } job_t;
 
 static SemaphoreHandle_t s_mx;            // for what follows
+static TaskHandle_t s_task;
 static update_release_t *s_rel;           // the newest release; version "" = not known yet
 static update_habits_t s_habits;
 static state_t s_state;
@@ -242,8 +245,16 @@ static bool signature_ok(const char *text, const update_release_t *r)
     return st == PSA_SUCCESS;
 }
 
+static void save_seen(void *arg)
+{
+    nvs_set_str(s_nvs, "seen", s_seen);
+    nvs_set_i64(s_nvs, "seen_at", s_seen_at);
+    nvs_commit(s_nvs);
+}
+
 static bool look(void)
 {
+    bool first = false;
     char *text = malloc(UPDATE_TEXT_MAX);
     update_release_t *r = malloc(sizeof(*r));
     const char *error = "no memory";
@@ -261,11 +272,10 @@ static bool look(void)
         if (s_epoch && newer() && strcmp(s_seen, r->version)) {
             strcpy(s_seen, r->version);
             s_seen_at = s_epoch + uptime();
-            nvs_set_str(s_nvs, "seen", s_seen);
-            nvs_set_i64(s_nvs, "seen_at", s_seen_at);
-            nvs_commit(s_nvs);
+            first = true;
         }
         xSemaphoreGive(s_mx);
+        if (first) control_run(save_seen, NULL);
         s_checked_at = uptime();
         ESP_LOGI(TAG, "newest is %s, this is %s", r->version, version());
     }
@@ -345,13 +355,66 @@ static bool busy(void) { return s_sound_at && uptime() - s_sound_at < SOUND_S; }
 
 // ---- installing ---------------------------------------------------------------------------
 
+// What touches the flash memory: control_run() has the web server's task do it
+typedef struct {
+    const esp_partition_t *part;
+    const update_release_t *r;
+    bool by_itself;
+    esp_ota_handle_t ota;
+    const void *data;
+    size_t n;
+    esp_err_t err;
+} flash_t;
+
+static void flash_begin(void *arg)
+{
+    flash_t *f = arg;
+    f->err = esp_ota_begin(f->part, OTA_WITH_SEQUENTIAL_WRITES, &f->ota);
+}
+
+static void flash_write(void *arg)
+{
+    flash_t *f = arg;
+    f->err = esp_ota_write(f->ota, f->data, f->n);
+}
+
+static void flash_end(void *arg)
+{
+    flash_t *f = arg;
+    f->err = esp_ota_end(f->ota);
+}
+
+static void flash_boot(void *arg)
+{
+    flash_t *f = arg;
+    update_try(f->part, f->r->version, f->by_itself);
+    f->err = esp_ota_set_boot_partition(f->part);
+    if (f->err == ESP_OK) return;
+    nvs_set_u8(s_nvs, "trial", 0);
+    nvs_commit(s_nvs);
+}
+
+static esp_err_t flash_do(void (*what)(void *), flash_t *f)
+{
+    const esp_err_t err = control_run(what, f);
+    return err == ESP_OK ? f->err : err;
+}
+
+static void pause_music(void *arg)
+{
+    char err[64];
+    transport_command(TRANSPORT_PLAYPAUSE, 0, err, sizeof(err));
+}
+
+static void restart(void *arg) { esp_restart(); }
+
 static const char *load(const esp_partition_t *part, const update_release_t *r, bool by_itself)
 {
     char url[160];
     snprintf(url, sizeof(url), CONFIG_ARIA_UPDATE_IMAGE, r->version, CONFIG_ARIA_BOARD);
     if (r->size > part->size) return "too big";
-    esp_ota_handle_t ota;
-    if (esp_ota_begin(part, OTA_WITH_SEQUENTIAL_WRITES, &ota) != ESP_OK) return "the image cannot be written";
+    flash_t f = {.part = part};
+    if (flash_do(flash_begin, &f) != ESP_OK) return "the image cannot be written";
 
     const char *error = NULL;
     uint32_t have = 0;
@@ -366,7 +429,9 @@ static const char *load(const esp_partition_t *part, const update_release_t *r, 
             const uint32_t left = r->size - have;
             int n = esp_http_client_read(c, buf, left < BUF_SIZE ? left : BUF_SIZE);
             if (n <= 0) break;
-            if (psa_hash_update(&hash, (uint8_t *)buf, n) != PSA_SUCCESS || esp_ota_write(ota, buf, n) != ESP_OK) error = "the image cannot be written";
+            f.data = buf;
+            f.n = n;
+            if (psa_hash_update(&hash, (uint8_t *)buf, n) != PSA_SUCCESS || flash_do(flash_write, &f) != ESP_OK) error = "the image cannot be written";
             if (by_itself && playing()) error = "music has started, so it waits";
             have += n;
             s_progress = (int)(have * 100ULL / r->size);
@@ -387,10 +452,10 @@ static const char *load(const esp_partition_t *part, const update_release_t *r, 
     psa_hash_abort(&hash);
     free(buf);
     if (error) {
-        esp_ota_abort(ota);
+        esp_ota_abort(f.ota);
         return error;
     }
-    return esp_ota_end(ota) == ESP_OK ? NULL : "the download is damaged";
+    return flash_do(flash_end, &f) == ESP_OK ? NULL : "the download is damaged";
 }
 
 static void install(bool by_itself)
@@ -404,18 +469,13 @@ static void install(bool by_itself)
     if (!by_itself) s_shown = 0;
     const esp_partition_t *part = esp_ota_get_next_update_partition(NULL);
     transport_t tr;
-    char err[64];
     transport_get(&tr);
-    if (tr.playing) transport_command(TRANSPORT_PLAYPAUSE, 0, err, sizeof(err));   // writing the flash memory makes it stutter
+    if (tr.playing) control_run(pause_music, NULL);   // writing the flash memory makes it stutter
     ESP_LOGI(TAG, "installing %s", r->version);
     const char *error = load(part, r, by_itself);
     if (!error) {
-        update_try(part, r->version, by_itself);
-        if (esp_ota_set_boot_partition(part) != ESP_OK) {
-            nvs_set_u8(s_nvs, "trial", 0);
-            nvs_commit(s_nvs);
-            error = "the download is damaged";
-        }
+        flash_t f = {.part = part, .r = r, .by_itself = by_itself};
+        if (flash_do(flash_boot, &f) != ESP_OK) error = "the download is damaged";
     }
     free(r);
     if (error) {
@@ -425,7 +485,7 @@ static void install(bool by_itself)
     }
     set_state(ST_RESTARTING, "");
     vTaskDelay(pdMS_TO_TICKS(1500));   // the pages see it
-    esp_restart();
+    control_run(restart, NULL);
 }
 
 // ---- when ---------------------------------------------------------------------------------
@@ -433,10 +493,8 @@ static void install(bool by_itself)
 static int hour_now(void) { return s_epoch ? (int)((s_epoch + uptime()) / 3600 % 24) : -1; }
 static int64_t known_s(void) { return s_epoch && s_seen_at ? s_epoch + uptime() - s_seen_at : 0; }
 
-// Writes the flash memory: its stack must be in internal RAM
-static void job_task(void *arg)
+static void do_job(job_t job)
 {
-    const job_t job = (job_t)(intptr_t)arg;
     static const char *const WAITS[] = {"", "plays", "turn", "failed"};
     if (job == JOB_CHECK) {
         look();
@@ -450,7 +508,16 @@ static void job_task(void *arg)
     }
     ESP_LOGI(TAG, "%u bytes of stack left", (unsigned)uxTaskGetStackHighWaterMark(NULL));
     s_busy = false;
-    vTaskDelete(NULL);
+}
+
+// Always there, with its stack in PSRAM: a new one needed 8 KB of internal RAM in one piece, which are not there with Bluetooth on, and
+// such a speaker never found an update (2026-12-31). So nothing in it may read or write the flash memory itself, NVS included.
+static void job_task(void *arg)
+{
+    uint32_t job;
+    while (true) {
+        if (xTaskNotifyWait(0, UINT32_MAX, &job, portMAX_DELAY) == pdTRUE) do_job((job_t)job);
+    }
 }
 
 static bool start_job(job_t job)
@@ -462,10 +529,8 @@ static bool start_job(job_t job)
     portEXIT_CRITICAL(&mux);
     if (!mine) return false;
     s_state = job == JOB_INSTALL ? ST_LOADING : job == JOB_CHECK ? ST_CHECKING : ST_IDLE;
-    if (xTaskCreate(job_task, "update", 8192, (void *)(intptr_t)job, 3, NULL) == pdPASS) return true;
-    s_state = ST_IDLE;
-    s_busy = false;
-    return false;
+    xTaskNotify(s_task, job, eSetValueWithOverwrite);
+    return true;
 }
 
 static void learn(void)
@@ -519,7 +584,8 @@ esp_err_t update_start(void)
 {
     s_mx = xSemaphoreCreateMutex();
     s_rel = calloc(1, sizeof(*s_rel));
-    if (!s_nvs || !s_mx || !s_rel) return ESP_ERR_NO_MEM;
+    if (!s_nvs || !s_mx || !s_rel ||
+        xTaskCreatePinnedToCoreWithCaps(job_task, "update", 8192, NULL, 3, &s_task, tskNO_AFFINITY, MALLOC_CAP_SPIRAM) != pdPASS) return ESP_ERR_NO_MEM;
     size_t n = sizeof(s_habits);
     if (nvs_get_blob(s_nvs, "habits", &s_habits, &n) != ESP_OK || n != sizeof(s_habits)) memset(&s_habits, 0, sizeof(s_habits));
     get_str("seen", s_seen, sizeof(s_seen));

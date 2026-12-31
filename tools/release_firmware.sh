@@ -38,6 +38,7 @@ gcc -O2 -Wall -Wextra -Ifirmware/main -o "$TMP/test" firmware/test/update_test.c
 
 step "Building"
 command -v idf.py >/dev/null || . "${IDF_PATH:-$HOME/esp/esp-idf}/export.sh" >/dev/null
+export IDF_CCACHE_ENABLE=1   # from scratch all the same, but what has not changed is not compiled again
 rm -rf firmware/build-release firmware/sdkconfig.release && mkdir -p "$OUT"
 IMAGES=() SUMS=()
 build() {   # CONFIG_ARIA_BOARD, more arguments for idf.py

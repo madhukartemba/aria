@@ -352,7 +352,7 @@ group the others get the audio already faded (`fade()` in `group.c`); if another
     "compressed for Kitchen" is a member with `coded`: its Wi-Fi is weak right now.
   - Status answers are of different ages. Two speakers that follow or lead each other are one group in which the lead has just changed (`together()`, `leaderOf()`).
 - `update.c`, `update_core.c`: new firmware from the internet, by itself or with "Update now": [docs/firmware-release.md](docs/firmware-release.md) has the rules. The download
-  runs in a task of its own with its stack in internal RAM, since it writes the flash memory; TLS takes its 40 KB from PSRAM. `update` in `/status` is what lists
+  runs in a task of its own with its stack in PSRAM, since 8 KB of internal RAM in one piece are not there with Bluetooth on; what touches the flash memory `control_run()` hands to the web server's task, whose stack is in internal RAM. TLS takes its 40 KB from PSRAM. `update` in `/status` is what lists
   need, `/api/update` has the rest. The card for all speakers is `drawNews()` in `all.html` and `ui/firmware_card.dart` in the app: the same words in both.
 - `saved_groups.c`: the list of saved groups, the same on every speaker. Speakers do not talk to each other about it: the page and the app read all lists, take the newest
   (highest `rev`, then the greater text) and write it to those that are behind.
