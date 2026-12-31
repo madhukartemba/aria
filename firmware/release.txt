@@ -1,9 +1,7 @@
 aria-firmware 1
-version 1.2.1
-image s3-pro 2314352 c5585250c1b8b60f2e2f3f8d103129e5f26c9492d973372513b67bfdc35a5960
-image s3-modules 2936800 ac1fbf6b1aadd520715d0c7b1070b2011bc738a2fa0dc5b73e5423516596591e
-- AirPlay from a Mac no longer makes the speaker hang while Bluetooth is on
-- Fewer dropouts on Bluetooth headphones with the equalizer and other speakers playing along
-- Music above 48 kHz plays on Bluetooth headphones, at half its rate
-- The equalizer needs a third less computing time
-sig 1031639e76499f2edb858d349d15851cb79ac1b86d775514ef0660a3f1373760694f5b183bc95911d7bc4b950871120663d6feb1c2011a3b2af72723ff98cea0
+version 1.2.2
+image s3-pro 2313728 becf99fd71af9acc55541a0d0a18e0a043b5a0e9a4baceff72adb24dc37509da
+image s3-modules 2936144 091a11d03e2bf3f3600d765ab3456ec2b9098c56b31c4e63350a722fa938ca3a
+- The optical output now works while Bluetooth is on
+- A clearer message when too little memory is free
+sig c230e9e2d223caa3d7d123cc6704e1c092554266186e44aa6fcbe2ba5373c919de433fb1107bda1bb16b191ef37652d8d0753f29b34c916471d73a3dc0ac5a69
