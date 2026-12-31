@@ -13,6 +13,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "lwip/sockets.h"
@@ -45,6 +46,7 @@ static volatile bool s_running, s_stop;
 static rtp_params_t s_p;
 static int s_audio_fd = -1, s_ctrl_fd = -1, s_timing_fd = -1;
 static esp_aes_context s_aes;
+static TaskHandle_t s_task;
 static alac_wrap_t *s_alac;
 static uint32_t s_frames_per_packet;
 
@@ -333,7 +335,7 @@ static void rtp_task(void *arg)
     close(s_timing_fd);
     s_audio_fd = s_ctrl_fd = s_timing_fd = -1;
     xSemaphoreGive(s_done);
-    vTaskDelete(NULL);
+    vTaskSuspend(NULL);   // rtp_stop() deletes it
 }
 
 static void free_buffers(void)
@@ -404,8 +406,17 @@ esp_err_t rtp_start(const rtp_params_t *p, uint16_t *audio_port, uint16_t *contr
     }
 
     s_stop = false;
+    // Its stack was in internal RAM once: with Bluetooth on there were not always 6 KB in one piece, and without the task nobody
+    // took the packets, until Wi-Fi had no buffers left and rtp_stop() waited for ever (2026-12-31).
+    if (xTaskCreatePinnedToCoreWithCaps(rtp_task, "airplay_rtp", 6144, NULL, 14, &s_task, 0, MALLOC_CAP_SPIRAM) != pdPASS) {
+        ESP_LOGE(TAG, "no memory");
+        close(s_audio_fd);
+        close(s_ctrl_fd);
+        close(s_timing_fd);
+        free_buffers();
+        return ESP_ERR_NO_MEM;
+    }
     s_running = true;
-    xTaskCreatePinnedToCore(rtp_task, "airplay_rtp", 6144, NULL, 14, NULL, 0);
     ESP_LOGI(TAG, "listening: audio %u control %u timing %u (%s, %s)", *audio_port, *control_port,
              *timing_port, p->codec == RTP_CODEC_ALAC ? "ALAC" : "L16",
              p->encrypted ? "encrypted" : "clear");
@@ -445,6 +456,8 @@ void rtp_stop(void)
     }
     s_stop = true;
     xSemaphoreTake(s_done, portMAX_DELAY);   // task has closed its sockets
+    vTaskDeleteWithCaps(s_task);
+    s_task = NULL;
     s_running = false;
 
     xSemaphoreTake(s_lock, portMAX_DELAY);

@@ -515,8 +515,8 @@ void bt_send_tick(void)
 esp_err_t bt_send_up(void)
 {
     if (!s_feed.ring) {
-        int32_t *ring = heap_caps_malloc(FEED_FRAMES * 8, MALLOC_CAP_SPIRAM);
-        float *table = heap_caps_malloc(FEED_TABLE * sizeof(float), MALLOC_CAP_SPIRAM);
+        int16_t *ring = heap_caps_malloc(FEED_FRAMES * 4, MALLOC_CAP_SPIRAM);
+        int16_t *table = heap_caps_aligned_alloc(16, FEED_TABLE * sizeof(*table), MALLOC_CAP_SPIRAM);
         if (!ring || !table) {
             heap_caps_free(ring);
             heap_caps_free(table);
@@ -602,6 +602,11 @@ void bt_send_volume(int volume)
 bool bt_send_connectable(void)
 {
     return s_link == NONE && s_saved_n;
+}
+
+bool bt_send_connected(void)
+{
+    return s_link == CONNECTED;
 }
 
 const char *bt_send_state(void)

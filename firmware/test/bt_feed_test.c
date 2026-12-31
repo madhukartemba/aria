@@ -7,8 +7,7 @@
 static int s_failed;
 #define CHECK(cond, ...) do { int ok_ = (cond); printf("%s  ", ok_ ? "ok  " : "FAIL"); printf(__VA_ARGS__); printf("\n"); s_failed += !ok_; } while (0)
 
-static int32_t s_ring[FEED_FRAMES * 2];
-static float s_table[FEED_TABLE];
+static int16_t s_ring[FEED_FRAMES * 2], s_table[FEED_TABLE];
 static feed_t f;
 static double s_low, s_high;    // ppm, the first 20 s left out
 static int16_t *s_out;

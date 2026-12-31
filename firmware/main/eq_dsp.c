@@ -408,52 +408,66 @@ static void ramp_step(eq_state_t *s, int frames)
     s->pre_cur = lerp(s->pre_from, s->plan.preamp, s->ramp_pos, s->ramp_len);
 }
 
-// Low 32 bits of hi:lo >> shift, 0 < shift < 32.
-static inline __attribute__((always_inline)) int32_t shift_down(int32_t hi, uint32_t lo, int shift)
-{
-#ifdef __XTENSA__
-    int32_t r;
-    // SAR needs no clobber (GCC has no name for it): GCC sets it anew for each shift too.
-    __asm__("ssr %3\n\tsrc %0, %1, %2" : "=a"(r) : "a"(hi), "a"(lo), "a"(shift));
-    return r;
-#else
-    return (int32_t)((uint32_t)hi << (32 - shift) | lo >> shift);
-#endif
-}
+// What the inner loop works with
+typedef struct {
+    int32_t c[5], x1, x2, y1, y2;
+    uint32_t e1, e2;                       // errors, < 2^27
+    int32_t shift;
+} eq_loop_t;
 
-// The hot spot, up to 20 x 96000 samples a second: written for the ESP32-S3, where the
-// compiler's general 64-bit shift and comparison would nearly double its cost.
-static void IRAM_ATTR __attribute__((optimize("O3"), noinline))
-biquad(eq_state_t *s, int band, int ch, int32_t *x, int n)
+#define LOW 3
+#define HI(a, b) ((int32_t)(((int64_t)(a) * (b)) >> 32))
+#define LO(a, b) (((uint32_t)(a) * (uint32_t)(b)) >> LOW)
+
+// The hot spot, up to 20 x 96000 samples a second, for chips with neither 64-bit sums nor a carry: the upper and the lower halves of
+// the products are added apart. The lower ones without their last three bits, so that they fit into 32 bits together: what that
+// leaves out is less than 2^-10 of the last bit. The ESP32-S3 has its own version in eq_biquad.S: change them together.
+static void IRAM_ATTR loop_c(eq_loop_t *b, int32_t *x, int n)
 {
-    const eq_fix_t *f = &s->cur[band];
-    const int32_t b0 = f->c[0], b1 = f->c[1], b2 = f->c[2], a1 = f->c[3], a2 = f->c[4];
-    const int shift = f->shift;
-    const uint32_t mask = (1u << shift) - 1, half = 1u << (shift - 1);
-    int32_t x1 = s->h[band][ch].x1, x2 = s->h[band][ch].x2;
-    int32_t y1 = s->h[band][ch].y1, y2 = s->h[band][ch].y2;
-    int32_t e1 = s->h[band][ch].e1, e2 = s->h[band][ch].e2;   // < 2^30
-    for (x += ch; n; n--, x += 2) {
-        int32_t in = *x;
-        int64_t acc = (int64_t)b0 * in + (int64_t)b1 * x1 + (int64_t)b2 * x2 +
-                      (int64_t)a1 * y1 + (int64_t)a2 * y2 + (int32_t)(2 * (uint32_t)e1 - (uint32_t)e2);
-        int32_t hi = (int32_t)(acc >> 32);
-        int32_t out = shift_down(hi, (uint32_t)acc, shift);
-        e2 = e1;
-        e1 = (int32_t)((uint32_t)acc & mask);
+    const int down = b->shift - LOW, up = 32 - b->shift;
+    const uint32_t mask = (1u << b->shift) - 1, rest = (1u << down) - 1, half = 1u << (b->shift - 1);
+    for (; n; n--, x += 2) {
+        const int32_t in = *x;
+        // 2^29 more here and 1 less in hi, the same: 2 e1 - e2 may be negative. Up to 2^28 + 6 x 2^29, which fits.
+        const uint32_t lo = 2 * b->e1 - b->e2 + (1u << (32 - LOW)) + LO(b->c[0], in) + LO(b->c[1], b->x1) + LO(b->c[2], b->x2) +
+                            LO(b->c[3], b->y1) + LO(b->c[4], b->y2);
+        const int32_t hi = (int32_t)((uint32_t)HI(b->c[0], in) + HI(b->c[1], b->x1) + HI(b->c[2], b->x2) + HI(b->c[3], b->y1) +
+                                     HI(b->c[4], b->y2) - 1 + (lo >> (32 - LOW)));
+        int32_t out = (int32_t)(((uint32_t)hi << up) + (lo << LOW >> b->shift));
         if (__builtin_expect((uint32_t)hi + half > mask, 0)) out = hi < 0 ? INT32_MIN : INT32_MAX;
-        x2 = x1;
-        x1 = in;
-        y2 = y1;
-        y1 = out;
+        b->e2 = b->e1;
+        b->e1 = lo & rest;
+        b->x2 = b->x1;
+        b->x1 = in;
+        b->y2 = b->y1;
+        b->y1 = out;
         *x = out;
     }
-    s->h[band][ch].x1 = x1;
-    s->h[band][ch].x2 = x2;
-    s->h[band][ch].y1 = y1;
-    s->h[band][ch].y2 = y2;
-    s->h[band][ch].e1 = e1;
-    s->h[band][ch].e2 = e2;
+}
+
+#ifdef __XTENSA__
+void eq_biquad_s3(eq_loop_t *b, int32_t *x, int pairs);
+#endif
+
+static void IRAM_ATTR biquad(eq_state_t *s, int band, int ch, int32_t *x, int n)
+{
+    const eq_fix_t *f = &s->cur[band];
+    eq_loop_t b = {.x1 = s->h[band][ch].x1, .x2 = s->h[band][ch].x2, .y1 = s->h[band][ch].y1, .y2 = s->h[band][ch].y2,
+                   .e1 = s->h[band][ch].e1, .e2 = s->h[band][ch].e2, .shift = f->shift};
+    memcpy(b.c, f->c, sizeof(b.c));
+    x += ch;
+#ifdef __XTENSA__
+    if (n > 1) eq_biquad_s3(&b, x, n / 2);
+    x += 2 * (n & ~1);
+    n &= 1;
+#endif
+    loop_c(&b, x, n);
+    s->h[band][ch].x1 = b.x1;
+    s->h[band][ch].x2 = b.x2;
+    s->h[band][ch].y1 = b.y1;
+    s->h[band][ch].y2 = b.y2;
+    s->h[band][ch].e1 = b.e1;
+    s->h[band][ch].e2 = b.e2;
 }
 
 // A band that is off tracks the signal, so it starts from the right history.

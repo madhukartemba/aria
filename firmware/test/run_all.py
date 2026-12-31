@@ -45,6 +45,7 @@ TESTS = {
     "brightness": c("ambient_test"),
     "noise": c("noise_test"),
     "bluetooth feed": c("bt_feed_test"),
+    "half the rate": c("halve_test"),
     "bluetooth (S31)": py(HERE / "bluetooth_test.py"),
     "bluetooth (ESP32)": py(HERE / "bluetooth_test.py", "--radio"),
     "radio": py(HERE / "radio_test.py"),

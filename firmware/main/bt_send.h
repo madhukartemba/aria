@@ -30,6 +30,7 @@ bool bt_send_remembers(const uint8_t *addr);
 void bt_send_forget(void);
 bool bt_send_connectable(void);       // headphones call by themselves when they are switched on
 const char *bt_send_state(void);
+bool bt_send_connected(void);
 int bt_send_delay_ms(void);
 uint32_t bt_send_gaps(void);
 

@@ -15,7 +15,7 @@ endif()
 
 idf_component_register(
     SRCS "main.c" "audio.c" "tcp_stream.c" "live.c" "live_core.c" "net.c" "control.c" "leds.c" "display.c" "leds_rgb.c" "i2c_bus.c" "senses.c" "bluetooth.c" "bt_codec.c" "bt_send.c" "bt_radio.c" "radio_flash.c" "mic.c" "touch.c" "touch_row.c" "touch_gesture.c" "controls.c" "knob.c" "screen/screen.c" "screen/spectrum.c" "name.c" "captive.c" "usb_audio.c" "linein.c" "optical.c"
-         "eq.c" "eq_dsp.c" "transport.c" "sleep.c" "sync.c" "sync_core.c" "group.c" "output_delay.c" "link_test.c" "link_codec.c" "stretch.c" "direct.c" "home.c" "home_core.c" "saved_groups.c" "update.c" "update_core.c"
+         "eq.c" "eq_dsp.c" "eq_biquad.S" "transport.c" "sleep.c" "sync.c" "sync_core.c" "group.c" "output_delay.c" "link_test.c" "link_codec.c" "stretch.c" "direct.c" "home.c" "home_core.c" "saved_groups.c" "update.c" "update_core.c"
          "airplay.c" "airplay_rtp.c" "dlna.c" "dlna_player.c"
     INCLUDE_DIRS "."
     PRIV_REQUIRES esp_driver_i2s esp_driver_gpio esp_driver_i2c esp_lcd esp_driver_touch_sens esp_driver_pcnt esp_wifi esp_netif esp_event esp_hw_support esp_hal_clock

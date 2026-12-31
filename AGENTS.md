@@ -24,6 +24,7 @@ real network or anything else personal.
 | `firmware/test/run_all.py` | Runs all the tests on a PC, several at a time: a minute and a half. Names as arguments choose some |
 | `firmware/test/bluetooth_test.py`, `.c`, `bluetooth_sim.h` | Runs the real `bluetooth.c`, `bt_send.c` and `bt_codec.c` with made-up phones, headphones and a made-up Bluetooth stack, in made-up time, also with everything pressed in any order. `--radio`: with the ESP32 of `hardware/s3-modules` as the radio, which also crashes, is missing or gets a new program. Run both after any change to these files. Cannot say anything about radio, codecs or how it sounds |
 | `firmware/test/ambient_test.c`, `noise_test.c`, `knob_test.c`, `bt_feed_test.c` | PC tests of what `ambient.h` learns, of the volume that follows the noise (`noise.h`), of the knob (`knob_turn.h`) and of the change of rate for headphones (`bt_feed.h`) |
+| `firmware/test/halve_test.c` | PC test of the filter that halves the rate of 88.2 and 96 kHz music (`halve.h`) |
 | `firmware/radio/` | Program of the ESP32 on `hardware/s3-modules/`: only Espressif's Bluetooth controller behind a UART. Built and packed (`pack.py`) into Aria's image by `-D ARIA_BOARD=modules` |
 | `firmware/test/radio_test.py`, `.c` | Runs the real `radio_flash.c` (programs that ESP32) against a made-up loader, and `hci_h4.h`. Run it after any change to these |
 | `firmware/test/touch_row_test.c` | PC test of the gestures on a TTP224 (`touch_row.h`) |
@@ -159,15 +160,16 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
 - `eq_dsp.c` is plain C (no ESP-IDF). Design in double: analog-matched biquads (poles by
   impulse invariance, zeros fitted to the analog magnitude, refined by a small search);
   a cut is the exact inverse of the boost. Processing: direct form I, 32-bit data with
-  4 bits (24 dB) of headroom, 64-bit sums, second-order noise shaping; error about
+  4 bits (24 dB) of headroom, sums of nearly 64 bits, second-order noise shaping; error about
   -158 dBFS with ten bands. Changes ramp the coefficients over 20 ms; a band that is
   turned off moves its zeros onto its poles, rings out and is then dropped.
 - Volume is applied after the EQ and before leaving the headroom format, so only what is
   too loud *after* the volume can clip (counted as `clipped`).
 - `eq.c`: settings (NVS `audio`/`eq`, saved 2 s after a change), the text format
   (`eq.h`), redesign on a sample rate change, and hand-over to the audio task.
-- `load` in `GET /api/eq` is the EQ's share of core 1: about 3 % per band at 48 kHz,
-  56 % for ten bands at 96 kHz.
+- `eq_biquad.S` is the inner loop for the S3, `loop_c()` in `eq_dsp.c` the same for all others: change them together. They give the same results, bit by
+  bit (20000 random filters compared on the chip, overloads too); no test on a PC can see that, so compare again after a change.
+- `load` in `GET /api/eq` is the EQ's share of core 1: about 2 % per band at 48 kHz.
 - The web app draws the analog curve (`bandDb`); keep it in step with `prototype()`.
 
 ### Sources
@@ -220,8 +222,11 @@ Receiving was first tried on 2026-12-30, on an S3-PRO with an ESP32 devkit on lo
   the room's waits in NVS (`bt_room`), so that a power cut does not lose it. Remembered headphones (`bt_sinks`) are called at once when there is sound, then once a minute at most.
 - One volume, not two (`share_volume()`): headphones that know AVRCP's absolute volume get the slider's value and the sound at its full level (`audio_volume_elsewhere()`), but only once they have confirmed it
   and only while the DAC is silent. Their buttons move the slider. All others, and "here as well", get the sound as loud as it should be.
-- The encoder runs on core 1, 36 % of it for SBC with the clock conversion (`bt_feed.h`: no doubles there, and nothing per tap that can be done per frame): beside Wi-Fi, Bluedroid and a group on core 0 it
+- The encoder runs on core 1, about a quarter of it for SBC with the clock conversion (`bt_feed.h`: 16 bits, eight taps at a time with the S3's vector instructions, else 45 %): beside Wi-Fi, Bluedroid and a group on core 0 it
   left nothing for the display.
+- Music above 48 kHz has no room beside that (150 % of the core with a ten-band equalizer and a group), so `dlna_player.c` halves its rate (`halve.h`) while headphones are connected, for the group as well.
+  What is left (2026-12-31): 96 kHz FLAC with a group *and* headphones. Decoding and halving take over half of core 0, a quarter too much beside the group, and the music stops for a moment every few seconds. Without the group,
+  or up to 48 kHz with everything at once (ten bands, group, coded sound), nothing is lost, with 11 % of core 1 to spare.
 - Bluedroid crashes if A2DP goes down with a connection, or one being made: `hang_up()` ends it first and waits.
 - Codecs (`bt_codec.c`): it receives AAC, or SBC from what does not know it, and sends SBC only, with `esp_audio_codec` through Bluedroid's external codec path (`CONFIG_BT_A2DP_USE_EXTERNAL_CODEC`). One task does both directions.
   Sending AAC was tried (2026-12-31, AirPods and a group): 55 % of a core and more, 15 KB more internal RAM, and its frames have all sizes, so that some did not fit into a packet and were lost, a cut each time,
@@ -436,7 +441,8 @@ group the others get the audio already faded (`fade()` in `group.c`); if another
 - `idf.py menuconfig` options `FREERTOS_USE_TRACE_FACILITY` and
   `FREERTOS_GENERATE_RUN_TIME_STATS` add `GET /api/tasks`: CPU share since the last call
   and unused stack of every task.
-- Internal RAM is what runs out first. Tasks that never write flash can have their stack in
+- Internal RAM is what runs out first: with Bluetooth on and music playing 2 to 6 KB are left. Check every `xTaskCreate`: AirPlay's once failed without a word, and the whole speaker hung.
+  Tasks that never write flash can have their stack in
   PSRAM (`xTaskCreatePinnedToCoreWithCaps`), as the DLNA and TCP tasks do.
 
 ## Hardware plans

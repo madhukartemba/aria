@@ -6,6 +6,7 @@
 // is reported when its first sample is actually heard.
 
 #include "dlna_player.h"
+#include "sdkconfig.h"
 
 #include <ctype.h>
 #include <inttypes.h>
@@ -25,6 +26,10 @@
 #include "freertos/idf_additions.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#if CONFIG_ARIA_BLUETOOTH
+#include "bt_send.h"
+#include "halve.h"
+#endif
 
 static const char *TAG = "dlna_player";
 
@@ -78,6 +83,10 @@ static bool s_pending_seekable;
 static uint8_t *s_in;
 static uint8_t *s_out;
 static size_t s_out_cap;
+#if CONFIG_ARIA_BLUETOOTH
+static halve_t *s_halve;               // only once it was needed
+#endif
+static bool s_halved;                  // what went to the session last was from it
 static int32_t *s_conv;
 static size_t s_conv_cap;
 
@@ -321,6 +330,10 @@ static size_t to_s32_stereo(const uint8_t *in, size_t len, int bits, int ch, boo
         s_conv = p;
         s_conv_cap = frames * 8;
     }
+    if (bytes == 3 && ch == 2 && !big_endian) {   // 96 kHz comes like this, and leaves little time
+        for (size_t i = 0; i < 2 * frames; i++, in += 3) s_conv[i] = (int32_t)((uint32_t)in[0] << 8 | (uint32_t)in[1] << 16 | (uint32_t)in[2] << 24);
+        return frames;
+    }
     for (size_t i = 0; i < frames; i++) {
         const uint8_t *f = in + i * frame;
         int32_t l = sample32(f, bytes, big_endian);
@@ -348,8 +361,63 @@ typedef struct {
     bool raw;              // PCM without a decoder (L16, or WAV after a seek)
     bool seekable;
     bool big_endian;
+    bool half;             // goes to the session with half its rate
     result_t stop;         // set when writing must end (R_ABORT / R_PREEMPT)
 } track_t;
+
+// Above 48 kHz there is no time left for Bluetooth, less so with an equalizer or a group (2026-12-31: 150 % of a core), and
+// headphones get 44.1 kHz anyway. So while some are connected, such music goes on with half its rate, for a group as well.
+static bool half_wanted(const track_t *t)
+{
+#if CONFIG_ARIA_BLUETOOTH
+    if (t->rate <= 48000 || !bt_send_connected()) return false;
+    if (!s_halve) {
+        s_halve = heap_caps_malloc(sizeof(*s_halve), MALLOC_CAP_SPIRAM);
+        if (s_halve) halve_init(s_halve);
+    }
+    return s_halve;
+#else
+    return false;
+#endif
+}
+
+static uint32_t session_rate(const track_t *t)
+{
+    return t->half ? t->rate / 2 : t->rate;
+}
+
+static void begin_session(const track_t *t, uint32_t from_ms)
+{
+    audio_stream_cfg_t cfg = DLNA_CFG;
+    cfg.sample_rate = session_rate(t);
+    cfg.bits = t->bits;
+    s_rate = cfg.sample_rate;
+    s_written = 0;
+    s_track_start = 0;
+    s_pos_offset_ms = from_ms;
+    s_halved = false;
+    s_id = audio_stream_begin(&cfg);
+}
+
+// What has been written is played, then nothing. False: somebody wants something else.
+static bool end_session(track_t *t)
+{
+    audio_stream_end(s_id);
+    const wait_t w = wait_drained(t->gen);
+    if (w != LIVE_OK) t->stop = w == LIVE_ABORT ? R_ABORT : R_PREEMPT;
+    return w == LIVE_OK;
+}
+
+// Headphones were connected in the middle of a track: it goes on with half its rate, after a short break.
+static bool go_half(track_t *t)
+{
+    if (!end_session(t)) return false;
+    const uint32_t at = s_pos_offset_ms + (uint32_t)((s_written - s_track_start) * 1000 / s_rate);
+    t->half = true;
+    begin_session(t, at);
+    ESP_LOGI(TAG, "on with %" PRIu32 " Hz for the headphones", s_rate);
+    return true;
+}
 
 // Make sure this track has a session to write into.
 static bool track_begin(track_t *t)
@@ -366,7 +434,8 @@ static bool track_begin(track_t *t)
     const uint32_t kbps = t->fmt == F_L16 || t->fmt == F_WAV ? bytes_per_sec / 125
                         : t->header_ms && t->content_len > 0 ? (uint32_t)(t->content_len * 8 / t->header_ms) : t->bitrate / 1000;
 
-    if (!t->first && s_id && audio_stream_active(s_id) && t->rate == s_rate) {
+    t->half = half_wanted(t);
+    if (!t->first && s_id && audio_stream_active(s_id) && session_rate(t) == s_rate) {
         // Same rate: append to the running session; report it once audible.
         clear_pending();
         s_pending_url = strdup(t->url);
@@ -382,30 +451,18 @@ static bool track_begin(track_t *t)
             t->stop = R_PREEMPT;
             return false;
         }
-        audio_stream_end(s_id);           // let the previous track finish first
-        wait_t w = wait_drained(t->gen);
-        if (w != LIVE_OK) {
-            t->stop = w == LIVE_ABORT ? R_ABORT : R_PREEMPT;
-            return false;
-        }
+        if (!end_session(t)) return false;   // let the previous track finish first
     }
     if (t->gen != s_gen) {
         t->stop = R_ABORT;
         return false;
     }
-    audio_stream_cfg_t cfg = DLNA_CFG;
-    cfg.sample_rate = t->rate;
-    cfg.bits = t->bits;
-    s_rate = t->rate;
-    s_written = 0;
-    s_track_start = 0;
     s_duration_ms = dur;
     s_kbps = kbps;
     s_fmt = t->fmt;
-    s_pos_offset_ms = t->start_ms;
     s_seekable = t->seekable;
     clear_pending();
-    s_id = audio_stream_begin(&cfg);
+    begin_session(t, t->start_ms);
     ESP_LOGI(TAG, "%s %" PRIu32 " Hz %d-bit %dch", FMT_NAMES[t->fmt], t->rate, t->bits, t->ch);
     s_cb(t->first ? DLNA_PLAYER_PLAYING : DLNA_PLAYER_TRACK_CHANGED, t->url);
     return true;
@@ -425,7 +482,15 @@ static bool emit(track_t *t, const uint8_t *pcm, size_t len)
         }
         t->started = true;
     }
+    if (!t->half && half_wanted(t) && check_live(t->gen) == LIVE_OK && !go_half(t)) return false;
     size_t frames = to_s32_stereo(pcm, len, t->bits, t->ch, t->big_endian);
+#if CONFIG_ARIA_BLUETOOTH
+    if (t->half) {
+        if (!s_halved) halve_reset(s_halve);
+        frames = halve_run(s_halve, s_conv, frames);
+    }
+#endif
+    s_halved = t->half;
     const uint8_t *p = (const uint8_t *)s_conv;
     size_t left = frames * 8;
     while (left) {

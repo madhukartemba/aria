@@ -164,7 +164,7 @@ Load of the S3 with coded sound, of one core each:
 | 44.1 kHz FLAC or MP3 | 23 % | 50 % | 20 % |
 | 96 kHz/24-bit FLAC | 43 % | 99 % | 35 % |
 
-The equalizer is on core 1 as well: ten bands at 96 kHz (53 %) and coding are more than it can do, and the others then lose a lot. The
+The equalizer is on core 1 as well: ten bands at 96 kHz (more than a third of it) and coding are more than it can do, and the others then lose a lot. The
 original does not get through to two speakers at 96 kHz either.
 
 ## Measured with a computer as leader (one speaker)
