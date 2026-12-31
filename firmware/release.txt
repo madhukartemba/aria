@@ -1,9 +1,9 @@
 aria-firmware 1
-version 1.2.0
-image s3-pro 2314016 3137d9070b5d0c501985f63bcb650e95bd385c9e7ba774223ad7309f68b8bd31
-image s3-modules 2932928 12b1df472f928f4273b7d91f7d5e69bdebfdeed7efb0c6cd12c7f11d660602ac
-- Bluetooth, on a speaker with an ESP32 as its radio: play from a phone or computer, or listen on Bluetooth headphones and speakers, alone or together with a group
-- One volume for Aria and the Bluetooth headphones or speaker, and each of them keeps its own
-- aria.local shows the Bluetooth settings of every speaker that has it
-- Automatic brightness on speakers with a light sensor, and the display can be turned round
-sig 99ec1458c31b356142534891dd2d28de62cf09a55697cf282602e31ef8c28f770ca44f2d176075d64b1602f0f106cb3ea194b71f7b24bf4269c10422c34ed2c7
+version 1.2.1
+image s3-pro 2314352 c5585250c1b8b60f2e2f3f8d103129e5f26c9492d973372513b67bfdc35a5960
+image s3-modules 2936800 ac1fbf6b1aadd520715d0c7b1070b2011bc738a2fa0dc5b73e5423516596591e
+- AirPlay from a Mac no longer makes the speaker hang while Bluetooth is on
+- Fewer dropouts on Bluetooth headphones with the equalizer and other speakers playing along
+- Music above 48 kHz plays on Bluetooth headphones, at half its rate
+- The equalizer needs a third less computing time
+sig 1031639e76499f2edb858d349d15851cb79ac1b86d775514ef0660a3f1373760694f5b183bc95911d7bc4b950871120663d6feb1c2011a3b2af72723ff98cea0
