@@ -101,7 +101,7 @@ An Android app (7.0 or newer) that finds every Aria on the Wi-Fi by itself:
   (Android 10 or newer; some apps do not allow it). Its notification has the speaker's volume, or in a group that of all speakers, and Stop, so the app can stay closed
 - rename a speaker: tap its name, or hold it in the list (in a group: the sliders sign beside it)
 - play a sound to hear which speaker is which
-- play on Bluetooth headphones or another Bluetooth speaker instead, or as well: one tap, they are remembered (speakers that have Bluetooth)
+- play on Bluetooth headphones or another Bluetooth speaker instead, or as well: one tap, they are remembered, and the volume sets theirs if they allow it (speakers that have Bluetooth)
 - Bluetooth on or off, and connecting a phone
 - touch pads on or off (speakers with a TTP224 touch board): tap = play or pause, swipe = previous or next, hold on the right or left half = louder or quieter
 - volume that adjusts to the noise in the room, and a sound check (speakers with a microphone, which only measures: nothing is recorded or sent)

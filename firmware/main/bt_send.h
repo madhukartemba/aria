@@ -19,6 +19,9 @@ void bt_send_tick(void);              // every 300 ms and after each event, from
 void bt_send_gap(esp_bt_gap_cb_event_t event, esp_bt_gap_cb_param_t *p);
 void bt_send_a2dp(esp_a2d_cb_event_t event, esp_a2d_cb_param_t *p);
 void bt_send_button(int code);        // on the headphones
+void bt_send_has_volume(bool yes);    // they have a volume that can be set from here (AVRCP's absolute volume)
+void bt_send_volume_set(void);        // they have taken it over
+void bt_send_volume(int volume);      // somebody has changed it there, 0..127
 
 void bt_send_search(void);            // both also before bt_send_up()
 void bt_send_connect(const uint8_t *addr);

@@ -146,7 +146,8 @@ void audio_set_company(bool others);               // group.c: others play what 
 bool audio_clocks_running(void);                   // I2S clocks on (they stop 2 s after the last sound)
 uint32_t audio_get_rate(void);
 void audio_play_tone(int freq_hz, int ms);
-void audio_silence_dac(bool silent);   // sound goes on, but only elsewhere: to Bluetooth headphones, the optical output
+void audio_silence_dac(bool silent);   // sound goes on, but only to Bluetooth headphones: neither the DAC nor the optical output has any
+void audio_volume_elsewhere(bool on);  // meanwhile the headphones turn it up and down themselves and get it at full volume
 bool audio_dac_silenced(void);
 void audio_set_lift(float db);         // on top of the volume, 0 or more; never beyond full volume
 void audio_play_chime(void);                       // the welcome chime

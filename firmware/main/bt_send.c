@@ -29,6 +29,10 @@ static const char *TAG = "bt send";
 #define SOUND_LEVEL   (4 << 16)
 #define VOLUME_STEP   3
 #define FIRST_VOLUME  40              // of headphones, at most; -30 dB
+#define FIRST_LOUD    70              // of a Bluetooth speaker
+#define FIRST_OWN     40              // of what has a volume of its own that can be set: there 40 is not -30 dB but what a phone calls 40 %
+#define ECHO_US       1500000LL       // after a new volume some tell the one before, or their rounded one
+#define KEEP_US       3000000LL       // a new volume is saved when it has not changed for this long
 #define HEADPHONES_MS 60              // of delay, if they do not say
 #define OUTPUT_MS     30              // a packet, and its way through the air
 
@@ -42,7 +46,14 @@ static volatile enum { REST, ASKED, READY, STARTING, PLAYING, STOPPING } s_media
 static volatile int64_t s_command_at, s_connect_at, s_heard_at;
 static volatile bool s_up, s_search, s_searching, s_connect, s_leave, s_leaving, s_lost, s_no_answer, s_save, s_here, s_again;
 static volatile int s_button, s_sink_delay;
-static int s_volume = -1, s_room = -1;   // of headphones, and what the speaker goes back to; -1: none
+static int s_room = -1;                    // the volume the speaker goes back to after headphones; -1: there are none
+static esp_bd_addr_t s_volume_of;          // whose volume it has now
+static bool s_found_loud[FOUND], s_loud;   // no headphones but a speaker: what was found, and the one that was chosen
+static volatile bool s_has_volume, s_volume_set;   // the headphones' own volume can be set, and they have done it
+static volatile int s_told = -1;           // the volume they have as far as is known here, 0..100
+static volatile int s_new_volume = -1;     // somebody has changed it there, 0..127
+static volatile int64_t s_told_at;
+static bool s_first;                       // never had a volume
 static volatile uint16_t s_mtu;
 static volatile esp_a2d_conn_hdl_t s_conn;
 static feed_t s_feed;
@@ -123,6 +134,8 @@ static void found(esp_bt_gap_cb_param_t *p)
     if (at < 0 && plays && s_found_n < FOUND) {
         at = s_found_n++;
         s_found[at] = sink;
+        const uint32_t minor = esp_bt_gap_get_cod_minor_dev(kind);
+        s_found_loud[at] = esp_bt_gap_get_cod_major_dev(kind) == ESP_BT_COD_MAJOR_DEV_AV && (minor == 5 || minor == 7 || minor == 10);   // loudspeaker, portable, hi-fi
     }
     if (at >= 0 && sink.name[0]) strlcpy(s_found[at].name, sink.name, sizeof(sink.name));   // may come later
     unlock();
@@ -184,6 +197,7 @@ static void connected(const uint8_t *addr)
             memcpy(sink.addr, addr, ESP_BD_ADDR_LEN);
             const int seen = find(s_found, s_found_n, addr);
             if (seen >= 0) strlcpy(sink.name, s_found[seen].name, sizeof(sink.name));
+            s_loud = seen >= 0 && s_found_loud[seen];
             if (s_saved_n < SAVED) s_saved_n++;
             at = s_saved_n - 1;
         }
@@ -282,7 +296,6 @@ static void save(void)
     nvs_handle_t h;
     if (nvs_open("device", NVS_READWRITE, &h) != ESP_OK) return;
     const esp_err_t err = n ? nvs_set_blob(h, "bt_sinks", list, n * sizeof(list[0])) : nvs_erase_key(h, "bt_sinks");
-    if (s_volume >= 0) nvs_set_u8(h, "bt_volume", s_volume);
     if (s_room >= 0) nvs_set_u8(h, "bt_room", s_room);    // the power may go while headphones are in use
     else nvs_erase_key(h, "bt_room");
     if (err == ESP_OK || err == ESP_ERR_NVS_NOT_FOUND) nvs_commit(h);
@@ -326,20 +339,79 @@ static void command(esp_a2d_media_ctrl_t cmd, int next)
     if (esp_a2d_media_ctrl(cmd) != ESP_OK) s_media = REST;
 }
 
-// What is right for a room is far too loud in ears, so headphones have a volume of their own
+static void keep_volume(void)
+{
+    const int now = audio_get_volume();
+    lock();
+    const int at = find(s_saved, s_saved_n, s_volume_of);
+    if (at >= 0 && s_saved[at].volume != now) {
+        s_saved[at].volume = now;
+        s_save = true;
+    }
+    unlock();
+}
+
+// What is right for a room is far too loud in ears, and for a speaker far too soft, so each has a volume of its own
 static void use_volume(bool headphones)
 {
-    if (headphones == (s_room >= 0)) return;
+    static int last;
+    static int64_t since;
     const int now = audio_get_volume();
+    if (headphones && s_room >= 0 && !memcmp(s_volume_of, s_peer, sizeof(s_volume_of))) {
+        if (now != last) since = esp_timer_get_time();
+        else if (esp_timer_get_time() - since > KEEP_US) keep_volume();
+        last = now;
+        return;
+    }
+    if (!headphones && s_room < 0) return;
+    if (s_room >= 0) {
+        keep_volume();
+    }
     if (headphones) {
-        s_room = now;
-        audio_set_volume(s_volume >= 0 ? s_volume : now < FIRST_VOLUME ? now : FIRST_VOLUME, true);
+        if (s_room < 0) s_room = now;
+        const int first = s_loud ? FIRST_LOUD : FIRST_VOLUME;
+        lock();
+        memcpy(s_volume_of, s_peer, sizeof(s_volume_of));
+        const int at = find(s_saved, s_saved_n, s_peer), own = at >= 0 ? s_saved[at].volume : 0;
+        unlock();
+        audio_set_volume(own ? own : s_room < first ? s_room : first, true);
+        s_first = !own;
+        last = audio_get_volume();
+        since = esp_timer_get_time();
     } else {
-        s_volume = now;
         audio_set_volume(s_room, true);
         s_room = -1;
     }
     s_save = true;
+}
+
+// One volume instead of two: the speaker's sets that of the headphones, their buttons change the speaker's, and the sound goes there
+// at its full level, but only once they have confirmed it. Those that cannot do this get the sound as loud as it should be.
+static void share_volume(int64_t now, bool only_there)
+{
+    if (!only_there || !s_has_volume) {
+        audio_volume_elsewhere(false);
+        s_told = s_new_volume = -1;
+        return;
+    }
+    const int theirs = s_new_volume;
+    if (theirs >= 0) {
+        s_new_volume = -1;
+        if (now - s_told_at > ECHO_US) {
+            s_told = (theirs * 100 + 63) / 127;
+            audio_set_volume(s_told, true);      // more than the limit allows goes back to them below
+        }
+    }
+    if (s_first && audio_get_volume() > FIRST_OWN) audio_set_volume(FIRST_OWN, true);
+    s_first = false;
+    const int volume = audio_get_volume();
+    if (volume != s_told) {
+        s_told = volume;
+        s_told_at = now;
+        static uint8_t label;
+        esp_avrc_ct_send_set_absolute_volume_cmd(label++ & 15, (volume * 127 + 50) / 100);
+    }
+    audio_volume_elsewhere(s_volume_set);
 }
 
 static void run_media(int64_t now)
@@ -374,6 +446,7 @@ void bt_send_tick(void)
         s_lost = false;
     }
     use_volume(s_link == CONNECTED && !s_here);
+    share_volume(now, s_link == CONNECTED && !s_here);
     audio_silence_dac(s_link == CONNECTED && !s_here);
     if (s_button) {
         const int code = s_button;
@@ -481,6 +554,8 @@ void bt_send_down(void)
     if (!s_again) s_search = s_connect = false;     // what somebody has just chosen is still wanted after a crash
     s_again = false;
     use_volume(false);
+    bt_send_has_volume(false);
+    audio_volume_elsewhere(false);
     if (s_save) save();
     s_save = false;
     audio_silence_dac(false);
@@ -504,6 +579,24 @@ void bt_send_forget(void)
     s_leave = s_save = true;
     if (!s_up) save();
     s_save = s_up;
+}
+
+void bt_send_has_volume(bool yes)
+{
+    s_volume_set = false;
+    s_told = s_new_volume = -1;
+    s_has_volume = yes;
+}
+
+void bt_send_volume_set(void)
+{
+    if (s_has_volume && !s_volume_set) ESP_LOGI(TAG, "their volume is set from here");
+    s_volume_set = s_has_volume;
+}
+
+void bt_send_volume(int volume)
+{
+    s_new_volume = volume & 127;
 }
 
 bool bt_send_connectable(void)
@@ -583,8 +676,7 @@ void bt_send_init(void)
     s_lock = xSemaphoreCreateMutex();
     nvs_handle_t h;
     if (nvs_open("device", NVS_READONLY, &h) != ESP_OK) return;
-    uint8_t here = 0, volume, room;
-    if (nvs_get_u8(h, "bt_volume", &volume) == ESP_OK && volume <= 100) s_volume = volume;
+    uint8_t here = 0, room;
     if (nvs_get_u8(h, "bt_room", &room) == ESP_OK && room <= 100) audio_set_volume(room, true);
     size_t size = sizeof(s_saved);
     nvs_get_u8(h, "bt_here", &here);

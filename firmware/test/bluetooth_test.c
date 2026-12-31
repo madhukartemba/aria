@@ -14,7 +14,6 @@
 #include "bt_send.h"
 #include "esp_a2dp_api.h"
 #include "esp_aac_dec.h"
-#include "esp_aac_enc.h"
 #include "esp_avrc_api.h"
 #include "esp_bt_device.h"
 #include "esp_bt_main.h"
@@ -232,7 +231,7 @@ static struct {
     double hz_frames;                 // what Bluetooth has written, frames
     uint32_t rate;
     int peak, begun;
-    bool dac_silent, aloud;           // aloud: AirPlay's music came out of the speaker
+    bool volume_elsewhere, dac_silent, aloud;           // aloud: AirPlay's music came out of the speaker
     int next, prev, toggled;
     uint32_t dac_rate;
 } A = {.dac_rate = 44100};
@@ -272,7 +271,12 @@ void audio_get_stats(audio_stats_t *st)
 }
 void audio_set_volume(int volume, bool persist) { FAIL_IF(!persist || volume < 0 || volume > 100, "volume %d", volume); s_flash->volume = volume; }
 int audio_get_volume(void) { return s_flash->volume; }
-void audio_silence_dac(bool silent) { A.dac_silent = silent; }
+void audio_silence_dac(bool silent)
+{
+    FAIL_IF(!silent && A.volume_elsewhere, "the room gets it at full volume");
+    A.dac_silent = silent;
+}
+void audio_volume_elsewhere(bool on) { A.volume_elsewhere = on; }
 
 void transport_get(transport_t *t) { *t = (transport_t) {.source = A.active ? "airplay" : "", .playing = A.airplay}; }
 esp_err_t transport_command(transport_cmd_t cmd, uint32_t seek_ms, char *err, size_t err_size)
@@ -306,7 +310,7 @@ static void playback(void *arg)
 
 // ---- codecs: frames of the right size that say how loud they are and how many there were ----------
 
-typedef struct { bool aac; int ch, rate, frames, bytes, bps; } coder_t;
+typedef struct { bool aac; int ch, rate, frames, bytes; } coder_t;
 static int s_coders;
 
 static esp_audio_err_t coder_new(void **out, coder_t c)
@@ -331,26 +335,14 @@ esp_audio_err_t esp_sbc_enc_open(void *cfg, uint32_t n, void **out)
     return coder_new(out, (coder_t) {.ch = c->ch_mode == ESP_SBC_CH_MODE_MONO ? 1 : 2, .rate = c->sample_rate,
                                      .frames = c->block_length * c->sub_bands_num, .bytes = sbc_bytes(c)});
 }
-esp_audio_err_t esp_aac_enc_open(void *cfg, uint32_t n, void **out)
-{
-    const esp_aac_enc_config_t *c = cfg;
-    const int min = 57000 * c->channel, max = 160000 * c->channel;
-    if (n != sizeof(*c) || c->adts_used || c->bitrate < min || c->bitrate > max) {
-        FAIL_IF(true, "AAC encoder, %d bit/s", c->bitrate);
-        return ESP_AUDIO_ERR_INVALID_PARAMETER;
-    }
-    return coder_new(out, (coder_t) {.aac = true, .ch = c->channel, .rate = c->sample_rate, .frames = 1024, .bps = c->bitrate});
-}
-esp_audio_err_t esp_aac_enc_set_bitrate(void *enc, int bps) { ((coder_t *)enc)->bps = bps; return ESP_AUDIO_ERR_OK; }
 static esp_audio_err_t frame_size(void *enc, int *in, int *out)
 {
     const coder_t *c = enc;
     *in = c->frames * c->ch * 2;
-    *out = c->aac ? 768 * c->ch : c->bytes;
+    *out = c->bytes;
     return ESP_AUDIO_ERR_OK;
 }
 esp_audio_err_t esp_sbc_enc_get_frame_size(void *enc, int *in, int *out) { return frame_size(enc, in, out); }
-esp_audio_err_t esp_aac_enc_get_frame_size(void *enc, int *in, int *out) { return frame_size(enc, in, out); }
 
 static void put_frame(uint8_t *to, bool aac, int bytes, int frames, int peak)
 {
@@ -366,18 +358,14 @@ static esp_audio_err_t encode(void *enc, esp_audio_enc_in_frame_t *in, esp_audio
     int peak = 0;
     FAIL_IF((int)in->len != c->frames * c->ch * 2, "encoder gets %d bytes", (int)in->len);
     for (uint32_t i = 0; i < in->len / 2; i++) peak = abs(((int16_t *)in->buffer)[i]) > peak ? abs(((int16_t *)in->buffer)[i]) : peak;
-    // AAC gives hard passages more
-    int bytes = c->aac ? (int)(c->bps / 8.0 * 1024 / c->rate * (rnd(100) ? 0.8 + rnd(40) / 100.0 : 1.35)) : c->bytes;
-    if (c->aac && bytes > 768 * c->ch) bytes = 768 * c->ch;
+    const int bytes = c->bytes;
     if ((int)out->len < bytes) return ESP_AUDIO_ERR_BUFF_NOT_ENOUGH;
     put_frame(out->buffer, c->aac, bytes, c->frames, peak);
     out->encoded_bytes = bytes;
     return ESP_AUDIO_ERR_OK;
 }
 esp_audio_err_t esp_sbc_enc_process(void *e, esp_audio_enc_in_frame_t *in, esp_audio_enc_out_frame_t *out) { return encode(e, in, out); }
-esp_audio_err_t esp_aac_enc_process(void *e, esp_audio_enc_in_frame_t *in, esp_audio_enc_out_frame_t *out) { return encode(e, in, out); }
 void esp_sbc_enc_close(void *e) { FAIL_IF(((coder_t *)e)->aac, "closed as the other codec"); coder_free(e); }
-void esp_aac_enc_close(void *e) { FAIL_IF(!((coder_t *)e)->aac, "closed as the other codec"); coder_free(e); }
 
 esp_audio_err_t esp_aac_dec_open(void *cfg, uint32_t n, void **out)
 {
@@ -410,12 +398,12 @@ esp_audio_err_t esp_sbc_dec_close(void *d) { FAIL_IF(((coder_t *)d)->aac, "close
 typedef struct {
     uint8_t addr[6];
     const char *name;
-    bool headphones, on, aac, sbc_mono, deaf, eir;   // deaf: does not answer the command to start
+    bool headphones, on, aac, sbc_mono, deaf, eir, has_volume;   // deaf: does not answer the command to start
     int mtu;
 } device_t;
 
 static device_t s_phone = {{1, 1, 1, 1, 1, 1}, "Phone", .on = true, .aac = true}, s_phone2 = {{2, 2, 2, 2, 2, 2}, "Other phone", .on = true},
-    s_buds = {{3, 3, 3, 3, 3, 3}, "Buds", .headphones = true, .on = true, .aac = true, .mtu = 1005},
+    s_buds = {{3, 3, 3, 3, 3, 3}, "Buds", .headphones = true, .has_volume = true, .on = true, .aac = true, .mtu = 1005},
     s_box = {{4, 4, 4, 4, 4, 4}, "Musikbox für den Garten mit einem sehr langen Namen, der so nicht passt", .headphones = true, .on = true, .mtu = 672, .eir = true},
     s_keyboard = {{5, 5, 5, 5, 5, 5}, "Keyboard", .on = true};
 static device_t *const s_devices[] = {&s_phone, &s_phone2, &s_buds, &s_box, &s_keyboard};
@@ -446,7 +434,7 @@ static struct {
     uint32_t stamp;
     bool stamp_valid;
     int calls;                        // how often Aria called somebody
-    int key, volume_told, asked_again;
+    int key, volume_told, their_volume, asked_again;
 } B;
 static int s_packets;                 // not freed yet
 
@@ -585,6 +573,8 @@ static void a2dp_state(device_t *d, esp_a2d_connection_state_t state)
     B.a2d(ESP_A2D_CONNECTION_STATE_EVT, &p);
 }
 
+static void ringing(device_t *d, int n) { a2dp_state(d, ESP_A2D_CONNECTION_STATE_CONNECTING); }
+
 static void closed(device_t *d, int n)
 {
     if (B.dev != d) return;
@@ -600,7 +590,7 @@ static void closed(device_t *d, int n)
 static void agree_on(device_t *d)
 {
     memset(&B.mcc, 0, sizeof(B.mcc));
-    if (d->aac) {
+    if (d->aac && B.sink) {
         B.mcc.type = ESP_A2D_MCT_M24;
         B.mcc.cie.m24_info = (esp_a2d_cie_m24_t) {.obj_type = ESP_A2D_M24_CIE_OBJ_TYPE_2_AAC_LC, .samp_freq1 = ESP_A2D_M24_CIE_SF1_44K,
                                                   .ch = ESP_A2D_M24_CIE_CH_2, .vbr = 1, .br1 = 256000 >> 16, .br2 = 256000 >> 8 & 255, .br3 = 0};
@@ -643,6 +633,7 @@ static bool calls(device_t *d)
 {
     if (!B.connectable || B.dev || B.calling || B.host != ESP_BLUEDROID_STATUS_ENABLED) return false;
     B.calling = d;
+    in_ms(1, ringing, d, 0);
     in_ms(400, opened, d, 0);
     sleep_s(1);
     return true;
@@ -669,6 +660,7 @@ static esp_err_t call(const uint8_t *addr, bool source)
             return ESP_OK;
         }
         B.calling = s_devices[i];
+        in_ms(1, ringing, s_devices[i], 0);
         in_ms(s_devices[i]->on ? 1200 : 5120, opened, s_devices[i], 0);
         return ESP_OK;
     }
@@ -704,6 +696,7 @@ static esp_err_t a2d_down(bool *which)
 {
     UP("a2dp");
     if (!*which) return ESP_ERR_INVALID_STATE;
+    FAIL_IF(B.dev, "goes down with a connection, which crashes the real stack");
     if (B.dev) closed(B.dev, 0);
     *which = false;
     in_ms(80, profile_event, NULL, 0);
@@ -713,9 +706,9 @@ esp_err_t esp_a2d_sink_deinit(void) { return a2d_down(&B.sink); }
 esp_err_t esp_a2d_source_deinit(void) { return a2d_down(&B.source); }
 static esp_err_t sep(uint8_t id, const esp_a2d_mcc_t *mcc)
 {
-    FAIL_IF(id != B.seps || mcc->type != (id ? ESP_A2D_MCT_SBC : ESP_A2D_MCT_M24), "endpoint %d", id);
+    FAIL_IF(id != B.seps || mcc->type != (id || B.source ? ESP_A2D_MCT_SBC : ESP_A2D_MCT_M24), "endpoint %d", id);
     const uint8_t *cie = (const uint8_t *)&mcc->cie;
-    if (id == 0) FAIL_IF(cie[0] & 0x1f, "AAC object types %02x", cie[0]);   // on the air: 0x80 and 0x40 in the first byte
+    if (id == 0 && B.sink) FAIL_IF(cie[0] & 0x1f, "AAC object types %02x", cie[0]);   // on the air: 0x80 and 0x40 in the first byte
     B.seps++;
     return ESP_OK;
 }
@@ -746,6 +739,7 @@ static void answers(device_t *d, int n)
     if (!B.dev || !B.ct_up) return;
     if (n == 0) {
         esp_avrc_ct_cb_param_t p = {.get_rn_caps_rsp.evt_set.bits = 1 << ESP_AVRC_RN_TRACK_CHANGE | 1 << ESP_AVRC_RN_PLAY_STATUS_CHANGE};
+        if (B.dev->headphones) p.get_rn_caps_rsp.evt_set.bits = B.dev->has_volume ? 1 << ESP_AVRC_RN_VOLUME_CHANGE : 0;
         B.ct(ESP_AVRC_CT_GET_RN_CAPABILITIES_RSP_EVT, &p);
     } else if (n == 1) {
         static const struct { int id; const char *text; int len; } meta[] = {{ESP_AVRC_MD_ATTR_TITLE, "So What", 7}, {ESP_AVRC_MD_ATTR_ARTIST, "Miles Davis", 11}, {ESP_AVRC_MD_ATTR_ALBUM, NULL, 0}};
@@ -765,6 +759,30 @@ static void phone_says(bool playing)
     B.ct(ESP_AVRC_CT_CHANGE_NOTIFY_EVT, &p);
 }
 esp_err_t esp_avrc_ct_send_get_rn_capabilities_cmd(uint8_t l) { UP("ct"); in_ms(30, answers, NULL, 0); return ESP_OK; }
+static void their_volume(device_t *d, int volume)
+{
+    B.their_volume = volume;
+    esp_avrc_ct_cb_param_t p = {.change_ntf = {.event_id = ESP_AVRC_RN_VOLUME_CHANGE, .event_parameter.volume = volume}};
+    if (B.dev == d && B.ct_up) B.ct(ESP_AVRC_CT_CHANGE_NOTIFY_EVT, &p);
+}
+static void volume_taken(device_t *d, int volume)
+{
+    if (B.dev != d || !B.ct_up) return;
+    const int before = B.their_volume;
+    esp_avrc_ct_cb_param_t p = {.set_volume_rsp.volume = volume & ~7};
+    B.ct(ESP_AVRC_CT_SET_ABSOLUTE_VOLUME_RSP_EVT, &p);
+    their_volume(d, before);          // some tell an old one and their rounded one
+    their_volume(d, volume & ~7);
+    B.their_volume = volume;
+}
+esp_err_t esp_avrc_ct_send_set_absolute_volume_cmd(uint8_t l, uint8_t volume)
+{
+    UP("ct");
+    if (!B.dev) return ESP_FAIL;
+    FAIL_IF(!B.dev->headphones || !B.dev->has_volume || volume > 127, "sets a volume that is not there");
+    in_ms(40, volume_taken, B.dev, volume);
+    return ESP_OK;
+}
 esp_err_t esp_avrc_ct_send_metadata_cmd(uint8_t l, uint8_t m) { UP("ct"); in_ms(30, answers, NULL, 1); return ESP_OK; }
 esp_err_t esp_avrc_ct_send_get_play_status_cmd(uint8_t l) { UP("ct"); in_ms(30, answers, NULL, 2); return ESP_OK; }
 esp_err_t esp_avrc_ct_send_register_notification_cmd(uint8_t l, uint8_t e, uint32_t p) { UP("ct"); return ESP_OK; }
@@ -1156,7 +1174,7 @@ static void send_first(void)
     B.got_peak = 0;
     sleep_s(60);
     CHECK(fabs(B.got - before - 60 * 44100) < 3000 && B.got_peak > 10000, "a minute of music arrives: %.1f s", (B.got - before) / 44100);
-    CHECK(is("codec", "AAC") && atoi(field("kbps")) > 200 && atoi(field("lost")) <= 6 && is("gaps", "0"), "%s with %s kbit/s, %s packets lost, %s gaps", "AAC", "over 200", "hardly any", "no");
+    CHECK(is("codec", "SBC") && atoi(field("kbps")) > 300 && is("lost", "0") && is("gaps", "0"), "over 300 kbit/s, no packet lost, no gap");
     CHECK(atoi(field("delay_ms")) > 60 && atoi(field("delay_ms")) < 250, "delay %s ms", field("delay_ms"));
     esp_a2d_cb_param_t late = {.a2d_report_delay_value_stat.delay_value = 2000};
     B.a2d(ESP_A2D_REPORT_SNK_DELAY_VALUE_EVT, &late);
@@ -1208,6 +1226,32 @@ static void send_buttons(void)
     CHECK(A.next == 1 && A.prev == 1 && volume() == 43 && A.toggled == 1 && !A.airplay, "buttons: next %d, previous %d, louder %d, play does nothing while it plays, pause", A.next, A.prev, volume());
     calls(&s_phone2);
     CHECK(!strcmp(who(), "Buds"), "nobody else gets in");
+}
+
+static void send_volume(void)
+{
+    bluetooth_connect(s_buds.addr);
+    airplay(true);
+    CHECK(reaches("playing", 10), "plays");
+    sleep_s(3);
+    const int start = volume();
+    CHECK(A.volume_elsewhere && A.dac_silent && B.their_volume == (start * 127 + 50) / 100, "headphones with a volume of their own have the speaker's: %d of 127 for %d %%", B.their_volume, start);
+    audio_set_volume(63, true);
+    sleep_s(3);
+    CHECK(volume() == 63 && B.their_volume == 80, "the speaker's slider moves theirs (%d of 127) and stays where it is: %d", B.their_volume, volume());
+    their_volume(&s_buds, 32);
+    sleep_s(1);
+    CHECK(volume() == 25 && A.volume_elsewhere, "their buttons move the slider: %d", volume());
+    bluetooth_set_plays_here(true);
+    sleep_s(1);
+    CHECK(!A.volume_elsewhere && !A.dac_silent, "\"play here as well\": the room does not get it at full volume");
+    bluetooth_set_plays_here(false);
+    sleep_s(2);
+    CHECK(A.volume_elsewhere && volume() == 25 && B.their_volume == 32, "and back: %d", volume());
+    bluetooth_connect(s_box.addr);
+    CHECK(reaches("connecting", 5) && reaches("playing", 10), "to one without a volume");
+    sleep_s(1);
+    CHECK(!A.volume_elsewhere && A.dac_silent, "that gets the sound as loud as it should be");
 }
 
 static void send_lost(void)
@@ -1287,12 +1331,12 @@ static void send_difficult(void)
     CHECK(reaches("playing", 10), "a mono speaker with small packets");
     sleep_s(20);
     CHECK(fabs(B.got - 20 * 44100) < 44100 && B.got_peak > 10000 && !B.broken, "arrives");
-    s_buds.mtu = 500;                 // AAC barely fits
+    s_buds.mtu = 500;                 // a phone's MTU can be small
     bluetooth_connect(s_buds.addr);
     reaches("connecting", 5);
-    CHECK(reaches("playing", 10), "AAC with packets of 500 bytes");
+    CHECK(reaches("playing", 10), "packets of 500 bytes");
     sleep_s(60);
-    CHECK(atoi(field("kbps")) < 150 && B.got > 57 * 44100, "%s kbit/s, %.0f %% arrive", field("kbps"), B.got / 60 / 441);
+    CHECK(atoi(field("kbps")) > 300 && is("lost", "0") && B.got > 57 * 44100, "%s kbit/s, %.0f %% arrive", field("kbps"), B.got / 60 / 441);
     s_buds.mtu = 1005;
     s_buds.deaf = true;
     airplay(false);
@@ -1428,7 +1472,7 @@ typedef struct { const char *name; void (*first)(void), (*then)(void); } scenari
 static const scenario_t s_all[] = {
     {"receive: the first phone", receive_first}, {"receive: strangers and pairing", receive_stranger}, {"receive: interrupting", receive_polite},
     {"receive: power cut", pair_phone, receive_restart}, {"receive: Wi-Fi first", wifi_first}, {"send: the first headphones", send_first, send_power_cut},
-    {"send: buttons", send_buttons}, {"send: headphones get lost", send_lost}, {"send: there and back", send_back}, {"send: difficult devices", send_difficult},
+    {"send: buttons", send_buttons}, {"send: one volume", send_volume}, {"send: headphones get lost", send_lost}, {"send: there and back", send_back}, {"send: difficult devices", send_difficult},
     {"broken start", broken_start},
 #if CONFIG_ARIA_RADIO
     {"radio: crashes", radio_crash}, {"radio: missing", radio_missing}, {"radio: a new program", radio_update},

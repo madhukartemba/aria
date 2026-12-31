@@ -28,7 +28,8 @@ bool bluetooth_sends(void);                   // the direction that is chosen
 esp_err_t bluetooth_set_sends(bool send);     // saved
 typedef struct {
     uint8_t addr[6];
-    char name[56];
+    char name[55];
+    uint8_t volume;      // that it had last; 0 = never had one
     bool saved, connected;
 } bluetooth_sink_t;
 int bluetooth_sinks(bluetooth_sink_t *out, int max);      // remembered ones first, then those the last search found

@@ -457,9 +457,37 @@ esp_err_t audio_set_chime_enabled(bool on)
 
 static volatile bool s_dac_on, s_dac_silent;
 
+// Many DACs have their mute pin tied to "on", so what is only for headphones never gets into the DMA buffers: each has a twin that
+// gets it instead, for whoever reads it from there or adds line-in to it.
+static int32_t *s_twins;                 // DMA_BUFFERS chunks
+static bool s_twinned;                   // only the playback task's
+static volatile bool s_volume_elsewhere;
+
 void audio_silence_dac(bool silent)      // the playback task does it with its next buffer
 {
+    if (silent && !s_twins) s_twins = heap_caps_calloc(DMA_BUFFERS, CHUNK_FRAMES * BYTES_PER_FRAME, MALLOC_CAP_SPIRAM);
     s_dac_silent = silent;
+}
+
+void audio_volume_elsewhere(bool on)
+{
+    s_volume_elsewhere = on;
+}
+
+static void twins_update(void)
+{
+    const bool on = s_dac_silent && s_twins;
+    if (on && !s_twinned) memset(s_twins, 0, DMA_BUFFERS * CHUNK_FRAMES * BYTES_PER_FRAME);
+    s_twinned = on;
+}
+
+// Where the sound of this DMA buffer is
+static void *sound_of(void *dma)
+{
+    for (int i = 0; s_twinned && i < DMA_BUFFERS; i++) {
+        if (s_dma_bufs[i] == dma) return s_twins + i * CHUNK_FRAMES * 2;
+    }
+    return dma;
 }
 
 bool audio_dac_silenced(void)
@@ -1346,7 +1374,8 @@ static void apply_sides(int32_t *buf, size_t frames, sides_t *now)
 static int32_t volume_now(void)
 {
     if (s_muted) return 0;
-    const int64_t gain = ((int64_t)s_gain * s_fade >> 30) * s_lift >> 16;
+    const int32_t set = s_volume_elsewhere && s_twinned && s_gain ? 1 << 30 : s_gain;   // never where the DAC plays
+    const int64_t gain = ((int64_t)set * s_fade >> 30) * s_lift >> 16;
     return gain > 1 << 30 ? 1 << 30 : (int32_t)gain;
 }
 
@@ -1506,6 +1535,7 @@ static void mix_line(void)
     int64_t begins;
     int32_t *out = place_direct(&in, &begins);
     if (!out) return;
+    out = sound_of(out);
     static sides_t sides = {ONE, 0, 0, ONE};
     apply_sides(line, CHUNK_FRAMES, &sides);
     apply_volume(line, CHUNK_FRAMES, eq_process(1, line, CHUNK_FRAMES), &s_mix_gain, s_mix ? volume_now() : 0);
@@ -1585,7 +1615,11 @@ static void playback_task(void *arg)
         size_t got;
         dma_slot_t slot;
         int64_t heard_us;
+        const bool was_twinned = s_twinned;
+        twins_update();
+        if (was_twinned && !s_twinned) glide = 0;   // it may have been far louder for the headphones than the room should get it
 #if CONFIG_ARIA_LINE_IN
+        if (was_twinned && !s_twinned) s_mix_gain = 0;
         s_direct_src = NULL;
         bool direct = direct_now() && next_direct(&slot, &heard_us), mixing = !direct && mix_now();
         if (mixing) mix_line();
@@ -1686,7 +1720,9 @@ static void playback_task(void *arg)
         }
         xSemaphoreTake(s_i2s_lock, portMAX_DELAY);
         if (slot.run == s_run) {
-            memcpy(slot.buf, buf, frames * BYTES_PER_FRAME);
+            void *to = sound_of(slot.buf);
+            memcpy(to, buf, frames * BYTES_PER_FRAME);
+            if (to != slot.buf) memset(slot.buf, 0, frames * BYTES_PER_FRAME);
         }
         xSemaphoreGive(s_i2s_lock);
 #if CONFIG_ARIA_LINE_IN
@@ -1696,7 +1732,7 @@ static void playback_task(void *arg)
         const int32_t *all = buf;
 #if CONFIG_ARIA_LINE_IN
         // As for the optical output below
-        if (s_mix_optical && !direct && s_rate <= AUDIO_CAPTURE_MAX_RATE) all = s_dma_bufs[(s_sent.index + 1) % DMA_BUFFERS];
+        if (s_mix_optical && !direct && s_rate <= AUDIO_CAPTURE_MAX_RATE) all = sound_of(s_dma_bufs[(s_sent.index + 1) % DMA_BUFFERS]);
 #endif
 #endif
 #if CONFIG_ARIA_BLUETOOTH
@@ -1714,7 +1750,7 @@ static void playback_task(void *arg)
             continue;
         }
 #endif
-        optical_write(buf);
+        optical_write(s_twinned ? slot.buf : buf);   // as quiet as the DAC
 #endif
     }
 }

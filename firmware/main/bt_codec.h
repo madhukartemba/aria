@@ -6,8 +6,8 @@
 #include "esp_a2dp_api.h"
 #include "esp_err.h"
 
-// Packs and unpacks what goes through the air by Bluetooth, for both directions: AAC where the other side knows it, else SBC,
-// which every device knows. A task of its own does it, since the stack's callbacks must not take long.
+// Packs and unpacks what goes through the air by Bluetooth, for both directions. It receives AAC or SBC and sends SBC, which every
+// device knows. A task of its own does it, since the stack's callbacks must not take long.
 typedef struct {
     // Received sound, 16 bits, interleaved if stereo
     void (*heard)(const int16_t *pcm, size_t samples, uint32_t rate, bool mono);

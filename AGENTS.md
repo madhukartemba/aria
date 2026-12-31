@@ -203,7 +203,7 @@ is playing. The USB serial number is set to the MAC by patching the component's
 
 ### Bluetooth (`bluetooth.c`, `bt_send.c`, `bt_codec.c`, `bt_radio.c`; S31, or an S3 with an ESP32)
 
-Receiving was first tried on 2026-12-30, on an S3-PRO with an ESP32 devkit on loose wires: a phone and a PC, AAC. Sending to headphones, SBC and the S31 were never tried. One direction at a time, since ESP-IDF runs only one: a phone plays here, or Aria sends what it plays to headphones.
+Receiving was first tried on 2026-12-30, on an S3-PRO with an ESP32 devkit on loose wires: a phone and a PC, AAC. Sending since 2026-12-31: AirPods and a Xiaomi speaker, also with a group. The S31 was never tried. One direction at a time, since ESP-IDF runs only one: a phone plays here, or Aria sends what it plays to headphones.
 
 - Espressif's Bluedroid with Classic Bluetooth only. Off by default (NVS `device`/`bluetooth`, direction `bt_send`); it starts after Wi-Fi has joined, or 45 s after the start, and is
   taken down completely when turned off or round. Before the controller starts, Wi-Fi must be allowed to pause (`net_share_antenna()`), or the Wi-Fi driver ends the program.
@@ -215,11 +215,20 @@ Receiving was first tried on 2026-12-30, on an S3-PRO with an ESP32 devkit on lo
 - Receiving: sessions like USB's. They start on sound, and only 3 s of it interrupt another source, unless the phone says that it plays music. Volume only while it plays.
 - AVRCP both ways: Aria asks for song, position and state, and sends play, pause, next and previous; the phone sets the volume and hears of changes made elsewhere. Headphones' buttons go to `transport.c`.
 - Sending (`bt_send.c`): the audio task hands over what the DAC gets (`bt_send_write()`), `bt_feed.h` keeps 60 ms of it and follows the DAC's clock to the encoder's 44.1 kHz. The DAC is
-  silent meanwhile, unless "here as well" (NVS `bt_here`). When headphones get lost, the music is paused *before* the DAC sounds again. They have a volume of their own (`bt_volume`, at most 40 the
-  first time); the room's waits in NVS (`bt_room`), so that a power cut does not lose it. Remembered headphones (`bt_sinks`) are called at once when there is sound, then once a minute at most.
-- Codecs (`bt_codec.c`): AAC first, SBC for what does not know it, with `esp_audio_codec` through Bluedroid's external codec path (`CONFIG_BT_A2DP_USE_EXTERNAL_CODEC`). One task does both directions.
-  AAC's bit rate follows the size of the packets and falls when a frame does not fit. LC3 and Auracast are Bluetooth LE Audio, another stack.
+  silent meanwhile, as is the optical output, unless "here as well" (NVS `bt_here`): its DMA buffers get zeros and their twins in PSRAM the sound (`sound_of()` in `audio.c`), since many DACs have the mute
+  pin tied to "on". When headphones get lost, the music is paused *before* the DAC sounds again. Each remembered device has a volume of its own (in `bt_sinks`; the first time at most 40, a speaker 70);
+  the room's waits in NVS (`bt_room`), so that a power cut does not lose it. Remembered headphones (`bt_sinks`) are called at once when there is sound, then once a minute at most.
+- One volume, not two (`share_volume()`): headphones that know AVRCP's absolute volume get the slider's value and the sound at its full level (`audio_volume_elsewhere()`), but only once they have confirmed it
+  and only while the DAC is silent. Their buttons move the slider. All others, and "here as well", get the sound as loud as it should be.
+- The encoder runs on core 1, 36 % of it for SBC with the clock conversion (`bt_feed.h`: no doubles there, and nothing per tap that can be done per frame): beside Wi-Fi, Bluedroid and a group on core 0 it
+  left nothing for the display.
+- Bluedroid crashes if A2DP goes down with a connection, or one being made: `hang_up()` ends it first and waits.
+- Codecs (`bt_codec.c`): it receives AAC, or SBC from what does not know it, and sends SBC only, with `esp_audio_codec` through Bluedroid's external codec path (`CONFIG_BT_A2DP_USE_EXTERNAL_CODEC`). One task does both directions.
+  Sending AAC was tried (2026-12-31, AirPods and a group): 55 % of a core and more, 15 KB more internal RAM, and its frames have all sizes, so that some did not fit into a packet and were lost, a cut each time,
+  even at 167 kbit/s. SBC has 327 kbit/s and lost nothing. LC3 and Auracast are Bluetooth LE Audio, another stack.
 - `bluetooth_task` does all that takes long; the stack's callbacks only set flags or take `s_lock` for a moment.
+
+- `GET /api/tasks` holds up everything for some milliseconds, enough to restart a group that plays: call it seldom while listening for cuts.
 
 - **The radio** (`bt_radio.c`) is the S31's own, or with `CONFIG_ARIA_RADIO` an ESP32 that runs nothing but the controller (`radio/`). Bluedroid then runs on the S3 without a controller and talks HCI (H4, `hci_h4.h`)
   over UART1 with flow control. `bluetooth.c` only calls `bt_radio_*`, from its own task.
@@ -348,7 +357,7 @@ group the others get the audio already faded (`fade()` in `group.c`); if another
   `GET|POST /api/eq`, `GET|POST /api/group`, `GET /api/speakers`, `GET|POST /api/groups`, `GET /api/update`, `POST /api/update?cmd=check`, `?cmd=install` and `?auto=`, `POST /api/control?cmd=`, `POST /api/sleep?minutes=`,
   `POST /api/reboot`, `POST /api/reset` (erases NVS), `POST /ota`. While the setup AP is up,
   unknown URLs redirect to the setup page.
-- NVS namespaces: `audio` (volume, limit, chime, eq), `device` (name, usb_audio, brightness, delay_ms, channel, auto_bright, bright_curve, disp_turned, bluetooth, bt_send, bt_sinks, bt_here, bt_volume, bt_room, room_noise, line_in, line_mix, optical, touch, touch_turned), `bt_config.conf` (Bluedroid's paired phones), `wifi` (ssid, pass),
+- NVS namespaces: `audio` (volume, limit, chime, eq), `device` (name, usb_audio, brightness, delay_ms, channel, auto_bright, bright_curve, disp_turned, bluetooth, bt_send, bt_sinks, bt_here, bt_room, room_noise, line_in, line_mix, optical, touch, touch_turned), `bt_config.conf` (Bluedroid's paired phones), `wifi` (ssid, pass),
   `group` (members, saved), `update` (auto, habits, trial, failed).
 
 ## Phone app (`app/`)

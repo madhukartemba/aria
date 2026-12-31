@@ -62,6 +62,8 @@ static uint32_t s_pos_ms, s_dur_ms;
 static int64_t s_pos_at;
 
 static volatile bool s_connected, s_remote, s_phone_plays, s_streams;
+static volatile enum {UNLINKED, LINKING, LINKED} s_linked;   // with a phone or headphones, whoever that is
+static esp_bd_addr_t s_other;                 // its address
 static volatile int s_told = -1;     // the volume the phone knows, 0..100
 static volatile bool s_tell;         // it wants to hear of the next change
 static volatile bool s_ask_track, s_ask_events;
@@ -252,6 +254,17 @@ static void on_gap(esp_bt_gap_cb_event_t event, esp_bt_gap_cb_param_t *p)
 
 static void on_a2dp(esp_a2d_cb_event_t event, esp_a2d_cb_param_t *p)
 {
+    if (event == ESP_A2D_CONNECTION_STATE_EVT) {
+        // While one is connected, another one may try in vain: that ends nothing
+        const bool same = !memcmp(s_other, p->conn_stat.remote_bda, sizeof(s_other));
+        const esp_a2d_connection_state_t state = p->conn_stat.state;
+        if (state == ESP_A2D_CONNECTION_STATE_CONNECTED || (state == ESP_A2D_CONNECTION_STATE_CONNECTING && s_linked != LINKED)) {
+            memcpy(s_other, p->conn_stat.remote_bda, sizeof(s_other));
+            s_linked = state == ESP_A2D_CONNECTION_STATE_CONNECTED ? LINKED : LINKING;
+        } else if (state == ESP_A2D_CONNECTION_STATE_DISCONNECTED && same) {
+            s_linked = UNLINKED;
+        }
+    }
     if (s_send && event != ESP_A2D_PROF_STATE_EVT) {
         if (event == ESP_A2D_CONNECTION_STATE_EVT) s_scan_changed = true;
         bt_send_a2dp(event, p);
@@ -336,15 +349,33 @@ static void on_control(esp_avrc_ct_cb_event_t event, esp_avrc_ct_cb_param_t *p)
         s_dur_ms = 0;
         unlock();
         set_position(0);
-        if (s_remote) s_ask_events = s_ask_track = true;
+        s_ask_events = p->conn_stat.connected;
+        s_ask_track = s_remote;
+        if (s_send) bt_send_has_volume(false);
         bluetooth_wake();
         break;
     case ESP_AVRC_CT_GET_RN_CAPABILITIES_RSP_EVT:
         s_events = p->get_rn_caps_rsp.evt_set;
+        if (s_send) {
+            watch(ESP_AVRC_RN_VOLUME_CHANGE);
+            bt_send_has_volume(esp_avrc_rn_evt_bit_mask_operation(ESP_AVRC_BIT_MASK_OP_TEST, &s_events, ESP_AVRC_RN_VOLUME_CHANGE));
+            bluetooth_wake();
+            break;
+        }
         watch(ESP_AVRC_RN_TRACK_CHANGE);
         watch(ESP_AVRC_RN_PLAY_STATUS_CHANGE);
         break;
+    case ESP_AVRC_CT_SET_ABSOLUTE_VOLUME_RSP_EVT:   // only if they have said yes
+        if (s_send) bt_send_volume_set();
+        bluetooth_wake();
+        break;
     case ESP_AVRC_CT_CHANGE_NOTIFY_EVT:
+        if (s_send) {
+            if (p->change_ntf.event_id == ESP_AVRC_RN_VOLUME_CHANGE) bt_send_volume(p->change_ntf.event_parameter.volume);
+            watch(p->change_ntf.event_id);
+            bluetooth_wake();
+            break;
+        }
         if (p->change_ntf.event_id == ESP_AVRC_RN_PLAY_STATUS_CHANGE) {
             s_phone_plays = p->change_ntf.event_parameter.playback == ESP_AVRC_PLAYBACK_PLAYING;
         }
@@ -475,10 +506,28 @@ static esp_err_t stack_up(void)
     return ESP_OK;
 }
 
+// Bluedroid may not go down with a phone or headphones connected: it cleans up at once, and what still arrives about the
+// connection's end then crashes it
+static void hang_up(void)
+{
+    bool told = false;
+    int quiet = 0;                           // a call may just be coming in, and the remote control's connection ends after that of the sound
+    for (int i = 0; i < 80 && quiet < 3 && !bt_radio_lost(); i++) {      // calling somebody who is not there takes 5 s
+        if (s_linked == LINKED && !told) {
+            told = true;
+            if (s_send) esp_a2d_source_disconnect(s_other);
+            else esp_a2d_sink_disconnect(s_other);
+        }
+        vTaskDelay(pdMS_TO_TICKS(100));
+        quiet = s_linked ? 0 : quiet + 1;
+    }
+}
+
 static void stack_down(void)
 {
     if (bt_radio_lost()) {
         if (s_send && s_want) bt_send_radio_lost();
+        s_linked = UNLINKED;                 // bt_radio.c has told the stack, long enough ago
         bt_radio_revive();
     }
     s_remote = false;
@@ -491,6 +540,7 @@ static void stack_down(void)
     // Each says when it is done; one that was never up says nothing
     if (esp_bluedroid_get_status() == ESP_BLUEDROID_STATUS_ENABLED) {
         esp_bt_gap_set_scan_mode(ESP_BT_NON_CONNECTABLE, ESP_BT_NON_DISCOVERABLE);
+        hang_up();
         esp_err_t (*const down[])(void) = {esp_avrc_tg_deinit, esp_avrc_ct_deinit, s_send ? esp_a2d_source_deinit : esp_a2d_sink_deinit};
         xSemaphoreTake(s_gone, 0);
         for (int i = 0; i < 3; i++) {
@@ -547,11 +597,11 @@ static void tick(void)
         open = s_send && bt_send_connectable();
         set_scan_mode();
     }
-    if (!s_remote) return;
     if (s_ask_events) {
         s_ask_events = false;
         esp_avrc_ct_send_get_rn_capabilities_cmd(label());
     }
+    if (!s_remote) return;
     const int64_t now = esp_timer_get_time();
     if (s_ask_track) {
         s_ask_track = false;

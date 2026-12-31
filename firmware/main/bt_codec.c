@@ -6,7 +6,6 @@
 
 #include <string.h>
 #include "esp_aac_dec.h"
-#include "esp_aac_enc.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_sbc_dec.h"
@@ -24,10 +23,7 @@ static const char *TAG = "bt codec";
 #define QUEUE       40                // packets of 15 to 23 ms; the stack itself keeps 25
 #define PCM_BYTES   8192              // 1024 frames of AAC take half of it
 #define PACKED      2048
-#define AAC_BPS     256000            // as phones do; less if the packets are too small for it
 #define AAC_MAX_BPS 320000            // to receive
-#define AAC_MIN_BPS 114000            // the encoder's limit
-#define OVERHEAD    20                // of AAC in a packet
 #define SBC_FRAMES  15                // four bits for the number
 #define BEHIND_US   150000            // later than this: go on from now instead of sending a burst
 
@@ -58,7 +54,7 @@ static void *s_dec, *s_enc;           // one of the two libraries', see s_mcc.ty
 static uint8_t *s_pcm, *s_packed;
 static bool s_sending;
 static esp_a2d_conn_hdl_t s_conn;
-static int s_mtu, s_room, s_bps, s_frames;   // a packet, its part for sound; of AAC; one frame's length
+static int s_mtu, s_frames;            // a packet; one frame's length
 static int64_t s_from, s_sent;        // a time, and how many frames since then
 static uint32_t s_stamp;
 
@@ -70,7 +66,7 @@ static bool aac(void)
 static void drop_coders(void)
 {
     if (s_dec) aac() ? esp_aac_dec_close(s_dec) : esp_sbc_dec_close(s_dec);
-    if (s_enc) aac() ? esp_aac_enc_close(s_enc) : esp_sbc_enc_close(s_enc);
+    if (s_enc) esp_sbc_enc_close(s_enc);
     s_dec = s_enc = NULL;
     s_sending = false;
 }
@@ -86,8 +82,7 @@ static void agree(const esp_a2d_mcc_t *mcc)
         const esp_a2d_cie_m24_t *a = &mcc->cie.m24_info;
         s_rate = a->samp_freq2 & ESP_A2D_M24_CIE_SF2_48K ? 48000 : 44100;
         s_mono = !(a->ch & ESP_A2D_M24_CIE_CH_2);
-        s_bps = a->br1 << 16 | a->br2 << 8 | a->br3;
-        s_kbps = s_bps / 1000;
+        s_kbps = (a->br1 << 16 | a->br2 << 8 | a->br3) / 1000;
     } else {
         const esp_a2d_cie_sbc_t *b = &mcc->cie.sbc_info;
         s_rate = b->samp_freq & ESP_A2D_SBC_CIE_SF_48K ? 48000 : b->samp_freq & ESP_A2D_SBC_CIE_SF_44K ? 44100
@@ -147,52 +142,39 @@ static void unpack(const esp_a2d_audio_buff_t *packet)
 
 // ---- sending ----------------------------------------------------------------------
 
+// SBC only, which all headphones know. Tried with AAC (2026-12-31): its frames have all sizes, and one that is too big for a packet is lost,
+// a cut each time, at 256 kbit/s and still at 180; and it took half of a core. SBC's are all the same, at up to 328 kbit/s.
 static bool open_encoder(void)
 {
-    esp_audio_err_t err;
     int in = 0, out = 0;
-    if (aac()) {
-        // On average three quarters of a packet, because hard passages take more than their share
-        const int fits = (int64_t)s_room * 3 / 4 * 8 * RATE / 1024;
-        if (s_bps <= 0 || s_bps > AAC_BPS) s_bps = AAC_BPS;
-        if (s_bps > fits) s_bps = fits;
-        if (s_bps < AAC_MIN_BPS) s_bps = AAC_MIN_BPS;
-        if (s_mono && s_bps > 160000) s_bps = 160000;
-        esp_aac_enc_config_t cfg = {.sample_rate = RATE, .channel = s_mono ? 1 : 2, .bits_per_sample = 16, .bitrate = s_bps};
-        err = esp_aac_enc_open(&cfg, sizeof(cfg), &s_enc);
-        if (err == ESP_AUDIO_ERR_OK) err = esp_aac_enc_get_frame_size(s_enc, &in, &out);
-        s_kbps = s_bps / 1000;
-    } else {
-        const esp_a2d_cie_sbc_t *b = &s_mcc.cie.sbc_info;
-        esp_sbc_enc_config_t cfg = {
-            .sbc_mode = ESP_SBC_MODE_STD, .sample_rate = RATE, .bits_per_sample = 16, .bitpool = b->max_bitpool,
-            .allocation_method = b->alloc_mthd & ESP_A2D_SBC_CIE_ALLOC_MTHD_SNR ? ESP_SBC_ALLOC_SNR : ESP_SBC_ALLOC_LOUDNESS,
-            .ch_mode = s_mono ? ESP_SBC_CH_MODE_MONO : b->ch_mode & ESP_A2D_SBC_CIE_CH_MODE_JOINT_STEREO ? ESP_SBC_CH_MODE_JOINT_STEREO
-                     : b->ch_mode & ESP_A2D_SBC_CIE_CH_MODE_STEREO ? ESP_SBC_CH_MODE_STEREO : ESP_SBC_CH_MODE_DUAL,
-            .block_length = b->block_len & ESP_A2D_SBC_CIE_BLOCK_LEN_16 ? 16 : b->block_len & ESP_A2D_SBC_CIE_BLOCK_LEN_12 ? 12
-                          : b->block_len & ESP_A2D_SBC_CIE_BLOCK_LEN_8 ? 8 : 4,
-            .sub_bands_num = b->num_subbands & ESP_A2D_SBC_CIE_NUM_SUBBANDS_8 ? 8 : 4,
-        };
-        err = esp_sbc_enc_open(&cfg, sizeof(cfg), &s_enc);
-        if (err == ESP_AUDIO_ERR_OK) err = esp_sbc_enc_get_frame_size(s_enc, &in, &out);
-    }
+    const esp_a2d_cie_sbc_t *b = &s_mcc.cie.sbc_info;
+    esp_sbc_enc_config_t cfg = {
+        .sbc_mode = ESP_SBC_MODE_STD, .sample_rate = RATE, .bits_per_sample = 16, .bitpool = b->max_bitpool,
+        .allocation_method = b->alloc_mthd & ESP_A2D_SBC_CIE_ALLOC_MTHD_SNR ? ESP_SBC_ALLOC_SNR : ESP_SBC_ALLOC_LOUDNESS,
+        .ch_mode = s_mono ? ESP_SBC_CH_MODE_MONO : b->ch_mode & ESP_A2D_SBC_CIE_CH_MODE_JOINT_STEREO ? ESP_SBC_CH_MODE_JOINT_STEREO
+                 : b->ch_mode & ESP_A2D_SBC_CIE_CH_MODE_STEREO ? ESP_SBC_CH_MODE_STEREO : ESP_SBC_CH_MODE_DUAL,
+        .block_length = b->block_len & ESP_A2D_SBC_CIE_BLOCK_LEN_16 ? 16 : b->block_len & ESP_A2D_SBC_CIE_BLOCK_LEN_12 ? 12
+                      : b->block_len & ESP_A2D_SBC_CIE_BLOCK_LEN_8 ? 8 : 4,
+        .sub_bands_num = b->num_subbands & ESP_A2D_SBC_CIE_NUM_SUBBANDS_8 ? 8 : 4,
+    };
+    esp_audio_err_t err = esp_sbc_enc_open(&cfg, sizeof(cfg), &s_enc);
+    if (err == ESP_AUDIO_ERR_OK) err = esp_sbc_enc_get_frame_size(s_enc, &in, &out);
     s_frames = in / 2 / (s_mono ? 1 : 2);
     if (err == ESP_AUDIO_ERR_OK && s_frames > 0 && s_frames * 4 <= PCM_BYTES && out <= PACKED) return true;
     ESP_LOGE(TAG, "encoder: %d, frames of %d, up to %d bytes", err, s_frames, out);
-    if (s_enc) aac() ? esp_aac_enc_close(s_enc) : esp_sbc_enc_close(s_enc);
+    if (s_enc) esp_sbc_enc_close(s_enc);
     s_enc = NULL;
     return false;
 }
 
 static void start_sending(esp_a2d_conn_hdl_t conn, int mtu)
 {
-    if (s_type < 0 || s_rate != RATE) {
+    if (s_type != ESP_A2D_MCT_SBC || s_rate != RATE) {
         ESP_LOGE(TAG, "nothing agreed on");
         return;
     }
     s_conn = conn;
     s_mtu = mtu;
-    s_room = mtu - (aac() ? OVERHEAD : 1);
     if (!s_enc && !open_encoder()) return;
     s_from = esp_timer_get_time();
     s_sent = 0;
@@ -210,32 +192,24 @@ static int pack_frame(int at)
     }
     esp_audio_enc_in_frame_t in = {.buffer = s_pcm, .len = s_frames * (s_mono ? 2 : 4)};
     esp_audio_enc_out_frame_t out = {.buffer = s_packed + at, .len = PACKED - at};
-    const esp_audio_err_t err = aac() ? esp_aac_enc_process(s_enc, &in, &out) : esp_sbc_enc_process(s_enc, &in, &out);
+    const esp_audio_err_t err = esp_sbc_enc_process(s_enc, &in, &out);
     return err == ESP_AUDIO_ERR_OK ? (int)out.encoded_bytes : 0;
 }
 
 static void send_packet(void)
 {
+    const int room = s_mtu - 1;       // the first byte is the number of frames
     int bytes = 0, frames = 0, last;
     const uint32_t stamp = s_stamp;
-    do {                              // of SBC as many frames as a packet takes
+    do {                              // as many frames as a packet takes
         last = pack_frame(bytes);
         s_stamp += s_frames;
         bytes += last;
         frames++;
-    } while (!aac() && last && frames < SBC_FRAMES && bytes + last <= s_room && bytes + last <= PACKED - last);
-    if (!aac()) s_kbps = (int64_t)last * 8 * RATE / s_frames / 1000;
-    if (!last) {
+    } while (last && frames < SBC_FRAMES && bytes + last <= room && bytes + last <= PACKED - last);
+    s_kbps = (int64_t)last * 8 * RATE / s_frames / 1000;
+    if (!last || bytes > room) {
         s_lost++;
-        return;
-    }
-    if (bytes > s_room) {             // AAC only: a frame cannot be split, so the next ones have to be smaller
-        s_lost++;
-        if (s_bps > AAC_MIN_BPS) {
-            s_bps = s_bps * 9 / 10 > AAC_MIN_BPS ? s_bps * 9 / 10 : AAC_MIN_BPS;
-            esp_aac_enc_set_bitrate(s_enc, s_bps);
-            s_kbps = s_bps / 1000;
-        }
         return;
     }
     esp_a2d_audio_buff_t *packet = esp_a2d_audio_buff_alloc(bytes);
@@ -272,7 +246,7 @@ static void codec_task(void *arg)
             }
             if (late >= 0) send_packet();
             const int64_t left = next_at() - esp_timer_get_time();
-            wait = left <= 0 ? 0 : pdMS_TO_TICKS(left / 1000) + 1;
+            wait = left <= 0 ? 1 : pdMS_TO_TICKS(left / 1000) + 1;   // if it cannot keep up, others still get their turn
         }
         job_t job;
         if (!xQueueReceive(s_jobs, &job, wait)) continue;
@@ -310,9 +284,10 @@ esp_err_t bt_codec_open(const bt_codec_cb_t *cb)
         s_closed = xSemaphoreCreateBinary();
         s_pcm = heap_caps_malloc(PCM_BYTES, MALLOC_CAP_SPIRAM);
         s_packed = heap_caps_malloc(PACKED, MALLOC_CAP_SPIRAM);
-        // Above DLNA's decoder, which has seconds of buffer. AAC needs a deep stack.
+        // Above DLNA's decoder, which has seconds of buffer. AAC needs a deep stack. On core 1:
+        // beside Wi-Fi, Bluetooth and a group on core 0 nothing was left for the display.
         if (!s_jobs || !s_closed || !s_pcm || !s_packed ||
-            xTaskCreatePinnedToCoreWithCaps(codec_task, "bt_codec", 16384, NULL, 7, NULL, 0, MALLOC_CAP_SPIRAM) != pdPASS) {
+            xTaskCreatePinnedToCoreWithCaps(codec_task, "bt_codec", 16384, NULL, 7, NULL, 1, MALLOC_CAP_SPIRAM) != pdPASS) {
             if (s_jobs) vQueueDelete(s_jobs);
             if (s_closed) vSemaphoreDelete(s_closed);
             heap_caps_free(s_pcm);
@@ -328,20 +303,20 @@ esp_err_t bt_codec_open(const bt_codec_cb_t *cb)
 
 esp_err_t bt_codec_offer(bool send)
 {
-    // The stack takes the first one that both sides know
-    esp_a2d_mcc_t aac_ = {.type = ESP_A2D_MCT_M24}, sbc = {.type = ESP_A2D_MCT_SBC};
-    const uint32_t bps = send ? AAC_BPS : AAC_MAX_BPS;
-    aac_.cie.m24_info = (esp_a2d_cie_m24_t) {
-        .obj_type = (send ? 0 : ESP_A2D_M24_CIE_OBJ_TYPE_4_AAC_LC) | ESP_A2D_M24_CIE_OBJ_TYPE_2_AAC_LC,   // the latter everybody knows
-        .samp_freq1 = ESP_A2D_M24_CIE_SF1_44K, .samp_freq2 = send ? 0 : ESP_A2D_M24_CIE_SF2_48K,
-        .ch = ESP_A2D_M24_CIE_CH_2 | (send ? 0 : ESP_A2D_M24_CIE_CH_1), .vbr = ESP_A2D_M24_CIE_VBR_SUPPORT,
-        .br1 = bps >> 16, .br2 = bps >> 8 & 255, .br3 = bps & 255,
-    };
+    esp_a2d_mcc_t sbc = {.type = ESP_A2D_MCT_SBC};
     sbc.cie.sbc_info = (esp_a2d_cie_sbc_t) {.samp_freq = send ? ESP_A2D_SBC_CIE_SF_44K : 15, .ch_mode = 15, .block_len = 15,
                                             .num_subbands = 3, .alloc_mthd = 3, .min_bitpool = 2, .max_bitpool = 53};
-    esp_err_t (*const offer)(uint8_t, const esp_a2d_mcc_t *) = send ? esp_a2d_source_register_stream_endpoint : esp_a2d_sink_register_stream_endpoint;
-    const esp_err_t err = offer(0, &aac_);
-    return err == ESP_OK ? offer(1, &sbc) : err;
+    if (send) return esp_a2d_source_register_stream_endpoint(0, &sbc);
+    // The stack takes the first one that both sides know
+    esp_a2d_mcc_t aac_ = {.type = ESP_A2D_MCT_M24};
+    aac_.cie.m24_info = (esp_a2d_cie_m24_t) {
+        .obj_type = ESP_A2D_M24_CIE_OBJ_TYPE_4_AAC_LC | ESP_A2D_M24_CIE_OBJ_TYPE_2_AAC_LC,   // the latter everybody knows
+        .samp_freq1 = ESP_A2D_M24_CIE_SF1_44K, .samp_freq2 = ESP_A2D_M24_CIE_SF2_48K,
+        .ch = ESP_A2D_M24_CIE_CH_2 | ESP_A2D_M24_CIE_CH_1, .vbr = ESP_A2D_M24_CIE_VBR_SUPPORT,
+        .br1 = AAC_MAX_BPS >> 16, .br2 = AAC_MAX_BPS >> 8 & 255, .br3 = AAC_MAX_BPS & 255,
+    };
+    const esp_err_t err = esp_a2d_sink_register_stream_endpoint(0, &aac_);
+    return err == ESP_OK ? esp_a2d_sink_register_stream_endpoint(1, &sbc) : err;
 }
 
 void bt_codec_close(void)
