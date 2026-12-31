@@ -75,15 +75,15 @@ Same as in [docs/wiring.md](../../docs/wiring.md), except GPIO 3, 12, 14 and 17.
 ## Front lights
 
 Three pixels cut from a strip with 144 per metre, through the middle of the copper pads. They need no change of the board, only three wires of about 10 cm to the pads at the strip's **DIN** end, which is the
-right one as seen from the front (the arrow on the strip points to the left):
+left one as seen from the front (the arrow on the strip points to the right):
 
 | Strip | Goes to |
 | --- | --- |
-| DIN | The **round** hole of the white LED (D2) |
-| GND | The **square** hole of the white LED, marked K |
+| DIN | The **left** hole of R2, seen from the front: the one farther from the light sensor. The other one goes nowhere without D2 |
+| GND | The pin GND of the PCM5102 module, on its upper side, beside VIN |
 | 5V | The pin VIN of the PCM5102 module, on its upper side. **Not** 3V3 |
 
-- **Leave R2 and D2 out:** the strip stands where R2 would lie. Join R2's two holes on the underside with a short insulated wire, flat, less than 2 mm high. A resistor of 100 to 470 Ω is fine too if it is no thicker (1/8 W).
+- **Leave R2 and D2 out:** the strip stands 1.1 mm above their places. So put the DIN wire in from above, bend it to the back at once, and take one that is at most 1 mm thick with its insulation (30 AWG).
 - Before the first power, check with a meter that 5V is not joined to GND or DIN. 5 V on DIN can kill the S3.
 - WS2812B ask for 3.5 V on DIN when they run from 5 V, and the S3 gives 3.3. With so short a wire that usually works. If they flicker or show wrong colours, put an ordinary diode (1N4148 or 1N4007) into the 5V wire, its ring
   towards the strip: that lowers what they ask for to about 3 V.
@@ -157,7 +157,7 @@ smallest hole 0.3 mm, the smallest gap 0.2 mm, the thinnest copper ring round a 
 1. Try every module on wires first. Once soldered in, they are very hard to get out.
 2. All pins point **down, away from the components**, with the plastic strip between the module and the board. A PCM5102 whose pins are on the component side needs them moved.
 3. PCM5102: close the SCK bridge on the front, set H1, H2 and H4 to L and **remove the H3 bridge** (see `docs/wiring.md`). H1 to H4 are on its back: out of reach once it is soldered in.
-4. Solder R1 and the wire in place of R2, the plugs, the jacks, and the GY-302 (sensor up). The ESP32 is soldered straight in like the other modules: the case has no room for sockets, and the board's lettering "in sockets" is out of date.
+4. Solder R1, the plugs, the jacks, and the GY-302 (sensor up). The ESP32 is soldered straight in like the other modules: the case has no room for sockets, and the board's lettering "in sockets" is out of date.
    Then the strip's wires ([Front lights](#front-lights)), 5V only after the PCM5102 is in. **Not the red LED yet:** the case sets its place ([case/README.md](case/README.md)).
 5. Put in one module, solder two pins at opposite corners, check that it lies flat, then the rest. Trim all pins to 2 mm below the board: the case leaves 3.
 6. Before connecting power, check that 5V, 3V3 and GND are not shorted to each other.

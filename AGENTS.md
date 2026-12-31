@@ -263,7 +263,7 @@ Receiving was first tried on 2026-12-30, on an S3-PRO with an ESP32 devkit on lo
 - `CONFIG_ARIA_RGB_LIGHTS` (S31 board): white says that all is well, only what needs somebody has a colour; the table is at the top of `leds_rgb.c`. ESP-IDF's driver reaches 8 of the chip's 16
   PWM channels, so the power light's green and blue share one, and the microphone's light borrows the power light's. 78 kHz, far above hearing.
 - `CONFIG_ARIA_PIXELS` (modules board): three NeoPixels on GPIO 41 with the same colours: network, source, Bluetooth. The table is at the top of `leds_pixels.c`. All 72 bits fit into the RMT's memory, so no late interrupt can
-  spoil them, and they are sent only when something changes. The strip is fed from its right end: the first pixel is the right one. Never tried on real ones.
+  spoil them, and they are sent only when something changes. The strip is fed from its left end: the first pixel is the left one. Never tried on real ones.
 
 ### Transport controls (`transport.c`)
 

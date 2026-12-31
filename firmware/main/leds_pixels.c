@@ -5,7 +5,7 @@
 //   source      white = playing
 //   Bluetooth   white = a phone or headphones are connected, blue and breathing = a phone can be paired
 //
-// The data goes in at the right end of the strip, so the first pixel is the right one.
+// The data goes in at the left end of the strip, so the first pixel is the left one.
 
 #include "leds.h"
 
@@ -52,7 +52,7 @@ static void show(const uint8_t (*rgb)[3])          // from left to right
     if (!s_channel || (sent && !memcmp(last, rgb, sizeof(last)))) return;
     if (rmt_tx_wait_all_done(s_channel, 10) != ESP_OK) return;
     rmt_symbol_word_t *s = symbols;
-    for (int i = PIXELS - 1; i >= 0; i--) {
+    for (int i = 0; i < PIXELS; i++) {
         const uint32_t grb = rgb[i][1] << 16 | rgb[i][0] << 8 | rgb[i][2];
         for (int bit = 23; bit >= 0; bit--) {      // in 0.1 us: 1 is long and short, 0 short and long
             const bool one = grb >> bit & 1;

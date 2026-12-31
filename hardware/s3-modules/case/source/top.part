@@ -129,25 +129,36 @@ part "Top" {
   window = cut(window_plan, depth: 1.8 mm)
   window_flare = chamfer(edges(box.front, window.walls), 0.3 mm)
 
-  // The front lights: three pixels on a piece of NeoPixel strip (144 per metre, 10 wide), which stands on its long edge behind the wall
-  // why: the user wants three NeoPixels in place of one white LED. Here they stand clear of the light sensor's module and of the plug for the touch board
-  param light_x: length = 16.2 mm in 15..17 mm "Middle of the three front lights"
+  // The front lights: three pixels on a piece of NeoPixel strip (144 per metre, 10 wide), which stands on its long edge in a slot behind the wall
+  // why: the user wants three NeoPixels, as far from the right end of the case as the display's window is from the left end
   param pitch: length = 6.94 mm in 6.8..7.1 mm "From light to light on the strip (144 per metre)"
+  param light_x: length = 26.26 mm in 25.5..26.6 mm "Middle of the three front lights"
   let strip_end = 1.5 * pitch
+  // The strip stands between these heights, 1.1 above the board, so that a thin wire passes below it
+  let strip_top = 17.2 mm
   // A white comb shows as three small pills. The wall is 1 thick here, and tapers back below, which prints without supports
   sketch comb_room_plan on yz(light_x + pitch + 2.95 mm) { comb_room = polygon([[0 - 1.3 mm, 14.6 mm], [0 - 0.2 mm, 14.6 mm], [0 - 0.2 mm, 5.5 mm], [0 - 0.3 mm, 5.5 mm], [0 - 1.3 mm, 6.5 mm]]) }
   comb_room = cut(comb_room_plan, depth: 2 * pitch + 5.9 mm)
   // Black ribs between the lights keep each one's light to itself. The strip leans against them
   sketch comb_rib_plan on xy(8.7 mm) { comb_ribs = repeat(rect(1 mm, 1.4 mm, center: [light_x, -0.8 mm]), at: [[0 - pitch / 2, 0], [pitch / 2, 0]]) }
   comb_ribs = extrude(comb_rib_plan, ceiling - 8.4 mm)
-  // The strip slides in from the rim, behind it this wall. It ends early at the right, where the wires come round
-  sketch strip_wall_plan on xy(low_z) { strip_wall = rect(strip_end + 7.4 mm, 0.9 mm, center: [light_x - (strip_end - 7.4 mm) / 2, 2.85 mm]) + rect(0.9 mm, 4 mm, center: [light_x - strip_end - 0.75 mm, 1.3 mm]) }
-  strip_wall = extrude(strip_wall_plan, ceiling - low_z + 0.3 mm)
-  // The strip's upper edge stops here, and its right end at the small block, above the wires
-  sketch strip_stop_plan on xy(16.4 mm) { strip_stop = rect(2 * strip_end + 0.6 mm, 3 mm, center: [light_x, 1.2 mm]) }
-  strip_stop = extrude(strip_stop_plan, ceiling - 16.1 mm)
-  sketch strip_block_plan on xy(15.1 mm) { strip_block = rect(1.2 mm, 3 mm, center: [light_x + strip_end + 0.9 mm, 1.2 mm]) }
+  // The slot's back wall. In front of the light sensor's module it ends above the module
+  // why: the module lies only 0.4 behind the slot
+  sketch strip_wall_plan on xy(10.6 mm) { strip_wall = rect(17.7 mm, 0.9 mm, center: [27.75 mm, 2.85 mm]) + rect(0.9 mm, 1.4 mm, center: [36.15 mm, 3.1 mm]) }
+  strip_wall = extrude(strip_wall_plan, ceiling - 10.3 mm)
+  // Left of the module it reaches down to the board. The wires come round the strip's left end, and up from the board there
+  sketch strip_low_plan on xy(low_z) { strip_low = rect(8.3 mm, 0.9 mm, center: [24.75 mm, 2.85 mm]) + rect(0.9 mm, 2 mm, center: [28.45 mm, 3.4 mm]) }
+  strip_low = extrude(strip_low_plan, ceiling - low_z + 0.3 mm)
+  // The strip's upper edge stops here, and its left end at the small block, above the wires
+  sketch strip_stop_plan on xy(strip_top) { strip_stop = rect(2 * strip_end + 0.6 mm, 3 mm, center: [light_x, 1.2 mm]) }
+  strip_stop = extrude(strip_stop_plan, ceiling - strip_top + 0.3 mm)
+  sketch strip_block_plan on xy(15.1 mm) { strip_block = rect(1.2 mm, 3 mm, center: [light_x - strip_end - 0.75 mm, 1.2 mm]) }
   strip_block = extrude(strip_block_plan, ceiling - 14.8 mm)
+  // A springy finger at the right end clicks below the strip's corner and holds it in the top
+  // why: the user wants the strip to slot into the top, so that it stays there without the board
+  let finger = light_x + strip_end + 0.25 mm
+  sketch finger_plan on xz(-2.35 mm) { finger_shape = polygon([[finger, ceiling + 0.3 mm], [finger, 7.1 mm], [finger - 0.25 mm, 7 mm], [finger - 1.05 mm, 6.6 mm], [finger - 1.05 mm, 6.5 mm], [finger - 0.75 mm, low_z], [finger + 0.9 mm, low_z], [finger + 1.4 mm, ceiling + 0.3 mm]]) }
+  strip_finger = extrude(finger_plan, 2.35 mm)
   sketch light_pill_plan on xz(0 - front + 0.1 mm) { pills = repeat(slot(from: [light_x - 1.1 mm, eye_z], to: [light_x + 1.1 mm, eye_z], width: 2.8 mm), at: [[0 - pitch, 0], [0, 0], [pitch, 0]]) }
   light_pills = cut(light_pill_plan, depth: 2.4 mm)
 
@@ -162,12 +173,8 @@ part "Top" {
   shield_low = extrude(shield_low_plan, 1 mm)
   // A second, black wall round the whole module reaches down to the board
   // why: light must not reach the sensor from below its module either
-  sketch module_wall_plan on xy(low_z) { module_walls = rect(11.8 mm, 0.9 mm, center: [43.7 mm, 1.65 mm]) + rect(0.9 mm, 14.05 mm, center: [28.45 mm, 11.025 mm]) + rect(21.6 mm, 0.9 mm, center: [38.8 mm, 17.6 mm]) }
+  sketch module_wall_plan on xy(low_z) { module_walls = rect(10.6 mm, 0.9 mm, center: [44.3 mm, 1.65 mm]) + rect(0.9 mm, 14.05 mm, center: [28.45 mm, 11.025 mm]) + rect(21.6 mm, 0.9 mm, center: [38.8 mm, 17.6 mm]) }
   module_walls = extrude(module_wall_plan, ceiling - low_z + 0.3 mm)
-  // Above the front lights' wires the wall ends 2.8 above the board
-  // why: they start at the two holes of the former white LED, and go to the left below this wall
-  sketch wire_wall_plan on xy(8.7 mm) { wire_walls = rect(10.8 mm, 0.9 mm, center: [33.4 mm, 1.65 mm]) + rect(0.9 mm, 3.2 mm, center: [28.45 mm, 2.8 mm]) }
-  wire_walls = extrude(wire_wall_plan, ceiling - 8.4 mm)
   param side_hole: length = 2 mm in 1.6..4 mm "Height of the light sensor's opening"
   sketch side_plan on yz(51.4 mm) { side_pill = slot(from: [8.25 mm, side_z], to: [11.25 mm, side_z], width: side_hole) }
   // why: a small pill like the front light's, as the user wants; it is wider inside, so that more light gets through
