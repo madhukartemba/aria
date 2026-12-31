@@ -1,0 +1,28 @@
+partdown 3
+// Prints the white inserts of the four lights twice: a snug set, and a looser one for a printer that makes holes tight
+assembly "Light covers" {
+  use snug_front_1 = part("front_insert.part")
+  frame snug_front_1_spot = place(origin: [-9 mm, -5 mm, 0], z: [0, 0, 1], x: [1, 0, 0])
+  joint snug_front_1_seat = fixed(snug_front_1_spot, snug_front_1.print_bed)
+  use snug_front_2 = part("front_insert.part")
+  frame snug_front_2_spot = place(origin: [-3 mm, -5 mm, 0], z: [0, 0, 1], x: [1, 0, 0])
+  joint snug_front_2_seat = fixed(snug_front_2_spot, snug_front_2.print_bed)
+  use snug_front_3 = part("front_insert.part")
+  frame snug_front_3_spot = place(origin: [3 mm, -5 mm, 0], z: [0, 0, 1], x: [1, 0, 0])
+  joint snug_front_3_seat = fixed(snug_front_3_spot, snug_front_3.print_bed)
+  use snug_back = part("back_insert.part")
+  frame snug_back_spot = place(origin: [9 mm, -5 mm, 0], z: [0, 0, 1], x: [1, 0, 0])
+  joint snug_back_seat = fixed(snug_back_spot, snug_back.print_bed)
+  use loose_front_1 = part("front_insert.part", fit: 0.3 mm)
+  frame loose_front_1_spot = place(origin: [-9 mm, 5 mm, 0], z: [0, 0, 1], x: [1, 0, 0])
+  joint loose_front_1_seat = fixed(loose_front_1_spot, loose_front_1.print_bed)
+  use loose_front_2 = part("front_insert.part", fit: 0.3 mm)
+  frame loose_front_2_spot = place(origin: [-3 mm, 5 mm, 0], z: [0, 0, 1], x: [1, 0, 0])
+  joint loose_front_2_seat = fixed(loose_front_2_spot, loose_front_2.print_bed)
+  use loose_front_3 = part("front_insert.part", fit: 0.3 mm)
+  frame loose_front_3_spot = place(origin: [3 mm, 5 mm, 0], z: [0, 0, 1], x: [1, 0, 0])
+  joint loose_front_3_seat = fixed(loose_front_3_spot, loose_front_3.print_bed)
+  use loose_back = part("back_insert.part", fit: 0.3 mm)
+  frame loose_back_spot = place(origin: [9 mm, 5 mm, 0], z: [0, 0, 1], x: [1, 0, 0])
+  joint loose_back_seat = fixed(loose_back_spot, loose_back.print_bed)
+}

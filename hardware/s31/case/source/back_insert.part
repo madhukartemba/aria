@@ -5,18 +5,24 @@ part "Back light insert" {
   made by print(walls: 2, infill: 100)
   or made by print(process: "SLS"), material "PA12"
 
-  param fit: length = 0.3 mm in 0.1..0.4 mm "Gap round the insert's face"
+  param fit: length = 0.2 mm in 0.1..0.4 mm "Gap round the insert's face"
   // z = 0 is the face that shows; the insert is pushed out from inside until its shoulder stops
+  // Nose and shoulder together are whole layers of 0.2 mm
   let nose = 0.8 mm
-  let shoulder = 0.5 mm
+  let shoulder = 0.4 mm
 
   // The part that shows, a pill
   sketch nose_plan on xy(0 - nose - 0.2 mm) { face = slot(from: [-0.8 mm, 0], to: [0.8 mm, 0], width: 2.6 mm - 2 * fit) }
   nose_body = extrude(nose_plan, nose + 0.2 mm)
-  // The shoulder is taller than the hole, so it can't fall out
+  // Guides the pill into its hole
+  lead_in = chamfer(edges(nose_body.end, nose_body.sides), 0.2 mm)
+  // The shoulder is taller than the hole, so it can't fall out. It is thin, because the board's edge comes close behind it
   // why: it is no wider than the pill, because a light wall stands close beside the left light
   sketch shoulder_plan on xy(0 - nose - shoulder) { shoulder_shape = rect(4.2 mm - 2 * fit, 4.4 mm, corner: 0.3 mm) }
   shoulder_body = extrude(shoulder_plan, shoulder)
+  // A notch above and below the pill takes a tiny drop of glue once the insert sits, and gives tweezers a hold
+  sketch glue_plan on xy(0 - nose) { notches = repeat(circle(d: 1.2 mm), at: [[0, 2.3 mm], [0, -2.3 mm]]) }
+  glue_notches = cut(glue_plan, depth: shoulder)
   frame face_seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
   frame print_bed = place(origin: [0, 0, 0 - nose - shoulder], z: [0, 0, -1], x: [1, 0, 0])
 }

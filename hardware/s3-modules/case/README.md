@@ -56,7 +56,7 @@ One print with the fits that calculation cannot judge, for this case and for the
 | | M3 × 12 through the screw seat into the pillar | Cuts its thread by hand, holds | `boss_hole`: larger if the pillar cracks, smaller if it strips |
 | S3 front corner | Base tab into its slot; light insert from above, open side to the inside, then forward; white LED in its hood | All without force, little play | `air`, which changes nearly every fit |
 | S31 back wall | Audio plug, USB-C plug, optical cable, dust plug (unmarked, or S31 and S31+ in the second print), red LED, M3 screw, spring clip with washer | As above | `cup.part`, `dust_plug.part`, `spring_clip.part` of that case. Its fits are tighter, from before the 0.3 mm |
-| S31 front lights, S31 back light | White inserts, pushed in from inside | Slide in without force, end level with the outside | `fit` in `front_insert.part`, `back_insert.part` of that case |
+| S31 front lights, S31 back light | White inserts, pushed in from inside | Slide in without force, end level with the outside | `fit` in `front_insert.part`, `back_insert.part` of that case. The inserts in these test prints are from before: `white.3mf` of that case has the present ones, snug and loose |
 | Display | See below | | |
 
 **Display:** the flat piece has the display's window and place from the S31 board's case (left half) and from this one (right half). Lay the display in from behind, glass against the front and its wires at the right, seen from the front, stand the piece upright, light the whole display and look straight at it.
