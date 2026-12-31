@@ -18,7 +18,7 @@ assembly "Aria compact case" {
   use touch_socket_a = part("connector.part", pins: 4)
   use touch_socket_b = part("connector.part", pins: 2)
   use red_led = part("red_led.part")
-  use white_led = part("white_led.part")
+  use pixels = part("pixels.part")
   // What sits in the top
   use display = part("display.part")
   use touch = part("touch.part")
@@ -47,7 +47,7 @@ assembly "Aria compact case" {
   frame touch_socket_a_place = place(origin: [1.1 mm, 4.2 mm, 5.9 mm], z: [0, 0, 1], x: [1, 0, 0])
   joint touch_socket_a_seat = fixed(touch_socket_a_place, touch_socket_a.corner_point, same_way: true)
   joint red_led_seat = fixed(board.origin_point, red_led.origin_point, same_way: true)
-  joint white_led_seat = fixed(board.origin_point, white_led.origin_point, same_way: true)
+  joint pixels_seat = fixed(top.origin_point, pixels.origin_point, same_way: true)
   joint screw_seats = fixed(base.screw_seats, screws.head)
   joint foot_seats = fixed(base.foot_seats, feet.glue)
   fit threads = threaded(screws, top)

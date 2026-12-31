@@ -1,0 +1,22 @@
+partdown 3
+part "NeoPixel strip" {
+  bought
+  designation "WS2812B strip, 144 per metre, 10 mm wide, bare (IP30), 3 pixels"
+  mass 0.6 g
+  material "FR4"
+  color "#f2f2ee"
+  // It stands on its long edge, pixels to the front. Its data goes in at the right end
+  // rough: the usual sizes of such a strip, with its sticky back and the paper on it
+  use top = part("top.part")
+  let x = top.light_x
+  let pitch = top.pitch
+  sketch strip_plan on xz(-1.6 mm) { strip_shape = rect(3 * pitch, 10 mm, center: [x, 11.2 mm]) }
+  strip = extrude(strip_plan, 0.6 mm, down: true)
+  sketch pixel_plan on xz(-1.6 mm) { pixel_shapes = repeat(rect(5.4 mm, 5 mm, center: [x, 11.2 mm]), at: [[0 - pitch, 0], [0, 0], [pitch, 0]]) }
+  pixels = extrude(pixel_plan, 1.6 mm)
+  color pixels "#ffffff"
+  sketch lens_plan on xz(0) { lenses = repeat(circle(d: 4 mm, center: [x, 11.2 mm]), at: [[0 - pitch, 0], [0, 0], [pitch, 0]]) }
+  lens = cut(lens_plan, depth: 0.05 mm)
+  color lens.floor "#f6e27a"
+  frame origin_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

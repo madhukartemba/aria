@@ -66,7 +66,7 @@ but unconnected. After step 1 the DAC is silent unless this firmware runs.
 on GPIO 17 instead of the RGB light, holes for a knob on GPIO 40, 41 and 42, with a VEML7700 instead of the BH1750, plug detection on the ESP32 and six touch springs on GPIO 1, 2, 7, 8, 3 and 14 instead of the TTP224. Its ESP32 is wired to UART0 (GPIO 1, 3) and GPIO 0 (S3 GPIO 12) instead of UART2. This build is its test on a
 breadboard.
 
-`hardware/s3-modules/` is a board that takes exactly these modules, with some differences: no plug detection, and GPIO 12, 14 and 3 go to the ESP32's GPIO 0, RX0 and TX0, so that the S3 can program it. It adds a white LED on GPIO 41 and has no microphone.
+`hardware/s3-modules/` is a board that takes exactly these modules, with some differences: no plug detection, and GPIO 12, 14 and 3 go to the ESP32's GPIO 0, RX0 and TX0, so that the S3 can program it. It adds three NeoPixels on GPIO 41 and has no microphone.
 
 Parts: S3-PRO, PCM5102 DAC, PCM1808 ADC (line-in), classic ESP32 30-pin devkit
 (Bluetooth), 128×32 I2C OLED (SSD1306, usually sold as 0.91"), GY-302 (BH1750) light

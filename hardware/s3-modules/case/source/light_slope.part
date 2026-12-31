@@ -5,16 +5,18 @@ part "Light slope" {
   made by print(walls: 2, infill: 15)
   or made by print(process: "SLS"), material "PA12"
 
+  param fit: length = 0.2 mm in 0.1..0.4 mm "Gap to the black frame on each side"
+  let width = 10.3 mm - 2 * fit
   // Throws the light from the side opening down onto the sensor
   // why: white and matt. In black, about a sixth as much light would reach the sensor
-  sketch slope_plan on xz(-5 mm) { slope = polygon([[37.7 mm, 11.2 mm], [38.6 mm, 11.2 mm], [47.9 mm, 16.8 mm], [49 mm, 16.8 mm], [47.9 mm, 17.8 mm], [37.7 mm, 17.8 mm]]) }
-  slope = extrude(slope_plan, 9.5 mm, down: true)
+  sketch slope_plan on xz(0 - 9.75 mm + width / 2) { slope = polygon([[37.7 mm, 11.2 mm], [38.6 mm, 11.2 mm], [47.9 mm, 16.8 mm], [49 mm, 16.8 mm], [47.9 mm, 17.8 mm], [37.7 mm, 17.8 mm]]) }
+  slope = extrude(slope_plan, width, down: true)
   // Two white side walls
-  sketch cheek_plan on xy(11.2 mm) { cheeks = rect(10.2 mm, 0.9 mm, center: [42.8 mm, 5.45 mm]) + rect(10.2 mm, 0.9 mm, center: [42.8 mm, 14.05 mm]) }
+  sketch cheek_plan on xy(11.2 mm) { cheeks = rect(10.2 mm, 0.9 mm, center: [42.8 mm, 10.2 mm - width / 2]) + rect(10.2 mm, 0.9 mm, center: [42.8 mm, 9.3 mm + width / 2]) }
   cheeks = extrude(cheek_plan, 6.6 mm)
   // A white sill below the opening
   // why: it hides the module from outside, and throws light up onto the slope
-  sketch sill_plan on xy(11.2 mm) { sill = rect(2 mm, 9.5 mm, center: [48 mm, 9.75 mm]) }
+  sketch sill_plan on xy(11.2 mm) { sill = rect(2 mm, width, center: [48 mm, 9.75 mm]) }
   sill = extrude(sill_plan, 0.6 mm)
   frame origin_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
   frame print_bed = place(slope.top, at: [0, 0])

@@ -394,6 +394,12 @@ menu "Aria"
         depends on IDF_TARGET_ESP32S31
         default y
 
+    config ARIA_PIXELS
+        bool "Three NeoPixels (WS2812B, leds_pixels.c) on the playing LED's GPIO instead of two LEDs"
+        depends on IDF_TARGET_ESP32S3
+        default y if ARIA_BOARD_MODULES
+        default n
+
     config ARIA_LED_WIFI_GPIO
         int "Wi-Fi status LED GPIO (-1 = none)"
         depends on !ARIA_RGB_LIGHTS

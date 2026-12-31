@@ -1,6 +1,6 @@
 # Aria on an S3-PRO and ready-made modules, revision A
 
-A 98 × 88 mm two-layer board that takes ready-made dev boards and modules. Hand-soldered, through-hole only, **two resistors**.
+A 98 × 88 mm two-layer board that takes ready-made dev boards and modules. Hand-soldered, through-hole only, **one or two resistors**.
 **Routed on 2026-12-27, not ordered or built yet.** The placement was tested the same day, before ordering ([how](#before-ordering)).
 
 ![Placement](preview/placement.png)
@@ -20,7 +20,7 @@ It follows the carrier board of 2026-12-23 (in the git history: `hardware/carrie
 - **Two resistors instead of four**, one for each LED, both 100 Ω. See [Why so few resistors](#why-so-few-resistors).
 - **Touch:** a TTP224 board with four pads in a row, stuck under the lid.
 - **Light sensor:** a GY-302, soldered in flat like the other modules. It sits in the front right corner; the case leads light from the side to it.
-- **White LED** at the front right, on the board like the red one, lit while music plays.
+- **Front lights:** three NeoPixels on the pin that was meant for one white LED ([how](#front-lights)). The board, its lettering, schematic and pictures still show the LED (D2) and its resistor (R2).
 - **The S3 can program the ESP32** through a wire to its GPIO 0.
 - The plugs stand in a row at the front with nothing above them, and the cables plug in from above. No screw in front of an antenna any more.
 - No microphone.
@@ -35,8 +35,8 @@ It follows the carrier board of 2026-12-23 (in the git history: `hardware/carrie
 | 1 | PCM1808 module, 34 × 27 mm, purple | Line-in; leave it out if not needed |
 | 2 | PJ-324M jack, 3.5 mm, 5 pins, with nut | Must have all five pins |
 | 1 | Red LED, 3 mm, clear, fast (about 650 nm) | Optical output |
-| 1 | White LED, 3 mm | On the board, looks through a hole in the case's front wall |
-| 2 | R1 and R2, 100 Ω, ordinary (1/4 W) | One for each LED |
+| 3 pixels | WS2812B strip, 144 per metre, 10 mm wide, bare (IP30) | Behind the front wall, in place of the white LED |
+| 1 | R1, 100 Ω, ordinary (1/4 W) | For the red LED. R2 stays empty, see [Front lights](#front-lights) |
 | 1 | 0.91" OLED, 128 × 32, SSD1306, I2C | Behind the front wall |
 | 1 | TTP224 board, four pads in a row | Under the lid, outputs active high (as delivered) |
 | 1 | GY-302 light sensor (BH1750), 13.9 × 18.5 mm, with its straight 5-pin header | For a display that follows the room's brightness |
@@ -61,7 +61,7 @@ Same as in [docs/wiring.md](../../docs/wiring.md), except GPIO 3, 12, 14 and 17.
 | Audio: BCK, LRCK, data to the DAC, MCLK, data from the ADC | 4, 5, 6, 18, 39 |
 | DAC mute (XSMT) | 48 |
 | Optical output, on when high | 17 |
-| White LED, on when high: parallel to the S3-PRO's own "playing" LED, so every Aria firmware runs it | 41 |
+| Data of the front lights (NeoPixels), parallel to the S3-PRO's own white LED, which glimmers with it | 41 |
 | Touch 1 to 4 | 1, 2, 7, 8 |
 | Display and light sensor: SDA, SCL | 15, 16 |
 | ESP32, Bluetooth link: data to it, data from it, flow control to it and from it (its GPIO 22, 23, 26, 25) | 13, 47, 21, 38 |
@@ -71,6 +71,24 @@ Same as in [docs/wiring.md](../../docs/wiring.md), except GPIO 3, 12, 14 and 17.
 **Firmware:** complete since 2026-12-27, but **nothing of it has run on this board or its modules yet**. It is a build of its own (`-D ARIA_BOARD=modules`,
 [README](../../README.md#build-and-flash)). The names of the ESP32's nets in the schematic (`BT_BCK`, `BT_WS`...) come from an older plan with I2S; the same wires now carry the Bluetooth radio's data
 ([how](../../docs/wiring.md#link-between-the-two-boards)).
+
+## Front lights
+
+Three pixels cut from a strip with 144 per metre, through the middle of the copper pads. They need no change of the board, only three wires of about 10 cm to the pads at the strip's **DIN** end, which is the
+right one as seen from the front (the arrow on the strip points to the left):
+
+| Strip | Goes to |
+| --- | --- |
+| DIN | The **round** hole of the white LED (D2) |
+| GND | The **square** hole of the white LED, marked K |
+| 5V | The pin VIN of the PCM5102 module, on its upper side. **Not** 3V3 |
+
+- **Leave R2 and D2 out:** the strip stands where R2 would lie. Join R2's two holes on the underside with a short insulated wire, flat, less than 2 mm high. A resistor of 100 to 470 Ω is fine too if it is no thicker (1/8 W).
+- Before the first power, check with a meter that 5V is not joined to GND or DIN. 5 V on DIN can kill the S3.
+- WS2812B ask for 3.5 V on DIN when they run from 5 V, and the S3 gives 3.3. With so short a wire that usually works. If they flicker or show wrong colours, put an ordinary diode (1N4148 or 1N4007) into the 5V wire, its ring
+  towards the strip: that lowers what they ask for to about 3 V.
+- From left to right: network, source, Bluetooth. White means that all is well; what each colour says is at the top of [leds_pixels.c](../../firmware/main/leds_pixels.c). They are as bright as the display, 0.1 A at most.
+- With a plain white LED and R2 instead, turn off `ARIA_PIXELS` in `idf.py menuconfig`. The case has no place for one any more.
 
 ## Programming the ESP32
 
@@ -102,7 +120,7 @@ idf.py build
 idf.py -p /dev/ttyUSB0 flash monitor
 ```
 
-3. Read the list. `FAIL` names the pin and where it goes; `look` means that a person has to decide, for example because a module is not plugged in. The white light then blinks slowly if nothing failed, fast if something did.
+3. Read the list. `FAIL` names the pin and where it goes; `look` means that a person has to decide, for example because a module is not plugged in. The front lights then blink slowly if nothing failed, fast if something did.
 4. Press the letters in the menu. `c` needs a cable from LINE OUT to LINE IN.
 5. Then load Aria (`idf.py -B build-modules -D ARIA_BOARD=modules -p /dev/ttyUSB0 flash`), set up Wi-Fi, turn on Bluetooth in Settings and wait half a minute.
 
@@ -139,8 +157,8 @@ smallest hole 0.3 mm, the smallest gap 0.2 mm, the thinnest copper ring round a 
 1. Try every module on wires first. Once soldered in, they are very hard to get out.
 2. All pins point **down, away from the components**, with the plastic strip between the module and the board. A PCM5102 whose pins are on the component side needs them moved.
 3. PCM5102: close the SCK bridge on the front, set H1, H2 and H4 to L and **remove the H3 bridge** (see `docs/wiring.md`). H1 to H4 are on its back: out of reach once it is soldered in.
-4. Solder the resistors, the plugs, the jacks, and the GY-302 (sensor up). The ESP32 is soldered straight in like the other modules: the case has no room for sockets, and the board's lettering "in sockets" is out of date.
-   White LED: straight up, the shorter leg into the square hole, its rim 4.3 mm above the board. (The schematic's note and the pictures still show it bent to the front.) **Not the red LED yet:** the case sets its place ([case/README.md](case/README.md)).
+4. Solder R1 and the wire in place of R2, the plugs, the jacks, and the GY-302 (sensor up). The ESP32 is soldered straight in like the other modules: the case has no room for sockets, and the board's lettering "in sockets" is out of date.
+   Then the strip's wires ([Front lights](#front-lights)), 5V only after the PCM5102 is in. **Not the red LED yet:** the case sets its place ([case/README.md](case/README.md)).
 5. Put in one module, solder two pins at opposite corners, check that it lies flat, then the rest. Trim all pins to 2 mm below the board: the case leaves 3.
 6. Before connecting power, check that 5V, 3V3 and GND are not shorted to each other.
 

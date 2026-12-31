@@ -13,9 +13,9 @@ part "Aria circuit board" {
   pins = extrude(pin_plan, 2 mm, down: true)
   color pins "#c9ccd0"
   // Two resistors, lying on the board
-  sketch resistor_plan on xy(6 mm) { resistors = rect(6.22 mm, 2.4 mm, center: [-10.39 mm, 74.4 mm]) + rect(6.22 mm, 2.4 mm, center: [23.19 mm, 2.2 mm]) }
+  sketch resistor_plan on xy(6 mm) { resistors = rect(6.22 mm, 2.4 mm, center: [-10.39 mm, 74.4 mm]) }
   resistors = extrude(resistor_plan, 2.4 mm)
-  sketch lead_plan on xy(5.9 mm) { leads = rect(8.22 mm, 0.6 mm, center: [-10.39 mm, 74.4 mm]) + rect(8.22 mm, 0.6 mm, center: [23.19 mm, 2.2 mm]) }
+  sketch lead_plan on xy(5.9 mm) { leads = rect(8.22 mm, 0.6 mm, center: [-10.39 mm, 74.4 mm]) }
   leads = extrude(lead_plan, 0.8 mm)
   color resistors "#cdae7a"
   frame origin_point = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])

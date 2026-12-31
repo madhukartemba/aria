@@ -251,7 +251,7 @@ Receiving was first tried on 2026-12-30, on an S3-PRO with an ESP32 devkit on lo
     with it 16 minutes of AAC had no loss at all.
   - Every time the Wi-Fi's channel changes, the ESP32 is told which frequencies to leave to it (`afh_channels()`).
 
-### Senses (`senses.c`, `ambient.h`), microphone (`mic.c`, `noise.h`) and lights (`leds.c`, `leds_rgb.c`)
+### Senses (`senses.c`, `ambient.h`), microphone (`mic.c`, `noise.h`) and lights (`leds.c`, `leds_rgb.c`, `leds_pixels.c`)
 
 - `i2c_bus.c` opens the I2C bus for display and light sensor, SDA and SCL either way round. A VEML7700 (0x10) or BH1750 (0x23) is used on any board that has one.
 - `ambient.h` is a curve from lux to brightness, for the display and the lights, darker more slowly than brighter. `CONFIG_ARIA_LIGHT_SHARE` makes up for a case that lets in less light (29 % for `hardware/s3-modules/case`). **It learns:** moving the slider says how bright it should be in *this* light, and
@@ -262,6 +262,8 @@ Receiving was first tried on 2026-12-30, on an S3-PRO with an ESP32 devkit on lo
 - `CONFIG_ARIA_PLUGS` (S31 board): plugs in the sockets, the 5 V supply and what the USB-C source offers (`plugs` and `supply` in `/status`). Without a plug line-in counts as silent.
 - `CONFIG_ARIA_RGB_LIGHTS` (S31 board): white says that all is well, only what needs somebody has a colour; the table is at the top of `leds_rgb.c`. ESP-IDF's driver reaches 8 of the chip's 16
   PWM channels, so the power light's green and blue share one, and the microphone's light borrows the power light's. 78 kHz, far above hearing.
+- `CONFIG_ARIA_PIXELS` (modules board): three NeoPixels on GPIO 41 with the same colours: network, source, Bluetooth. The table is at the top of `leds_pixels.c`. All 72 bits fit into the RMT's memory, so no late interrupt can
+  spoil them, and they are sent only when something changes. The strip is fed from its right end: the first pixel is the right one. Never tried on real ones.
 
 ### Transport controls (`transport.c`)
 

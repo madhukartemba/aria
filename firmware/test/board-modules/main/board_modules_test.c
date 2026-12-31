@@ -1,5 +1,5 @@
 // Is a freshly soldered Aria board for ready-made modules (hardware/s3-modules) all right? Tests itself at every start, then
-// offers tests that need a person. Talks on both USB-C sockets of the S3-PRO. The white light says the same: it blinks
+// offers tests that need a person. Talks on both USB-C sockets of the S3-PRO. The front lights say the same: they blink
 // slowly when nothing failed, fast when something did. How to use it: hardware/s3-modules/README.md, "Testing it".
 // Limits marked "calculated" were never compared with a real board.
 #include <math.h>
@@ -11,7 +11,9 @@
 #include "driver/i2s_std.h"
 #include "driver/uart.h"
 #include "driver/usb_serial_jtag.h"
+#include "esp_attr.h"
 #include "esp_chip_info.h"
+#include "esp_cpu.h"
 #include "esp_event.h"
 #include "esp_flash.h"
 #include "esp_heap_caps.h"
@@ -29,6 +31,7 @@
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "hal/gpio_ll.h"
 #include "pins.h"
 #include "joints.h"
 #include "nvs_flash.h"
@@ -662,8 +665,34 @@ static void by_hand_touch(void)
     say("\n");
 }
 
+// The three NeoPixels at the front, all the same: red, green, blue. A bit is long and short for 1, short and long for 0, 1.25 us in all.
+// By hand and without interrupts for 0.1 ms, since the pin is an ordinary one for the other tests.
+static void IRAM_ATTR pixels(uint8_t r, uint8_t g, uint8_t b)
+{
+    const uint32_t grb = g << 16 | r << 8 | b, us = esp_rom_get_cpu_ticks_per_us(), one = us * 8 / 10, zero = us * 3 / 10, all = us * 125 / 100;
+    gpio_set_direction(WHITE, GPIO_MODE_OUTPUT);
+    gpio_ll_set_level(&GPIO, WHITE, 0);
+    esp_rom_delay_us(300);
+    portDISABLE_INTERRUPTS();
+    uint32_t start = esp_cpu_get_cycle_count();
+    for (int i = 0; i < 3 * 24; i++) {
+        const uint32_t high = grb >> (23 - i % 24) & 1 ? one : zero;
+        gpio_ll_set_level(&GPIO, WHITE, 1);
+        while (esp_cpu_get_cycle_count() - start < high) {}
+        gpio_ll_set_level(&GPIO, WHITE, 0);
+        while (esp_cpu_get_cycle_count() - start < all) {}
+        start += all;
+    }
+    portENABLE_INTERRUPTS();
+    esp_rom_delay_us(300);
+}
+
 static void light(int gpio, bool on)
 {
+    if (gpio == WHITE) {
+        pixels(on ? 40 : 0, on ? 40 : 0, on ? 40 : 0);
+        return;
+    }
     gpio_set_direction(gpio, GPIO_MODE_OUTPUT);
     gpio_set_level(gpio, on);
 }
@@ -672,9 +701,12 @@ static void by_hand_lights(void)
 {
     gpio_reset_pin(RED);
     light(RED, 0);
-    light(WHITE, 1);
-    say("The white light at the front and the white one on the S3-PRO are on? A key goes on.\n");
-    wait_key();
+    static const struct { const char *name; uint8_t r, g, b; } COLORS[] = {{"red", 40, 0, 0}, {"green", 0, 40, 0}, {"blue", 0, 0, 40}, {"white", 40, 40, 40}};
+    for (int i = 0; i < 4; i++) {
+        pixels(COLORS[i].r, COLORS[i].g, COLORS[i].b);
+        say("All three lights at the front are %s? A key goes on.\n", COLORS[i].name);
+        wait_key();
+    }
     light(WHITE, 0);
     light(RED, 1);
     say("Now only the red one for the optical output? A key goes on.\n");
