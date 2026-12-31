@@ -23,6 +23,7 @@
 #include "freertos/idf_additions.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "psram_task.h"
 #include "link_codec.h"
 #include "lwip/sockets.h"
 #include "mdns.h"
@@ -172,7 +173,7 @@ static SemaphoreHandle_t s_fd_mx; // its priority
 
 // The group was given to another speaker, until that says so. Ours has ended before: with two leaders for a moment some
 // speakers went from one to the other and back, and stayed with neither.
-static struct {
+EXT_RAM_BSS_ATTR static struct {
     uint32_t ip;                  // 0 = nobody
     int64_t until;
     lead_t p;
@@ -638,7 +639,7 @@ static void search_task(void *arg)
         mdns_query_results_free(all);
     }
     s_searching = false;
-    vTaskDeleteWithCaps(NULL);
+    psram_task_end();
 }
 
 static void search_if_needed(int64_t now)
@@ -1166,7 +1167,7 @@ static void pack(uint8_t *out, const int32_t *in, int samples)
 
 static void send_audio(const audio_tap_t *t, int64_t now)
 {
-    static int32_t pcm[360 * 2];
+    EXT_RAM_BSS_ATTR static int32_t pcm[360 * 2];
     const int64_t lead = s_lead_ms * 1000LL, own_delay = output_delay_ms() * 1000LL;
     int64_t frame = (int64_t)L.seq * L.frames;
     int64_t at = sync_line_time(&t->time, frame);

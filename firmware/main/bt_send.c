@@ -37,7 +37,7 @@ static const char *TAG = "bt send";
 #define OUTPUT_MS     30              // a packet, and its way through the air
 
 static SemaphoreHandle_t s_lock;      // the lists, addresses and names
-static bluetooth_sink_t s_saved[SAVED], s_found[FOUND];
+EXT_RAM_BSS_ATTR static bluetooth_sink_t s_saved[SAVED], s_found[FOUND];
 static int s_saved_n, s_found_n;
 static uint8_t s_peer[ESP_BD_ADDR_LEN], s_wanted[ESP_BD_ADDR_LEN];
 

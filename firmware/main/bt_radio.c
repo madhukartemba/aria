@@ -75,6 +75,7 @@ const char *bt_radio_note(void)
 #include "freertos/FreeRTOS.h"
 #include "freertos/idf_additions.h"
 #include "freertos/task.h"
+#include "psram_task.h"
 #include "hci_h4.h"
 #include "radio_flash.h"
 #include "../radio/main/radio_proto.h"
@@ -291,7 +292,7 @@ static void hci_task(void *arg)
         if (!s_lost && heard_version(0)) lost("started again");
     }
     s_task = NULL;
-    vTaskDeleteWithCaps(NULL);
+    psram_task_end();
 }
 
 static void hci_send(uint8_t *data, uint16_t len)

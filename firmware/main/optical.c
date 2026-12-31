@@ -37,6 +37,7 @@ static i2s_chan_handle_t s_tx;  // NULL = off
 static uint32_t s_rate;
 static spdif_t *s_enc;
 static uint32_t *s_bufs[BUFFERS];   // the driver's, in PSRAM
+static uint32_t s_silent;           // a bit for each: silence is in it
 static volatile uint32_t s_played;   // buffers since the start
 static uint32_t s_next;              // to be written
 static volatile bool s_on;
@@ -52,11 +53,20 @@ static bool IRAM_ATTR on_sent(i2s_chan_handle_t h, i2s_event_data_t *ev, void *c
 static void encode(uint32_t index, const int32_t *pcm)   // pcm NULL: silence
 {
     uint32_t *out = s_bufs[index % BUFFERS];
+    const uint32_t bit = 1u << index % BUFFERS;
+    if (pcm) {
+        int i = 0;
+        while (i < 2 * OPTICAL_FRAMES && !pcm[i]) i++;
+        if (i == 2 * OPTICAL_FRAMES) pcm = NULL;      // headphones play instead, for example
+    }
+    if (!pcm && (s_silent & bit)) return;             // the same silence is there already
+    s_silent = pcm ? s_silent & ~bit : s_silent | bit;
     s_enc->frame = index * OPTICAL_FRAMES % 192;
     for (int i = 0; i < OPTICAL_FRAMES; i++) {
         spdif_frame(s_enc, pcm ? pcm[2 * i] : 0, pcm ? pcm[2 * i + 1] : 0, out + 4 * i);
+        // The DMA reads the PSRAM, not the cache. In pieces, since interrupts wait meanwhile
+        if (i % 16 == 15) esp_cache_msync(out + 4 * (i - 15), 256, ESP_CACHE_MSYNC_FLAG_DIR_C2M);
     }
-    esp_cache_msync(out, BUFFER_SIZE, ESP_CACHE_MSYNC_FLAG_DIR_C2M);   // the DMA reads the PSRAM, not the cache
 }
 
 // The driver takes its buffers from internal RAM only, and 30 KB are never free there with Bluetooth on. So it gets tiny ones, and these
@@ -119,6 +129,7 @@ static esp_err_t start(void)
     if ((err = i2s_channel_init_std_mode(s_tx, &cfg)) == ESP_OK) err = i2s_channel_register_event_callback(s_tx, &cbs, NULL);
     if (err == ESP_OK) err = big_buffers();
     spdif_init(s_enc, s_rate);
+    s_silent = 0;
     for (uint32_t i = 0; i < BUFFERS && err == ESP_OK; i++) encode(i, NULL);
     gpio_set_drive_capability(CONFIG_ARIA_OPTICAL_GPIO, GPIO_DRIVE_CAP_3);
 #if CONFIG_ARIA_OPTICAL_GPIO2 >= 0

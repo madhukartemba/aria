@@ -84,7 +84,7 @@ static void feed(const int32_t *pcm, size_t frames)
 
 static void linein_task(void *arg)
 {
-    static int32_t pcm[2 * AUDIO_CAPTURE_FRAMES];
+    EXT_RAM_BSS_ATTR static int32_t pcm[2 * AUDIO_CAPTURE_FRAMES];
     uint32_t cut_off = 0, rate = 0;
     bool blocked = false;          // another source has taken over
     int loud = 0;                  // blocks in a row

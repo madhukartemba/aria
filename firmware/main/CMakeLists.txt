@@ -18,6 +18,7 @@ idf_component_register(
          "eq.c" "eq_dsp.c" "eq_biquad.S" "transport.c" "sleep.c" "sync.c" "sync_core.c" "group.c" "output_delay.c" "link_test.c" "link_codec.c" "stretch.c" "direct.c" "home.c" "home_core.c" "saved_groups.c" "update.c" "update_core.c"
          "airplay.c" "airplay_rtp.c" "dlna.c" "dlna_player.c"
     INCLUDE_DIRS "."
+    LDFRAGMENTS "psram.lf"
     PRIV_REQUIRES esp_driver_i2s esp_mm esp_driver_gpio esp_driver_i2c esp_lcd esp_driver_touch_sens esp_driver_pcnt esp_wifi esp_netif esp_event esp_hw_support esp_hal_clock
                   nvs_flash esp_http_server app_update esp_app_format esp_timer lwip
                   mbedtls alac esp_http_client ${BOARD_REQUIRES}

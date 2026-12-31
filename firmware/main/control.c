@@ -1019,7 +1019,7 @@ static esp_err_t ota_post(httpd_req_t *req)
     }
     ESP_LOGI(TAG, "OTA: %d bytes -> %s", req->content_len, part->label);
 
-    static char buf[4096];
+    EXT_RAM_BSS_ATTR static char buf[4096];
     int remaining = req->content_len;
     update_show(0);
     while (remaining > 0) {

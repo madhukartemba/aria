@@ -28,6 +28,7 @@ void sim_log(char level, const char *tag, const char *fmt, ...) __attribute__((f
 #define ESP_LOGI(tag, ...) sim_log('I', tag, __VA_ARGS__)
 #define MALLOC_CAP_SPIRAM 0
 #define heap_caps_malloc(n, caps) malloc(n)
+#define EXT_RAM_BSS_ATTR
 #define heap_caps_aligned_alloc(a, n, caps) aligned_alloc(a, ((n) + (a) - 1) / (a) * (a))
 #define heap_caps_free free
 int64_t esp_timer_get_time(void);

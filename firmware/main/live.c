@@ -10,6 +10,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/idf_additions.h"
 #include "freertos/task.h"
+#include "psram_task.h"
 #include "live_core.h"
 #include "live_proto.h"
 #include "lwip/sockets.h"
@@ -108,7 +109,7 @@ static void live_task(void *arg)
     };
     if (fd < 0 || bind(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
         ESP_LOGE(TAG, "cannot listen on port %d", CONFIG_ARIA_LIVE_PORT);
-        vTaskDeleteWithCaps(NULL);
+        psram_task_end();
         return;
     }
     struct timeval wait = {.tv_usec = 200000};

@@ -79,6 +79,7 @@ BaseType_t xTaskCreatePinnedToCore(void (*fn)(void *), const char *name, int sta
 #define xTaskCreatePinnedToCoreWithCaps(fn, name, stack, arg, prio, out, core, caps) \
     xTaskCreatePinnedToCore(fn, name, stack, arg, prio, out, core)
 #define vTaskDeleteWithCaps(t) pthread_exit(NULL)
+#define EXT_RAM_BSS_ATTR
 void vTaskDelay(TickType_t ticks);
 TickType_t xTaskGetTickCount(void);
 void xTaskNotifyGive(TaskHandle_t t);

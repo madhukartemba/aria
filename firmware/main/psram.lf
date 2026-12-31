@@ -1,0 +1,17 @@
+# Fixed variables that live in PSRAM: internal RAM is what runs out first. Whole files here, single variables with EXT_RAM_BSS_ATTR.
+# Not for what an interrupt handler or anything in IRAM touches, nor for what the audio task works with for every sample.
+[mapping:aria_psram]
+archive: libmain.a
+entries:
+    if SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY = y:
+        airplay (extram_bss)
+        airplay_rtp (extram_bss)
+        captive (extram_bss)
+        display (extram_bss)
+        live (extram_bss)
+        screen (extram_bss)
+        spectrum (extram_bss)
+        tcp_stream (extram_bss)
+        update (extram_bss)
+    else:
+        * (default)

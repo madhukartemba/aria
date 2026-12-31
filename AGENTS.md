@@ -154,8 +154,8 @@ idf.py -p /dev/ttyUSB0 flash monitor                         # wired, "UART" por
   twice the rate. Same divider as I2S0, trims are copied, so both stay in step and `optical_write()` never waits. Off by default (NVS `device`/`optical`).
 - Eight buffers of 240 frames are ten S/PDIF blocks: when nothing plays they go round and round with silence, without the CPU, and receivers stay locked.
 - The buffers are in PSRAM (`big_buffers()`): 30 KB of internal RAM are never free with Bluetooth on, and it did not start. ESP-IDF's driver only knows internal RAM, so they are put into its own structures (`i2s_private.h`): look at
-  that again with a new ESP-IDF. Read back from the pin (2026-12-31, 44.1 and 96 kHz, with a group, headphones and writes to the flash memory): no wrong bit. It takes 8 % of core 1; with ten bands, a group whose sound is coded
-  *and* headphones as well, 5 % are left and the headphones get a gap now and then.
+  that again with a new ESP-IDF. Read back from the pin (2026-12-31, 44.1 and 96 kHz, with a group, headphones and writes to the flash memory): no wrong bit. It takes 8 % of core 1, and nothing while there is
+  silence, as when headphones play instead (`s_silent`).
 - `optical_gaps` in `/status` must not grow while music plays. `test/spdif_test.c` checks the encoder on a PC.
 
 ### Equalizer (`eq.c`, `eq_dsp.c`)
@@ -226,7 +226,7 @@ Receiving was first tried on 2026-12-30, on an S3-PRO with an ESP32 devkit on lo
 - One volume, not two (`share_volume()`): headphones that know AVRCP's absolute volume get the slider's value and the sound at its full level (`audio_volume_elsewhere()`), but only once they have confirmed it
   and only while the DAC is silent. Their buttons move the slider. All others, and "here as well", get the sound as loud as it should be.
 - The encoder runs on core 1, about a quarter of it for SBC with the clock conversion (`bt_feed.h`: 16 bits, eight taps at a time with the S3's vector instructions, else 45 %): beside Wi-Fi, Bluedroid and a group on core 0 it
-  left nothing for the display.
+  left nothing for the display. Its task is above `group_code`: headphones have 60 ms of sound in reserve, a group 200, and the other way round there were gaps.
 - Music above 48 kHz has no room beside that (150 % of the core with a ten-band equalizer and a group), so `dlna_player.c` halves its rate (`halve.h`) while headphones are connected, for the group as well.
   What is left (2026-12-31): 96 kHz FLAC with a group *and* headphones. Decoding and halving take over half of core 0, a quarter too much beside the group, and the music stops for a moment every few seconds. Without the group,
   or up to 48 kHz with everything at once (ten bands, group, coded sound), nothing is lost, with 11 % of core 1 to spare.
@@ -444,9 +444,11 @@ group the others get the audio already faded (`fade()` in `group.c`); if another
 - `idf.py menuconfig` options `FREERTOS_USE_TRACE_FACILITY` and
   `FREERTOS_GENERATE_RUN_TIME_STATS` add `GET /api/tasks`: CPU share since the last call
   and unused stack of every task.
-- Internal RAM is what runs out first: with Bluetooth on and music playing 2 to 6 KB are left. Check every `xTaskCreate`: AirPlay's once failed without a word, and the whole speaker hung.
-  Tasks that never write flash can have their stack in
-  PSRAM (`xTaskCreatePinnedToCoreWithCaps`), as the DLNA and TCP tasks do.
+- Internal RAM is what runs out first (`free_internal` in `/status`): with Bluetooth on and everything playing 45 KB are left since 2026-12-31, before that 2 to 6, and AirPlay, the optical output and updates failed for it,
+  mostly without a word. So check every `xTaskCreate`, and put into PSRAM what can be there:
+  - fixed variables: whole files in `main/psram.lf`, single ones with `EXT_RAM_BSS_ATTR`; those of the network libraries go there by `CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY`. Not what interrupts or the audio task use.
+  - stacks of tasks that never write flash (`xTaskCreatePinnedToCoreWithCaps`). They end with `psram_task_end()`, and `control_run()` writes the flash for them.
+  - `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL` stays at 16 KB: with 1 KB, 40 KB more were free, but decoders and encoder took 3 % of a core more each.
 
 ## Hardware plans
 

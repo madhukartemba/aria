@@ -284,10 +284,10 @@ esp_err_t bt_codec_open(const bt_codec_cb_t *cb)
         s_closed = xSemaphoreCreateBinary();
         s_pcm = heap_caps_malloc(PCM_BYTES, MALLOC_CAP_SPIRAM);
         s_packed = heap_caps_malloc(PACKED, MALLOC_CAP_SPIRAM);
-        // Above DLNA's decoder, which has seconds of buffer. AAC needs a deep stack. On core 1:
+        // Above DLNA's decoder, which has seconds of buffer, and group_code, which has 0.2 s: headphones have 60 ms. AAC needs a deep stack. On core 1:
         // beside Wi-Fi, Bluetooth and a group on core 0 nothing was left for the display.
         if (!s_jobs || !s_closed || !s_pcm || !s_packed ||
-            xTaskCreatePinnedToCoreWithCaps(codec_task, "bt_codec", 16384, NULL, 7, NULL, 1, MALLOC_CAP_SPIRAM) != pdPASS) {
+            xTaskCreatePinnedToCoreWithCaps(codec_task, "bt_codec", 16384, NULL, 11, NULL, 1, MALLOC_CAP_SPIRAM) != pdPASS) {
             if (s_jobs) vQueueDelete(s_jobs);
             if (s_closed) vSemaphoreDelete(s_closed);
             heap_caps_free(s_pcm);

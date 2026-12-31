@@ -84,7 +84,7 @@ typedef struct {
     int64_t expires_us;
     uint32_t seq;
 } sub_t;
-static sub_t s_subs[MAX_SUBS];
+EXT_RAM_BSS_ATTR static sub_t s_subs[MAX_SUBS];
 
 // ---- string builder ----------------------------------------------------------
 
@@ -1001,7 +1001,7 @@ static void ssdp_task(void *arg)
     char ip[16] = "";
     int64_t next_alive = 0;
     int burst = 0;
-    static char buf[1024];
+    EXT_RAM_BSS_ATTR static char buf[1024];
 
     for (;;) {
         int64_t now = esp_timer_get_time();

@@ -22,6 +22,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "psram_task.h"
 #include "lwip/sockets.h"
 #include "mdns.h"
 #include "name.h"
@@ -398,7 +399,7 @@ static void dacp_lookup_task(void *arg)
         dacp_lookup(&r);
     }
     xSemaphoreGive(s_dacp);
-    vTaskDelete(NULL);
+    psram_task_end();
 }
 
 // Returns the HTTP status, 0 if there was no answer.
@@ -606,7 +607,7 @@ static void handle(conn_t *c, req_t *r)
             rtp_record();
         }
         xSemaphoreGive(s_sess);
-        xTaskCreate(dacp_lookup_task, "airplay_dacp", 4096, NULL, 4, NULL);
+        xTaskCreatePinnedToCoreWithCaps(dacp_lookup_task, "airplay_dacp", 4096, NULL, 4, NULL, tskNO_AFFINITY, MALLOC_CAP_SPIRAM);
         send_response(c, r, "200 OK", extra, NULL);
 
     } else if (strcmp(m, "FLUSH") == 0) {
@@ -767,7 +768,7 @@ done:
     free(buf);
     free(c);
     s_conns--;
-    vTaskDelete(NULL);
+    psram_task_end();
 }
 
 static void listen_task(void *arg)
@@ -782,7 +783,7 @@ static void listen_task(void *arg)
     };
     if (bind(lfd, (struct sockaddr *)&addr, sizeof(addr)) != 0 || listen(lfd, 4) != 0) {
         ESP_LOGE(TAG, "cannot listen on %d", CONFIG_ARIA_AIRPLAY_PORT);
-        vTaskDelete(NULL);
+        psram_task_end();
         return;
     }
 
@@ -812,7 +813,7 @@ static void listen_task(void *arg)
 
         s_conns++;
         ESP_LOGI(TAG, "%s connected", c->ip);
-        if (xTaskCreate(conn_task, "airplay_rtsp", 8192, c, 10, NULL) != pdPASS) {
+        if (xTaskCreatePinnedToCoreWithCaps(conn_task, "airplay_rtsp", 8192, c, 10, NULL, tskNO_AFFINITY, MALLOC_CAP_SPIRAM) != pdPASS) {
             s_conns--;
             close(fd);
             free(c);
@@ -862,7 +863,7 @@ esp_err_t airplay_start(void)
     if (crypto_init() != ESP_OK) {
         return ESP_FAIL;
     }
-    xTaskCreate(listen_task, "airplay", 4096, NULL, 9, NULL);
+    if (xTaskCreatePinnedToCoreWithCaps(listen_task, "airplay", 4096, NULL, 9, NULL, tskNO_AFFINITY, MALLOC_CAP_SPIRAM) != pdPASS) return ESP_ERR_NO_MEM;
     advertise();
     return ESP_OK;
 }
