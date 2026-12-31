@@ -1,7 +1,6 @@
 aria-firmware 1
-version 1.2.2
-image s3-pro 2313728 becf99fd71af9acc55541a0d0a18e0a043b5a0e9a4baceff72adb24dc37509da
-image s3-modules 2936144 091a11d03e2bf3f3600d765ab3456ec2b9098c56b31c4e63350a722fa938ca3a
-- The optical output now works while Bluetooth is on
-- A clearer message when too little memory is free
-sig c230e9e2d223caa3d7d123cc6704e1c092554266186e44aa6fcbe2ba5373c919de433fb1107bda1bb16b191ef37652d8d0753f29b34c916471d73a3dc0ac5a69
+version 1.2.3
+image s3-pro 2314544 80e5c1ed5fb712f77c2131e6da8ce9c2093c7f383e271003f8a3c06422d885c1
+image s3-modules 2937008 56de1ceba3cd0e004a555f5de65887c94d23dc44298e02249e6a36d1cffa5185
+- Speakers find and install updates by themselves while Bluetooth is on
+sig ca4a6f004901e1470640c7edf6c4faaefa8923445032c3fde3022a69e5fb0cd3e959569eabe97da70e36ff613056bdfb5d4ba3d9d15e62a0d66c2e65a61c0421
