@@ -1,5 +1,9 @@
 aria-firmware 1
-version 1.1.1
-image s3-pro 2304688 92e50ea7618483090db1cc019ab9556c02472174e0ce8f54287edf90e18f895f
-- Line-in stops 20 seconds after the music again: quiet noise from what is plugged in no longer keeps it on
-sig c21ccab7cadc5155eaf324f226afed62d6a9c03c6ba316d767a640c809a0a430ce364f63a5c22d3d3b7084162ddff0a47c71433265fa94a00ca67e3da65b3538
+version 1.2.0
+image s3-pro 2314016 3137d9070b5d0c501985f63bcb650e95bd385c9e7ba774223ad7309f68b8bd31
+image s3-modules 2932928 12b1df472f928f4273b7d91f7d5e69bdebfdeed7efb0c6cd12c7f11d660602ac
+- Bluetooth, on a speaker with an ESP32 as its radio: play from a phone or computer, or listen on Bluetooth headphones and speakers, alone or together with a group
+- One volume for Aria and the Bluetooth headphones or speaker, and each of them keeps its own
+- aria.local shows the Bluetooth settings of every speaker that has it
+- Automatic brightness on speakers with a light sensor, and the display can be turned round
+sig 99ec1458c31b356142534891dd2d28de62cf09a55697cf282602e31ef8c28f770ca44f2d176075d64b1602f0f106cb3ea194b71f7b24bf4269c10422c34ed2c7
