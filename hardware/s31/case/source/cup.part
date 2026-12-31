@@ -235,12 +235,14 @@ part "Top" {
   // The wordmark, in the board's lines but bolder
   // why: the lid prints on its face, and the squashed first layer narrows the grooves by about 0.35. The user found them thin on a real print
   let k = 7 mm
+  let word_y = -15.8 mm
+  // why: the user wants all letters equally high, 1.1 k. The tips of the A are flat, since a sharp one would close up in the print and look lower
   sketch wordmark_plan on box.top {
-    first_a = stroke([[-2.18 * k, -15.8 mm - k / 2], [-1.72 * k, -15.8 mm + k / 2], [-1.26 * k, -15.8 mm - k / 2]], width: 0.2 * k)
-    r_bowl = stroke([-0.64 * k, -15.8 mm - k / 2], line([-0.64 * k, -15.8 mm + k / 2]), line([-0.27 * k, -15.8 mm + k / 2]), arc([-0.27 * k, -15.8 mm - 0.08 * k], through: [0.02 * k, -15.8 mm + 0.21 * k]), line([-0.64 * k, -15.8 mm - 0.08 * k]), width: 0.2 * k)
-    r_leg = stroke([[-0.28 * k, -15.8 mm - 0.08 * k], [0.04 * k, -15.8 mm - k / 2]], width: 0.2 * k)
-    letter_i = stroke([[0.64 * k, -15.8 mm - k / 2], [0.64 * k, -15.8 mm + k / 2]], width: 0.2 * k)
-    last_a = stroke([[1.26 * k, -15.8 mm - k / 2], [1.72 * k, -15.8 mm + k / 2], [2.18 * k, -15.8 mm - k / 2]], width: 0.2 * k)
+    first_a = polygon([[-2.275 * k, word_y - 0.55 * k], [-1.77 * k, word_y + 0.55 * k], [-1.67 * k, word_y + 0.55 * k], [-1.165 * k, word_y - 0.55 * k], [-1.3851 * k, word_y - 0.55 * k], [-1.72 * k, word_y + 0.1796 * k], [-2.0549 * k, word_y - 0.55 * k]])
+    r_bowl = stroke([-0.64 * k, word_y - 0.55 * k], line([-0.64 * k, word_y + 0.45 * k]), line([-0.245 * k, word_y + 0.45 * k]), arc([-0.245 * k, word_y - 0.08 * k], through: [0.02 * k, word_y + 0.185 * k]), line([-0.64 * k, word_y - 0.08 * k]), width: 0.2 * k)
+    r_leg = polygon([[-0.401 * k, word_y - 0.08 * k], [-0.159 * k, word_y - 0.08 * k], [0.161 * k, word_y - 0.55 * k], [-0.081 * k, word_y - 0.55 * k]])
+    letter_i = stroke([[0.64 * k, word_y - 0.55 * k], [0.64 * k, word_y + 0.55 * k]], width: 0.2 * k)
+    last_a = polygon([[1.165 * k, word_y - 0.55 * k], [1.67 * k, word_y + 0.55 * k], [1.77 * k, word_y + 0.55 * k], [2.275 * k, word_y - 0.55 * k], [2.0549 * k, word_y - 0.55 * k], [1.72 * k, word_y + 0.1796 * k], [1.3851 * k, word_y - 0.55 * k]])
   }
   // why: shallow, since deep letters weaken the thin lid
   wordmark = cut(wordmark_plan, depth: 0.4 mm)

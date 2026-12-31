@@ -14,7 +14,7 @@
 - **Touch:** the TTP224 board is taped under the lid, which is 1.6 mm thick there. Nothing marks the spot from outside.
 - **Front lights:** three pixels of a WS2812B strip with 144 per metre, 10 mm wide, bare (IP30; one in a silicone sleeve is too thick). It stands on its long edge in a slot of the top behind the front wall, 20.8 mm long, where a springy finger clicks below its right corner and holds it. The slot takes up to 2.3 mm:
   1.6 for the pixels, the rest for the strip, its sticky back and the paper on it. Black ribs stand between the pixels. The white comb in front of them is one piece; its pills are 4.6 × 2.4 mm, with 0.2 mm of air and a bevelled edge.
-- **Lettering and logo** take about the same share of the case as on the S31's: ARIA 48 % of the width, 26 % free on each side and 19 % in front. Inside, the lid is 0.6 mm thicker below it. Its grooves are drawn bolder than they should look (2 mm wide, 1.4 on the S31), since the squashed first layer narrows them.
+- **Lettering and logo** take about the same share of the case as on the S31's: ARIA 49 % of the width, 26 % free on each side and 18 % in front, all letters equally high. Inside, the lid is 0.6 mm thicker below it. Its grooves are drawn bolder than they should look (2 mm wide, 1.4 on the S31), since the squashed first layer narrows them.
 - **Black walls** stand round the front lights, the light sensor, the red LED and the USB ports, down to 0.3 or 0.4 mm above the board. Lights on the S3-PRO may still show faintly round the USB ports.
 - Every fit has about 0.3 mm of air, for a printer that is off by up to 0.25 mm (`air` in `source/top.part`). The dust plug is a solid block; two small ribs hold it by friction, and the first push presses them flat.
 - Plastic only, no metallic or carbon filament: both radios are inside.
@@ -109,7 +109,7 @@ The pieces cannot show how the whole board tilts in, the lid's strength, light t
 | What | Result |
 | --- | --- |
 | Way in | the board tilted in, in small steps: at least 0.26 mm to spare up to 12°, from half a degree on; the slot of the front lights is never the tightest spot (0.34 mm to the light sensor's module) |
-| Thumb (50 N) on the middle of the lid | would take 1.92 times the load, just below the target of 2: the large lettering costs a little, which was accepted. A poor print could crack earlier |
+| Thumb (50 N) on the middle of the lid | would take 1.93 times the load, just below the target of 2: the large lettering costs a little, which was accepted. A poor print could crack earlier |
 | The same above the capacitors, and at the left | 2.3 and 2.7 times |
 | The strip clicking into its slot | about 6 N, and 0.7 % stretch in the finger; 23 N and 0.9 % if the printer makes everything 0.1 mm too thick |
 | Light for the sensor | about 29 % of what a 5 mm hole above it would let in: a dim room of 20 lux reads as 0.4. The firmware for this board makes up for it (`CONFIG_ARIA_LIGHT_SHARE`): change both together |

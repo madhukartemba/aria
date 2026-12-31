@@ -250,12 +250,13 @@ part "Top" {
   // why: the user wants it to sit on the lid as on the S31 case's: the same share of the width, and the same shares free at the left, the right and the front
   let k = 10.9 mm
   let word_y = 20.9 mm
+  // why: the user wants all letters equally high, 1.1 k. The tips of the A are flat, since a sharp one would close up in the print and look lower
   sketch wordmark_plan on box.top {
-    first_a = stroke([[-2.18 * k, word_y - k / 2], [-1.72 * k, word_y + k / 2], [-1.26 * k, word_y - k / 2]], width: 0.18 * k)
-    r_bowl = stroke([-0.64 * k, word_y - k / 2], line([-0.64 * k, word_y + k / 2]), line([-0.27 * k, word_y + k / 2]), arc([-0.27 * k, word_y - 0.08 * k], through: [0.02 * k, word_y + 0.21 * k]), line([-0.64 * k, word_y - 0.08 * k]), width: 0.18 * k)
-    r_leg = stroke([[-0.28 * k, word_y - 0.08 * k], [0.04 * k, word_y - k / 2]], width: 0.18 * k)
-    letter_i = stroke([[0.64 * k, word_y - k / 2], [0.64 * k, word_y + k / 2]], width: 0.18 * k)
-    last_a = stroke([[1.26 * k, word_y - k / 2], [1.72 * k, word_y + k / 2], [2.18 * k, word_y - k / 2]], width: 0.18 * k)
+    first_a = polygon([[-2.275 * k, word_y - 0.55 * k], [-1.765 * k, word_y + 0.55 * k], [-1.675 * k, word_y + 0.55 * k], [-1.165 * k, word_y - 0.55 * k], [-1.3634 * k, word_y - 0.55 * k], [-1.72 * k, word_y + 0.2191 * k], [-2.0766 * k, word_y - 0.55 * k]])
+    r_bowl = stroke([-0.64 * k, word_y - 0.55 * k], line([-0.64 * k, word_y + 0.46 * k]), line([-0.25 * k, word_y + 0.46 * k]), arc([-0.25 * k, word_y - 0.08 * k], through: [0.02 * k, word_y + 0.19 * k]), line([-0.64 * k, word_y - 0.08 * k]), width: 0.18 * k)
+    r_leg = polygon([[-0.3889 * k, word_y - 0.08 * k], [-0.1711 * k, word_y - 0.08 * k], [0.1489 * k, word_y - 0.55 * k], [-0.0689 * k, word_y - 0.55 * k]])
+    letter_i = stroke([[0.64 * k, word_y - 0.55 * k], [0.64 * k, word_y + 0.55 * k]], width: 0.18 * k)
+    last_a = polygon([[1.165 * k, word_y - 0.55 * k], [1.675 * k, word_y + 0.55 * k], [1.765 * k, word_y + 0.55 * k], [2.275 * k, word_y - 0.55 * k], [2.0766 * k, word_y - 0.55 * k], [1.72 * k, word_y + 0.2191 * k], [1.3634 * k, word_y - 0.55 * k]])
   }
   wordmark = cut(wordmark_plan, depth: 0.4 mm)
 
