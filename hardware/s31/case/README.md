@@ -18,6 +18,7 @@
 | File | What | Color |
 | --- | --- | --- |
 | [black.3mf](black.3mf) | Top, base, six clips that hold the springs, dust plug | black PETG |
+| [top.stl](top.stl) | Only the top, the same as in `black.3mf`, for print services that want STL (millimetres) | black PETG |
 | [test.3mf](test.3mf) | Print this first: the rear right part of the top, one clip, the dust plug | black PETG |
 | [white.3mf](white.3mf) | Three inserts for the front lights and a thin one for the power light at the back, all twice: a snug set and one with 0.3 mm of air | white PETG |
 
